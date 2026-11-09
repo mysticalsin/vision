@@ -7,6 +7,7 @@ import {
   type PlayerEvent,
   type PlayerHandle,
 } from '@/components/player/VisionPlayer';
+import { BriefPanel } from '@/components/viewer/BriefPanel';
 import { ConsentChoice } from '@/components/viewer/ConsentChoice';
 import { Playlist } from '@/components/viewer/Playlist';
 import { QuestionsPanel } from '@/components/viewer/QuestionsPanel';
@@ -291,7 +292,7 @@ export function ScreeningRoom({ token, reel, onGone, onSessionLost }: ScreeningR
         )}
 
         <aside
-          aria-label="Playlist, sender and questions"
+          aria-label="Playlist, sender, questions and brief"
           className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-6"
         >
           {reel.consent ? (
@@ -308,6 +309,7 @@ export function ScreeningRoom({ token, reel, onGone, onSessionLost }: ScreeningR
           ) : null}
           <SenderCard sender={reel.sender} title={reel.title} expiresAt={reel.expiresAt} />
           <QuestionsPanel token={token} current={current} />
+          <BriefPanel token={token} />
         </aside>
       </div>
     </ViewerShell>

@@ -2,6 +2,7 @@ import { ArrowLeft, Flag, MonitorPlay } from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { CopyShareLink } from '@/components/share/CopyLink';
+import { ChampionBriefPanel } from '@/components/share/ChampionBriefPanel';
 import { QuestionQueue } from '@/components/share/QuestionQueue';
 import { ExtendMenu, RevokeButton } from '@/components/share/ShareActions';
 import { ShareStats } from '@/components/share/ShareStats';
@@ -189,6 +190,10 @@ function DetailView({ data }: { data: ShareDetail }) {
 
         <Panel title="Questions">
           <QuestionQueue shareId={share.id} />
+        </Panel>
+
+        <Panel title="Champion brief">
+          <ChampionBriefPanel shareId={share.id} live={live} />
         </Panel>
 
         {unseen ? (
