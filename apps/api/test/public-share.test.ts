@@ -7,6 +7,7 @@ import {
   newShareToken,
   signGrant,
   verifyGrant,
+  VIEWER_CODE_REQUESTED,
   type Mailer,
   type RateLimiter,
 } from '@vision/core';
@@ -294,7 +295,7 @@ describe('POST /otp/request', () => {
     const { ctx, share } = await standard();
     const res = await requestCode(ctx, share.token, '  Stranger@Other.COM ');
     expect(res.status).toBe(202);
-    expect(await res.json()).toEqual({ ok: true });
+    expect(await res.json()).toEqual({ ok: true, message: VIEWER_CODE_REQUESTED });
     const mail = await outbox();
     expect(mail.map((m) => m.to_email)).toEqual(['stranger@other.com']);
     expect(mail[0]?.subject).toContain('Q4 demo');
