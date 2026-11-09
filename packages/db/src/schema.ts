@@ -10,7 +10,9 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 import {
+  BRIEF_STATUSES,
   QUESTION_STATUSES,
+  type Assumptions,
   RIGHTS_AUDIENCES,
   RIGHTS_STATUSES,
   type RightsChannel,
@@ -505,6 +507,35 @@ export const shareQuestions = sqliteTable(
     index('idx_share_questions_viewer_id').on(t.viewerId),
   ],
 );
+
+/** One champion brief per screening (see `@vision/core` brief.ts). `revision` guards concurrent edits. */
+export const shareBriefs = sqliteTable('share_briefs', {
+  shareId: text('share_id')
+    .primaryKey()
+    .references(() => shares.id, { onDelete: 'cascade' }),
+  templateId: text('template_id').notNull(),
+  templateVersion: integer('template_version').notNull(),
+  assumptions: text('assumptions', { mode: 'json' })
+    .$type<Assumptions>()
+    .notNull()
+    .default(jsonDefault('{}')),
+  problem: text('problem'),
+  impact: text('impact'),
+  nextStep: text('next_step'),
+  status: text('status', { enum: BRIEF_STATUSES }).notNull().default('draft'),
+  revision: integer('revision').notNull().default(1),
+  createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  updatedByUser: text('updated_by_user').references(() => users.id, { onDelete: 'set null' }),
+  updatedByViewer: text('updated_by_viewer').references(() => viewers.id, {
+    onDelete: 'set null',
+  }),
+  releasedAt: integer('released_at'),
+  releasedBy: text('released_by').references(() => users.id, { onDelete: 'set null' }),
+  /** The text exactly as released; later rights or template changes do not rewrite it. */
+  releasedText: text('released_text'),
+});
 
 /** Append-only consent receipts; the latest one for the current policy version is the viewer's choice. */
 export const viewerConsents = sqliteTable(

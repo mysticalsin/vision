@@ -2,6 +2,11 @@ import {
   AnswerQuestionBody,
   AppError,
   assertCan,
+  BriefStatusBody,
+  championBriefText,
+  mergeAssumptions,
+  PROBLEM_TEMPLATES,
+  PutBriefBody,
   can,
   createShareBodySchema,
   decryptShareToken,
@@ -24,10 +29,11 @@ import {
   shareState,
   summarizeViewers,
 } from '@vision/core';
-import { library, recordAudit, rooms, settingsRepo, shares } from '@vision/db';
+import { briefs, library, recordAudit, rooms, settingsRepo, shares } from '@vision/db';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { auditFor } from '../admin-audit.js';
+import { briefView, proofOf, templateOrConflict } from '../brief-view.js';
 import type { AppDeps } from '../deps.js';
 import { currentUser, requireUser } from '../middleware/auth.js';
 import type { AppEnv } from '../types.js';
@@ -500,6 +506,129 @@ export function shareRoutes(deps: AppDeps): Hono<AppEnv> {
     });
     if (!applied) throw new AppError('not_found', 'No open question to answer');
     return c.json({ id: questionId, status: 'answered', answeredAt: now });
+  });
+
+  // ------------------------------------------------------------ champion brief
+
+  const stale = () =>
+    new AppError('conflict', 'This brief changed meanwhile. Reload to see the latest version.');
+  const released = () =>
+    new AppError('conflict', 'This brief is released and can no longer change.');
+
+  /** The screening's brief (null until started) and the templates it can start from. Same access as the detail. */
+  app.get('/api/shares/:id/brief', async (c) => {
+    const share = await visibleShare(c);
+    return c.json({
+      brief: await briefView(db, share, clock.now(), 'staff'),
+      templates: PROBLEM_TEMPLATES.map((t) => ({
+        id: t.id,
+        version: t.version,
+        title: t.title,
+        summary: t.summary,
+        validated: t.validated,
+      })),
+    });
+  });
+
+  /** Starts the brief (`revision: 0`) or edits it until it is released. Same access as revoking. */
+  app.put('/api/shares/:id/brief', async (c) => {
+    const user = currentUser(c);
+    const share = await changeableShare(c);
+    if (share.revokedAt !== null) throw new AppError('conflict', 'This screening has been revoked');
+    const body = await parseJson(c, PutBriefBody);
+    const template = templateOrConflict(body.templateId);
+    const now = clock.now();
+    const audit = (revision: number) =>
+      auditFor(deps, c, {
+        action: 'share.brief_save',
+        targetType: 'share',
+        targetId: share.id,
+        metadata: { revision, templateId: template.id, templateVersion: template.version },
+        at: now,
+      });
+    const text = { problem: body.problem, impact: body.impact, nextStep: body.nextStep };
+    if (body.revision === 0) {
+      const created = await briefs.createBrief(db, {
+        shareId: share.id,
+        templateId: template.id,
+        templateVersion: template.version,
+        content: { ...text, assumptions: mergeAssumptions(template, {}, body.assumptions, 'seller') },
+        by: user.id,
+        at: now,
+        audit: audit(1),
+      });
+      if (!created) throw stale();
+    } else {
+      const current = await briefs.briefOf(db, share.id);
+      if (!current) throw new AppError('not_found', 'No brief to edit');
+      if (current.brief.status === 'released') throw released();
+      // Assumptions belong to the template's inputs: switching template starts them afresh.
+      const previous = current.brief.templateId === template.id ? current.brief.assumptions : {};
+      const applied = await briefs.updateBrief(db, {
+        shareId: share.id,
+        expected: body.revision,
+        content: {
+          ...text,
+          assumptions: mergeAssumptions(template, previous, body.assumptions, 'seller'),
+        },
+        template: { id: template.id, version: template.version },
+        editor: { user: user.id },
+        at: now,
+        audit: audit(body.revision + 1),
+      });
+      if (!applied) throw stale();
+    }
+    return c.json({ brief: await briefView(db, share, now, 'staff') });
+  });
+
+  /**
+   * Shares the draft with the link's verified viewers, or releases the brief: its text is fixed as it reads now
+   * (later rights or template changes do not rewrite it) and nobody edits it any more. Nothing is sent to anyone.
+   */
+  app.post('/api/shares/:id/brief/status', async (c) => {
+    const user = currentUser(c);
+    const share = await changeableShare(c);
+    if (share.revokedAt !== null) throw new AppError('conflict', 'This screening has been revoked');
+    const body = await parseJson(c, BriefStatusBody);
+    const current = await briefs.briefOf(db, share.id);
+    if (!current) throw new AppError('not_found', 'No brief yet');
+    if (current.brief.status === 'released') throw released();
+    if (current.brief.revision !== body.revision) throw stale();
+    const now = clock.now();
+    let releasedText: string | undefined;
+    if (body.status === 'released') {
+      const b = current.brief;
+      const { proof, illustrations } = await proofOf(db, share.id, now);
+      releasedText = championBriefText({
+        title: share.title ?? 'Screening',
+        status: 'released',
+        template: templateOrConflict(b.templateId),
+        assumptions: b.assumptions,
+        problem: b.problem,
+        impact: b.impact,
+        nextStep: b.nextStep,
+        proof,
+        illustrations,
+        releasedAt: now,
+      });
+    }
+    const applied = await briefs.setBriefStatus(db, {
+      shareId: share.id,
+      expected: body.revision,
+      status: body.status,
+      ...(releasedText !== undefined ? { releasedText } : {}),
+      by: user.id,
+      at: now,
+      audit: auditFor(deps, c, {
+        action: body.status === 'released' ? 'share.brief_release' : 'share.brief_share',
+        targetType: 'share',
+        targetId: share.id,
+        metadata: { revision: body.revision + 1 },
+        at: now,
+      }),
+    });
+    if (!applied) throw stale();
+    return c.json({ brief: await briefView(db, share, now, 'staff') });
   });
 
   return app;

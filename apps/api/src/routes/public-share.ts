@@ -2,6 +2,10 @@ import {
   ACCESS_LIMITED,
   analyticsAllowed,
   AppError,
+  assumptionIssues,
+  enforceBriefEditLimit,
+  mergeAssumptions,
+  ViewerBriefBody,
   CONSENT_POLICY_VERSION,
   currentConsent,
   domainLockAllows,
@@ -36,11 +40,12 @@ import {
   withNewViewerToken,
   type OtpDeps,
 } from '@vision/core';
-import { recordAudit, rooms, viewers } from '@vision/db';
+import { briefs, recordAudit, rooms, viewers } from '@vision/db';
 import { Hono, type Context } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 import { accessEmail } from '../access.js';
 import { afterResponse } from '../after-response.js';
+import { briefView, templateOrConflict } from '../brief-view.js';
 import type { AppDeps } from '../deps.js';
 import type { AppEnv } from '../types.js';
 import { idParam, parseJson, parseOptionalJson } from '../validate.js';
@@ -479,6 +484,60 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
     });
     if (!resolved) throw new AppError('not_found', 'No answered question to resolve');
     return c.json({ id: idParam(c, 'questionId'), status: 'resolved' });
+  });
+
+  // ------------------------------------------------------------ champion brief
+
+  /** The brief once the seller shared it with this link's viewers; a draft answers like no brief at all (404). */
+  app.get(`${base}/brief`, async (c) => {
+    const { share } = await viewerContext(c);
+    const view = await briefView(db, share, clock.now(), 'viewer');
+    if (!view || view.status === 'draft') throw new AppError('not_found', 'No brief');
+    return c.json({ brief: view });
+  });
+
+  /** A verified viewer edits the shared brief (text and assumptions) until the seller releases it. */
+  app.put(`${base}/brief`, async (c) => {
+    const { share, session } = await viewerContext(c);
+    await enforceBriefEditLimit(deps.rateLimiter, session.viewerId);
+    const body = await parseJson(c, ViewerBriefBody);
+    const current = await briefs.briefOf(db, share.id);
+    if (!current || current.brief.status === 'draft') throw new AppError('not_found', 'No brief');
+    if (current.brief.status === 'released') {
+      throw new AppError('conflict', 'This brief is released and can no longer change.');
+    }
+    const template = templateOrConflict(current.brief.templateId);
+    const issues = assumptionIssues(template.id, body.assumptions);
+    if (issues.length > 0) {
+      throw new AppError('validation', issues[0]?.message ?? 'Invalid assumptions', { issues });
+    }
+    const now = clock.now();
+    const applied = await briefs.updateBrief(db, {
+      shareId: share.id,
+      expected: body.revision,
+      content: {
+        problem: body.problem,
+        impact: body.impact,
+        nextStep: body.nextStep,
+        assumptions: mergeAssumptions(template, current.brief.assumptions, body.assumptions, 'buyer'),
+      },
+      editor: { viewer: session.viewerId },
+      at: now,
+      audit: {
+        actorType: 'viewer',
+        actorId: session.viewerId,
+        action: 'viewer.brief_edit',
+        targetType: 'share',
+        targetId: share.id,
+        metadata: { revision: body.revision + 1 },
+        ipPrefix: c.var.ipPrefix,
+        at: now,
+      },
+    });
+    if (!applied) {
+      throw new AppError('conflict', 'This brief changed meanwhile. Reload to see the latest version.');
+    }
+    return c.json({ brief: await briefView(db, share, now, 'viewer') });
   });
 
   return app;

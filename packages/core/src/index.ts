@@ -32,3 +32,4 @@ export * from './analytics.js';
 export * from './viewer.js';
 export * from './tracking.js';
 export * from './rooms.js';
+export * from './brief.js';

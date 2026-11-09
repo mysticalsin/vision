@@ -21,6 +21,7 @@ beforeEach(async () => {
     env.DB.prepare('UPDATE videos SET current_version_id = NULL, published_version_id = NULL'),
     env.DB.prepare(`DELETE FROM settings WHERE key IN ('rightsGate', 'viewerAnalyticsConsent')`),
     ...[
+      'share_briefs',
       'viewer_consents',
       'share_questions',
       'video_rights',
@@ -103,7 +104,7 @@ async function seedShare(
 
 function pub(
   ctx: Ctx,
-  method: 'GET' | 'POST',
+  method: 'GET' | 'POST' | 'PUT',
   token: string,
   path: string,
   o: { json?: unknown; cookie?: string } = {},
@@ -111,7 +112,7 @@ function pub(
   return ctx.app.request(`${ORIGIN}/api/public/s/${token}${path}`, {
     method,
     headers: {
-      ...(method === 'POST' ? csrfHeaders : {}),
+      ...(method === 'GET' ? {} : csrfHeaders),
       ...(o.json === undefined ? {} : { 'Content-Type': 'application/json' }),
       ...(o.cookie ? { Cookie: o.cookie } : {}),
       'CF-Connecting-IP': '203.0.113.9',
@@ -913,5 +914,248 @@ describe('privacy export and erase', () => {
     expect(erased.status).toBe(200);
     expect(await count('SELECT COUNT(*) AS n FROM share_questions')).toBe(0);
     expect(await count('SELECT COUNT(*) AS n FROM viewer_consents')).toBe(0);
+  });
+});
+
+// ------------------------------------------------------------------ champion brief
+
+describe('champion brief', () => {
+  // Synthetic assumptions, invented for the arithmetic.
+  const draft = {
+    templateId: 'manual-reporting',
+    revision: 0,
+    assumptions: {
+      people: { low: 2, high: 4 },
+      hoursPerWeek: { low: 5, high: 10 },
+      weeksPerYear: { low: 46, high: 46 },
+    },
+    problem: 'Month-end reports are rebuilt by hand.',
+    impact: null,
+    nextStep: 'Walk through the reporting calendar together.',
+  };
+  type View = {
+    status: string;
+    revision: number;
+    label: string | null;
+    assumptions: Record<string, { low: number; high: number; by: string }>;
+    estimate: { key: string; range: { low: number; high: number } | null; missing: string[] }[];
+    proof: { title: string }[];
+    illustrations: number;
+    updatedBy: { role: string; name?: string | null };
+    text: string;
+  };
+  const staffGet = async (ctx: Ctx, shareId: string) =>
+    (await (await call(ctx.app, 'GET', `/api/shares/${shareId}/brief`, { cookie: ctx.member.cookie })).json()) as {
+      brief: View | null;
+      templates: { id: string; validated: boolean }[];
+    };
+  const save = (ctx: Ctx, shareId: string, json: Record<string, unknown>) =>
+    call(ctx.app, 'PUT', `/api/shares/${shareId}/brief`, { cookie: ctx.member.cookie, json });
+  const status = (ctx: Ctx, shareId: string, json: Record<string, unknown>) =>
+    call(ctx.app, 'POST', `/api/shares/${shareId}/brief/status`, { cookie: ctx.member.cookie, json });
+  const audits = (action: string) =>
+    count('SELECT COUNT(*) AS n FROM audit_log WHERE action = ?', action);
+
+  async function shared(ctx: Ctx, videoIds?: string[]) {
+    const ids = videoIds ?? [(await seedVideo(ctx)).videoId];
+    const share = await seedShare(ctx, ids);
+    expect((await save(ctx, share.id, draft)).status).toBe(200);
+    expect((await status(ctx, share.id, { status: 'with_buyer', revision: 1 })).status).toBe(200);
+    const buyer = await verifyAs(ctx, share.token, BUYER);
+    return { share, buyer };
+  }
+
+  it('starts from the unvalidated template with every figure that lacks an input left blank', async () => {
+    const ctx = await setup();
+    const { videoId } = await seedVideo(ctx);
+    const share = await seedShare(ctx, [videoId]);
+    const before = await staffGet(ctx, share.id);
+    expect(before.brief).toBeNull();
+    expect(before.templates).toEqual([expect.objectContaining({ id: 'manual-reporting', validated: false })]);
+
+    const res = await save(ctx, share.id, draft);
+    expect(res.status).toBe(200);
+    const { brief } = (await res.json()) as { brief: View };
+    expect(brief).toMatchObject({ status: 'draft', revision: 1, label: 'UNVALIDATED' });
+    expect(brief.assumptions['people']).toEqual({ low: 2, high: 4, by: 'seller' });
+    const figure = (key: string) => brief.estimate.find((e) => e.key === key);
+    expect(figure('annualHours')?.range).toEqual({ low: 460, high: 1840 });
+    expect(figure('annualCost')?.range).toBeNull();
+    expect(figure('roiPct')?.range).toBeNull();
+    expect(figure('roiPct')?.missing).toContain('Annual price of the change');
+    expect(brief.text).toContain('UNVALIDATED');
+    expect(brief.updatedBy).toMatchObject({ role: 'seller' });
+    expect(await audits('share.brief_save')).toBe(1);
+
+    expect((await save(ctx, share.id, draft)).status).toBe(409);
+    expect(await audits('share.brief_save')).toBe(1);
+  });
+
+  it('keeps a draft from viewers: it answers like no brief at all', async () => {
+    const ctx = await setup();
+    const { videoId } = await seedVideo(ctx);
+    const share = await seedShare(ctx, [videoId]);
+    const buyer = await verifyAs(ctx, share.token, BUYER);
+    expect((await pub(ctx, 'GET', share.token, '/brief', { cookie: buyer })).status).toBe(404);
+    await save(ctx, share.id, draft);
+    expect((await pub(ctx, 'GET', share.token, '/brief', { cookie: buyer })).status).toBe(404);
+    const edit = await pub(ctx, 'PUT', share.token, '/brief', {
+      cookie: buyer,
+      json: { ...draft, templateId: undefined, revision: 1 },
+    });
+    expect(edit.status).toBe(404);
+    expect((await staffGet(ctx, share.id)).brief?.revision).toBe(1);
+  });
+
+  it('lets a verified buyer edit the shared brief, attributing only what they changed', async () => {
+    const ctx = await setup();
+    const { share, buyer } = await shared(ctx);
+    const seen = (await (await pub(ctx, 'GET', share.token, '/brief', { cookie: buyer })).json()) as {
+      brief: View;
+    };
+    expect(seen.brief).toMatchObject({ status: 'with_buyer', revision: 2, updatedBy: { role: 'seller' } });
+    expect(seen.brief.updatedBy).not.toHaveProperty('name');
+
+    const res = await pub(ctx, 'PUT', share.token, '/brief', {
+      cookie: buyer,
+      json: {
+        revision: 2,
+        assumptions: { ...draft.assumptions, people: { low: 3, high: 6 }, hourlyCost: { low: 40, high: 70 } },
+        problem: 'Three teams rebuild the same reports.',
+        impact: 'Decisions wait for month-end.',
+        nextStep: draft.nextStep,
+      },
+    });
+    expect(res.status).toBe(200);
+    const after = (await staffGet(ctx, share.id)).brief!;
+    expect(after.revision).toBe(3);
+    expect(after.assumptions).toMatchObject({
+      people: { low: 3, high: 6, by: 'buyer' },
+      hoursPerWeek: { low: 5, high: 10, by: 'seller' },
+      hourlyCost: { low: 40, high: 70, by: 'buyer' },
+    });
+    expect(after.updatedBy).toEqual({ role: 'buyer', name: BUYER });
+    expect(after.text).toContain('stated by the buyer');
+    expect(await audits('viewer.brief_edit')).toBe(1);
+    expect(await audits('share.brief_share')).toBe(1);
+  });
+
+  it('refuses a stale edit from either side instead of overwriting the other', async () => {
+    const ctx = await setup();
+    const { share, buyer } = await shared(ctx);
+    const buyerEdit = (revision: number) =>
+      pub(ctx, 'PUT', share.token, '/brief', {
+        cookie: buyer,
+        json: { ...draft, templateId: undefined, revision, impact: `Edit at ${revision}` },
+      });
+    expect((await buyerEdit(2)).status).toBe(200);
+    expect((await buyerEdit(2)).status).toBe(409);
+    expect((await save(ctx, share.id, { ...draft, revision: 2 })).status).toBe(409);
+    expect((await status(ctx, share.id, { status: 'released', revision: 2 })).status).toBe(409);
+    const brief = (await staffGet(ctx, share.id)).brief!;
+    expect(brief).toMatchObject({ revision: 3, status: 'with_buyer' });
+    expect(await audits('viewer.brief_edit')).toBe(1);
+    expect(await audits('share.brief_release')).toBe(0);
+  });
+
+  it('refuses assumptions outside the template and stores nothing', async () => {
+    const ctx = await setup();
+    const { share, buyer } = await shared(ctx);
+    for (const assumptions of [
+      { hoursPerWeek: { low: 10, high: 200 } },
+      { headcount: { low: 1, high: 2 } },
+      { people: { low: 5, high: 1 } },
+    ]) {
+      const res = await pub(ctx, 'PUT', share.token, '/brief', {
+        cookie: buyer,
+        json: { ...draft, templateId: undefined, revision: 2, assumptions },
+      });
+      expect(res.status, JSON.stringify(assumptions)).toBe(400);
+    }
+    expect((await staffGet(ctx, share.id)).brief?.revision).toBe(2);
+    expect(await audits('viewer.brief_edit')).toBe(0);
+  });
+
+  it('releases a fixed text that cites only cleared stories, and then nobody edits it', async () => {
+    const ctx = await setup();
+    const cleared = await seedVideo(ctx, { title: 'Synthetic cleared story' });
+    const illustration = await seedVideo(ctx, { title: 'Synthetic illustration' });
+    const unreviewed = await seedVideo(ctx, { title: 'Synthetic unreviewed story' });
+    expect(
+      (
+        await putRights(ctx, cleared.videoId, {
+          status: 'cleared',
+          audience: 'external',
+          evidenceSource: 'Synthetic test record, not a real permission',
+        })
+      ).status,
+    ).toBe(200);
+    expect((await putRights(ctx, illustration.videoId, { status: 'illustrative' })).status).toBe(200);
+    const { share, buyer } = await shared(ctx, [cleared.videoId, illustration.videoId, unreviewed.videoId]);
+
+    clock.t = START + 60_000;
+    const res = await status(ctx, share.id, { status: 'released', revision: 2 });
+    expect(res.status).toBe(200);
+    const { brief } = (await res.json()) as { brief: View };
+    expect(brief.status).toBe('released');
+    expect(brief.proof).toEqual([{ title: 'Synthetic cleared story' }]);
+    expect(brief.illustrations).toBe(1);
+    expect(brief.text).toContain('Released 2023-11-14');
+    expect(brief.text).toContain('- Synthetic cleared story (sharing rights cleared)');
+    expect(brief.text).toContain('- 1 illustrative story is not cited as evidence.');
+    expect(brief.text).not.toContain('Synthetic unreviewed story');
+    expect(brief.text).not.toContain('Synthetic illustration');
+    expect(await audits('share.brief_release')).toBe(1);
+
+    expect(
+      (
+        await pub(ctx, 'PUT', share.token, '/brief', {
+          cookie: buyer,
+          json: { ...draft, templateId: undefined, revision: 3 },
+        })
+      ).status,
+    ).toBe(409);
+    expect((await save(ctx, share.id, { ...draft, revision: 3 })).status).toBe(409);
+    expect((await status(ctx, share.id, { status: 'released', revision: 3 })).status).toBe(409);
+
+    // Withdrawing the rights later does not rewrite what was released.
+    await putRights(ctx, cleared.videoId, { status: 'revoked' });
+    const again = (await staffGet(ctx, share.id)).brief!;
+    expect(again.text).toBe(brief.text);
+    expect(again.proof).toEqual([]);
+    const viewerSide = (await (await pub(ctx, 'GET', share.token, '/brief', { cookie: buyer })).json()) as {
+      brief: View;
+    };
+    expect(viewerSide.brief.text).toBe(brief.text);
+  });
+
+  it('limits a viewer to 60 brief edits an hour', async () => {
+    const ctx = await setup();
+    const { share, buyer } = await shared(ctx);
+    let revision = 2;
+    for (let i = 0; i < 60; i++) {
+      const res = await pub(ctx, 'PUT', share.token, '/brief', {
+        cookie: buyer,
+        json: { ...draft, templateId: undefined, revision, impact: `Edit ${i}` },
+      });
+      expect(res.status, `edit ${i}`).toBe(200);
+      revision += 1;
+    }
+    const over = await pub(ctx, 'PUT', share.token, '/brief', {
+      cookie: buyer,
+      json: { ...draft, templateId: undefined, revision },
+    });
+    expect(over.status).toBe(429);
+  });
+
+  it('stops every change once the screening is revoked', async () => {
+    const ctx = await setup();
+    const { share, buyer } = await shared(ctx);
+    expect(
+      (await call(ctx.app, 'POST', `/api/shares/${share.id}/revoke`, { cookie: ctx.member.cookie })).status,
+    ).toBe(200);
+    expect((await save(ctx, share.id, { ...draft, revision: 2 })).status).toBe(409);
+    expect((await status(ctx, share.id, { status: 'released', revision: 2 })).status).toBe(409);
+    expect((await pub(ctx, 'GET', share.token, '/brief', { cookie: buyer })).status).toBe(410);
   });
 });

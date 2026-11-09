@@ -21,6 +21,7 @@ export * as library from './repos/library.js';
 export * as devOutbox from './repos/dev-outbox.js';
 export * as privacy from './repos/privacy.js';
 export * as rooms from './repos/rooms.js';
+export * as briefs from './repos/briefs.js';
 export * as notifications from './repos/notifications.js';
 export * as sessions from './repos/sessions.js';
 export * as sourceFiles from './repos/source-files.js';
