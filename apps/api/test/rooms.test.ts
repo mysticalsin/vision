@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CONSENT_POLICY_VERSION, newId, newShareToken } from '@vision/core';
-import { createDb, shares, videos } from '@vision/db';
+import { briefs, createDb, shares, videos } from '@vision/db';
 import { call, csrfHeaders, ORIGIN, signedIn, testApp, testDeps } from './helpers.js';
 
 // Synthetic fixtures only: `.example` domains, invented people and stories. No real client, tenant or asset.
@@ -1005,6 +1005,38 @@ describe('champion brief', () => {
     });
     expect(edit.status).toBe(404);
     expect((await staffGet(ctx, share.id)).brief?.revision).toBe(1);
+  });
+
+  it('refuses at the write a viewer edit that raced the brief back out of their reach', async () => {
+    const ctx = await setup();
+    const { videoId } = await seedVideo(ctx);
+    const share = await seedShare(ctx, [videoId]);
+    await verifyAs(ctx, share.token, BUYER);
+    await save(ctx, share.id, draft);
+    const viewer = await env.DB.prepare('SELECT id FROM viewers WHERE share_id = ?')
+      .bind(share.id)
+      .first<{ id: string }>();
+    const at = Date.now();
+    const applied = await briefs.updateBrief(db, {
+      shareId: share.id,
+      expected: 1,
+      content: { problem: 'Raced edit', impact: null, nextStep: null, assumptions: {} },
+      editor: { viewer: viewer!.id },
+      at,
+      audit: {
+        actorType: 'viewer',
+        actorId: viewer!.id,
+        action: 'viewer.brief_edit',
+        targetType: 'share',
+        targetId: share.id,
+        metadata: {},
+        ipPrefix: null,
+        at,
+      },
+    });
+    expect(applied).toBe(false);
+    expect((await staffGet(ctx, share.id)).brief).toMatchObject({ revision: 1, status: 'draft' });
+    expect(await audits('viewer.brief_edit')).toBe(0);
   });
 
   it('lets a verified buyer edit the shared brief, attributing only what they changed', async () => {
