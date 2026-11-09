@@ -48,9 +48,9 @@ export interface Reel {
   items: ReelItem[];
 }
 
-/** Optional analytics may be reported: always when consent is not required, else only after an accept. */
+/** Optional analytics are reported only after the viewer chose Allow; no choice or a missing answer means no. */
 export const analyticsOn = (consent: ViewerConsent | undefined): boolean =>
-  !consent?.required || consent.analytics === true;
+  consent?.analytics === true;
 
 /** Every viewer endpoint of one screening. The token is base64url, so it needs no escaping, but is escaped anyway. */
 export const viewerBase = (token: string) => `/api/public/s/${encodeURIComponent(token)}`;

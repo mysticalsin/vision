@@ -14,9 +14,9 @@ afterEach(() => {
 });
 
 describe('analyticsOn', () => {
-  it('reports only when consent is not required or was given', () => {
-    expect(analyticsOn(undefined)).toBe(true);
-    expect(analyticsOn({ required: false, analytics: null, policyVersion: 'v' })).toBe(true);
+  it('reports only after the viewer chose Allow', () => {
+    expect(analyticsOn(undefined)).toBe(false);
+    expect(analyticsOn({ required: false, analytics: null, policyVersion: 'v' })).toBe(false);
     expect(analyticsOn({ required: true, analytics: null, policyVersion: 'v' })).toBe(false);
     expect(analyticsOn({ required: true, analytics: false, policyVersion: 'v' })).toBe(false);
     expect(analyticsOn({ required: true, analytics: true, policyVersion: 'v' })).toBe(true);
@@ -49,6 +49,31 @@ describe('ConsentChoice', () => {
     await user.click(no);
     await waitFor(() =>
       expect(posted).toEqual([{ analytics: false, policyVersion: 'viewer-analytics-v1' }]),
+    );
+  });
+
+  it('records Allow with the policy version the viewer was shown', async () => {
+    const posted: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'POST') posted.push({ url: String(input), body: JSON.parse(String(init.body)) });
+        return json({ analytics: true, policyVersion: 'viewer-analytics-v1' });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(
+      <ConsentChoice
+        token={TOKEN}
+        senderName="Sam Seller"
+        consent={{ required: true, analytics: null, policyVersion: 'viewer-analytics-v1' }}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Allow' }));
+    await waitFor(() =>
+      expect(posted).toEqual([
+        { url: `${BASE}/consent`, body: { analytics: true, policyVersion: 'viewer-analytics-v1' } },
+      ]),
     );
   });
 
