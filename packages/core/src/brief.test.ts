@@ -57,7 +57,8 @@ describe('estimate', () => {
   });
 
   it('never fills an unknown with zero: without a price, net and return stay blank', () => {
-    const { annualPrice: _drop, ...noPrice } = full;
+    const noPrice = { ...full };
+    delete noPrice.annualPrice;
     const e = byKey(noPrice);
     expect(e['annualSaving']?.range).not.toBeNull();
     expect(e['netAnnual']?.range).toBeNull();

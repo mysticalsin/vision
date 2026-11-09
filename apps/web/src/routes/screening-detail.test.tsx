@@ -69,8 +69,15 @@ const noQuestions: ShareQuestions = {
   truncated: false,
   brief: { open: 0, awaitingConfirmation: 0, resolved: 0, text: '' },
 };
-/** The questions panel's request: these tests are about the screening itself, so it answers with an empty queue. */
+/**
+ * The side panels' requests: these tests are about the screening itself, so the questions panel gets an empty queue
+ * and the champion brief panel no brief yet.
+ */
 const isQuestions = (input: RequestInfo | URL) => String(input).endsWith('/questions');
+const isBrief = (input: RequestInfo | URL) => String(input).endsWith('/brief');
+const isPanel = (input: RequestInfo | URL) => isQuestions(input) || isBrief(input);
+const panel = (input: RequestInfo | URL) =>
+  isBrief(input) ? json({ brief: null, templates: [] }) : json(noQuestions);
 
 function renderDetail() {
   return renderRoutes(
@@ -92,7 +99,7 @@ describe('screening detail states', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn((input: RequestInfo | URL) =>
-        isQuestions(input) ? Promise.resolve(json(noQuestions)) : gate,
+        isPanel(input) ? Promise.resolve(panel(input)) : gate,
       ),
     );
     renderDetail();
@@ -112,7 +119,7 @@ describe('screening detail states', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) =>
-        isQuestions(input) ? json(noQuestions) : json(emptyDetail),
+        isPanel(input) ? panel(input) : json(emptyDetail),
       ),
     );
     renderDetail();
@@ -132,8 +139,8 @@ describe('screening detail states', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) =>
-        isQuestions(input)
-          ? json(noQuestions)
+        isPanel(input)
+          ? panel(input)
           : fail
             ? json(
                 { error: { code: 'unavailable', message: 'The screening service is down.' } },
@@ -180,8 +187,8 @@ describe('screening detail states', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) =>
-        isQuestions(input)
-          ? json(noQuestions)
+        isPanel(input)
+          ? panel(input)
           : fail
             ? json(
                 { error: { code: 'unavailable', message: 'The screening service is down.' } },
@@ -228,8 +235,8 @@ describe('screening detail states', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) =>
-        isQuestions(input)
-          ? json(noQuestions)
+        isPanel(input)
+          ? panel(input)
           : json({ error: { code: 'not_found', message: 'Screening not found' } }, 404),
       ),
     );
@@ -260,7 +267,7 @@ describe('expiry toast placement', () => {
           });
         }
         if (url.startsWith('/api/notifications')) return json({ items: [], nextCursor: null });
-        if (isQuestions(url)) return json(noQuestions);
+        if (isPanel(url)) return panel(url);
         if (url.startsWith('/api/shares/s1') && method === 'PATCH') {
           patched = true;
           return json({ id: 's1', expiresAt: Date.now() + 30 * 86_400_000 });
@@ -353,6 +360,7 @@ describe('viewer questions', () => {
           answered.push({ url, body: JSON.parse(String(init?.body)) });
           return json({ id: 'q1', status: 'answered', answeredAt: NOW });
         }
+        if (isBrief(url)) return panel(url);
         return isQuestions(url) ? json(queue) : json(detail);
       }),
     );
