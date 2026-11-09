@@ -429,7 +429,7 @@ describe('domain lock', () => {
     expect(detail.share.domainLock).toEqual(['buyer.example']);
   });
 
-  it('lets in the locked domain and invited exceptions, and turns others away without sending a code', async () => {
+  it('lets in the locked domain and invited exceptions; an outside address gets the neutral answer and no code', async () => {
     const ctx = await setup();
     const { videoId } = await seedVideo(ctx);
     const share = await seedShare(ctx, [videoId], {
@@ -442,15 +442,11 @@ describe('domain lock', () => {
     await verifyAs(ctx, share.token, COLLEAGUE);
     await verifyAs(ctx, share.token, ADVISOR);
 
-    const refused = await pub(ctx, 'POST', share.token, '/otp/request', {
+    const neutral = await pub(ctx, 'POST', share.token, '/otp/request', {
       json: { email: OUTSIDER },
     });
-    expect(refused.status).toBe(403);
-    const body = await refused.json();
-    expect(body).toMatchObject({
-      error: { code: 'forbidden', details: { reason: 'access_limited' } },
-    });
-    expect(JSON.stringify(body)).not.toContain('buyer.example');
+    expect(neutral.status).toBe(202);
+    expect(JSON.stringify(await neutral.json())).not.toContain('buyer.example');
     expect(await count('SELECT COUNT(*) AS n FROM dev_outbox WHERE to_email = ?', OUTSIDER)).toBe(
       0,
     );
@@ -490,6 +486,129 @@ describe('domain lock', () => {
     expect(res.headers.get('set-cookie')).toBeNull();
     expect(await count('SELECT COUNT(*) AS n FROM viewers WHERE email = ?', OUTSIDER)).toBe(0);
     expect(await count('SELECT COUNT(*) AS n FROM viewer_sessions')).toBe(0);
+  });
+});
+
+describe('domain lock: no way to tell who is on the list', () => {
+  const NEUTRAL = 'If this address is allowed, a code has been sent.';
+  const TABLES = [
+    'viewers',
+    'viewer_sessions',
+    'otp_challenges',
+    'dev_outbox',
+    'audit_log',
+    'view_events',
+    'viewer_consents',
+  ];
+  const rows = async () =>
+    Object.fromEntries(
+      await Promise.all(
+        TABLES.map(async (t) => [t, await count(`SELECT COUNT(*) AS n FROM ${t}`)]),
+      ),
+    ) as Record<string, number>;
+  const limiterKeys = async () =>
+    (
+      await env.DB.prepare('SELECT key FROM rate_limits ORDER BY key').all<{ key: string }>()
+    ).results.map((r) => r.key);
+  const shape = (res: Response, body: unknown) => ({
+    status: res.status,
+    body,
+    headers: [...res.headers.entries()].sort(([a], [b]) => a.localeCompare(b)),
+  });
+
+  async function locked() {
+    const ctx = await setup();
+    const { videoId } = await seedVideo(ctx);
+    const share = await seedShare(ctx, [videoId], {
+      recipients: [ADVISOR],
+      domainLock: ['buyer.example'],
+    });
+    return { ctx, share };
+  }
+  const request = async (ctx: Ctx, token: string, email: string) => {
+    const res = await pub(ctx, 'POST', token, '/otp/request', { json: { email } });
+    return shape(res, await res.json());
+  };
+
+  it('answers an in-lock, an invited and an out-of-lock address with the same status, body and headers', async () => {
+    const { ctx, share } = await locked();
+    const inLock = await request(ctx, share.token, BUYER);
+    const invited = await request(ctx, share.token, ADVISOR);
+    const outside = await request(ctx, share.token, OUTSIDER);
+    expect(inLock.status).toBe(202);
+    expect(inLock.body).toEqual({ ok: true, message: NEUTRAL });
+    expect(outside).toEqual(inLock);
+    expect(invited).toEqual(inLock);
+    expect(outside.headers.map(([k]) => k)).not.toContain('set-cookie');
+  });
+
+  it('sends no mail and creates no row for an outside address, where an allowed one does', async () => {
+    const { ctx, share } = await locked();
+    const before = await rows();
+    await request(ctx, share.token, OUTSIDER);
+    expect(await rows()).toEqual(before);
+    expect(await count('SELECT COUNT(*) AS n FROM dev_outbox WHERE to_email = ?', OUTSIDER)).toBe(
+      0,
+    );
+
+    await request(ctx, share.token, BUYER);
+    const after = await rows();
+    expect(after['dev_outbox']).toBe(before['dev_outbox']! + 1);
+    expect(after['otp_challenges']).toBe(before['otp_challenges']! + 1);
+    expect(after['viewers']).toBe(before['viewers']);
+  });
+
+  it('does the same counted work for both, so there is no cheaper path to time, and keeps the real send ceiling for invited people', async () => {
+    const { ctx, share } = await locked();
+    await request(ctx, share.token, OUTSIDER);
+    const outside = await limiterKeys();
+    await env.DB.exec('DELETE FROM rate_limits');
+    await request(ctx, share.token, BUYER);
+    const allowed = await limiterKeys();
+
+    const generic = (keys: string[]) =>
+      keys.map((k) => k.replace(share.id, '<share>').replace(/:[^:]*@[^:]*$/, ':<email>')).sort();
+    expect(outside).toHaveLength(allowed.length);
+    expect(generic(outside)).toEqual(
+      generic(allowed)
+        .map((k) => (k === 'viewer:sends:<share>' ? 'viewer:sends:refused:<share>' : k))
+        .sort(),
+    );
+    expect(outside).not.toContain(`viewer:sends:${share.id}`);
+  });
+
+  it('gives a guessed code the same invalid-code answer, and never the access refusal', async () => {
+    const { ctx, share } = await locked();
+    await request(ctx, share.token, OUTSIDER);
+    const guess = await pub(ctx, 'POST', share.token, '/otp/verify', {
+      json: { email: OUTSIDER, code: '123456' },
+    });
+    const unknown = await pub(ctx, 'POST', share.token, '/otp/verify', {
+      json: { email: BUYER, code: '123456' },
+    });
+    expect(guess.status).toBe(400);
+    expect(await guess.json()).toEqual(await unknown.json());
+    expect(guess.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('keeps the 403 for a person who is already past the code or holds a cookie', async () => {
+    const { ctx, share } = await locked();
+    const cookie = await verifyAs(ctx, share.token, BUYER);
+    await env.DB.prepare('UPDATE shares SET domain_lock = ? WHERE id = ?')
+      .bind(JSON.stringify(['other.example']), share.id)
+      .run();
+    const res = await pub(ctx, 'GET', share.token, '/reel', { cookie });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: { details: { reason: 'access_limited' } } });
+  });
+
+  it('answers an ended link the same neutral way', async () => {
+    const { ctx, share } = await locked();
+    const live = await request(ctx, share.token, OUTSIDER);
+    clock.t = START + 400 * DAY;
+    const ended = await request(ctx, share.token, OUTSIDER);
+    expect(ended.status).toBe(live.status);
+    expect(ended.body).toEqual(live.body);
   });
 });
 
@@ -746,7 +865,9 @@ describe('essential access and optional analytics', () => {
     const share = await seedShare(ctx, [videoId]);
     const buyer = await verifyAs(ctx, share.token, BUYER);
 
-    const reel = (await (await pub(ctx, 'GET', share.token, '/reel', { cookie: buyer })).json()) as {
+    const reel = (await (
+      await pub(ctx, 'GET', share.token, '/reel', { cookie: buyer })
+    ).json()) as {
       consent: unknown;
     };
     expect(reel.consent).toEqual({
@@ -761,7 +882,9 @@ describe('essential access and optional analytics', () => {
     expect(await optional()).toEqual({ events: 0, stats: 0 });
     // Essential: who verified on the link, and the audit of it, do not wait for the choice.
     expect(await count(`SELECT COUNT(*) AS n FROM viewers WHERE email = '${BUYER}'`)).toBe(1);
-    expect(await count(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'viewer.verify'`)).toBe(1);
+    expect(await count(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'viewer.verify'`)).toBe(
+      1,
+    );
   });
 
   it('after Allow records watch analytics and the sender sees them', async () => {
@@ -771,7 +894,9 @@ describe('essential access and optional analytics', () => {
     const buyer = await verifyAs(ctx, share.token, BUYER);
     expect((await choose(ctx, share.token, buyer, true)).status).toBe(200);
 
-    const reel = (await (await pub(ctx, 'GET', share.token, '/reel', { cookie: buyer })).json()) as {
+    const reel = (await (
+      await pub(ctx, 'GET', share.token, '/reel', { cookie: buyer })
+    ).json()) as {
       consent: { analytics: boolean | null };
     };
     expect(reel.consent.analytics).toBe(true);
@@ -786,9 +911,7 @@ describe('essential access and optional analytics', () => {
       ).toBe(204);
     }
     expect(await optional()).toEqual({ events: 2, stats: 1 });
-    const stats = await env.DB.prepare(
-      'SELECT opens, plays FROM view_stats WHERE video_id = ?',
-    )
+    const stats = await env.DB.prepare('SELECT opens, plays FROM view_stats WHERE video_id = ?')
       .bind(videoId)
       .first<{ opens: number; plays: number }>();
     expect(stats).toEqual({ opens: 1, plays: 1 });
@@ -801,7 +924,9 @@ describe('essential access and optional analytics', () => {
     const buyer = await verifyAs(ctx, share.token, BUYER);
     expect((await choose(ctx, share.token, buyer, false)).status).toBe(200);
 
-    const reel = (await (await pub(ctx, 'GET', share.token, '/reel', { cookie: buyer })).json()) as {
+    const reel = (await (
+      await pub(ctx, 'GET', share.token, '/reel', { cookie: buyer })
+    ).json()) as {
       consent: { analytics: boolean | null };
     };
     expect(reel.consent.analytics).toBe(false);
@@ -945,14 +1070,19 @@ describe('champion brief', () => {
     text: string;
   };
   const staffGet = async (ctx: Ctx, shareId: string) =>
-    (await (await call(ctx.app, 'GET', `/api/shares/${shareId}/brief`, { cookie: ctx.member.cookie })).json()) as {
+    (await (
+      await call(ctx.app, 'GET', `/api/shares/${shareId}/brief`, { cookie: ctx.member.cookie })
+    ).json()) as {
       brief: View | null;
       templates: { id: string; validated: boolean }[];
     };
   const save = (ctx: Ctx, shareId: string, json: Record<string, unknown>) =>
     call(ctx.app, 'PUT', `/api/shares/${shareId}/brief`, { cookie: ctx.member.cookie, json });
   const status = (ctx: Ctx, shareId: string, json: Record<string, unknown>) =>
-    call(ctx.app, 'POST', `/api/shares/${shareId}/brief/status`, { cookie: ctx.member.cookie, json });
+    call(ctx.app, 'POST', `/api/shares/${shareId}/brief/status`, {
+      cookie: ctx.member.cookie,
+      json,
+    });
   const audits = (action: string) =>
     count('SELECT COUNT(*) AS n FROM audit_log WHERE action = ?', action);
 
@@ -971,7 +1101,9 @@ describe('champion brief', () => {
     const share = await seedShare(ctx, [videoId]);
     const before = await staffGet(ctx, share.id);
     expect(before.brief).toBeNull();
-    expect(before.templates).toEqual([expect.objectContaining({ id: 'manual-reporting', validated: false })]);
+    expect(before.templates).toEqual([
+      expect.objectContaining({ id: 'manual-reporting', validated: false }),
+    ]);
 
     const res = await save(ctx, share.id, draft);
     expect(res.status).toBe(200);
@@ -1042,17 +1174,27 @@ describe('champion brief', () => {
   it('lets a verified buyer edit the shared brief, attributing only what they changed', async () => {
     const ctx = await setup();
     const { share, buyer } = await shared(ctx);
-    const seen = (await (await pub(ctx, 'GET', share.token, '/brief', { cookie: buyer })).json()) as {
+    const seen = (await (
+      await pub(ctx, 'GET', share.token, '/brief', { cookie: buyer })
+    ).json()) as {
       brief: View;
     };
-    expect(seen.brief).toMatchObject({ status: 'with_buyer', revision: 2, updatedBy: { role: 'seller' } });
+    expect(seen.brief).toMatchObject({
+      status: 'with_buyer',
+      revision: 2,
+      updatedBy: { role: 'seller' },
+    });
     expect(seen.brief.updatedBy).not.toHaveProperty('name');
 
     const res = await pub(ctx, 'PUT', share.token, '/brief', {
       cookie: buyer,
       json: {
         revision: 2,
-        assumptions: { ...draft.assumptions, people: { low: 3, high: 6 }, hourlyCost: { low: 40, high: 70 } },
+        assumptions: {
+          ...draft.assumptions,
+          people: { low: 3, high: 6 },
+          hourlyCost: { low: 40, high: 70 },
+        },
         problem: 'Three teams rebuild the same reports.',
         impact: 'Decisions wait for month-end.',
         nextStep: draft.nextStep,
@@ -1122,8 +1264,14 @@ describe('champion brief', () => {
         })
       ).status,
     ).toBe(200);
-    expect((await putRights(ctx, illustration.videoId, { status: 'illustrative' })).status).toBe(200);
-    const { share, buyer } = await shared(ctx, [cleared.videoId, illustration.videoId, unreviewed.videoId]);
+    expect((await putRights(ctx, illustration.videoId, { status: 'illustrative' })).status).toBe(
+      200,
+    );
+    const { share, buyer } = await shared(ctx, [
+      cleared.videoId,
+      illustration.videoId,
+      unreviewed.videoId,
+    ]);
 
     clock.t = START + 60_000;
     const res = await status(ctx, share.id, { status: 'released', revision: 2 });
@@ -1155,7 +1303,9 @@ describe('champion brief', () => {
     const again = (await staffGet(ctx, share.id)).brief!;
     expect(again.text).toBe(brief.text);
     expect(again.proof).toEqual([]);
-    const viewerSide = (await (await pub(ctx, 'GET', share.token, '/brief', { cookie: buyer })).json()) as {
+    const viewerSide = (await (
+      await pub(ctx, 'GET', share.token, '/brief', { cookie: buyer })
+    ).json()) as {
       brief: View;
     };
     expect(viewerSide.brief.text).toBe(brief.text);
@@ -1184,7 +1334,8 @@ describe('champion brief', () => {
     const ctx = await setup();
     const { share, buyer } = await shared(ctx);
     expect(
-      (await call(ctx.app, 'POST', `/api/shares/${share.id}/revoke`, { cookie: ctx.member.cookie })).status,
+      (await call(ctx.app, 'POST', `/api/shares/${share.id}/revoke`, { cookie: ctx.member.cookie }))
+        .status,
     ).toBe(200);
     expect((await save(ctx, share.id, { ...draft, revision: 2 })).status).toBe(409);
     expect((await status(ctx, share.id, { status: 'released', revision: 2 })).status).toBe(409);

@@ -131,15 +131,40 @@ test.describe('choosing stories', () => {
 });
 
 test.describe('the locked room', () => {
-  test('turns away an address outside the lock without sending a code', async ({ page }) => {
+  test('an address outside the lock gets the same answer as an allowed one, and no code', async ({
+    page,
+  }) => {
     await page.goto(`/s/${room.token}`);
     await expect(page.getByText(/^Limited to invited people and the organisations/)).toBeVisible();
     await page.getByLabel('Email address').fill(OUTSIDER);
+    const since = Date.now();
     await page.getByRole('button', { name: 'Send code' }).click();
-    await expect(page.getByRole('alert')).toContainText(
-      'This screening is limited to invited people',
+    await expect(page.getByRole('heading', { name: 'Enter your code' })).toBeVisible();
+    await expect(
+      page.getByText(/^If this address is allowed, we've sent a 6-digit code to/),
+    ).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+
+    // A code to an allowed address arrives; by then an outside one would have too.
+    const allowedSince = Date.now();
+    const sent = await page.request.post(`/api/public/s/${room.token}/otp/request`, {
+      data: { email: BUYER },
+      headers: { 'X-Vision-Request': '1', Origin: new URL(page.url()).origin },
+    });
+    expect(sent.status()).toBe(202);
+    await readCode(page.request, BUYER, allowedSince);
+    const outbox = await page.request.get(
+      `/api/dev/outbox?to=${encodeURIComponent(OUTSIDER)}&since=${since}`,
     );
-    await expect(page.getByRole('alert')).not.toContainText('buyer.example');
+    expect(await outbox.json()).toEqual([]);
+
+    await page.getByRole('button', { name: 'Use a different email' }).click();
+    await page.getByLabel('Email address').fill(OUTSIDER);
+    await page.getByRole('button', { name: 'Send code' }).click();
+    await page.getByLabel('Digit 1 of 6').click();
+    await page.keyboard.type('123456');
+    await expect(page.getByRole('alert')).toContainText('That code is not valid or has expired');
+    await expect(page.getByRole('alert')).not.toContainText(/limited|invited|buyer\.example/);
   });
 
   test('a buyer asks privately, staff answers from the queue, and the buyer confirms it resolved', async ({
@@ -230,7 +255,9 @@ test.describe('the locked room', () => {
       else expect(sent, `${email} after No, thanks`).toEqual([]);
 
       await page.reload();
-      await expect(page.getByRole('heading', { level: 1, name: TITLES.illustration })).toBeVisible();
+      await expect(
+        page.getByRole('heading', { level: 1, name: TITLES.illustration }),
+      ).toBeVisible();
       await expect(page.getByRole('region', { name: 'Share how you watch?' })).toHaveCount(0);
       await context.close();
     }

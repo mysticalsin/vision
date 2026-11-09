@@ -108,6 +108,9 @@ export const DOMAIN_LOCK_MAX = 20;
 /** `details.reason` on the 403 for an address the lock keeps out, so it is never confused with other refusals. */
 export const ACCESS_LIMITED = 'access_limited';
 
+/** The one answer to a viewer code request, for an allowed address and a refused one alike. */
+export const VIEWER_CODE_REQUESTED = 'If this address is allowed, a code has been sent.';
+
 /**
  * Whether `email` may verify on a link with `lock`. No lock: anyone with the link. With a lock: an exact domain
  * match (no wildcards, no subdomains), or an address the creator invited by name (an individual exception).

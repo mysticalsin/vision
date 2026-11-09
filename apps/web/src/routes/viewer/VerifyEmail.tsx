@@ -24,8 +24,9 @@ const wait = (err: unknown) => {
   return seconds === undefined ? 'in a few minutes' : `in ${formatWait(seconds)}`;
 };
 
-const LIMITED =
-  'This screening is limited to invited people. Ask the person who shared it to give this address access.';
+// Shown wherever the server refuses a verified address: it must not say why, or that a lock exists.
+const REFUSED =
+  'We could not open this screening for that address. Check the address you used, or ask the person who shared it.';
 
 function accessLimited(err: ApiError): boolean {
   return (
@@ -39,7 +40,7 @@ function requestErrorMessage(err: unknown): string {
     if (err.code === 'rate_limited')
       return `Too many codes have been requested. You can ask for another ${wait(err)}.`;
     if (err.code === 'network') return err.message;
-    if (accessLimited(err)) return LIMITED;
+    if (accessLimited(err)) return REFUSED;
   }
   return 'We could not send a code. Try again.';
 }
@@ -52,7 +53,7 @@ function verifyErrorMessage(err: unknown): string {
       return 'That code is not valid or has expired. Check it, or request a new one.';
     if (err.status === 401)
       return 'Your browser did not keep the sign-in. Allow cookies for this site, then try again.';
-    if (accessLimited(err)) return LIMITED;
+    if (accessLimited(err)) return REFUSED;
   }
   return 'We could not check that code. Try again.';
 }
@@ -166,7 +167,7 @@ function CodeStep({
     onSuccess: () => {
       restart();
       setCode('');
-      setNotice('We have sent a new code.');
+      setNotice('If this address is allowed, a new code has been sent.');
       verify.reset();
     },
   });
@@ -193,7 +194,9 @@ function CodeStep({
     >
       <div>
         <h2 className="text-2xl font-bold text-white">Enter your code</h2>
-        <p className="mt-2 text-muted-foreground">We&apos;ve sent a 6-digit code to:</p>
+        <p className="mt-2 text-muted-foreground">
+          If this address is allowed, we&apos;ve sent a 6-digit code to:
+        </p>
         <p className="mt-2 flex items-center gap-2 text-sm text-foreground">
           <MailCheck className="size-4 shrink-0 text-link" aria-hidden="true" />
           <span className="min-w-0 truncate">{email}</span>
@@ -274,7 +277,7 @@ function AccessVerify({ token, sender }: { token: string; sender: string }) {
         </p>
       </div>
       {failed ? <ErrorLine>We could not verify your email. Try again.</ErrorLine> : null}
-      {error === 'access' ? <ErrorLine>{LIMITED}</ErrorLine> : null}
+      {error === 'access' ? <ErrorLine>{REFUSED}</ErrorLine> : null}
       <Button type="submit" size="lg">
         Verify my email
       </Button>
