@@ -24,10 +24,8 @@ export type StaffSessionState =
       lastSeenAt: number;
       disabled: boolean;
     }
-  | {
-      version: typeof STAFF_SESSION_STATE_VERSION;
-      status: 'closed' | 'unrecognized';
-    };
+  | { version: typeof STAFF_SESSION_STATE_VERSION; status: 'closed' }
+  | { version: typeof STAFF_SESSION_STATE_VERSION; status: 'unrecognized' };
 
 export type StaffSessionEvent = { type: 'resolve'; now: number } | { type: 'revoke' };
 

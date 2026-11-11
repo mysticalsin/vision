@@ -13,9 +13,14 @@ import {
   sql,
   type SQL,
 } from 'drizzle-orm';
+import { planStaffAccountChange, type TransitionLog } from '@vision/core';
 import type { Db } from '../client.js';
 import { auditLog, sessions, shares, users } from '../schema.js';
 import { auditInsertIf, type AuditEntry } from './audit.js';
+
+const accountLog: TransitionLog = (event, data) => {
+  console.warn(event, data);
+};
 
 export async function listUsers(db: Db, f: { limit: number; cursor?: { at: number; id: string } }) {
   const rows = await db
@@ -72,19 +77,26 @@ export async function changeUser(
   if (change.disabled !== undefined)
     set.disabledAt = change.disabled ? (target.disabledAt ?? at) : null;
 
-  const wasActiveAdmin = target.role === 'admin' && target.disabledAt === null;
-  const stillActiveAdmin =
-    (change.role ?? target.role) === 'admin' &&
-    (change.disabled === undefined ? target.disabledAt === null : !change.disabled);
-  const needsAnotherAdmin: SQL | undefined =
-    wasActiveAdmin && !stillActiveAdmin
-      ? sql`EXISTS (SELECT 1 FROM users other WHERE other.role = 'admin' AND other.disabled_at IS NULL AND other.id <> ${target.id})`
-      : undefined;
+  const plan = planStaffAccountChange({ role: target.role, disabledAt: target.disabledAt }, change);
+  if (!plan.ok) {
+    accountLog('state.illegal', {
+      machine: plan.rejected.machine,
+      from: plan.rejected.from,
+      event: plan.rejected.event,
+      reason: plan.rejected.reason,
+    });
+    return 'last_admin';
+  }
+  // The predicate stays inside the UPDATE. Two admins demoting each other still cannot both pass.
+  const needsAnotherAdmin: SQL | undefined = plan.requiresAnotherAdmin
+    ? sql`EXISTS (SELECT 1 FROM users other WHERE other.role = 'admin' AND other.disabled_at IS NULL AND other.id <> ${target.id})`
+    : undefined;
+  const disabling = plan.effects.includes('deleteSessions');
 
   // The audit rows and the session cleanup carry the same rule as the UPDATE (which only touches `target`, so
   // the rule reads the same before and after it): they exist only if the change applies.
   const precondition = sql`EXISTS (SELECT 1 FROM users WHERE id = ${target.id}) AND ${needsAnotherAdmin ?? sql`1 = 1`}`;
-  const liveShares = change.disabled
+  const liveShares = disabling
     ? await db
         .select({ id: shares.id })
         .from(shares)
@@ -96,7 +108,7 @@ export async function changeUser(
       .set(set)
       .where(and(eq(users.id, target.id), needsAnotherAdmin))
       .returning({ id: users.id }),
-    ...(change.disabled
+    ...(disabling
       ? [db.delete(sessions).where(and(eq(sessions.userId, target.id), precondition))]
       : []),
     ...audits.map((a) => auditInsertIf(db, a, precondition)),
@@ -109,7 +121,7 @@ export async function changeUser(
         sql`${precondition} AND EXISTS (SELECT 1 FROM shares WHERE id = ${id} AND revoked_at IS NULL)`,
       ),
     ),
-    ...(change.disabled
+    ...(disabling
       ? [
           db
             .update(shares)

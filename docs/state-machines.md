@@ -1,6 +1,6 @@
 # State machines in Vision
 
-Last reviewed: 2026-11-11, staff session. The first inventory commit is `3ae37c94c40dce60db76415e51d985eb1e71f877`. Low and Medium rows are fixed. High row 2 is a reducer. The other High rows are not.
+Last reviewed: 2026-11-11, staff account. The first inventory commit is `3ae37c94c40dce60db76415e51d985eb1e71f877`. Low and Medium rows are fixed. High rows 2 and 21 are reducers. The other High rows are not.
 
 Standard: Implicit state machine standard v1 (2026-11-11). No new dependency. High rows are not changed in this pass: auth/OTP/session, consent and analytics gating, and anything that grants or refuses access (including the domain lock and the uniform-202 code-request answer) stay as they are until this inventory is reviewed.
 
@@ -30,7 +30,7 @@ Risk words: **High**, **Medium**, **Low**. A row is High when it decides who may
 | 18 | Data-view phase | `packages/core/src/data-view.ts`, `apps/web/src/routes/admin/analytics.tsx` | FIXED | Medium | Borderline. Analytics takes its page phase from the reducer. A zero window stays success. A failure with no payload is error. Other screens are not switched. Consent (row 4) is not this machine. Left as a machine. |
 | 19 | Playback watch-time tracker | `packages/core/src/playback-state.ts`, `apps/web/src/components/player/events.ts`, `apps/web/src/components/player/VisionPlayer.tsx` | FIXED | Medium | `playing` while already playing does not emit a second play. `end` counts `complete` once. `stop` and `destroy` clamp a bad position and still stop the clock. `waiting` calls `stopped()` (`VisionPlayer.tsx:157`). A later stop reports the playhead if it has moved and adds no watch time for that gap. The player passes a logger. Whether an event is sent is still row 4. |
 | 20 | Video element snapshot | `apps/web/src/components/player/use-video-state.ts:18` | NOT A MACHINE | Low | `paused`, `ended` and `buffering` are read off the `<video>` element. `buffering` is derived (`!paused && !ended && readyState < 3`). The element is the source of truth; there is no second lifecycle to guard. |
-| 21 | Staff account lifecycle | `packages/db/src/repos/admin-users.ts` `changeUser` :62, `apps/api/src/routes/auth.ts` :51, :147, :170, `apps/api/src/routes/playback.ts` `authorizeSubject` :50 | LATER | High | Role and `disabledAt`. The last-admin guard is inside the update. Disable deletes sessions and revokes shares. Re-enable does not restore shares. Open question: is that intended? |
+| 21 | Staff account lifecycle | `packages/core/src/staff-account.ts`, `packages/db/src/repos/admin-users.ts` `changeUser` | FIXED | High | Role and `disabledAt`. The table decides the change. The last-admin predicate stays inside the UPDATE. Disable deletes sessions and revokes shares. Re-enable does not restore them. Sign-in and playback checks are unchanged. |
 | 22 | Server upload session | `apps/api/src/routes/admin-uploads.ts` :167, :301, `packages/db/src/repos/uploads.ts` `claimCompletion` :54, `releaseCompletion` :64, `packages/core/src/retention.ts` `listAbandonedUploads` :75 | LATER | Medium | `completedAt` is both the completion claim and the done mark. A crash between claim and release leaves the session stuck, and the purge only lists rows whose `completedAt` is unset. Not fixed this round: a separate claim column is a schema change across retention, delete and part writes. |
 | 23 | Server playback grant authorisation | `apps/api/src/routes/playback.ts` `authorizeSubject` :50, `authorizeManifest` :71, segment route :139 | NOT A MACHINE | High | Who may watch. Not a lifecycle. A native grant lasts the video's length plus 30 minutes (`NATIVE_GRANT_SLACK_SECONDS`, `packages/core/src/playback-grant.ts:104`), capped at 4 hours (`NATIVE_GRANT_MAX_SECONDS`, `:106`) by `nativeGrantTtlSeconds` (`:109`). The default browser grant is 300s (`apps/api/src/config.ts:17`, `apps/api/wrangler.jsonc:73`). The segment route calls `grantOf` (`playback.ts:140`), which only calls `verifyGrant` (`:34`), never `authorizeSubject`. A revoked share or a disabled staff member keeps fetching segments until the grant expires, up to 4 hours for native. Behaviour unchanged. |
 | 24 | Privacy erase | `apps/api/src/routes/admin-privacy.ts:36` | NOT A MACHINE | Low | One atomic batch. No lifecycle to guard. |
@@ -830,9 +830,43 @@ None.
 
 ## Staff account lifecycle
 
-Not implemented (High, LATER). `changeUser` sets `role` and `disabledAt`. Demoting or disabling the last active admin is refused inside the update. Disable deletes that user's sessions and revokes their live shares. Re-enable does not restore those shares. Open question: is that intended?
+- Purpose: an admin changes a staff member's role or whether the account is enabled.
+- Code: `packages/core/src/staff-account.ts`. `changeUser` asks the table, then runs the same batch as before.
+- Persisted: yes, `users.role` and `users.disabled_at`. No version column. The loader accepts those two columns.
 
-Checked again at sign-in (`auth.ts` `maySignIn` :51, OTP verify :147, admin link :170) and at playback (`authorizeSubject` :50).
+### States
+
+| State | Meaning |
+|---|---|
+| active_admin | Active admin. Counts toward the last-admin rule |
+| active_member | Active member |
+| disabled_admin | Disabled. Does not count as an admin |
+| disabled_member | Disabled member |
+| unrecognized | Unknown role. Not written |
+
+### Events
+
+| Event | Source |
+|---|---|
+| change | `PATCH /api/admin/users/:id`, with an optional role and an optional disabled flag |
+
+One request can set both. That is one event, not two steps. A member who is made an admin and disabled in the same request was not an active admin at the start, so the last-admin rule does not apply.
+
+### Transitions
+
+Disabling (the flag is true) effects are `deleteSessions` and `revokeShares`. Enabling, and a role change on its own, have no effects. Enabling does not restore revoked screenings.
+
+Leaving `active_admin` (demote, disable, or both) is rejected when `anotherActiveAdmin` is false. The writer does not decide that fact with an earlier read. It puts the same predicate in the UPDATE: another user with `role = admin` and `disabled_at` null. Two demotions at once still cannot both succeed.
+
+A disabled admin does not count, so demoting one does not need another active admin.
+
+### Checks that are not this table
+
+Sign-in still refuses a disabled account at `auth.ts` `maySignIn` (`:51`), OTP verify (`:147`) and the admin link (`:170`). Playback `authorizeSubject` (`:50`) refuses a disabled user and, for a viewer, a share that is not active. `playback.ts:35` is the grant parameter. `playback.ts:66` is the end of `authorizeSubject`. The role check on playback is `authorizeAdminPreview` (`:85`): a preview needs an active admin. Those checks are unchanged.
+
+### Platform / flag differences
+
+None. You cannot disable your own account. That refusal stays in the route, before this table.
 
 ## Server upload session
 
@@ -858,9 +892,9 @@ Not a machine. `POST /api/admin/privacy/erase` runs one batch and returns. Staff
 
 ## Approved High order
 
-Step 1's session half is done. Do not start steps 2–9.
+Step 1 is done. Do not start steps 2–9.
 
-1. Staff session (row 2) is done. The staff account lifecycle (row 21) is not started in this commit.
+1. Staff session (row 2) and the staff account lifecycle (row 21) are done.
 2. OTP (row 1). `consume` (`otp-store.ts:58`) does not re-check expiry, and the attempt write and the consume write are separate.
 3. Viewer session (row 3), then the domain lock (row 6).
 4. Server grant (row 23), then client refresh (row 11).
@@ -872,7 +906,7 @@ Step 1's session half is done. Do not start steps 2–9.
 
 ## Known gaps (inventory)
 
-- High rows 1, 3, 4, 6, 7, 9–11 and 21 are not implemented. Row 2 is a reducer. Row 8 and row 23 are not machines.
+- High rows 1, 3, 4, 6, 7, 9–11 are not implemented. Rows 2 and 21 are reducers. Row 8 and row 23 are not machines.
 - Row 12 does not take over the publish batch's `ready` assignment (row 9). `markReady` remains a second writer of `videos.status`.
 - Row 14's phase is not stored. `UploadItem.state` mirrors it. Dismiss removes a card; it is not a transition. The server's part retry and the 401/403/408/429 resume-record rule are unchanged. The queue cap stays `MAX_ACTIVE_FILES`.
 - Row 18's first consumer is the analytics page. Screens that treat "no payload" as an error (`video-edit.tsx:413`) are a different guard and stay on their current branch unless the commit switches them with that guard named.

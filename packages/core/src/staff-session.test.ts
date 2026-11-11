@@ -15,8 +15,10 @@ import {
 const AT = 1_700_000_000_000;
 
 function live(
-  over: Partial<Extract<StaffSessionState, { status: 'live' }>> = {},
-): StaffSessionState {
+  over: Partial<
+    Pick<Extract<StaffSessionState, { status: 'live' }>, 'expiresAt' | 'lastSeenAt' | 'disabled'>
+  > = {},
+): Extract<StaffSessionState, { status: 'live' }> {
   return {
     version: 1,
     status: 'live',

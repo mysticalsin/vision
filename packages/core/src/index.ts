@@ -41,4 +41,5 @@ export * from './question-state.js';
 export * from './media-poll.js';
 export * from './version-status.js';
 export * from './staff-session.js';
+export * from './staff-account.js';
 export * from './upload-state.js';
