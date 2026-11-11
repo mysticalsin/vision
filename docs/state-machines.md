@@ -1,6 +1,6 @@
 # State machines in Vision
 
-Last reviewed: 2026-11-11, round 3. The first inventory commit is `3ae37c94c40dce60db76415e51d985eb1e71f877`. Low and Medium rows are fixed. High rows are not: no High reducer is implemented.
+Last reviewed: 2026-11-11, staff session. The first inventory commit is `3ae37c94c40dce60db76415e51d985eb1e71f877`. Low and Medium rows are fixed. High row 2 is a reducer. The other High rows are not.
 
 Standard: Implicit state machine standard v1 (2026-11-11). No new dependency. High rows are not changed in this pass: auth/OTP/session, consent and analytics gating, and anything that grants or refuses access (including the domain lock and the uniform-202 code-request answer) stay as they are until this inventory is reviewed.
 
@@ -11,7 +11,7 @@ Risk words: **High**, **Medium**, **Low**. A row is High when it decides who may
 | # | Machine | Location | Status | Risk | Notes |
 |---|---|---|---|---|---|
 | 1 | OTP challenge | `packages/core/src/otp.ts:51`, `packages/core/src/otp.ts:80`, `packages/db/src/otp-store.ts:31` | LATER | High | Auth. Issue, verify, expiry and lockout. `attempts`, `expiresAt` and `consumedAt` are written by separate store calls. Verify increments the attempt before comparing the code (`otp.ts:91`). HTTP callers must keep collapsing `invalid` / `expired` / `locked` into one external error. |
-| 2 | Staff session | `packages/core/src/sessions.ts:39`, `packages/core/src/sessions.ts:64` | LATER | High | Auth. Create, idle timeout (`SESSION_IDLE_MS`), absolute timeout (`expiresAt`), touch interval and revoke are ordered checks inside `resolveSession`, plus a delete on death. |
+| 2 | Staff session | `packages/core/src/staff-session.ts`, `packages/core/src/sessions.ts` | FIXED | High | Auth. A read asks the table. Absolute expiry, eight hours idle, or a disabled account deletes the row. A live read touches at most every five minutes. An unknown or malformed cookie never loads a state. Sign-out still deletes by hash, with no read. |
 | 3 | Viewer session | `packages/db/src/repos/viewers.ts` `createSession` :121, `findSession` :138, `apps/api/src/routes/public-share.ts:191` | LATER | High | Auth. The cookie holds several screenings; each session expires on its own. `findSession` resolving a hash to a share is what lets a viewer open the reel. |
 | 4 | Viewer analytics consent | `packages/core/src/rooms.ts:145`, `apps/web/src/lib/viewer.ts:52`, `apps/web/src/routes/viewer/ScreeningRoom.tsx:199` | LATER | High | Consent and analytics gating. `analyticsAllowed` records optional watch events only when the current policy was allowed. No receipt, a refusal, or an older policy version fail closed. `analyticsOn` repeats the client half. The room returns before `sendViewerEvent` when this is off. |
 | 5 | Cookie banner | `apps/web/src/components/viewer/PrivacyNotice.tsx:113` | NOT A MACHINE | Low | The notice states both cookies are strictly necessary and that there is no tracking cookie and no banner. There is no banner lifecycle. Optional watch analytics are row 4. |
@@ -70,33 +70,43 @@ Not specified. High: do not change until this inventory is reviewed. Anything a 
 ## Staff session
 
 - Purpose: a staff cookie from sign-in until idle timeout, absolute expiry, disable or sign-out.
-- Code: not extracted (LATER). Today: `packages/core/src/sessions.ts`.
-- Persisted: yes, `sessions` (`expires_at`, `last_seen_at`). No version column.
+- Code: `packages/core/src/staff-session.ts`. `resolveSession` loads the row and performs the effect. `createSession` and `revokeSession` are unchanged.
+- Persisted: yes, `sessions` (`expires_at`, `last_seen_at`). No version column. The loader accepts that legacy row. The user row's `disabled_at` is read on every resolve, not stored on the session.
 
 ### States
 
 | State | Data carried | Meaning |
 |---|---|---|
-| active | expiresAt, lastSeenAt, user | Cookie resolves to the user |
-| idle | lastSeenAt older than 8h | Deleted on the next read |
-| absolute | expiresAt reached | Deleted on the next read |
-| revoked | row gone | Sign-out or an invalid read |
+| live | expiresAt, lastSeenAt, disabled | Cookie resolves to the user |
+| closed | none | The read asked for a delete, or this was a revoke |
+| unrecognized | none | A bad row. Left as stored. Not deleted |
+
+Idle and absolute expiry are not stored states. They are guards on `resolve` from `live`.
 
 ### Events
 
 | Event | Source |
 |---|---|
-| create | Sign-in |
-| read | Each authenticated request |
-| revoke | Sign-out |
+| resolve | Each authenticated request (`resolveSession`) |
+| revoke | The table's name for a delete. Sign-out still deletes by hash and does not load a row |
+
+Create stays outside the table. It inserts a live row. A malformed cookie and an unknown hash return before the table, because there is no row.
 
 ### Transitions
 
-Not specified (High, LATER).
+| From | Event | Guard | To | Effect |
+|---|---|---|---|---|
+| live | resolve | now ≥ expiresAt, or idle ≥ 8h, or disabled | closed | delete |
+| live | resolve | since last seen ≥ 5 min, and not dead | live | touch, lastSeenAt = now |
+| live | resolve | otherwise | live | none |
+| live | revoke | | closed | delete |
+| closed | resolve | | closed | none |
+| closed | revoke | | closed | delete |
+| unrecognized | any | | unrecognized | rejected, logged |
 
 ### Platform / flag differences
 
-None in the session row itself. Cloudflare Access versus Vision OTP is row 1 / row 6.
+None in the session row itself. Cloudflare Access versus Vision OTP is row 1 / row 6. The idle, absolute and touch bounds are the same constants as before.
 
 ## Viewer session
 
@@ -848,9 +858,9 @@ Not a machine. `POST /api/admin/privacy/erase` runs one batch and returns. Staff
 
 ## Approved High order
 
-Do not start these until this order is the one in use. Each item is still LATER.
+Step 1's session half is done. Do not start steps 2–9.
 
-1. Staff session (row 2) and the staff account lifecycle (row 21).
+1. Staff session (row 2) is done. The staff account lifecycle (row 21) is not started in this commit.
 2. OTP (row 1). `consume` (`otp-store.ts:58`) does not re-check expiry, and the attempt write and the consume write are separate.
 3. Viewer session (row 3), then the domain lock (row 6).
 4. Server grant (row 23), then client refresh (row 11).
@@ -862,7 +872,7 @@ Do not start these until this order is the one in use. Each item is still LATER.
 
 ## Known gaps (inventory)
 
-- High rows 1–4, 6, 7, 9–11 and 21 are not implemented. No High reducer. Row 8 and row 23 are not machines.
+- High rows 1, 3, 4, 6, 7, 9–11 and 21 are not implemented. Row 2 is a reducer. Row 8 and row 23 are not machines.
 - Row 12 does not take over the publish batch's `ready` assignment (row 9). `markReady` remains a second writer of `videos.status`.
 - Row 14's phase is not stored. `UploadItem.state` mirrors it. Dismiss removes a card; it is not a transition. The server's part retry and the 401/403/408/429 resume-record rule are unchanged. The queue cap stays `MAX_ACTIVE_FILES`.
 - Row 18's first consumer is the analytics page. Screens that treat "no payload" as an error (`video-edit.tsx:413`) are a different guard and stay on their current branch unless the commit switches them with that guard named.

@@ -1,13 +1,13 @@
 import { BASE64URL_256BIT, hmacSha256Hex, randomToken } from './crypto.js';
 import type { Role } from './authz.js';
 import type { Clock, SessionStore } from './ports.js';
+import { SESSION_ABSOLUTE_MS, loadStaffSession, transitionStaffSession } from './staff-session.js';
 
-/** Signed out after this long without a request. */
-export const SESSION_IDLE_MS = 8 * 60 * 60 * 1000;
-/** Signed out this long after sign-in, however active. */
-export const SESSION_ABSOLUTE_MS = 7 * 24 * 60 * 60 * 1000;
-/** `last_seen_at` is written at most this often, so reads do not become writes. */
-export const SESSION_TOUCH_INTERVAL_MS = 5 * 60 * 1000;
+export {
+  SESSION_ABSOLUTE_MS,
+  SESSION_IDLE_MS,
+  SESSION_TOUCH_INTERVAL_MS,
+} from './staff-session.js';
 
 const USER_AGENT_MAX = 256;
 
@@ -72,16 +72,20 @@ export async function resolveSession(
 
   const { session, user } = found;
   const now = deps.clock.now();
-  const dead =
-    now >= session.expiresAt ||
-    now - session.lastSeenAt >= SESSION_IDLE_MS ||
-    user.disabledAt !== null;
-  if (dead) {
-    await deps.store.delete(idHash);
+  const decision = transitionStaffSession(
+    loadStaffSession({
+      expiresAt: session.expiresAt,
+      lastSeenAt: session.lastSeenAt,
+      disabledAt: user.disabledAt,
+    }),
+    { type: 'resolve', now },
+  );
+  // A stored row is a legacy shape this loader accepts. An unrecognised row is not deleted.
+  if (!decision.ok || decision.effects.includes('delete')) {
+    if (decision.ok) await deps.store.delete(idHash);
     return null;
   }
-
-  if (now - session.lastSeenAt >= SESSION_TOUCH_INTERVAL_MS) await deps.store.touch(idHash, now);
+  if (decision.effects.includes('touch')) await deps.store.touch(idHash, now);
   return { user: { id: user.id, email: user.email, name: user.name, role: user.role } };
 }
 
