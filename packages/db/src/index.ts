@@ -7,6 +7,7 @@ export { createOtpStore } from './otp-store.js';
 export { createRateLimiter } from './rate-limiter.js';
 export { createSessionStore } from './session-store.js';
 export { createRetentionStore } from './retention-store.js';
+export { createQuestionPurgeStore } from './question-retention-store.js';
 export { recordAudit, type AuditEntry } from './repos/audit.js';
 
 export * as adminVideos from './repos/admin-videos.js';

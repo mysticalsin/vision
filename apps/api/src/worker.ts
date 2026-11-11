@@ -11,13 +11,22 @@ import {
   VectorizeSearchIndex,
   WorkersAi,
 } from '@vision/cf';
-import type { Ai, Clock, MediaJobs, PipelineDeps, SearchIndex, Storage } from '@vision/core';
+import {
+  runQuestionPurge,
+  type Ai,
+  type Clock,
+  type MediaJobs,
+  type PipelineDeps,
+  type SearchIndex,
+  type Storage,
+} from '@vision/core';
 import {
   createDb,
   createOtpStore,
   createPipelineStore,
-  createRetentionStore,
+  createQuestionPurgeStore,
   createRateLimiter,
+  createRetentionStore,
   createSessionStore,
 } from '@vision/db';
 import type { Hono } from 'hono';
@@ -125,18 +134,36 @@ export default {
   fetch: (request, env, ctx) =>
     httpsRedirect(request, env.ENVIRONMENT) ?? appFor(env).fetch(request, env, ctx),
 
-  // Daily cron (wrangler.jsonc): purges data past retention. The run outlives the handler via waitUntil.
+  // Daily cron (wrangler.jsonc): purges data past retention, including buyer questions. The run outlives the handler via waitUntil.
   scheduled: (_controller, env, ctx) => {
     const { db, clock, storage } = createPlatform(env);
+    const now = clock.now();
     ctx.waitUntil(
-      runScheduled(
-        {
-          store: createRetentionStore(db),
-          storage,
-          log: (event, data) => console.log(event, JSON.stringify(data)),
-        },
-        clock,
-      ),
+      (async () => {
+        const retention = runScheduled(
+          {
+            store: createRetentionStore(db),
+            storage,
+            log: (event, data) => console.log(event, JSON.stringify(data)),
+          },
+          { now: () => now },
+        );
+        const questions = runQuestionPurge(createQuestionPurgeStore(db), now)
+          .then((result) => {
+            console.log('questions.purge', JSON.stringify(result));
+            return result;
+          })
+          .catch((err: unknown) => {
+            console.log(
+              'questions.purge_failed',
+              JSON.stringify({ error: err instanceof Error ? err.name : typeof err }),
+            );
+            throw err;
+          });
+        const [kept, purged] = await Promise.allSettled([retention, questions]);
+        if (kept.status === 'rejected') throw kept.reason;
+        if (purged.status === 'rejected') throw purged.reason;
+      })(),
     );
   },
 } satisfies ExportedHandler<Env>;
