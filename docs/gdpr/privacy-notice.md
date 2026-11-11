@@ -38,7 +38,7 @@ The person who shared the screening, and the Mantu staff who run Vision. Cloudfl
 
 ### How long we keep it
 
-Viewing activity is deleted after 24 months. Sign-in codes are deleted after 24 hours. Cloudflare keeps its own sign-in log for as long as its own schedule says, which we do not control; ask us if you want it erased. Your session ends when the screening does, or after 7 days.
+Viewing activity is deleted after 24 months. Questions and answers are kept for 90 days. Sign-in codes are deleted after 24 hours. Cloudflare keeps its own sign-in log for as long as its own schedule says, which we do not control; ask us if you want it erased. Your session ends when the screening does, or after 7 days.
 
 ### Cookies
 

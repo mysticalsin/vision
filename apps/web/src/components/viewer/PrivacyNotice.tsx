@@ -87,9 +87,9 @@ export function PrivacyNoticeFull({ contact }: { contact: string | null }) {
           so that we can protect access to the videos: codes sent to your email, limits on repeated
           attempts, and spotting misuse. Viewing activity is recorded on your permission, which you
           give or refuse in the screening; protecting access relies on our legitimate interest in
-          sharing work securely with business contacts. If the sender switched the
-          watermark on, your email address also appears faintly over the picture, so a leaked
-          recording can be traced.
+          sharing work securely with business contacts. If the sender switched the watermark on,
+          your email address also appears faintly over the picture, so a leaked recording can be
+          traced.
         </p>
       </Section>
       <Section title="Who sees it">
@@ -103,11 +103,10 @@ export function PrivacyNoticeFull({ contact }: { contact: string | null }) {
       </Section>
       <Section title="How long we keep it">
         <p className={body}>
-          Viewing activity is deleted after {RETENTION}. Questions and answers are kept with the
-          screening until you ask us to delete them. Sign-in codes are deleted after 24 hours.
-          Cloudflare keeps its own sign-in log for as long as its own schedule says, which we do not
-          control; ask us if you want it erased. Your session ends when the screening does, or after
-          7 days.
+          Viewing activity is deleted after {RETENTION}. Questions and answers are kept for 90 days.
+          Sign-in codes are deleted after 24 hours. Cloudflare keeps its own sign-in log for as long
+          as its own schedule says, which we do not control; ask us if you want it erased. Your
+          session ends when the screening does, or after 7 days.
         </p>
       </Section>
       <Section title="Cookies">

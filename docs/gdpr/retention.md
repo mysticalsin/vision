@@ -5,7 +5,7 @@ What Vision deletes, when, and how. Source of truth: `packages/core/src/retentio
 ## How it runs
 
 - A cron trigger runs the job daily at **03:00 UTC** (`"crons": ["0 3 * * *"]` in `apps/api/wrangler.jsonc`). It does not run in the `dev` and `e2e` environments.
-- Each job works in batches of **500 rows**, up to **80 batches per job per run** (40,000 rows). There are 11 jobs of that kind, so a run stays under 900 D1 statements (the upload purge below adds at most 8). A bigger backlog drains over the following days. The cap keeps a run under D1's per-invocation statement limit.
+- Each job works in batches of **500 rows**, up to **80 batches per job per run** (40,000 rows). There are 11 jobs of that kind, so a run stays under 900 D1 statements (the upload purge below adds at most 8, 889 in all). Buyer questions are a separate module on this same cron: at most 9 more deletes and one audit insert. A bigger backlog drains over the following days. The cap keeps a run under D1's per-invocation statement limit.
 - A failing table is logged by name (`retention.failed`, with the error class only) and skipped. The others still run. The run then fails so the cron history shows it. The next run retries.
 - Logs carry table names and counts, never row content (`retention.done`).
 - Check it: `cd apps/api && npx wrangler tail vision --search retention`.
@@ -26,6 +26,7 @@ What Vision deletes, when, and how. Source of truth: `packages/core/src/retentio
 | Invited addresses (`share_recipients`) | Same rule: the screening ended more than `retentionMonths` ago. Deleted. | **24 months** after the screening ended |
 | Viewer sessions of ended screenings (`viewer_sessions`) | Same rule. (Sessions normally die within 7 days; this also removes sessions of a screening that was revoked.) | **24 months** after the screening ended |
 | Abandoned uploads (`uploads`): the row, with the file name, and its R2 multipart upload | Started more than 7 days ago and never completed. The Worker aborts the R2 upload first (a failure there does not keep the row), then deletes the row. At most 100 per run. Completed uploads are not touched: their file name belongs to a video. | 7 days |
+| Buyer questions (`share_questions`): the question and its answer | `created_at` is more than 90 days ago, by exact milliseconds. Answering or resolving a question does not extend that. At most 4,500 rows per run. | **90 days** |
 
 ### The retention setting
 
@@ -39,6 +40,7 @@ The purge is not undone. If a screening that ended more than the retention perio
 
 - **Aggregate totals** (`view_stats`: opens, plays, watch time, furthest point, completion per viewer per video) are kept when events are deleted and when the viewer is anonymised. Totals carry no timeline and, after anonymisation, no address. The screening's headline numbers do not change.
 - Screenings, their items, and the library itself.
+- Audit rows for `share.question_answer`. They store the question id and no question or answer text, so the purge leaves them. The purge's own row, `questions.purge`, stores the count of rows deleted and nothing else.
 
 ## Not purged by the daily job
 
