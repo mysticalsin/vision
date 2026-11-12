@@ -896,7 +896,7 @@ describe('HLS manifests', () => {
     expect((await play(ctx, `/api/play/${body.grant}/720p/index.m3u8`)).status).toBe(403);
   });
 
-  it('characterization: disabling the user closes the manifest and leaves the current segment', async () => {
+  it('disabling the user closes the manifest and the current segment', async () => {
     const ctx = await setup();
     const v = await seedVideo(ctx);
     const { body } = await grantFor(ctx, v.videoId);
@@ -908,7 +908,7 @@ describe('HLS manifests', () => {
       .bind(START, ctx.member.user.id)
       .run();
     expect((await play(ctx, master)).status).toBe(403);
-    expect((await play(ctx, segment)).status).toBe(200);
+    expect((await play(ctx, segment)).status).toBe(403);
   });
 
   it('characterization: a viewer grant with no screening is refused', async () => {

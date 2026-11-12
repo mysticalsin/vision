@@ -10,6 +10,7 @@ import { adminVideos, library, users, viewers } from '@vision/db';
 import { Hono, type Context } from 'hono';
 import type { AppDeps } from '../deps.js';
 import { resolveRange } from '../http-range.js';
+import { assertPlaybackSubject } from '../segment-access.js';
 import type { AppEnv } from '../types.js';
 
 const RENDITION = /^\d{3,4}p$/;
@@ -23,8 +24,7 @@ const hlsBase = (claims: GrantClaims) =>
 /**
  * HLS playback through the Worker. Authentication is the grant in the URL alone (no cookie), so staff and the
  * external viewers of Screenings use the same routes. Manifests re-check the database on every fetch (they are
- * fetched once per grant refresh, so revoking access takes effect within one grant lifetime); segments, the hot
- * path, check only the signature and expiry.
+ * fetched once per grant refresh). Segments re-check the same subject with one D1 read before the file is opened.
  */
 export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -44,8 +44,7 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
    * Who may keep playing. User grants need a user who still exists and is not disabled. Viewer grants need their
    * Screening to be live (it exists, is not revoked, has not expired) and still to list this video, and the viewer
    * to belong to it; the published-version check is `authorizeManifest`'s. A viewer grant without a share is
-   * never honoured. Segments are not checked here: after a revoke or expiry, playback already under way ends
-   * when the grant expires (at most `PLAYBACK_GRANT_TTL_SECONDS`, 5 minutes by default; longer for native HLS).
+   * never honoured. Segments call `assertPlaybackSubject` with this same rule before the file is read.
    */
   async function authorizeSubject(claims: GrantClaims): Promise<void> {
     const [kind, subjectId] = claims.sub.split(':');
@@ -144,6 +143,7 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
     if (!RENDITION.test(rendition) || !SEGMENT.test(segment)) {
       throw new AppError('validation', 'Invalid segment path');
     }
+    await assertPlaybackSubject(db, clock.now(), claims);
     const key = `${hlsBase(claims)}${rendition}/${segment}`;
     const headers = {
       'Content-Type': 'video/mp2t',
