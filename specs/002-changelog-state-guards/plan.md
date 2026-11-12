@@ -109,7 +109,8 @@ apps/api/src/routes/playback.ts
 apps/api/src/routes/admin-uploads.ts
 apps/api/test/segment-access.test.ts
 apps/api/test/library.test.ts
-packages/db/migrations/0007_upload_claim.sql
+packages/db/migrations/0008_upload_claim.sql
+packages/db/migrations/0009_pending_upload_abort.sql
 packages/db/src/schema.ts
 packages/db/src/repos/uploads.ts
 packages/db/src/retention-store.ts
@@ -128,7 +129,7 @@ packages/db/test/otp-store.test.ts
 
 - `apps/api/src/routes/playback.ts` is also edited by pull request 8. That branch calls `authorizeManifest` in the segment handler and sets `Cache-Control: private, no-store`. This branch calls `assertPlaybackSubject` in that handler and from `authorizeManifest`, and does not change the cache header. The copied subject check is gone. Landing order is pull request 9, then 8, then this one, so the rebase keeps `authorizeManifest` on the segment route and `private, no-store`.
 - `apps/api/test/library.test.ts` is also edited by pull request 8. This branch changes one assertion: after a staff account is disabled, the current segment is forbidden. Pull request 8 changes that same assertion, plus the cache-header expectations and the archived-video segment test.
-- `packages/db/src/schema.ts`, `packages/db/migrations/meta/_journal.json`, and `packages/db/src/retention-store.ts` are also edited by pull request 9 (migration `0006_problem_room`). This branch adds migration `0007_upload_claim`. The journal on this branch has no `0006` entry; that number belongs to pull request 9. Tests and Wrangler apply `*.sql` by filename, so `0006_problem_room` and `0007_upload_claim` apply in that order when both files are present, and `0007` applies after `0005` when it is the only extra file. The two statements touch different tables.
+- `packages/db/src/schema.ts`, `packages/db/migrations/meta/_journal.json`, and `packages/db/src/retention-store.ts` are also edited by pull request 9 (`0006_problem_room` and `0007_synthetic_origin`). This branch adds `0008_upload_claim` and `0009_pending_upload_abort`. Until this branch is rebased onto pull request 9, `0006` and `0007` are absent. Tests and Wrangler apply `*.sql` by filename, so a missing number is skipped. When all four files are present they run `0006`, `0007`, `0008`, then `0009`. When only this branch is present, `0008` and `0009` run after `0005`. The statements touch different tables. Apply `0008` and `0009` to production before this code deploys.
 - `deleteAbandonedUploads` gains the clock it uses to judge the lease and returns the ids it removed. Pull request 9 rewrites `purgeAbandonedUploads` in `packages/core/src/retention.ts` and the same call. This branch adds the clock argument, deletes first, and aborts only the returned ids (`retention.ts` delete, then abort). That branch still aborts every listed upload before the delete. On the rebase, keep this branch's order. The purge test fails if an abort is recorded before the delete.
 
 ## Phase 0 and Phase 1

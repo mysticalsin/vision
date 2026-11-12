@@ -10,7 +10,7 @@ Pending. Not released.
 - [PR #7](https://github.com/mysticalsin/vision/pull/7) — withdraw watch-analytics consent
 - [PR #8](https://github.com/mysticalsin/vision/pull/8) — defects from the review of `df6f62c4`
 - [PR #9](https://github.com/mysticalsin/vision/pull/9) — Spec Kit pilot and the buyer-experience work
-- [PR #10](https://github.com/mysticalsin/vision/pull/10) — changelog, and guards for segment playback, upload completion, and sign-in expiry
+- [PR #10](https://github.com/mysticalsin/vision/pull/10) — changelog, and guards for segment playback, upload completion, and sign-in expiry. Apply `0008_upload_claim` and `0009_pending_upload_abort` before that code deploys.
 
 ## [df6f62c4] - 2026-11-12
 

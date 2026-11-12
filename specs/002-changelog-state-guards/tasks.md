@@ -38,7 +38,7 @@
 **Independent test**: `npm test -w @vision/db -- test/uploads.test.ts`
 
 - [x] T008 [US3] Add a failing test in `packages/db/test/uploads.test.ts`: a second claim after 15 minutes succeeds, and an old unfinished claim is listed for purge. Commit it red.
-- [x] T009 [US3] Add `claimed_at` in `packages/db/src/schema.ts` and the upload-claim migration. Compare-and-set the lease in `packages/db/src/repos/uploads.ts`. Finish only on that lease from `apps/api/src/routes/admin-uploads.ts`. Teach `packages/db/src/retention-store.ts` to list an expired lease. Commit it green. The migration file is `0007_upload_claim.sql` after T017.
+- [x] T009 [US3] Add `claimed_at` in `packages/db/src/schema.ts` and the upload-claim migration. Compare-and-set the lease in `packages/db/src/repos/uploads.ts`. Finish only on that lease from `apps/api/src/routes/admin-uploads.ts`. Teach `packages/db/src/retention-store.ts` to list an expired lease. Commit it green. The migration file is `0008_upload_claim.sql` after T037.
 
 ## Phase 5b: Sentinel follow-up on the upload lease
 
@@ -46,8 +46,8 @@
 - [x] T013 [US3] Make `deleteAbandonedUploads` require an unfinished row whose claim is missing or expired. Pass the clock from `packages/core/src/retention.ts`. Commit it green.
 - [x] T014 [US3] Add a failing test that releasing an older claim leaves a newer claim. Commit it red.
 - [x] T015 [US3] Scope `releaseCompletion` to the caller's claim time in `packages/db/src/repos/uploads.ts` and `apps/api/src/routes/admin-uploads.ts`. Commit it green.
-- [x] T016 [US3] Add a failing test that the applied migration is `0007_upload_claim`. Commit it red.
-- [x] T017 [US3] Rename the migration file and the journal tag to `0007_upload_claim`. Commit it green.
+- [x] T016 [US3] Add a failing test that the applied migration is `0007_upload_claim`. Commit it red. T037 moves the assertion to `0008_upload_claim`, then `0009_pending_upload_abort`.
+- [x] T017 [US3] Rename the migration file and the journal tag to `0007_upload_claim`. Commit it green. T037 renames that file to `0008_upload_claim`.
 - [x] T018 [US1] Add a failing assertion that Unreleased links pull request 10. Commit it red.
 - [x] T019 [US1] Add pull request 10 to the Unreleased section of `CHANGELOG.md`. Commit it green.
 - [x] T020 [US3] Add a failing test that a purge does not abort the multipart of an upload claimed after `listAbandonedUploads`. Commit it red.
@@ -60,14 +60,14 @@
 - [x] T027 [US3] Add a failing test: with a live claim, `DELETE /api/admin/uploads/:id` returns 409, `abortMultipart` is not called, and complete after the lease succeeds. Add a guard that fails if the abort runs while the row is still there. Commit it red.
 - [x] T028 [US3] Delete the row first with `deleteIncomplete` (`DELETE … RETURNING`, incomplete and no live claim). Abort storage only when that delete removes the row. A multipart storage has already dropped is a conflict from complete, not an internal error. Commit it green.
 - [x] T029 [US3] Add a failing test (D-1): when `abortMultipart` throws after `DELETE /api/admin/uploads/:id` removes the row, a pending-abort record exists, the filename is absent from the log, and the next retention run clears the record both when the retry abort succeeds and when storage reports the multipart missing. Pin the R2 missing-upload error as a plain `Error` whose message contains the fixed sentence, because the binding does not expose `NoSuchUpload`. A non-missing storage error on complete stays 500, the claim is released, and the answer is not 409. Commit it red.
-- [x] T030 [US3] Add local migration `0008_pending_upload_abort` (no remote apply). One module, `packages/core/src/multipart-abort.ts`, remembers a failed abort for both the DELETE route and the purge, and the retention run retries it. Logs stay `uploadId`, error class, and `keyPrefix`. No lifecycle rule. Commit it green.
+- [x] T030 [US3] Add local migration `0009_pending_upload_abort` (no remote apply; it was `0008` before T037). One module, `packages/core/src/multipart-abort.ts`, remembers a failed abort for both the DELETE route and the purge, and the retention run retries it. Logs stay `uploadId`, error class, and `keyPrefix`. No lifecycle rule. Commit it green.
 - [x] T031 [US3] Checked `onError` / `loggableError`. Unhandled messages are still logged. The R2 missing-upload error observed here does not contain a key or a filename, and query failures are already reduced to the driver message. No sanitizer added.
 - [x] T032 [US3] Failing tests (R-10-8): a pending abort is dropped after 8 failed attempts or 7 days, logging only the upload id, the key prefix, and the reason; two overlapping retries abort a row once and count one attempt; privacy erase and video delete remove the matching `upload_aborts` rows; the retention statement count includes retries and remember-inserts and stays within 898. Commit it red.
-- [x] T033 [US3] Fold `attempts` and `claimed_at` into unreleased `0008_pending_upload_abort` (no `0009`, no remote apply). The cap, the lease, and the drop log live in `multipart-abort.ts`. Privacy erase and video delete call the same row removal. Recount the upload job so 880 + 1 settings read + at most 17 upload statements = 898. Commit it green.
+- [x] T033 [US3] Fold `attempts` and `claimed_at` into unreleased `0009_pending_upload_abort` (no remote apply). The cap, the lease, and the drop log live in `multipart-abort.ts`. Privacy erase and video delete call the same row removal. Recount the upload job so 880 + 1 settings read + at most 17 upload statements = 898. Commit it green.
 - [x] T034 [US3] Separate tests: the 8th failed attempt, and age 7 days. Each deletes the row. The drop log is only `uploadId`, `keyPrefix`, and the reason, with no filename. The key stays only while a later retry can still use it. Two overlapping retention runs: only one aborts and counts the attempt. `0008` must be applied to production before this code deploys.
 - [x] T035 [US3] Failing tests (R-10-9): a pending abort whose key `safeFilename` built from an address-bearing filename is removed when that owner is erased, a different person leaves it, and video delete still clears one by video id. The owner is an internal user id set at insert, never the email. No key-text match. Commit it red.
-- [x] T036 [US3] `owner_id` is in unreleased `0008` (no `0009`). `abortOrRemember` stores the uploading user id. Erase deletes by that id. Video delete stays by video id. Commit it green.
-- [ ] T037 [US3] Pull request 9 now owns `0007_synthetic_origin`. Renumber this branch: `0007_upload_claim` becomes `0008_upload_claim`, and `0008_pending_upload_abort` becomes `0009_pending_upload_abort`. The name test fails first. Apply both on a fresh local D1 and on a local D1 that already has main's `0005`.
+- [x] T036 [US3] `owner_id` is in unreleased `0009`. `abortOrRemember` stores the uploading user id. Erase deletes by that id. Video delete stays by video id. Commit it green.
+- [x] T037 [US3] Pull request 9 now owns `0007_synthetic_origin`. Renumber this branch: `0007_upload_claim` becomes `0008_upload_claim`, and `0008_pending_upload_abort` becomes `0009_pending_upload_abort`. The name test fails first. Apply both on a fresh local D1 and on a local D1 that already has main's `0005`. Journal idx 8 and 9, after pull request 9's idx 6 and 7.
 
 ## Phase 6: Polish
 
