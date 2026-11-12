@@ -68,6 +68,7 @@
 - [x] T035 [US3] Failing tests (R-10-9): a pending abort whose key `safeFilename` built from an address-bearing filename is removed when that owner is erased, a different person leaves it, and video delete still clears one by video id. The owner is an internal user id set at insert, never the email. No key-text match. Commit it red.
 - [x] T036 [US3] `owner_id` is in unreleased `0009`. `abortOrRemember` stores the uploading user id. Erase deletes by that id. Video delete stays by video id. Commit it green.
 - [x] T037 [US3] Pull request 9 now owns `0007_synthetic_origin`. Renumber this branch: `0007_upload_claim` becomes `0008_upload_claim`, and `0008_pending_upload_abort` becomes `0009_pending_upload_abort`. The name test fails first. Apply both on a fresh local D1 and on a local D1 that already has main's `0005`. Journal idx 8 and 9, after pull request 9's idx 6 and 7.
+- [ ] T038 [US3] Failing test: `POST /api/admin/privacy/erase` for a viewer removes a pending abort whose key `safeFilename` built from a filename that contains that viewer's address. The uploader is staff, so the owner delete misses the row and erasing the staff address stays 409. The portal returns 200 and `viewers: 1`. Commit it red.
 
 ## Phase 6: Polish
 
