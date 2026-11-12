@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { newId, UPLOAD_PART_SIZE, MAX_UPLOAD_BYTES, type Workflow } from '@vision/core';
-import { createDb, uploads, versions, videos } from '@vision/db';
+import { newId, runRetention, UPLOAD_PART_SIZE, MAX_UPLOAD_BYTES, type Workflow } from '@vision/core';
+import { createDb, createRetentionStore, uploads, versions, videos } from '@vision/db';
 import { csrfHeaders, ORIGIN, recordingWorkflow, signedIn, testApp, testDeps } from './helpers.js';
 
 const PART = UPLOAD_PART_SIZE;
@@ -572,6 +572,53 @@ describe('POST /api/admin/uploads/:id/complete (final cut)', () => {
     ).toBe(0);
   });
 
+  it('stays a 500 when storage fails for a reason other than a missing multipart', async () => {
+    const ctx = await setup();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { uploadId } = await create(ctx);
+    await putPart(ctx, uploadId, 1, 'hello world');
+    vi.spyOn(ctx.deps.storage, 'completeMultipart').mockRejectedValue(
+      new Error('storage unavailable'),
+    );
+    const res = await complete(ctx, uploadId);
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: { code: 'internal' } });
+    const after = await uploadRow(uploadId);
+    expect(after?.['completed_at']).toBeNull();
+    expect(after?.['claimed_at']).toBeNull();
+  });
+
+  it('pins the R2 missing-multipart error: the binding does not throw NoSuchUpload', async () => {
+    const ctx = await setup();
+    const { uploadId } = await create(ctx);
+    await putPart(ctx, uploadId, 1, 'hello world');
+    const row = await uploadRow(uploadId);
+    const key = String(row?.['key']);
+    const r2UploadId = String(row?.['r2_upload_id']);
+    await ctx.deps.storage.abortMultipart(key, r2UploadId);
+    const real = ctx.deps.storage.completeMultipart.bind(ctx.deps.storage);
+    let captured: unknown;
+    vi.spyOn(ctx.deps.storage, 'completeMultipart').mockImplementation(async (...args) => {
+      try {
+        await real(...args);
+      } catch (err) {
+        captured = err;
+        throw err;
+      }
+    });
+    expect((await complete(ctx, uploadId)).status).toBe(409);
+    expect(captured).toBeInstanceOf(Error);
+    const thrown = captured as Error;
+    // Abort of an already-gone multipart resolves. Complete is what throws, and the binding
+    // does not set name NoSuchUpload: the code 10024 is only in the message.
+    expect(thrown.name).toBe('Error');
+    expect(thrown.message).toBe(
+      'completeMultipartUpload: The specified multipart upload does not exist. (10024)',
+    );
+    expect(thrown.message).not.toContain(key.slice(key.lastIndexOf('/') + 1));
+    expect('code' in thrown).toBe(false);
+  });
+
   /** Makes every INSERT into `table` fail until the returned function is called. */
   async function breakInserts(table: string) {
     await env.DB.prepare(
@@ -859,6 +906,88 @@ describe('DELETE /api/admin/uploads/:id', () => {
     expect(res.status).toBe(204);
     expect(order).toEqual(['abort-after-delete']);
     expect(await uploadRow(uploadId)).toBeNull();
+  });
+
+  it('remembers a failed abort and the next retention run clears it, including when the multipart is already gone', async () => {
+    const ctx = await setup();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const real = ctx.deps.storage.abortMultipart.bind(ctx.deps.storage);
+    const modes = new Map<string, 'throw' | 'ok' | 'missing'>();
+    vi.spyOn(ctx.deps.storage, 'abortMultipart').mockImplementation(async (key, r2UploadId) => {
+      const mode = modes.get(r2UploadId);
+      if (mode === 'throw') throw new Error('network');
+      if (mode === 'missing') {
+        throw new Error(
+          'abortMultipartUpload: The specified multipart upload does not exist. (10024)',
+        );
+      }
+      if (mode === 'ok') return;
+      await real(key, r2UploadId);
+    });
+
+    const { uploadId: failedId } = await create(ctx);
+    await putPart(ctx, failedId, 1, 'hello world');
+    const failedRow = await uploadRow(failedId);
+    const failedKey = String(failedRow?.['key']);
+    const failedUploadId = String(failedRow?.['r2_upload_id']);
+    const filename = failedKey.slice(failedKey.lastIndexOf('/') + 1);
+    modes.set(failedUploadId, 'throw');
+
+    const denied = await call(ctx.app, 'DELETE', `/api/admin/uploads/${failedId}`, {
+      cookie: ctx.admin.cookie,
+    });
+    expect(denied.status).toBe(204);
+    expect(await uploadRow(failedId)).toBeNull();
+    const pending = await env.DB.prepare(
+      'SELECT key, r2_upload_id FROM upload_aborts WHERE r2_upload_id = ?',
+    )
+      .bind(failedUploadId)
+      .all<{ key: string; r2_upload_id: string }>();
+    expect(pending.results).toEqual([{ key: failedKey, r2_upload_id: failedUploadId }]);
+    const logged = warn.mock.calls.map((call) => call.map(String).join(' ')).join('\n');
+    expect(logged).toContain(failedUploadId);
+    expect(logged).toContain(failedKey.slice(0, failedKey.lastIndexOf('/')));
+    expect(logged).toContain('Error');
+    expect(logged).not.toContain(filename);
+
+    modes.set(failedUploadId, 'ok');
+    await runRetention(
+      { store: createRetentionStore(db), storage: ctx.deps.storage },
+      START + 8 * 24 * 60 * 60 * 1000,
+    );
+    expect(
+      (
+        await env.DB.prepare('SELECT id FROM upload_aborts WHERE r2_upload_id = ?')
+          .bind(failedUploadId)
+          .all()
+      ).results,
+    ).toEqual([]);
+
+    const { uploadId: missingId } = await create(ctx, finalBody({ filename: 'Other Cut.mp4' }));
+    await putPart(ctx, missingId, 1, 'hello world');
+    const missingRow = await uploadRow(missingId);
+    const missingUploadId = String(missingRow?.['r2_upload_id']);
+    modes.set(missingUploadId, 'throw');
+    expect(
+      (
+        await call(ctx.app, 'DELETE', `/api/admin/uploads/${missingId}`, {
+          cookie: ctx.admin.cookie,
+        })
+      ).status,
+    ).toBe(204);
+    expect(await uploadRow(missingId)).toBeNull();
+    modes.set(missingUploadId, 'missing');
+    await runRetention(
+      { store: createRetentionStore(db), storage: ctx.deps.storage },
+      START + 8 * 24 * 60 * 60 * 1000,
+    );
+    expect(
+      (
+        await env.DB.prepare('SELECT id FROM upload_aborts WHERE r2_upload_id = ?')
+          .bind(missingUploadId)
+          .all()
+      ).results,
+    ).toEqual([]);
   });
 });
 
