@@ -53,6 +53,7 @@
 - [x] T020 [US3] Add a failing test that a purge does not abort the multipart of an upload claimed after `listAbandonedUploads`. Commit it red.
 - [x] T021 [US3] Abort a multipart only for an id `deleteAbandonedUploads` removed. Commit it green.
 - [x] T022 [US2] Make `authorizeManifest` call `assertPlaybackSubject` and delete the copied subject check in `playback.ts`. The revoked-screening test asks for the manifest and the segment.
+- [x] T023 [US3] Assert the purge records the delete before any abort. Record R-10-7 in the spec: a failed abort leaves the multipart with no row. No lifecycle rule.
 
 ## Phase 6: Polish
 

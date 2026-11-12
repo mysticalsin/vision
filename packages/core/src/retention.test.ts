@@ -185,10 +185,15 @@ describe('runRetention', () => {
 
   it('purges uploads unfinished after 7 days: deletes them, then aborts the parts of the rows removed; a failed abort does not restore the row', async () => {
     const { store, calls } = fakeStore({ listAbandonedUploads: 3 });
-    const aborted: string[] = [];
+    const order: string[] = [];
+    const deleteRows = store.deleteAbandonedUploads;
+    store.deleteAbandonedUploads = (ids, at) => {
+      order.push('delete');
+      return deleteRows(ids, at);
+    };
     const storage = {
       abortMultipart: (key: string) => {
-        aborted.push(key);
+        order.push(`abort:${key}`);
         return key === 'k2' ? Promise.reject(new Error('gone')) : Promise.resolve();
       },
     };
@@ -199,8 +204,13 @@ describe('runRetention', () => {
       25,
     ]);
     // U0 has no storage upload id: nothing to abort for it.
-    expect(aborted).toEqual(['k1', 'k2']);
+    expect(order.filter((event) => event.startsWith('abort:'))).toEqual(['abort:k1', 'abort:k2']);
     expect(calls.find((c) => c.method === 'deleteAbandonedUploads')?.args).toEqual([3, NOW]);
+    // Pull request 9 aborts every listed upload before the delete. This fails if that order comes back.
+    const deleteAt = order.indexOf('delete');
+    const firstAbort = order.findIndex((event) => event.startsWith('abort:'));
+    expect(deleteAt).toBeGreaterThanOrEqual(0);
+    expect(firstAbort).toBeGreaterThan(deleteAt);
   });
 
   it('does not abort the multipart of an upload claimed after the list', async () => {
