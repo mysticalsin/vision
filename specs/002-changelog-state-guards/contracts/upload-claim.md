@@ -22,4 +22,6 @@ While the lease is held, a part write and a delete return false. After the lease
 
 `listAbandonedUploads(before)` returns unfinished rows with `created_at < before` and (`claimed_at` null or `claimed_at < before`).
 
-`deleteAbandonedUploads(ids, at)` deletes those ids only when `completed_at` is null and (`claimed_at` is null or `claimed_at` is at least 15 minutes before `at`). A claim taken after the list, and still inside its lease at `at`, stays.
+`deleteAbandonedUploads(ids, at)` deletes those ids only when `completed_at` is null and (`claimed_at` is null or `claimed_at` is at least 15 minutes before `at`). It returns the ids it removed. A claim taken after the list, and still inside its lease at `at`, stays.
+
+The purge aborts a multipart only for an id that delete returned. It does not abort an id the delete left in place.

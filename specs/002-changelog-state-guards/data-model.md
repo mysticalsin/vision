@@ -11,7 +11,7 @@
 | `completed_at` null, `claimed_at` older than 15 minutes | Lease expired. A new claim may take it. The purge may list it when `created_at` and `claimed_at` are older than the cutoff. |
 | `completed_at` set | Finished. Claim, parts, delete, and purge leave it alone. |
 
-`claimed_at` is null on every row that exists before the migration.
+`claimed_at` is null on every row that exists before the migration. The purge aborts stored parts only for an id the guarded delete removed. A claim taken after the list keeps the row and its parts.
 
 ## Sign-in code
 

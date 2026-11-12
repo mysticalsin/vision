@@ -50,6 +50,8 @@
 - [x] T017 [US3] Rename the migration file and the journal tag to `0007_upload_claim`. Commit it green.
 - [x] T018 [US1] Add a failing assertion that Unreleased links pull request 10. Commit it red.
 - [x] T019 [US1] Add pull request 10 to the Unreleased section of `CHANGELOG.md`. Commit it green.
+- [ ] T020 [US3] Add a failing test that a purge does not abort the multipart of an upload claimed after `listAbandonedUploads`. Commit it red.
+- [ ] T021 [US3] Abort a multipart only for an id `deleteAbandonedUploads` removed. Commit it green.
 
 ## Phase 6: Polish
 

@@ -203,6 +203,33 @@ describe('runRetention', () => {
     expect(calls.find((c) => c.method === 'deleteAbandonedUploads')?.args).toEqual([3, NOW]);
   });
 
+  it('does not abort the multipart of an upload claimed after the list', async () => {
+    const { store, calls } = fakeStore();
+    store.listAbandonedUploads = (before, limit) => {
+      calls.push({ method: 'listAbandonedUploads', args: [before, limit] });
+      return Promise.resolve([
+        { id: 'open', key: 'open-key', r2UploadId: 'open-upload' },
+        { id: 'claimed', key: 'claimed-key', r2UploadId: 'claimed-upload' },
+      ]);
+    };
+    store.deleteAbandonedUploads = (ids, at) => {
+      calls.push({ method: 'deleteAbandonedUploads', args: [ids.length, at] });
+      // Claimed after the list: the guarded delete removes `open` and leaves `claimed`.
+      const removed = ids.filter((id) => id !== 'claimed');
+      return Promise.resolve(removed.length);
+    };
+    const aborted: string[] = [];
+    const storage = {
+      abortMultipart: (key: string) => {
+        aborted.push(key);
+        return Promise.resolve();
+      },
+    };
+    const result = await runRetention({ store, storage }, NOW);
+    expect(result.abandonedUploads).toBe(1);
+    expect(aborted).toEqual(['open-key']);
+  });
+
   it('handles at most 100 abandoned uploads per run', async () => {
     const { store, calls } = fakeStore({ listAbandonedUploads: 1000 });
     const result = await runRetention({ store }, NOW);

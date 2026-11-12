@@ -59,6 +59,7 @@ An upload that was claimed and then the worker died is not stuck forever. After 
 4. **Given** a newer claim, **When** the caller of the older claim releases it, **Then** the newer claim stays.
 5. **Given** a claim that is still inside its lease, **When** another caller tries to claim, record a part, or delete the upload, **Then** they are refused.
 6. **Given** a finished upload, **When** the lease would have passed, **Then** the row stays finished and is not purged.
+7. **Given** an abandoned upload the purge has listed, **When** another caller claims it before the delete, **Then** the purge does not abort that upload's parts.
 
 ---
 
@@ -81,6 +82,7 @@ A sign-in code whose window has passed is not marked used. Two overlapping issue
 - A segment for a staff preview still requires the account to exist and not be disabled. A change of role, short of disablement, is not part of this check.
 - Pull request 8 also edits the segment route, to stop caching the bytes. This change does not touch that cache header.
 - Rows already marked finished by the old claim cannot be told apart from real finishes. They stay as they are.
+- A claim taken after the list keeps the row and the parts already stored for it. The purge aborts parts only for an id the delete removed.
 - A demoted admin who is not disabled can still fetch preview segments until the grant expires (R-10-1). A partial unique index on one open sign-in code, excluding admin links, is not added (R-10-3). R-10-6 stays as recorded in the design notes.
 - An emergency admin link is a different purpose and is not part of the sign-in slot batch.
 - F-RT-2 (a watch event can land after consent is withdrawn) is not fixed here. The failing test is specified below and is not added to the suite.
@@ -97,7 +99,7 @@ A sign-in code whose window has passed is not marked used. Two overlapping issue
 - **FR-006**: A segment request MUST re-check that a staff account is still present and not disabled, or that the viewer's screening is still live and still lists the video, before any file is read. Cost is one database read per segment.
 - **FR-007**: The segment cache header MUST stay as it is on main. Pull request 8 owns that change.
 - **FR-008**: An upload claim MUST be a separate field from the finish time, held as a lease, and taken with compare-and-set. The migration MUST only add a column. Its file is `0007_upload_claim`, because pull request 9 owns `0006_problem_room`.
-- **FR-009**: After the lease, the same unfinished upload MUST be claimable again, and the purge MUST be able to see it. The delete MUST itself require `completed_at` unset and (`claimed_at` unset or the lease expired), so a claim taken after the list is not removed.
+- **FR-009**: After the lease, the same unfinished upload MUST be claimable again, and the purge MUST be able to see it. The delete MUST itself require `completed_at` unset and (`claimed_at` unset or the lease expired), so a claim taken after the list is not removed. The purge MUST abort stored parts only for an id that delete removed.
 - **FR-010**: A finished upload MUST NOT be reopened by a later claim or by the purge. Releasing a claim MUST clear only the claim time that caller holds.
 - **FR-011**: Accepting a sign-in code at or after its expiry MUST leave it unused.
 - **FR-012**: Issuing a sign-in code MUST clear the old codes in that slot and store the new code as one store operation.

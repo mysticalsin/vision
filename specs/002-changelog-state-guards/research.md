@@ -24,6 +24,14 @@
 
 **Alternatives considered**: Replacing `completed_at` with a status string. Rejected: that rewrites every reader. A separate claims table. Rejected: one row already exists.
 
+## Decision: Abort parts only after the guarded delete
+
+**Decision**: `deleteAbandonedUploads` returns the ids its `DELETE … RETURNING` removed. The purge aborts a multipart only for those ids, after that delete. A claim taken between the list and the delete keeps its row and its parts.
+
+**Rationale**: Aborting every listed id first drops parts for a row the guarded delete then leaves in place. Returning the deleted ids keeps one delete statement. Re-checking each row before the abort is a second read and still loses if the claim lands between that read and the abort.
+
+**Alternatives considered**: Abort, then delete, and ignore a skipped id. Rejected: the parts are already gone. One delete per id so a count of 0 or 1 says which row went. Rejected: a run may list 100 uploads, and the purge budget is one delete per batch.
+
 ## Decision: Sign-in accept checks the window, and issue is one store call
 
 **Decision**: `consume` updates a row only when it is unused and `expires_at` is still ahead of the time passed in. `issueOtp` calls one store method that clears the slot and inserts the new row before it returns.
