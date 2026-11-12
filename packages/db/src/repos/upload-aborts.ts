@@ -10,7 +10,7 @@ import {
 import type { Db } from '../client.js';
 import { uploadAborts } from '../schema.js';
 
-/** One statement stays within D1's 100 bound parameters (5 columns). */
+/** One statement stays within D1's 100 bound parameters (5 columns). Attempts and the lease use their defaults. */
 const REMEMBER_CHUNK = 20;
 
 interface StoredAbort {
@@ -43,7 +43,15 @@ export async function rememberMany(db: Db, rows: readonly PendingUploadAbort[]):
     if (chunk.length === 0) continue;
     await db
       .insert(uploadAborts)
-      .values(chunk.map((row) => ({ ...row, claimedAt: null })))
+      .values(
+        chunk.map((row) => ({
+          id: row.id,
+          key: row.key,
+          r2UploadId: row.r2UploadId,
+          createdAt: row.createdAt,
+          ownerId: row.ownerId,
+        })),
+      )
       .onConflictDoNothing({ target: uploadAborts.r2UploadId });
   }
 }

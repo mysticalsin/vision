@@ -334,7 +334,7 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
         log: (event, data) => console.warn(event, JSON.stringify(data)),
         now,
       },
-      { key: upload.key, r2UploadId: upload.r2UploadId },
+      { key: upload.key, r2UploadId: upload.r2UploadId, ownerId: upload.createdBy },
     );
     await recordAudit(db, {
       actorType: 'user',

@@ -86,7 +86,7 @@ export interface RetentionStore {
   listAbandonedUploads(
     before: number,
     limit: number,
-  ): Promise<{ id: string; key: string; r2UploadId: string | null }[]>;
+  ): Promise<{ id: string; key: string; r2UploadId: string | null; createdBy: string | null }[]>;
   /** Deletes those uploads only while they are still incomplete and not held by a live claim at `at`. Resolves to the ids removed. */
   deleteAbandonedUploads(ids: readonly string[], at: number): Promise<readonly string[]>;
   /** Pending multipart aborts. The retry rule lives in `multipart-abort.ts`; these are its statements. */
@@ -153,7 +153,7 @@ async function purgeAbandonedUploads(
       if (upload.r2UploadId === null || !removedIds.has(upload.id) || !deps.storage) continue;
       const row = await pendingAbort(
         { storage: deps.storage, log: deps.log, now },
-        { key: upload.key, r2UploadId: upload.r2UploadId },
+        { key: upload.key, r2UploadId: upload.r2UploadId, ownerId: upload.createdBy },
       );
       if (row) pending.push(row);
     }

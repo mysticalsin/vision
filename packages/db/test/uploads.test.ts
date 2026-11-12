@@ -398,6 +398,7 @@ describe('source files', () => {
       r2UploadId: 'up-1',
       createdAt: now,
       attempts: 0,
+      ownerId: 'user-1',
     });
     const first = await uploadAborts.lease(db, 10, now);
     expect(first.map((row) => [row.id, row.attempts])).toEqual([['abort-1', 1]]);

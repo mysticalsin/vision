@@ -55,7 +55,12 @@ export function createRetentionStore(db: Db): RetentionStore {
       deleteLimited('viewer_sessions', sql`share_id IN (${shareEndedBefore(endedBefore)})`, limit),
     listAbandonedUploads: (before, limit) =>
       db
-        .select({ id: uploads.id, key: uploads.key, r2UploadId: uploads.r2UploadId })
+        .select({
+          id: uploads.id,
+          key: uploads.key,
+          r2UploadId: uploads.r2UploadId,
+          createdBy: uploads.createdBy,
+        })
         .from(uploads)
         .where(
           and(

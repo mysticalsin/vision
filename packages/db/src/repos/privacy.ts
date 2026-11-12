@@ -307,19 +307,10 @@ export async function erase(db: Db, email: string, audit: AuditEntry): Promise<n
       .map((m) => m.id),
   );
 
-  // A pending abort's key ends in the customer filename, which can carry the address.
-  const abortHits = await db
-    .select({ id: uploadAborts.id, key: uploadAborts.key })
-    .from(uploadAborts)
-    .where(sql`instr(lower(${uploadAborts.key}), ${email}) > 0`);
-  // The last segment is a filename, so `.mp4` is an extension, not more of the address.
-  const namesAddress = (key: string) =>
-    addressPattern(email).test(key) ||
-    addressPattern(email).test(key.replace(/\.[A-Za-z0-9]{1,10}$/, ''));
-  const abortIds = abortHits.filter((row) => namesAddress(row.key)).map((row) => row.id);
-  for (let i = 0; i < abortIds.length; i += 90) {
-    await db.delete(uploadAborts).where(inArray(uploadAborts.id, abortIds.slice(i, i + 90)));
-  }
+  // Owned by the uploading user. The key is not consulted: safeFilename has already replaced '@'.
+  await db
+    .delete(uploadAborts)
+    .where(sql`${uploadAborts.ownerId} IN (SELECT id FROM users WHERE email = ${email})`);
 
   await db.batch([
     // Children first: these select by the viewers' address, which the update below replaces.

@@ -24,6 +24,8 @@ export interface PendingUploadAbort {
   r2UploadId: string;
   createdAt: number;
   attempts: number;
+  /** The uploading user's id. Never an email. */
+  ownerId: string | null;
 }
 
 export interface CappedUploadAbort {
@@ -89,7 +91,7 @@ function dropped(row: { key: string; r2UploadId: string }, reason: 'attempts' | 
  */
 export async function pendingAbort(
   deps: Omit<UploadAbortDeps, 'memory'>,
-  target: { key: string; r2UploadId: string },
+  target: { key: string; r2UploadId: string; ownerId: string | null },
 ): Promise<PendingUploadAbort | null> {
   try {
     await deps.storage.abortMultipart(target.key, target.r2UploadId);
@@ -104,6 +106,7 @@ export async function pendingAbort(
       r2UploadId: target.r2UploadId,
       createdAt: deps.now,
       attempts: 0,
+      ownerId: target.ownerId,
     };
   }
 }
@@ -111,7 +114,7 @@ export async function pendingAbort(
 /** Aborts the multipart. A missing upload is done. Any other failure is stored for the next retention run. */
 export async function abortOrRemember(
   deps: Omit<UploadAbortDeps, 'memory'> & { memory: Pick<UploadAbortMemory, 'remember'> },
-  target: { key: string; r2UploadId: string },
+  target: { key: string; r2UploadId: string; ownerId: string | null },
 ): Promise<void> {
   const row = await pendingAbort(deps, target);
   if (row) await deps.memory.remember(row);

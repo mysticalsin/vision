@@ -55,6 +55,7 @@ function fakeStore(
           id: `U${i}`,
           key: `k${i}`,
           r2UploadId: i === 0 ? null : `r${i}`,
+          createdBy: 'owner',
         })),
       );
     },
@@ -304,8 +305,8 @@ describe('runRetention', () => {
     const { store } = fakeStore();
     store.listAbandonedUploads = () =>
       Promise.resolve([
-        { id: 'final', key: finalKey, r2UploadId: 'upload-final' },
-        { id: 'source', key: sourceKey, r2UploadId: 'upload-source' },
+        { id: 'final', key: finalKey, r2UploadId: 'upload-final', createdBy: 'owner' },
+        { id: 'source', key: sourceKey, r2UploadId: 'upload-source', createdBy: 'owner' },
       ]);
     store.deleteAbandonedUploads = (ids) => Promise.resolve([...ids]);
     const storage = {
@@ -341,8 +342,8 @@ describe('runRetention', () => {
     store.listAbandonedUploads = (before, limit) => {
       calls.push({ method: 'listAbandonedUploads', args: [before, limit] });
       return Promise.resolve([
-        { id: 'open', key: 'open-key', r2UploadId: 'open-upload' },
-        { id: 'claimed', key: 'claimed-key', r2UploadId: 'claimed-upload' },
+        { id: 'open', key: 'open-key', r2UploadId: 'open-upload', createdBy: 'owner' },
+        { id: 'claimed', key: 'claimed-key', r2UploadId: 'claimed-upload', createdBy: 'owner' },
       ]);
     };
     store.deleteAbandonedUploads = (ids, at) => {
