@@ -7,6 +7,7 @@ import {
   type RetentionStore,
 } from './retention.js';
 import { SESSION_IDLE_MS } from './sessions.js';
+import { sourceFileKey, versionSourceKey } from './storage-keys.js';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -220,6 +221,55 @@ describe('runRetention', () => {
     const firstAbort = order.findIndex((event) => event.startsWith('abort:'));
     expect(deleteAt).toBeGreaterThanOrEqual(0);
     expect(firstAbort).toBeGreaterThan(deleteAt);
+  });
+
+  it('logs the upload id and the key prefix, never the filename segment, when an abort fails', async () => {
+    const videoId = '01VIDEO';
+    const versionId = '01VERSION';
+    const sourceId = '01SOURCE';
+    const finalName = 'Acme-Q3-Board-Cut.mp4';
+    const sourceName = 'raw-client-interview.mov';
+    const finalKey = versionSourceKey(videoId, versionId, 'Acme Q3 Board Cut.mp4');
+    const sourceKey = sourceFileKey(videoId, sourceId, 'raw client interview.mov');
+    expect(finalKey.endsWith(`/${finalName}`)).toBe(true);
+    expect(sourceKey.endsWith(`/${sourceName}`)).toBe(true);
+
+    const { store } = fakeStore();
+    store.listAbandonedUploads = () =>
+      Promise.resolve([
+        { id: 'final', key: finalKey, r2UploadId: 'upload-final' },
+        { id: 'source', key: sourceKey, r2UploadId: 'upload-source' },
+      ]);
+    store.deleteAbandonedUploads = (ids) => Promise.resolve([...ids]);
+    const storage = {
+      abortMultipart: () => Promise.reject(new Error(`missing ${finalName} and ${sourceName}`)),
+    };
+    const logs: [string, unknown][] = [];
+    await runRetention(
+      { store, storage, log: (event, data) => logs.push([event, data]) },
+      NOW,
+    );
+    const text = JSON.stringify(logs);
+    expect(text).not.toContain(finalName);
+    expect(text).not.toContain(sourceName);
+    expect(text).not.toContain(finalKey);
+    expect(text).not.toContain(sourceKey);
+    expect(logs).toContainEqual([
+      'retention.uploadAbortFailed',
+      {
+        keyPrefix: `videos/${videoId}/versions/${versionId}/source`,
+        uploadId: 'upload-final',
+        error: 'Error',
+      },
+    ]);
+    expect(logs).toContainEqual([
+      'retention.uploadAbortFailed',
+      {
+        keyPrefix: `sources/${videoId}/${sourceId}`,
+        uploadId: 'upload-source',
+        error: 'Error',
+      },
+    ]);
   });
 
   it('does not abort the multipart of an upload claimed after the list', async () => {
