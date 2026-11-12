@@ -2308,11 +2308,7 @@ async function injection(w: World, browser: boolean): Promise<void> {
   let message = jsonString(landing.json, 'message');
   if (message === null) {
     try {
-      const viewer = await signInViewer(
-        w.base,
-        messageShare.token,
-        'plain.recipient@client.test',
-      );
+      const viewer = await signInViewer(w.base, messageShare.token, 'plain.recipient@client.test');
       const reel = await viewer.get(`/api/public/s/${messageShare.token}/reel`);
       carrier = reel;
       message = jsonString(reel.json, 'message');
