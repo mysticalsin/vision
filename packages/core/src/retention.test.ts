@@ -197,8 +197,17 @@ describe('runRetention', () => {
         return key === 'k2' ? Promise.reject(new Error('gone')) : Promise.resolve();
       },
     };
-    const result = await runRetention({ store, storage }, NOW);
+    const logs: [string, unknown][] = [];
+    const result = await runRetention(
+      { store, storage, log: (event, data) => logs.push([event, data]) },
+      NOW,
+    );
     expect(result.abandonedUploads).toBe(3);
+    expect(logs).toContainEqual([
+      'retention.uploadAbortFailed',
+      { key: 'k2', uploadId: 'r2', error: 'Error' },
+    ]);
+    expect(JSON.stringify(logs)).not.toContain('gone');
     expect(calls.find((c) => c.method === 'listAbandonedUploads')?.args).toEqual([
       NOW - 7 * DAY,
       25,
