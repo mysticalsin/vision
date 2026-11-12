@@ -287,7 +287,7 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
       finished = await uploads.finishCompletion(db, upload.id, now, now);
       if (!finished) throw new AppError('conflict', 'Upload is already completed');
     } catch (err) {
-      if (!finished) await uploads.releaseCompletion(db, upload.id);
+      if (!finished) await uploads.releaseCompletion(db, upload.id, now);
       throw err;
     }
 

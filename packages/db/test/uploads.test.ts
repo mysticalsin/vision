@@ -136,7 +136,7 @@ describe('uploads', () => {
     const held = await uploads.findById(db, id);
     expect(held?.claimedAt).not.toBeNull();
     expect(held?.completedAt).toBeNull();
-    await uploads.releaseCompletion(db, id);
+    await uploads.releaseCompletion(db, id, held?.claimedAt ?? 0);
     const released = await uploads.findById(db, id);
     expect(released?.claimedAt).toBeNull();
     expect(released?.completedAt).toBeNull();
@@ -149,7 +149,7 @@ describe('uploads', () => {
     expect(await uploads.claimCompletion(db, id, at)).toBe(true);
     const later = at + 15 * 60 * 1000;
     expect(await uploads.claimCompletion(db, id, later)).toBe(true);
-    await uploads.releaseCompletion(db, id);
+    expect(await uploads.releaseCompletion(db, id, at)).toBe(false);
     expect((await uploads.findById(db, id))?.claimedAt).toBe(later);
   });
 

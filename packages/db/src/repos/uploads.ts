@@ -94,12 +94,14 @@ export async function finishCompletion(
   return rows.length > 0;
 }
 
-/** Gives an unfinished claim back so the client can retry. A finished upload stays finished. */
-export async function releaseCompletion(db: Db, id: string): Promise<void> {
-  await db
+/** Gives this caller's unfinished claim back. A newer claim and a finished upload stay. */
+export async function releaseCompletion(db: Db, id: string, claimedAt: number): Promise<boolean> {
+  const rows = await db
     .update(uploads)
     .set({ claimedAt: null })
-    .where(and(eq(uploads.id, id), isNull(uploads.completedAt)));
+    .where(and(eq(uploads.id, id), eq(uploads.claimedAt, claimedAt), isNull(uploads.completedAt)))
+    .returning({ id: uploads.id });
+  return rows.length > 0;
 }
 
 /** Removes an upload that has not completed and is not held by a live claim. */
