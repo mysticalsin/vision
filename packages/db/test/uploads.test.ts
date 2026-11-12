@@ -170,6 +170,19 @@ describe('uploads', () => {
     const finished = await createRetentionStore(db).listAbandonedUploads(at + lease + 1, 10);
     expect(finished.map((item) => item.id)).not.toContain(id);
   });
+
+  it('deleteAbandonedUploads skips a row claimed after it was listed', async () => {
+    const { id } = await seedUpload();
+    const createdAt = (await uploads.findById(db, id))?.createdAt ?? 0;
+    const store = createRetentionStore(db);
+    const before = createdAt + 1;
+    const listed = await store.listAbandonedUploads(before, 10);
+    expect(listed.map((item) => item.id)).toContain(id);
+    const claimedAt = before + 15 * 60 * 1000;
+    expect(await uploads.claimCompletion(db, id, claimedAt)).toBe(true);
+    expect(await store.deleteAbandonedUploads(listed.map((item) => item.id))).toBe(0);
+    expect(await uploads.findById(db, id)).not.toBeNull();
+  });
 });
 
 describe('videos: creating from an upload', () => {
