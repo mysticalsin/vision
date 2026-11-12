@@ -36,11 +36,14 @@ let clock = 1_700_000_000_000;
 const tick = () => (clock += 1000);
 
 describe('upload claim migration', () => {
-  it('is applied as 0007_upload_claim', () => {
+  it('is applied as 0008_upload_claim, then 0009_pending_upload_abort', () => {
     const names = (env.TEST_MIGRATIONS as { name: string }[]).map((migration) => migration.name);
-    expect(names.some((name) => name.startsWith('0007_upload_claim'))).toBe(true);
-    expect(names.some((name) => name.startsWith('0008_pending_upload_abort'))).toBe(true);
-    expect(names.some((name) => name.includes('0006_upload_claim'))).toBe(false);
+    const claim = names.findIndex((name) => name.startsWith('0008_upload_claim'));
+    const abort = names.findIndex((name) => name.startsWith('0009_pending_upload_abort'));
+    expect(claim).toBeGreaterThanOrEqual(0);
+    expect(abort).toBeGreaterThan(claim);
+    expect(names.some((name) => name.includes('0007_upload_claim'))).toBe(false);
+    expect(names.some((name) => name.includes('0008_pending_upload_abort'))).toBe(false);
   });
 });
 
