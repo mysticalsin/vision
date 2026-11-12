@@ -2250,6 +2250,13 @@ interface SendVariant {
   text?: boolean;
 }
 
+/** A string field of a JSON value, or null when it is missing or not a string. Does not throw. */
+function jsonString(value: unknown, key: string): string | null {
+  if (!value || typeof value !== 'object' || !(key in value)) return null;
+  const field = (value as Record<string, unknown>)[key];
+  return typeof field === 'string' ? field : null;
+}
+
 // =============================================================================================== H. injection
 
 const XSS = [
@@ -2295,14 +2302,32 @@ async function injection(w: World, browser: boolean): Promise<void> {
     message: `${XSS.join('\n')}`.slice(0, 1900),
   });
   const landing = await new Actor(w.base, freshIp()).get(`/api/public/s/${messageShare.token}`);
-  const l = landing.json as { title: string; message: string };
+  // The unauthenticated landing omits the screening message. A verified viewer reads it from the reel.
+  // Either response is JSON. A missing message fails this check; it must not throw.
+  let carrier = landing;
+  let message = jsonString(landing.json, 'message');
+  if (message === null) {
+    try {
+      const viewer = await signInViewer(
+        w.base,
+        messageShare.token,
+        'plain.recipient@client.test',
+      );
+      const reel = await viewer.get(`/api/public/s/${messageShare.token}/reel`);
+      carrier = reel;
+      message = jsonString(reel.json, 'message');
+    } catch {
+      message = null;
+    }
+  }
   check(
     'H1.b',
     'xss',
-    'the landing API returns the payload as an inert JSON string with a JSON content type and nosniff',
-    /^application\/json/.test(String(landing.headers['content-type'])) &&
-      landing.headers['x-content-type-options'] === 'nosniff' &&
-      l.message.includes('<img src=x'),
+    'the screening JSON returns the payload as an inert string with a JSON content type and nosniff',
+    /^application\/json/.test(String(carrier.headers['content-type'])) &&
+      carrier.headers['x-content-type-options'] === 'nosniff' &&
+      message !== null &&
+      message.includes('<img src=x'),
     'high',
   );
 
@@ -2330,7 +2355,8 @@ async function injection(w: World, browser: boolean): Promise<void> {
     'H1.d',
     'xss',
     'invitation email subjects are one line (CR/LF in titles and names cannot add mail headers)',
-    rows.every((r) => !/[\r\n]/.test(r.subject)) && rows.every((r) => !/bcc:/i.test(r.subject)),
+    rows.every((r) => typeof r.subject === 'string' && !/[\r\n]/.test(r.subject)) &&
+      rows.every((r) => typeof r.subject === 'string' && !/bcc:/i.test(r.subject)),
     'high',
     rows.map((r) => r.subject).join(' | '),
   );
