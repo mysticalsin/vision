@@ -32,6 +32,7 @@ beforeEach(async () => {
       'search_chunks',
       'video_analysis',
       'source_files',
+      'upload_aborts',
       'uploads',
       'video_versions',
       'videos',
@@ -1255,9 +1256,8 @@ describe('deleting a video', () => {
       .bind('again', `videos/${videoId}/versions/ver/source/Again.mp4`, 'up-again', START)
       .run();
     expect(
-      (
-        await call(ctx.app, 'DELETE', `/api/admin/videos/${videoId}`, { cookie: ctx.admin.cookie })
-      ).status,
+      (await call(ctx.app, 'DELETE', `/api/admin/videos/${videoId}`, { cookie: ctx.admin.cookie }))
+        .status,
     ).toBe(200);
     expect(
       (await rows<{ id: string }>('SELECT id FROM upload_aborts ORDER BY id')).map((row) => row.id),

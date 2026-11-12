@@ -1025,8 +1025,7 @@ describe('DELETE /api/admin/uploads/:id', () => {
     await run();
     expect(aborted).toEqual(['up-young']);
     expect(
-      (await env.DB.prepare('SELECT id FROM upload_aborts WHERE id = ?').bind('old').all())
-        .results,
+      (await env.DB.prepare('SELECT id FROM upload_aborts WHERE id = ?').bind('old').all()).results,
     ).toEqual([]);
     expect(logs).toContainEqual([
       'retention.uploadAbortDropped',

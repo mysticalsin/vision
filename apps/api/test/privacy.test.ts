@@ -54,6 +54,7 @@ const TABLES = [
   'video_versions',
   'videos',
   'sessions',
+  'upload_aborts',
   'uploads',
   'users',
 ];

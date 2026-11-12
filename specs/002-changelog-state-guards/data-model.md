@@ -13,7 +13,7 @@
 
 `claimed_at` is null on every row that exists before the migration. The purge and the admin delete abort stored parts only for a row the guarded delete removed. A live claim keeps the row and its parts.
 
-`upload_aborts` (`0008_pending_upload_abort`, local file only) is the multipart left behind when that abort throws. It stores the object key and the storage upload id, because the retry has to name the object. Logs do not. The next retention run deletes the row when the abort succeeds or storage reports the upload missing. No lifecycle rule.
+`upload_aborts` (`0008_pending_upload_abort`, local file only) is the multipart left behind when that abort throws. The migration is unreleased, so `attempts` and `claimed_at` are in that file rather than a later one. It stores the object key and the storage upload id, because the retry has to name the object. Logs do not. A retention run leases the row (`claimed_at`) and adds one to `attempts`. The next run deletes the row when the abort succeeds, storage reports the upload missing, `attempts` reaches 8, or `created_at` is 7 days old. Privacy erase removes a row whose key names that address. Video delete removes rows under that video's prefixes. No lifecycle rule.
 
 ## Sign-in code
 
@@ -60,7 +60,7 @@ Recorded for the inventory's writers. Not given new reducers here.
 | Old rows with `completed_at` set by a crashed claim | Indistinguishable from a finish. No backfill |
 | Two sign-in issues in two concurrent database batches (R-10-3) | One store call closes the gap in the caller. A partial unique index, excluding admin links, is the follow-up if a concurrent batch still leaves two open rows |
 | R-10-6 | Not changed in this follow-up. The review left it as a residual alongside the demoted-admin preview and the sign-in index |
-| A failed multipart abort after the row is deleted (R-10-7) | The upload row stays gone. `upload_aborts` is what the next retention run retries. The failure is logged with the key prefix, the multipart upload id, and the error class. A storage lifecycle rule needs approval and is not added |
+| A failed multipart abort after the row is deleted (R-10-7, R-10-8) | The upload row stays gone. `upload_aborts` is what the next retention run leases and retries, once per row. It is deleted after success, a missing upload, 8 failed attempts, or 7 days. The drop log is the upload id, the key prefix, and the reason. A storage lifecycle rule needs approval and is not added |
 | Several live viewer sessions for one person and one screening | Writers are on pull requests 7 and 9 |
 | Pipeline continues after a lost processing claim | Writers are on pull request 8. Stopping the old run needs a workflow generation |
 | Inventory file not updated | Pull requests 8 and 9 own `docs/state-machines.md` |

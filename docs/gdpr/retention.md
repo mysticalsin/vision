@@ -5,7 +5,7 @@ What Vision deletes, when, and how. Source of truth: `packages/core/src/retentio
 ## How it runs
 
 - A cron trigger runs the job daily at **03:00 UTC** (`"crons": ["0 3 * * *"]` in `apps/api/wrangler.jsonc`). It does not run in the `dev` and `e2e` environments.
-- Each job works in batches of **500 rows**, up to **80 batches per job per run** (40,000 rows). There are 11 jobs of that kind, so a run stays under 900 D1 statements (the upload purge below adds at most 8). A bigger backlog drains over the following days. The cap keeps a run under D1's per-invocation statement limit.
+- Each job works in batches of **500 rows**, up to **80 batches per job per run** (40,000 rows). There are 11 jobs of that kind, so a run stays under 900 D1 statements (880, plus one settings read, plus at most 17 for the upload job below, which is 898). A bigger backlog drains over the following days. The cap keeps a run under D1's per-invocation statement limit.
 - A failing table is logged by name (`retention.failed`, with the error class only) and skipped. The others still run. The run then fails so the cron history shows it. The next run retries.
 - Logs carry table names and counts, never row content (`retention.done`).
 - Check it: `cd apps/api && npx wrangler tail vision --search retention`.
@@ -25,7 +25,7 @@ What Vision deletes, when, and how. Source of truth: `packages/core/src/retentio
 | Viewers (`viewers`): email and domain | The screening **ended** (expired or revoked, whichever came first) more than `retentionMonths` ago. The row is **anonymised**, not deleted: email becomes `erased:<viewer id>`, domain becomes `erased`. | **24 months** after the screening ended |
 | Invited addresses (`share_recipients`) | Same rule: the screening ended more than `retentionMonths` ago. Deleted. | **24 months** after the screening ended |
 | Viewer sessions of ended screenings (`viewer_sessions`) | Same rule. (Sessions normally die within 7 days; this also removes sessions of a screening that was revoked.) | **24 months** after the screening ended |
-| Abandoned uploads (`uploads`): the row, with the file name, and its R2 multipart upload | Started more than 7 days ago and never completed. The Worker aborts the R2 upload first (a failure there does not keep the row), then deletes the row. At most 100 per run. Completed uploads are not touched: their file name belongs to a video. | 7 days |
+| Abandoned uploads (`uploads`): the row, with the file name, and its R2 multipart upload | Started more than 7 days ago and never completed. The row is deleted first. A failed abort is stored in `upload_aborts` and retried, then dropped after 8 failures or 7 days. At most 80 abandoned rows and 20 retries per run. Completed uploads are not touched: their file name belongs to a video. | 7 days |
 
 ### The retention setting
 

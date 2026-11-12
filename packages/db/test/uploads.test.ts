@@ -7,6 +7,7 @@ import {
   isUniqueViolation,
   recordAudit,
   sourceFiles,
+  uploadAborts,
   uploads,
   users,
   versions,
@@ -387,5 +388,22 @@ describe('source files', () => {
       size: 99,
     });
     expect(await sourceFiles.findById(db, newId(1))).toBeNull();
+  });
+
+  it('leases a pending abort once until that claim is released', async () => {
+    const now = 5_000_000;
+    await uploadAborts.remember(db, {
+      id: 'abort-1',
+      key: 'videos/v/versions/ver/source/A.mp4',
+      r2UploadId: 'up-1',
+      createdAt: now,
+      attempts: 0,
+    });
+    const first = await uploadAborts.lease(db, 10, now);
+    expect(first.map((row) => [row.id, row.attempts])).toEqual([['abort-1', 1]]);
+    expect(await uploadAborts.lease(db, 10, now)).toEqual([]);
+    await uploadAborts.releaseLeased(db, ['abort-1'], now);
+    const again = await uploadAborts.lease(db, 10, now);
+    expect(again.map((row) => row.attempts)).toEqual([2]);
   });
 });

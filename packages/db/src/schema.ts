@@ -320,6 +320,10 @@ export const uploadAborts = sqliteTable(
     id: id(),
     key: text('key').notNull(),
     r2UploadId: text('r2_upload_id').notNull().unique(),
+    /** Failed retries so far. The lease that runs the retry adds one. */
+    attempts: integer('attempts').notNull().default(0),
+    /** Set while a retention run is aborting this row. Null when nobody holds it. */
+    claimedAt: integer('claimed_at'),
     createdAt: integer('created_at').notNull(),
   },
   (t) => [index('idx_upload_aborts_created_at').on(t.createdAt)],

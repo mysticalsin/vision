@@ -80,8 +80,14 @@ export function createRetentionStore(db: Db): RetentionStore {
         .returning({ id: uploads.id });
       return deleted.map((row) => row.id);
     },
-    rememberUploadAbort: (row) => uploadAbortsRepo.remember(db, row),
-    listUploadAborts: (limit) => uploadAbortsRepo.list(db, limit),
-    deleteUploadAbort: (id) => uploadAbortsRepo.forget(db, id),
+    uploadAborts: {
+      remember: (row) => uploadAbortsRepo.remember(db, row),
+      rememberMany: (rows) => uploadAbortsRepo.rememberMany(db, rows),
+      dropCapped: (now, limit) => uploadAbortsRepo.dropCapped(db, now, limit),
+      lease: (limit, now) => uploadAbortsRepo.lease(db, limit, now),
+      forgetLeased: (ids, at) => uploadAbortsRepo.forgetLeased(db, ids, at),
+      releaseLeased: (ids, at) => uploadAbortsRepo.releaseLeased(db, ids, at),
+      dropLeased: (ids, at) => uploadAbortsRepo.dropLeased(db, ids, at),
+    },
   };
 }

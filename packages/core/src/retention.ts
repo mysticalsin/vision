@@ -1,5 +1,10 @@
 import { DEFAULT_RETENTION_MONTHS, MAX_RETENTION_MONTHS, MIN_RETENTION_MONTHS } from './audit.js';
-import { abortOrRemember, retryUploadAborts, type UploadAbortMemory } from './multipart-abort.js';
+import {
+  pendingAbort,
+  retryUploadAborts,
+  UPLOAD_ABORT_RETRY_BATCH,
+  type UploadAbortMemory,
+} from './multipart-abort.js';
 import type { Storage } from './ports.js';
 import { SESSION_IDLE_MS } from './sessions.js';
 
@@ -13,16 +18,21 @@ export const DEV_OUTBOX_RETENTION_MS = 7 * DAY_MS;
 export const READ_NOTIFICATION_RETENTION_MS = 90 * DAY_MS;
 /** An upload never completed after this long is abandoned: its row (and the filename in it) and its parts go. */
 export const ABANDONED_UPLOAD_RETENTION_MS = 7 * DAY_MS;
-/** Each abandoned upload costs a storage call, so a run handles at most 4 x 25 of them; the rest wait a day. */
-export const UPLOAD_PURGE_BATCH = 25;
+/**
+ * Each abandoned upload costs a storage call and, when the abort fails, one value in that batch's remember-insert.
+ * 20 keeps the insert within D1's 100 bound parameters. A run handles at most 4 x 20; the rest wait a day.
+ */
+export const UPLOAD_PURGE_BATCH = 20;
 export const UPLOAD_PURGE_MAX_BATCHES = 4;
 
 /** A calendar month is approximated as 30.44 days (365.25 / 12); exact month arithmetic is not worth a date library. */
 export const MONTH_MS = 30.44 * DAY_MS;
 
 /**
- * Rows per statement, and statements per job per run. 11 jobs x 80 statements = 880 (plus one settings read; the upload purge adds at most 8)
- * stays under 900 D1 statements per run; a bigger backlog drains over the following days.
+ * Rows per statement, and statements per job per run. 11 jobs x 80 statements = 880, plus one settings read,
+ * plus at most 17 for the upload job (one capped delete, one lease, up to three finish statements, and 4 batches
+ * of a list, a delete, and a remember-insert) is 898. That stays under 900 D1 statements per run. A bigger
+ * backlog drains over the following days.
  */
 export const RETENTION_BATCH = 500;
 export const MAX_BATCHES_PER_TABLE = 80;
@@ -79,11 +89,8 @@ export interface RetentionStore {
   ): Promise<{ id: string; key: string; r2UploadId: string | null }[]>;
   /** Deletes those uploads only while they are still incomplete and not held by a live claim at `at`. Resolves to the ids removed. */
   deleteAbandonedUploads(ids: readonly string[], at: number): Promise<readonly string[]>;
-  /** Stores a multipart whose row is already gone and whose abort failed. */
-  rememberUploadAbort(row: Parameters<UploadAbortMemory['remember']>[0]): Promise<void>;
-  /** Oldest pending aborts, at most `limit`. */
-  listUploadAborts(limit: number): ReturnType<UploadAbortMemory['list']>;
-  deleteUploadAbort(id: string): Promise<void>;
+  /** Pending multipart aborts. The retry rule lives in `multipart-abort.ts`; these are its statements. */
+  uploadAborts: UploadAbortMemory;
 }
 
 export interface RetentionDeps {
@@ -119,14 +126,6 @@ async function drain(deleteBatch: (limit: number) => Promise<number>): Promise<n
   return total;
 }
 
-function abortMemory(deps: RetentionDeps): UploadAbortMemory {
-  return {
-    remember: (row) => deps.store.rememberUploadAbort(row),
-    list: (limit) => deps.store.listUploadAborts(limit),
-    forget: (id) => deps.store.deleteUploadAbort(id),
-  };
-}
-
 /** Deletes the rows the lease still allows, then aborts storage only for those ids. A failed abort does not put the row back. */
 async function purgeAbandonedUploads(
   deps: RetentionDeps,
@@ -136,8 +135,8 @@ async function purgeAbandonedUploads(
   if (deps.storage) {
     // Yesterday's failed aborts. A failure in this same run waits for the next one.
     await retryUploadAborts(
-      { storage: deps.storage, memory: abortMemory(deps), log: deps.log, now },
-      UPLOAD_PURGE_BATCH,
+      { storage: deps.storage, memory: deps.store.uploadAborts, log: deps.log, now },
+      UPLOAD_ABORT_RETRY_BATCH,
     );
   }
   let total = 0;
@@ -149,13 +148,16 @@ async function purgeAbandonedUploads(
       now,
     );
     const removedIds = new Set(removed);
+    const pending = [];
     for (const upload of batch) {
       if (upload.r2UploadId === null || !removedIds.has(upload.id) || !deps.storage) continue;
-      await abortOrRemember(
-        { storage: deps.storage, memory: abortMemory(deps), log: deps.log, now },
+      const row = await pendingAbort(
+        { storage: deps.storage, log: deps.log, now },
         { key: upload.key, r2UploadId: upload.r2UploadId },
       );
+      if (row) pending.push(row);
     }
+    if (pending.length > 0) await deps.store.uploadAborts.rememberMany(pending);
     total += removed.length;
     if (batch.length < UPLOAD_PURGE_BATCH) break;
   }

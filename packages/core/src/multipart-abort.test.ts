@@ -54,10 +54,7 @@ describe('pending abort lease', () => {
         return gate;
       },
     };
-    const first = retryUploadAborts(
-      { storage, memory: memory as UploadAbortMemory, now: NOW },
-      10,
-    );
+    const first = retryUploadAborts({ storage, memory: memory as UploadAbortMemory, now: NOW }, 10);
     const second = retryUploadAborts(
       { storage, memory: memory as UploadAbortMemory, now: NOW },
       10,
