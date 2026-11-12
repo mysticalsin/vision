@@ -57,6 +57,8 @@
 - [x] T024 [US1] The changelog points at the deployment record and does not name Worker version `6d7ebfac`. That id is not in the deployment record.
 - [x] T025 [US2] `authorizeSubject` calls `assertPlaybackSubject`. The copied subject check stays deleted. The revoked-screening test asks the manifest and the segment.
 - [x] T026 [US3] Log `retention.uploadAbortFailed` with the key prefix (no filename segment), multipart upload id, and error class when the abort fails after the delete. No lifecycle rule. L-4, a second local-D1 purge test, stays the next slice: `uploads.test.ts` already covers the delete skip on local D1.
+- [x] T027 [US3] Add a failing test: with a live claim, `DELETE /api/admin/uploads/:id` returns 409, `abortMultipart` is not called, and complete after the lease succeeds. Add a guard that fails if the abort runs while the row is still there. Commit it red.
+- [x] T028 [US3] Delete the row first with `deleteIncomplete` (`DELETE … RETURNING`, incomplete and no live claim). Abort storage only when that delete removes the row. A multipart storage has already dropped is a conflict from complete, not an internal error. Commit it green.
 
 ## Phase 6: Polish
 

@@ -246,7 +246,16 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
       // database), the storage upload id is consumed, so go straight to recording it.
       const assembled = await storage.head(upload.key);
       if (assembled?.size !== upload.size) {
-        await storage.completeMultipart(upload.key, upload.r2UploadId, parts);
+        try {
+          await storage.completeMultipart(upload.key, upload.r2UploadId, parts);
+        } catch (err) {
+          // An unfinished multipart can expire in storage on its own. That is a conflict the
+          // caller can act on. The storage message is not logged or returned: it can name the object.
+          if (missingMultipart(err)) {
+            throw new AppError('conflict', 'The stored upload is no longer available');
+          }
+          throw err;
+        }
       }
       // The audit entry commits atomically with the rows, so nothing sits between commit and workflow.
       if (ids.kind === 'source') {
@@ -309,14 +318,16 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
   app.delete('/api/admin/uploads/:id', async (c) => {
     const { user, upload } = await loadUpload(c);
     if (upload.completedAt !== null) throw new AppError('conflict', 'Upload is already completed');
+    // Delete first. The statement removes the row only while it is incomplete and not held by a
+    // live claim. A refusal leaves the parts where they are.
+    if (!(await uploads.deleteIncomplete(db, upload.id, clock.now()))) {
+      throw new AppError('conflict', 'Upload is already completed');
+    }
     try {
       await storage.abortMultipart(upload.key, upload.r2UploadId);
     } catch (err) {
-      // Already gone on the storage side (or expired there): the row must still go.
+      // The row is already gone. The error class only: a message can quote the object.
       console.warn('abort of storage upload failed:', err instanceof Error ? err.name : 'unknown');
-    }
-    if (!(await uploads.deleteIncomplete(db, upload.id, clock.now()))) {
-      throw new AppError('conflict', 'Upload is already completed');
     }
     await recordAudit(db, {
       actorType: 'user',
@@ -336,4 +347,11 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
   });
 
   return app;
+}
+
+/** R2 reports a missing multipart as a plain Error. The sentence does not include the object key. */
+function missingMultipart(err: unknown): boolean {
+  return (
+    err instanceof Error && err.message.includes('The specified multipart upload does not exist.')
+  );
 }

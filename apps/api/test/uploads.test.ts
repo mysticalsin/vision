@@ -553,15 +553,20 @@ describe('POST /api/admin/uploads/:id/complete (final cut)', () => {
     expect((await uploadRow(uploadId))?.['completed_at']).toBeNull();
   });
 
-  it('releases the claim and reports a 500 when storage fails to assemble the object', async () => {
+  it('releases the claim and reports a conflict when the stored upload is already gone', async () => {
     const ctx = await setup();
-    vi.spyOn(console, 'error').mockImplementation(() => {});
     const { uploadId } = await create(ctx);
     await putPart(ctx, uploadId, 1, 'hello world');
     const row = await uploadRow(uploadId);
     await ctx.deps.storage.abortMultipart(row?.['key'] as string, row?.['r2_upload_id'] as string);
-    expect((await complete(ctx, uploadId)).status).toBe(500);
-    expect((await uploadRow(uploadId))?.['completed_at']).toBeNull();
+    const res = await complete(ctx, uploadId);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({
+      error: { code: 'conflict', message: 'The stored upload is no longer available' },
+    });
+    const after = await uploadRow(uploadId);
+    expect(after?.['completed_at']).toBeNull();
+    expect(after?.['claimed_at']).toBeNull();
     expect(
       (await env.DB.prepare('SELECT COUNT(*) AS n FROM videos').first<{ n: number }>())?.n,
     ).toBe(0);

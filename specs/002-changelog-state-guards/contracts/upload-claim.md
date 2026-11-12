@@ -16,7 +16,7 @@ Additive column `uploads.claimed_at` (integer, null).
 
 ## Parts and delete
 
-While the lease is held, a part write and a delete return false. After the lease, both are allowed again if the upload is unfinished.
+While the lease is held, a part write and a delete return false. `DELETE /api/admin/uploads/:id` aborts storage only after that delete removes the row, so a live claim keeps its parts and complete after the lease still succeeds. After the lease, both are allowed again if the upload is unfinished. A multipart storage has already dropped is a conflict from complete, and the claim is released.
 
 ## Purge
 
