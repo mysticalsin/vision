@@ -7,6 +7,7 @@ import {
   parseUploadKey,
   posterKey,
   uploadKeyPrefix,
+  keyHoldsAddress,
   safeFilename,
   sourceFileKey,
   titleFromFilename,
@@ -109,5 +110,23 @@ describe('storage keys', () => {
     expect(uploadKeyPrefix(sourceKey)).not.toContain(sourceName);
     expect(uploadKeyPrefix('videos/x/versions/y/hls/720p/a.ts')).toBeNull();
     expect(uploadKeyPrefix('garbage')).toBeNull();
+  });
+
+  it('matches the safe form of an address in the filename segment', () => {
+    const email = 'buyer@client.test';
+    expect(keyHoldsAddress(versionSourceKey('v', 'ver', `${email}.mp4`), email)).toBe(true);
+    expect(keyHoldsAddress(versionSourceKey('v', 'ver', `notes ${email}.mp4`), email)).toBe(true);
+    expect(keyHoldsAddress(versionSourceKey('v', 'ver', `${email}.mp4`), 'other@client.test')).toBe(
+      false,
+    );
+    expect(keyHoldsAddress(versionSourceKey('v', 'ver', 'joann@x.com.mp4'), 'ann@x.com')).toBe(
+      false,
+    );
+    expect(keyHoldsAddress(versionSourceKey('v', 'ver', 'ann@x.com.au.mp4'), 'ann@x.com')).toBe(
+      false,
+    );
+    expect(keyHoldsAddress(versionSourceKey('v', 'ver', 'x.ann@x.com.mp4'), 'ann@x.com')).toBe(
+      false,
+    );
   });
 });

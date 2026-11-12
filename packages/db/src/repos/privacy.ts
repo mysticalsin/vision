@@ -10,11 +10,11 @@ import {
   shareRecipients,
   viewEvents,
   viewerConsents,
-  uploadAborts,
   viewerSessions,
   viewers,
 } from '../schema.js';
 import { auditInsert, type AuditEntry } from './audit.js';
+import { forgetIds, listForSubject } from './upload-aborts.js';
 
 /** What the erase writes in place of a person's address (and, for viewers, their domain). */
 export const ERASED = 'erased';
@@ -307,10 +307,14 @@ export async function erase(db: Db, email: string, audit: AuditEntry): Promise<n
       .map((m) => m.id),
   );
 
-  // Owned by the uploading user. The key is not consulted: safeFilename has already replaced '@'.
-  await db
-    .delete(uploadAborts)
-    .where(sql`${uploadAborts.ownerId} IN (SELECT id FROM users WHERE email = ${email})`);
+  // The uploader's id, or a key whose filename is the safe form of this address.
+  // Abort of the multipart happens in the portal before this delete. A failed abort is not
+  // written back: that would keep the subject's filename.
+  const subjectAborts = await listForSubject(db, email);
+  await forgetIds(
+    db,
+    subjectAborts.map((row) => row.id),
+  );
 
   await db.batch([
     // Children first: these select by the viewers' address, which the update below replaces.

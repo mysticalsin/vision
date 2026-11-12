@@ -90,3 +90,24 @@ export function uploadKeyPrefix(key: string): string | null {
   const slash = key.lastIndexOf('/');
   return slash <= 0 ? null : key.slice(0, slash);
 }
+
+const SAFE_ADDRESS_CHAR = 'a-z0-9_%+-';
+const MEDIA_EXTENSION = /\.(mp4|mov|webm|mkv)$/i;
+
+/**
+ * True when the key's filename is `safeFilename` of a name that contains this address.
+ * `@` is already `-`. A `-` is a word boundary, because that is what a space or `@` became.
+ * A letter is not, so `joann@x.com` does not match an erase of `ann@x.com`. One media
+ * extension is ignored; a further domain label (`ann@x.com.au`) is not.
+ * `safeFilename('notes-ann@x.com')` and `safeFilename('notes ann@x.com')` are the same string,
+ * so a hyphenated local-part collides with a separate word. Erase removes both.
+ */
+export function keyHoldsAddress(key: string, email: string): boolean {
+  const token = safeFilename(email);
+  if (token === '' || token === FALLBACK_NAME) return false;
+  const segment = key.slice(key.lastIndexOf('/') + 1);
+  const stem = segment.replace(MEDIA_EXTENSION, '');
+  const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`(?:^|-)${escaped}(?=$|-|\\.(?![${SAFE_ADDRESS_CHAR}]))`, 'i');
+  return re.test(stem);
+}

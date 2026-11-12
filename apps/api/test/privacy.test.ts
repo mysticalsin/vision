@@ -763,6 +763,17 @@ describe('POST /api/admin/privacy/erase', () => {
     spy.mockRestore();
   });
 
+  it('leaves the viewer-named abort when a different viewer is erased through the portal', async () => {
+    const { row } = await rememberAbort(admin);
+    const res = await erase({ email: OTHER, confirm: OTHER });
+    expect(res.status).toBe(200);
+    expect(
+      (await all<{ ownerId: string }>('SELECT owner_id AS ownerId FROM upload_aborts')).map(
+        (item) => item.ownerId,
+      ),
+    ).toEqual([row?.ownerId]);
+  });
+
   it('leaves a pending abort when a different person is erased', async () => {
     const { row } = await rememberAbort(admin);
     expect(row?.ownerId).toBe(admin.user.id);

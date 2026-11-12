@@ -165,3 +165,25 @@ export async function retryUploadAborts(deps: UploadAbortDeps, limit: number): P
   if (drop.length > 0) await deps.memory.dropLeased(drop, deps.now);
   return cleared;
 }
+
+/**
+ * Abort multiparts whose keys an erase is about to drop. A failure is logged and not remembered:
+ * remembering would put the subject's filename back.
+ */
+export async function abortForErase(
+  deps: Pick<UploadAbortDeps, 'storage' | 'log'>,
+  rows: readonly { key: string; r2UploadId: string }[],
+): Promise<void> {
+  for (const row of rows) {
+    try {
+      await deps.storage.abortMultipart(row.key, row.r2UploadId);
+    } catch (err) {
+      if (isMissingMultipart(err)) continue;
+      deps.log?.('privacy.uploadAbortFailed', {
+        keyPrefix: uploadKeyPrefix(row.key),
+        uploadId: row.r2UploadId,
+        error: err instanceof Error ? err.name : typeof err,
+      });
+    }
+  }
+}
