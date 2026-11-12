@@ -42,14 +42,14 @@
 
 ## Phase 5b: Sentinel follow-up on the upload lease
 
-- [ ] T012 [US3] Add a failing test that `deleteAbandonedUploads` skips an id claimed after `listAbandonedUploads`. Commit it red.
-- [ ] T013 [US3] Make `deleteAbandonedUploads` require an unfinished row whose claim is missing or expired. Pass the clock from `packages/core/src/retention.ts`. Commit it green.
-- [ ] T014 [US3] Add a failing test that releasing an older claim leaves a newer claim. Commit it red.
-- [ ] T015 [US3] Scope `releaseCompletion` to the caller's claim time in `packages/db/src/repos/uploads.ts` and `apps/api/src/routes/admin-uploads.ts`. Commit it green.
-- [ ] T016 [US3] Add a failing test that the applied migration is `0007_upload_claim`. Commit it red.
-- [ ] T017 [US3] Rename the migration file and the journal tag to `0007_upload_claim`. Commit it green.
-- [ ] T018 [US1] Add a failing assertion that Unreleased links pull request 10. Commit it red.
-- [ ] T019 [US1] Add pull request 10 to the Unreleased section of `CHANGELOG.md`. Commit it green.
+- [x] T012 [US3] Add a failing test that `deleteAbandonedUploads` skips an id claimed after `listAbandonedUploads`. Commit it red.
+- [x] T013 [US3] Make `deleteAbandonedUploads` require an unfinished row whose claim is missing or expired. Pass the clock from `packages/core/src/retention.ts`. Commit it green.
+- [x] T014 [US3] Add a failing test that releasing an older claim leaves a newer claim. Commit it red.
+- [x] T015 [US3] Scope `releaseCompletion` to the caller's claim time in `packages/db/src/repos/uploads.ts` and `apps/api/src/routes/admin-uploads.ts`. Commit it green.
+- [x] T016 [US3] Add a failing test that the applied migration is `0007_upload_claim`. Commit it red.
+- [x] T017 [US3] Rename the migration file and the journal tag to `0007_upload_claim`. Commit it green.
+- [x] T018 [US1] Add a failing assertion that Unreleased links pull request 10. Commit it red.
+- [x] T019 [US1] Add pull request 10 to the Unreleased section of `CHANGELOG.md`. Commit it green.
 
 ## Phase 6: Polish
 
