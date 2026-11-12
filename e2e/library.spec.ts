@@ -3,7 +3,6 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { ADMIN_STATE, expect, signInThroughUi, test, uniqueEmail } from './fixtures';
 import { DATA_AI_SERVICE_LINE, seedPublishedVideo } from './helpers/seed';
 import { expectNoSeriousViolations } from './helpers/a11y';
-import { skipIfNoHlsPlayback } from './helpers/playback';
 
 // Four published videos (two sections, two languages) and one that is still in review. The fake AI gives every
 // video the same transcript, "This demo shows how ACME Logistics automated invoice matching.", and a 10 s clip.
@@ -78,7 +77,6 @@ async function card(id: string): Promise<Card> {
 
 /** Playwright's own video element, once the player has loaded the stream. */
 async function openVideo(page: Page, path: string) {
-  await skipIfNoHlsPlayback(page);
   await page.goto(path);
   await expect(page.getByRole('group', { name: /video player/i })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({
@@ -230,7 +228,6 @@ test.describe('search', () => {
   test('typing on the page searches after a pause, and a result jumps to its timestamp', async ({
     page,
   }) => {
-    await skipIfNoHlsPlayback(page);
     // The fake pipeline's best hit is the summary, which has no timestamp: make it a transcript hit at 0:04.
     await page.route('**/api/search?*', async (route) => {
       const res = await route.fetch();

@@ -3,7 +3,6 @@ import type { APIRequestContext, Browser, Page, Request } from '@playwright/test
 import { ADMIN_STATE, expect, readCode, signInNewMember, test, uniqueEmail } from './fixtures';
 import { seedPublishedVideo } from './helpers/seed';
 import { expectNoSeriousViolations } from './helpers/a11y';
-import { skipIfNoHlsPlayback } from './helpers/playback';
 
 // The customer's side of a screening, end to end: landing, email, code, room, ended page. The e2e Worker issues
 // 10 s playback grants and every video is the same 10 s clip, so a full playback also lives through a grant refresh.
@@ -105,7 +104,6 @@ async function allowAnalytics(page: Page) {
 }
 
 const play = async (page: Page) => {
-  await skipIfNoHlsPlayback(page);
   const button = page.getByRole('button', { name: 'Play', exact: true });
   await expect(button).toBeVisible({ timeout: 20_000 });
   await button.click();
@@ -383,7 +381,6 @@ test.describe('the room', () => {
   });
 
   test('a screening revoked while it is open ends on the next action', async ({ page }) => {
-    await skipIfNoHlsPlayback(page);
     const revocable = await createShare([ids.one, ids.two], `Revocable ${tag}`);
     await enterRoom(page, revocable.token, revocable.invited);
     const revoked = await owner.post(`/api/shares/${revocable.id}/revoke`);
@@ -406,7 +403,6 @@ test.describe('the room', () => {
   test('a lost session goes back to the email step with a notice, and verifying again returns', async ({
     page,
   }) => {
-    await skipIfNoHlsPlayback(page);
     const email = uniqueEmail('customer');
     await enterRoom(page, main.token, email);
     await page.context().clearCookies();
@@ -553,7 +549,6 @@ test.describe('phone layout', () => {
 
 test.describe('accessibility', () => {
   test('landing, code step, room and ended page have no serious violations', async ({ page }) => {
-    await skipIfNoHlsPlayback(page);
     await page.goto(`/s/${main.token}`);
     await expect(page.getByLabel('Email address')).toBeVisible();
     await page.waitForLoadState('networkidle');
