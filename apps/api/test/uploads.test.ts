@@ -812,6 +812,49 @@ describe('DELETE /api/admin/uploads/:id', () => {
     expect(res.status).toBe(409);
     expect(await uploadRow(uploadId)).not.toBeNull();
   });
+
+  it('leaves a live claim and its parts alone, and complete succeeds after the lease', async () => {
+    const clock = { t: START, now: () => clock.t };
+    const ctx = await setup({ clock });
+    const { uploadId } = await create(ctx);
+    await putPart(ctx, uploadId, 1, 'hello world');
+    expect(await uploads.claimCompletion(db, uploadId, clock.t)).toBe(true);
+
+    const abort = vi.spyOn(ctx.deps.storage, 'abortMultipart');
+    const res = await call(ctx.app, 'DELETE', `/api/admin/uploads/${uploadId}`, {
+      cookie: ctx.admin.cookie,
+    });
+    expect(res.status).toBe(409);
+    expect(abort).not.toHaveBeenCalled();
+    expect(await uploadRow(uploadId)).not.toBeNull();
+    expect(await audits('upload.abort')).toHaveLength(0);
+
+    clock.t = START + uploads.UPLOAD_CLAIM_LEASE_MS;
+    const done = await complete(ctx, uploadId);
+    expect(done.status).toBe(200);
+    expect((await uploadRow(uploadId))?.['completed_at']).toBe(clock.t);
+  });
+
+  it('aborts storage only after the row delete has removed it', async () => {
+    const ctx = await setup();
+    const { uploadId } = await create(ctx);
+    await putPart(ctx, uploadId, 1, 'hello world');
+    const real = ctx.deps.storage.abortMultipart.bind(ctx.deps.storage);
+    const order: string[] = [];
+    vi.spyOn(ctx.deps.storage, 'abortMultipart').mockImplementation(async (key, r2UploadId) => {
+      order.push(
+        (await uploadRow(uploadId)) === null ? 'abort-after-delete' : 'abort-before-delete',
+      );
+      await real(key, r2UploadId);
+    });
+
+    const res = await call(ctx.app, 'DELETE', `/api/admin/uploads/${uploadId}`, {
+      cookie: ctx.admin.cookie,
+    });
+    expect(res.status).toBe(204);
+    expect(order).toEqual(['abort-after-delete']);
+    expect(await uploadRow(uploadId)).toBeNull();
+  });
 });
 
 // ------------------------------------------------------------------ source download misses
