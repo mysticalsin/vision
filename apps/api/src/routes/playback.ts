@@ -40,9 +40,16 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
   }
 
   /**
+   * Who may keep watching. The rule is `assertPlaybackSubject`. This function only calls it.
+   * The segment route calls that same function before the file is read.
+   */
+  async function authorizeSubject(claims: GrantClaims): Promise<void> {
+    await assertPlaybackSubject(db, clock.now(), claims);
+  }
+
+  /**
    * The grant is honoured for the video's current published version while the video is published. The one other
-   * case is an admin previewing a version that is not (or no longer) the published one. Who may still watch is
-   * `assertPlaybackSubject`, the same rule the segment route calls.
+   * case is an admin previewing a version that is not (or no longer) the published one.
    */
   async function authorizeManifest(claims: GrantClaims): Promise<void> {
     const found = await library.findPublished(db, claims.videoId);
@@ -50,7 +57,7 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
       await authorizeAdminPreview(claims);
       return;
     }
-    await assertPlaybackSubject(db, clock.now(), claims);
+    await authorizeSubject(claims);
     if (found.version.hlsPrefix !== hlsBase(claims)) throw new AppError('not_found', 'Not found');
   }
 
