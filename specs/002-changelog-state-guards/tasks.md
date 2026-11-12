@@ -38,7 +38,7 @@
 **Independent test**: `npm test -w @vision/db -- test/uploads.test.ts`
 
 - [x] T008 [US3] Add a failing test in `packages/db/test/uploads.test.ts`: a second claim after 15 minutes succeeds, and an old unfinished claim is listed for purge. Commit it red.
-- [x] T009 [US3] Add `claimed_at` in `packages/db/migrations/0006_upload_claim.sql` and `packages/db/src/schema.ts`. Compare-and-set the lease in `packages/db/src/repos/uploads.ts`. Finish only on that lease from `apps/api/src/routes/admin-uploads.ts`. Teach `packages/db/src/retention-store.ts` to list an expired lease. Commit it green.
+- [x] T009 [US3] Add `claimed_at` in `packages/db/src/schema.ts` and the upload-claim migration. Compare-and-set the lease in `packages/db/src/repos/uploads.ts`. Finish only on that lease from `apps/api/src/routes/admin-uploads.ts`. Teach `packages/db/src/retention-store.ts` to list an expired lease. Commit it green. The migration file is `0007_upload_claim.sql` after T017.
 
 ## Phase 5b: Sentinel follow-up on the upload lease
 
