@@ -3,9 +3,10 @@ import { test, type Page } from '@playwright/test';
 /**
  * Headless WebKit on this Linux image exposes MediaSource, but `isTypeSupported` rejects the
  * codecs hls.js needs, and `canPlayType('application/vnd.apple.mpegurl')` is empty. The player
- * then stays on "This browser cannot play the video" and never shows Play. The same tests fail
- * on main `df6f62c4` in this environment. Chromium supports those codecs, so the tests still run
- * there. `E2E_WEBKIT_PLAYBACK=1` forces them to run. `E2E_WEBKIT_PLAYBACK=0` skips them.
+ * then stays on "This browser cannot play the video" and never shows Play. A revoke or a
+ * cleared session is also not noticed, because that player never asks for a grant. The same
+ * tests fail on main `df6f62c4` in this environment. Chromium supports those codecs, so the
+ * tests still run there. `E2E_WEBKIT_PLAYBACK=1` forces them to run. `E2E_WEBKIT_PLAYBACK=0` skips them.
  */
 export async function skipIfNoHlsPlayback(page: Page): Promise<void> {
   const flag = process.env['E2E_WEBKIT_PLAYBACK'];

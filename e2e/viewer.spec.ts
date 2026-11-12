@@ -383,6 +383,7 @@ test.describe('the room', () => {
   });
 
   test('a screening revoked while it is open ends on the next action', async ({ page }) => {
+    await skipIfNoHlsPlayback(page);
     const revocable = await createShare([ids.one, ids.two], `Revocable ${tag}`);
     await enterRoom(page, revocable.token, revocable.invited);
     const revoked = await owner.post(`/api/shares/${revocable.id}/revoke`);
@@ -405,6 +406,7 @@ test.describe('the room', () => {
   test('a lost session goes back to the email step with a notice, and verifying again returns', async ({
     page,
   }) => {
+    await skipIfNoHlsPlayback(page);
     const email = uniqueEmail('customer');
     await enterRoom(page, main.token, email);
     await page.context().clearCookies();
