@@ -87,9 +87,9 @@ export function PrivacyNoticeFull({ contact }: { contact: string | null }) {
           so that we can protect access to the videos: codes sent to your email, limits on repeated
           attempts, and spotting misuse. Viewing activity is recorded on your permission, which you
           give or refuse in the screening; protecting access relies on our legitimate interest in
-          sharing work securely with business contacts. If the sender switched the
-          watermark on, your email address also appears faintly over the picture, so a leaked
-          recording can be traced.
+          sharing work securely with business contacts. If the sender switched the watermark on,
+          your email address also appears faintly over the picture, so a leaked recording can be
+          traced.
         </p>
       </Section>
       <Section title="Who sees it">

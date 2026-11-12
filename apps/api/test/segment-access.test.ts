@@ -80,7 +80,9 @@ describe('segment access after the grant was issued', () => {
       expiresAt: null,
       createdAt: START,
     });
-    await db.insert(schema.shareItems).values({ shareId: share.id, videoId: video.videoId, position: 0 });
+    await db
+      .insert(schema.shareItems)
+      .values({ shareId: share.id, videoId: video.videoId, position: 0 });
     const viewerId = newId(START);
     await db.insert(schema.viewers).values({
       id: viewerId,
@@ -107,7 +109,9 @@ describe('segment access after the grant was issued', () => {
       `videos/${video.videoId}/versions/${video.versionId}/hls/master.m3u8`,
       '#EXTM3U\n720p/index.m3u8\n',
     );
-    await env.DB.prepare('UPDATE shares SET revoked_at = ? WHERE id = ?').bind(START, share.id).run();
+    await env.DB.prepare('UPDATE shares SET revoked_at = ? WHERE id = ?')
+      .bind(START, share.id)
+      .run();
     // The manifest and the segment both ask `assertPlaybackSubject`. A copy that still allowed
     // playback would serve this master, or the segment bytes, instead of refusing both.
     const whilePresent = await Promise.all([manifest(grant), segment(grant)]);
@@ -132,7 +136,9 @@ describe('segment access after the grant was issued', () => {
       expiresAt: START + 60_000,
       createdAt: START,
     });
-    await db.insert(schema.shareItems).values({ shareId: share.id, videoId: video.videoId, position: 0 });
+    await db
+      .insert(schema.shareItems)
+      .values({ shareId: share.id, videoId: video.videoId, position: 0 });
     const viewerId = newId(START + 1);
     await db.insert(schema.viewers).values({
       id: viewerId,
@@ -153,7 +159,9 @@ describe('segment access after the grant was issued', () => {
       },
       env.PLAYBACK_SECRET,
     );
-    await env.DB.prepare('UPDATE shares SET expires_at = ? WHERE id = ?').bind(START, share.id).run();
+    await env.DB.prepare('UPDATE shares SET expires_at = ? WHERE id = ?')
+      .bind(START, share.id)
+      .run();
     const after = await segment(grant);
     expect(after.status).toBe(403);
     expect(after.message).toBe('Playback is no longer available');

@@ -8,7 +8,7 @@
 
 **Input**: User description: "Add a Keep a Changelog from real history. Fold Sentinel's red-team findings on main df6f62c4 into red-then-green fixes. Do not fix F-RT-2, F-RT-5, or F-RT-6."
 
-## User Scenarios & Testing *(mandatory)*
+## User Scenarios & Testing _(mandatory)_
 
 ### User Story 1 - A reader can see what is released and what is not (Priority: P1)
 
@@ -90,7 +90,7 @@ A sign-in code whose window has passed is not marked used. Two overlapping issue
 - An emergency admin link is a different purpose and is not part of the sign-in slot batch.
 - F-RT-2 (a watch event can land after consent is withdrawn) is not fixed here. The failing test is specified below and is not added to the suite.
 
-## Requirements *(mandatory)*
+## Requirements _(mandatory)_
 
 ### Functional Requirements
 
@@ -116,7 +116,7 @@ A sign-in code whose window has passed is not marked used. Two overlapping issue
 - **Upload claim**: A lease (`claimed_at`) distinct from the finish time (`completed_at`).
 - **Sign-in code slot**: One purpose, one email, one screening or none.
 
-## Success Criteria *(mandatory)*
+## Success Criteria _(mandatory)_
 
 ### Measurable Outcomes
 

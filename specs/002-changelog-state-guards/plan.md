@@ -30,21 +30,21 @@ Write a short Keep a Changelog from main's first-parent merges. Then close three
 
 ## Constitution Check
 
-*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
+_GATE: Must pass before Phase 0 research. Re-check after Phase 1 design._
 
 Constitution read from `cursor/vision-speckit-pilot:.specify/memory/constitution.md` (1.0.0, ratified 2026-11-12). It is not copied onto this branch.
 
-| Principle | Gate |
-|---|---|
-| I. Simple first | The changelog is a short list. The segment check is the check the manifest already uses. |
-| II. No bolt-ons | The segment check is a function the route calls. The claim is a column on the upload row, not a second table. |
-| III. Delete before adding | No new dependency. No reducer for machines that already have a single guarded write and no finding. |
-| IV. Explicit state | Compare-and-set on the sign-in accept and on the upload claim. The inventory file is not edited; this plan points at it. |
-| V. Red first | tasks.md puts a failing test before each fix. |
-| VI. Security and data | Filled below. |
-| VII. Evidence over claims | Anything not run is NOT RUN. |
-| VIII. Owner decisions | Sentinel's report is the finding list. No new question. |
-| IX. One source per rule | The constitution and the inventory are referenced, not copied. |
+| Principle                 | Gate                                                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| I. Simple first           | The changelog is a short list. The segment check is the check the manifest already uses.                                 |
+| II. No bolt-ons           | The segment check is a function the route calls. The claim is a column on the upload row, not a second table.            |
+| III. Delete before adding | No new dependency. No reducer for machines that already have a single guarded write and no finding.                      |
+| IV. Explicit state        | Compare-and-set on the sign-in accept and on the upload claim. The inventory file is not edited; this plan points at it. |
+| V. Red first              | tasks.md puts a failing test before each fix.                                                                            |
+| VI. Security and data     | Filled below.                                                                                                            |
+| VII. Evidence over claims | Anything not run is NOT RUN.                                                                                             |
+| VIII. Owner decisions     | Sentinel's report is the finding list. No new question.                                                                  |
+| IX. One source per rule   | The constitution and the inventory are referenced, not copied.                                                           |
 
 Post-design: the same gates hold. The upload change is an additive column because the task asks for a distinct claim. It is not a second status machine beside `completed_at`.
 

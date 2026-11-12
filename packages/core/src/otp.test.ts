@@ -92,7 +92,9 @@ describe('otp expiry and overlapped issue', () => {
               row.shareId === scope.shareId &&
               row.consumedAt === null,
           );
-          const latest = open.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))[0];
+          const latest = open.sort(
+            (a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1),
+          )[0];
           return Promise.resolve(latest ? { ...latest } : null);
         },
         incrementAttempts(id) {

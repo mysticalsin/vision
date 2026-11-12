@@ -171,7 +171,9 @@ describe('createOtpStore', () => {
     const second = challenge({ createdAt: time.now + 1 });
     await store.replaceActive(staffScope, first);
     await store.replaceActive(staffScope, second);
-    const open = await env.DB.prepare('SELECT id FROM otp_challenges WHERE consumed_at IS NULL').all<{
+    const open = await env.DB.prepare(
+      'SELECT id FROM otp_challenges WHERE consumed_at IS NULL',
+    ).all<{
       id: string;
     }>();
     expect(open.results.map((row) => row.id)).toEqual([second.id]);
