@@ -22,7 +22,8 @@ describe('CHANGELOG', () => {
     for (const sha of ['df6f62c4', '1e73b84', 'ef33745', 'c4e141d', 'ee8b733', 'd26cba3']) {
       expect(text).toContain(sha);
     }
-    expect(text).toContain('6d7ebfac');
+    expect(text).toContain('docs/deployment-record.md');
+    expect(text).not.toContain('6d7ebfac');
     const guide = read('CONTRIBUTING.md');
     expect(guide).toMatch(/Unreleased section of CHANGELOG\.md/);
   });
