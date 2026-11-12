@@ -143,6 +143,16 @@ describe('uploads', () => {
     expect(await uploads.claimCompletion(db, id, tick())).toBe(true);
   });
 
+  it('a release of an older claim leaves the newer claim', async () => {
+    const { id } = await seedUpload();
+    const at = (await uploads.findById(db, id))?.createdAt ?? 0;
+    expect(await uploads.claimCompletion(db, id, at)).toBe(true);
+    const later = at + 15 * 60 * 1000;
+    expect(await uploads.claimCompletion(db, id, later)).toBe(true);
+    await uploads.releaseCompletion(db, id);
+    expect((await uploads.findById(db, id))?.claimedAt).toBe(later);
+  });
+
   it('deletes only an incomplete upload', async () => {
     const a = await seedUpload();
     expect(await uploads.deleteIncomplete(db, a.id, tick())).toBe(true);
