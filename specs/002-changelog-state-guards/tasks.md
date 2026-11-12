@@ -52,6 +52,7 @@
 - [x] T019 [US1] Add pull request 10 to the Unreleased section of `CHANGELOG.md`. Commit it green.
 - [x] T020 [US3] Add a failing test that a purge does not abort the multipart of an upload claimed after `listAbandonedUploads`. Commit it red.
 - [x] T021 [US3] Abort a multipart only for an id `deleteAbandonedUploads` removed. Commit it green.
+- [x] T022 [US2] Make `authorizeManifest` call `assertPlaybackSubject` and delete the copied subject check in `playback.ts`. The revoked-screening test asks for the manifest and the segment.
 
 ## Phase 6: Polish
 

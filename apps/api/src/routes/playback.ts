@@ -3,10 +3,9 @@ import {
   rewriteManifest,
   verifyGrant,
   readObjectBytes,
-  shareState,
   type GrantClaims,
 } from '@vision/core';
-import { adminVideos, library, users, viewers } from '@vision/db';
+import { adminVideos, library, users } from '@vision/db';
 import { Hono, type Context } from 'hono';
 import type { AppDeps } from '../deps.js';
 import { resolveRange } from '../http-range.js';
@@ -41,31 +40,9 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
   }
 
   /**
-   * Who may keep playing. User grants need a user who still exists and is not disabled. Viewer grants need their
-   * Screening to be live (it exists, is not revoked, has not expired) and still to list this video, and the viewer
-   * to belong to it; the published-version check is `authorizeManifest`'s. A viewer grant without a share is
-   * never honoured. Segments call `assertPlaybackSubject` with this same rule before the file is read.
-   */
-  async function authorizeSubject(claims: GrantClaims): Promise<void> {
-    const [kind, subjectId] = claims.sub.split(':');
-    if (kind === 'user' && subjectId) {
-      const user = await users.findById(db, subjectId);
-      if (user && user.disabledAt === null) return;
-    }
-    if (kind === 'viewer' && subjectId && claims.shareId) {
-      const share = await viewers.grantContext(db, {
-        shareId: claims.shareId,
-        viewerId: subjectId,
-        videoId: claims.videoId,
-      });
-      if (share && shareState(share, clock.now()) === 'active') return;
-    }
-    throw new AppError('forbidden', 'Playback is no longer available');
-  }
-
-  /**
    * The grant is honoured for the video's current published version while the video is published. The one other
-   * case is an admin previewing a version that is not (or no longer) the published one.
+   * case is an admin previewing a version that is not (or no longer) the published one. Who may still watch is
+   * `assertPlaybackSubject`, the same rule the segment route calls.
    */
   async function authorizeManifest(claims: GrantClaims): Promise<void> {
     const found = await library.findPublished(db, claims.videoId);
@@ -73,7 +50,7 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
       await authorizeAdminPreview(claims);
       return;
     }
-    await authorizeSubject(claims);
+    await assertPlaybackSubject(db, clock.now(), claims);
     if (found.version.hlsPrefix !== hlsBase(claims)) throw new AppError('not_found', 'Not found');
   }
 

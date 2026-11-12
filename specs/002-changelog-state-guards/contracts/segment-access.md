@@ -1,6 +1,6 @@
 # Contract: Segment subject
 
-No new route. `GET /api/play/:grant/:rendition/:segment` calls `assertPlaybackSubject` after the grant signature and expiry check, and before any storage read.
+No new route. `GET /api/play/:grant/:rendition/:segment` calls `assertPlaybackSubject` after the grant signature and expiry check, and before any storage read. The manifest's subject check is that same function. `playback.ts` does not keep a second copy.
 
 ## Rule
 

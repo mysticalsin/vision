@@ -40,6 +40,7 @@ A viewer who already has a playback grant loses the screening (it is revoked or 
 1. **Given** a live viewer grant, **When** the screening is revoked and a segment is requested, **Then** the answer is forbidden and the file is not the reason for the answer.
 2. **Given** a staff grant, **When** that account is disabled and a segment is requested, **Then** the answer is forbidden.
 3. **Given** a grant whose time has passed, **When** a segment is requested, **Then** the answer stays forbidden.
+4. **Given** a revoked screening, **When** the manifest and the segment are both requested, **Then** both are forbidden with the same answer. The manifest calls the segment rule. It does not keep a second copy.
 
 ---
 
@@ -96,7 +97,7 @@ A sign-in code whose window has passed is not marked used. Two overlapping issue
 - **FR-003**: Unreleased MUST list open pull requests 6, 7, 8, 9 and 10 and MUST say they are not released.
 - **FR-004**: The production section MUST identify main `df6f62c4` and Worker version `6d7ebfac`, and MUST point at the deployment record for the live site.
 - **FR-005**: The contributing guide MUST say, in one line, that every pull request updates the Unreleased section.
-- **FR-006**: A segment request MUST re-check that a staff account is still present and not disabled, or that the viewer's screening is still live and still lists the video, before any file is read. Cost is one database read per segment.
+- **FR-006**: A segment request MUST re-check that a staff account is still present and not disabled, or that the viewer's screening is still live and still lists the video, before any file is read. Cost is one database read per segment. The manifest subject check MUST call that same function. `playback.ts` MUST NOT keep a second copy of the rule.
 - **FR-007**: The segment cache header MUST stay as it is on main. Pull request 8 owns that change.
 - **FR-008**: An upload claim MUST be a separate field from the finish time, held as a lease, and taken with compare-and-set. The migration MUST only add a column. Its file is `0007_upload_claim`, because pull request 9 owns `0006_problem_room`.
 - **FR-009**: After the lease, the same unfinished upload MUST be claimable again, and the purge MUST be able to see it. The delete MUST itself require `completed_at` unset and (`claimed_at` unset or the lease expired), so a claim taken after the list is not removed. The purge MUST abort stored parts only for an id that delete removed.

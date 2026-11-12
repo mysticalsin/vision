@@ -54,14 +54,17 @@ async function publishedVideo(ownerId: string) {
   return { videoId, versionId, segmentKey };
 }
 
-async function segment(grant: string) {
+async function play(grant: string, path: string) {
   const app = testApp(testDeps({ clock: { now: () => START } }));
-  const res = await app.request(`${ORIGIN}/api/play/${grant}/720p/seg_00000.ts`);
+  const res = await app.request(`${ORIGIN}/api/play/${grant}/${path}`);
   const body = res.headers.get('content-type')?.includes('json')
     ? ((await res.json()) as { error?: { message?: string } })
     : null;
   return { status: res.status, message: body?.error?.message };
 }
+
+const segment = (grant: string) => play(grant, '720p/seg_00000.ts');
+const manifest = (grant: string) => play(grant, 'master.m3u8');
 
 describe('segment access after the grant was issued', () => {
   it('forbids a segment after the screening is revoked, before the file is read', async () => {
@@ -100,7 +103,16 @@ describe('segment access after the grant was issued', () => {
     );
 
     expect((await segment(grant)).status).toBe(200);
+    await env.BUCKET.put(
+      `videos/${video.videoId}/versions/${video.versionId}/hls/master.m3u8`,
+      '#EXTM3U\n720p/index.m3u8\n',
+    );
     await env.DB.prepare('UPDATE shares SET revoked_at = ? WHERE id = ?').bind(START, share.id).run();
+    // The manifest and the segment both ask `assertPlaybackSubject`. A copy that still allowed
+    // playback would serve this master, or the segment bytes, instead of refusing both.
+    const whilePresent = await Promise.all([manifest(grant), segment(grant)]);
+    expect(whilePresent[0]).toEqual(whilePresent[1]);
+    expect(whilePresent[1]).toEqual({ status: 403, message: 'Playback is no longer available' });
     await env.BUCKET.delete(video.segmentKey);
     const after = await segment(grant);
     expect(after.status).toBe(403);
