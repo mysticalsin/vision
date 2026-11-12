@@ -54,9 +54,10 @@ Recorded for the inventory's writers. Not given new reducers here.
 | F-RT-2 consent race | Routed to pull request 7. Test spec only |
 | Segment `Cache-Control: private, max-age=60` | F-RT-5, pull request 8 |
 | Synthetic flag on a real story | F-RT-6, pull request 9 |
-| Staff role change without disablement still serves preview segments until the grant expires | This check matches the manifest's subject rule: present and not disabled. The published-version and admin-role reads stay on the manifest, and on pull request 8's segment path |
+| Staff role change without disablement still serves preview segments until the grant expires (R-10-1) | This check matches the manifest's subject rule: present and not disabled. The published-version and admin-role reads stay on the manifest, and on pull request 8's segment path |
 | Old rows with `completed_at` set by a crashed claim | Indistinguishable from a finish. No backfill |
-| Two sign-in issues in two concurrent database batches | One store call closes the gap in the caller. A partial unique index, excluding admin links, is the follow-up if a concurrent batch still leaves two open rows |
+| Two sign-in issues in two concurrent database batches (R-10-3) | One store call closes the gap in the caller. A partial unique index, excluding admin links, is the follow-up if a concurrent batch still leaves two open rows |
+| R-10-6 | Not changed in this follow-up. The review left it as a residual alongside the demoted-admin preview and the sign-in index |
 | Several live viewer sessions for one person and one screening | Writers are on pull requests 7 and 9 |
 | Pipeline continues after a lost processing claim | Writers are on pull request 8. Stopping the old run needs a workflow generation |
 | Inventory file not updated | Pull requests 8 and 9 own `docs/state-machines.md` |

@@ -30,7 +30,7 @@ Compared `spec.md`, `plan.md`, and `tasks.md` before implementation. Constitutio
 
 **Constitution Alignment Issues:** None. Security & data is in plan.md. Tests are listed before the fixes. No new dependency.
 
-**Unmapped Tasks:** None. T001 is the spec directory itself.
+**Unmapped Tasks:** None. T001 is the spec directory itself. T012 to T019 are the Sentinel follow-up on the upload delete, the release, migration `0007`, and pull request 10 in Unreleased.
 
 **Metrics:**
 

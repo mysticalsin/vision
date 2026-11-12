@@ -12,7 +12,7 @@ Additive column `uploads.claimed_at` (integer, null).
 
 ## Release
 
-`releaseCompletion(id)` clears `claimed_at` when `completed_at` is null. It does not clear a finish.
+`releaseCompletion(id, claimedAt)` clears `claimed_at` when it is still `claimedAt` and `completed_at` is null. A newer claim is left in place. It does not clear a finish.
 
 ## Parts and delete
 
@@ -21,3 +21,5 @@ While the lease is held, a part write and a delete return false. After the lease
 ## Purge
 
 `listAbandonedUploads(before)` returns unfinished rows with `created_at < before` and (`claimed_at` null or `claimed_at < before`).
+
+`deleteAbandonedUploads(ids, at)` deletes those ids only when `completed_at` is null and (`claimed_at` is null or `claimed_at` is at least 15 minutes before `at`). A claim taken after the list, and still inside its lease at `at`, stays.

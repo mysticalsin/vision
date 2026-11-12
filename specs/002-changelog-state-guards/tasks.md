@@ -40,6 +40,17 @@
 - [x] T008 [US3] Add a failing test in `packages/db/test/uploads.test.ts`: a second claim after 15 minutes succeeds, and an old unfinished claim is listed for purge. Commit it red.
 - [x] T009 [US3] Add `claimed_at` in `packages/db/migrations/0006_upload_claim.sql` and `packages/db/src/schema.ts`. Compare-and-set the lease in `packages/db/src/repos/uploads.ts`. Finish only on that lease from `apps/api/src/routes/admin-uploads.ts`. Teach `packages/db/src/retention-store.ts` to list an expired lease. Commit it green.
 
+## Phase 5b: Sentinel follow-up on the upload lease
+
+- [ ] T012 [US3] Add a failing test that `deleteAbandonedUploads` skips an id claimed after `listAbandonedUploads`. Commit it red.
+- [ ] T013 [US3] Make `deleteAbandonedUploads` require an unfinished row whose claim is missing or expired. Pass the clock from `packages/core/src/retention.ts`. Commit it green.
+- [ ] T014 [US3] Add a failing test that releasing an older claim leaves a newer claim. Commit it red.
+- [ ] T015 [US3] Scope `releaseCompletion` to the caller's claim time in `packages/db/src/repos/uploads.ts` and `apps/api/src/routes/admin-uploads.ts`. Commit it green.
+- [ ] T016 [US3] Add a failing test that the applied migration is `0007_upload_claim`. Commit it red.
+- [ ] T017 [US3] Rename the migration file and the journal tag to `0007_upload_claim`. Commit it green.
+- [ ] T018 [US1] Add a failing assertion that Unreleased links pull request 10. Commit it red.
+- [ ] T019 [US1] Add pull request 10 to the Unreleased section of `CHANGELOG.md`. Commit it green.
+
 ## Phase 6: Polish
 
 - [x] T010 Run `npm run typecheck`, `npm run lint`, `npm test`, and `npm run e2e:ci`. Record anything that fails outside this diff. Typecheck, lint, and `npm test` passed (1688 tests). Chromium e2e passed the playback journeys. WebKit on this host shows "This browser cannot play the video" and 12 tests then time out waiting for Play. Those pages are not in this diff.

@@ -109,7 +109,7 @@ apps/api/src/routes/playback.ts
 apps/api/src/routes/admin-uploads.ts
 apps/api/test/segment-access.test.ts
 apps/api/test/library.test.ts
-packages/db/migrations/0006_upload_claim.sql
+packages/db/migrations/0007_upload_claim.sql
 packages/db/src/schema.ts
 packages/db/src/repos/uploads.ts
 packages/db/src/retention-store.ts
@@ -128,7 +128,8 @@ packages/db/test/otp-store.test.ts
 
 - `apps/api/src/routes/playback.ts` is also edited by pull request 8. That branch calls `authorizeManifest` in the segment handler and sets `Cache-Control: private, no-store`. This branch calls `assertPlaybackSubject` in that same handler and does not change the cache header. Both branches also rewrite the comments that say segments skip the database.
 - `apps/api/test/library.test.ts` is also edited by pull request 8. This branch changes one assertion: after a staff account is disabled, the current segment is forbidden. Pull request 8 changes that same assertion, plus the cache-header expectations and the archived-video segment test.
-- `packages/db/src/schema.ts`, `packages/db/migrations/meta/_journal.json`, and `packages/db/src/retention-store.ts` are also edited by pull request 9 (migration `0006_problem_room`). This branch adds migration `0006_upload_claim`. The journal index collides. The retention change is the abandoned-upload `WHERE`, which pull request 9 does not rewrite; it appends buyer-content methods below it.
+- `packages/db/src/schema.ts`, `packages/db/migrations/meta/_journal.json`, and `packages/db/src/retention-store.ts` are also edited by pull request 9 (migration `0006_problem_room`). This branch adds migration `0007_upload_claim`. The journal on this branch has no `0006` entry; that number belongs to pull request 9. Tests and Wrangler apply `*.sql` by filename, so `0006_problem_room` and `0007_upload_claim` apply in that order when both files are present, and `0007` applies after `0005` when it is the only extra file. The two statements touch different tables.
+- `deleteAbandonedUploads` gains the clock it uses to judge the lease. Pull request 9 rewrites `purgeAbandonedUploads` in `packages/core/src/retention.ts` and the same call. This branch adds one argument at that call.
 
 ## Phase 0 and Phase 1
 

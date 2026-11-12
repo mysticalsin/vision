@@ -18,7 +18,7 @@
 
 ## Decision: Lease column, not a second table
 
-**Decision**: Add nullable `uploads.claimed_at`. Claim sets it only while `completed_at` is null and the previous lease is missing or older than 15 minutes. Finish sets `completed_at` only when `claimed_at` is still the value this caller took. Release clears `claimed_at` only while the upload is unfinished. The purge lists unfinished rows whose `created_at` and `claimed_at` (when set) are older than the cutoff it already receives.
+**Decision**: Add nullable `uploads.claimed_at` in `0007_upload_claim.sql`. Claim sets it only while `completed_at` is null and the previous lease is missing or older than 15 minutes. Finish and release both compare-and-set on the claim time this caller holds. The purge lists unfinished rows whose `created_at` and `claimed_at` (when set) are older than the cutoff. The delete repeats that rule with the lease: `completed_at` null, and `claimed_at` null or at least 15 minutes older than the clock passed into the delete.
 
 **Rationale**: The task asks for a distinct claim and an additive migration. The purge cutoff is the existing `before` argument, so the retention interface does not grow a new clock parameter. A live lease is newer than a 7-day cutoff, so a finish in progress is not purged. A crashed claim older than the cutoff is listed.
 

@@ -23,6 +23,7 @@ A contributor opens the changelog and can tell which work is in the production r
 1. **Given** main at `df6f62c4`, **When** a reader opens the changelog, **Then** Unreleased lists pull requests 6, 7, 8 and 9 as pending and not released.
 2. **Given** the merged history, **When** a reader checks a released line, **Then** that line names a commit or a merged pull request.
 3. **Given** the contributing guide, **When** a contributor prepares a pull request, **Then** one line tells them to update the Unreleased section.
+4. **Given** this pull request, **When** a reader opens Unreleased, **Then** pull request 10 is listed with 6, 7, 8 and 9, and it is still not released.
 
 ---
 
@@ -54,8 +55,10 @@ An upload that was claimed and then the worker died is not stuck forever. After 
 
 1. **Given** a claimed upload that was not finished, **When** the lease has passed, **Then** a new claim succeeds and parts can be written again.
 2. **Given** that same unfinished upload is older than the purge cutoff and the lease has passed, **When** the purge lists abandoned uploads, **Then** the row is included.
-3. **Given** a claim that is still inside its lease, **When** another caller tries to claim, record a part, or delete the upload, **Then** they are refused.
-4. **Given** a finished upload, **When** the lease would have passed, **Then** the row stays finished and is not purged.
+3. **Given** that listed row, **When** another caller claims it before the delete, **Then** the delete leaves the row.
+4. **Given** a newer claim, **When** the caller of the older claim releases it, **Then** the newer claim stays.
+5. **Given** a claim that is still inside its lease, **When** another caller tries to claim, record a part, or delete the upload, **Then** they are refused.
+6. **Given** a finished upload, **When** the lease would have passed, **Then** the row stays finished and is not purged.
 
 ---
 
@@ -78,6 +81,7 @@ A sign-in code whose window has passed is not marked used. Two overlapping issue
 - A segment for a staff preview still requires the account to exist and not be disabled. A change of role, short of disablement, is not part of this check.
 - Pull request 8 also edits the segment route, to stop caching the bytes. This change does not touch that cache header.
 - Rows already marked finished by the old claim cannot be told apart from real finishes. They stay as they are.
+- A demoted admin who is not disabled can still fetch preview segments until the grant expires (R-10-1). A partial unique index on one open sign-in code, excluding admin links, is not added (R-10-3). R-10-6 stays as recorded in the design notes.
 - An emergency admin link is a different purpose and is not part of the sign-in slot batch.
 - F-RT-2 (a watch event can land after consent is withdrawn) is not fixed here. The failing test is specified below and is not added to the suite.
 
@@ -87,14 +91,14 @@ A sign-in code whose window has passed is not marked used. Two overlapping issue
 
 - **FR-001**: The changelog MUST follow Keep a Changelog and MUST live at the repository root.
 - **FR-002**: Every released line MUST trace to a commit on main or to a merged pull request.
-- **FR-003**: Unreleased MUST list open pull requests 6, 7, 8 and 9 and MUST say they are not released.
+- **FR-003**: Unreleased MUST list open pull requests 6, 7, 8, 9 and 10 and MUST say they are not released.
 - **FR-004**: The production section MUST identify main `df6f62c4` and Worker version `6d7ebfac`, and MUST point at the deployment record for the live site.
 - **FR-005**: The contributing guide MUST say, in one line, that every pull request updates the Unreleased section.
 - **FR-006**: A segment request MUST re-check that a staff account is still present and not disabled, or that the viewer's screening is still live and still lists the video, before any file is read. Cost is one database read per segment.
 - **FR-007**: The segment cache header MUST stay as it is on main. Pull request 8 owns that change.
-- **FR-008**: An upload claim MUST be a separate field from the finish time, held as a lease, and taken with compare-and-set. The migration MUST only add a column.
-- **FR-009**: After the lease, the same unfinished upload MUST be claimable again, and the purge MUST be able to see it.
-- **FR-010**: A finished upload MUST NOT be reopened by a later claim or by the purge.
+- **FR-008**: An upload claim MUST be a separate field from the finish time, held as a lease, and taken with compare-and-set. The migration MUST only add a column. Its file is `0007_upload_claim`, because pull request 9 owns `0006_problem_room`.
+- **FR-009**: After the lease, the same unfinished upload MUST be claimable again, and the purge MUST be able to see it. The delete MUST itself require `completed_at` unset and (`claimed_at` unset or the lease expired), so a claim taken after the list is not removed.
+- **FR-010**: A finished upload MUST NOT be reopened by a later claim or by the purge. Releasing a claim MUST clear only the claim time that caller holds.
 - **FR-011**: Accepting a sign-in code at or after its expiry MUST leave it unused.
 - **FR-012**: Issuing a sign-in code MUST clear the old codes in that slot and store the new code as one store operation.
 - **FR-013**: F-RT-2, F-RT-5 and F-RT-6 MUST NOT be changed on this branch.
@@ -111,7 +115,7 @@ A sign-in code whose window has passed is not marked used. Two overlapping issue
 
 ### Measurable Outcomes
 
-- **SC-001**: A reader can name the four pending pull requests from the Unreleased section and see that they are not the production release.
+- **SC-001**: A reader can name the pending pull requests 6, 7, 8, 9 and 10 from the Unreleased section and see that they are not the production release.
 - **SC-002**: Every released bullet names a commit or a merged pull request.
 - **SC-003**: After a revoke or a disable, the next segment is forbidden in every covered case, including when the file is already gone.
 - **SC-004**: A crashed claim can be taken again after the lease in every covered case, and an old unfinished claim appears in the purge list.
