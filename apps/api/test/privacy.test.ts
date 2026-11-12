@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { runRetention, sha256Hex } from '@vision/core';
-import { createDb, createRetentionStore } from '@vision/db';
+import { runRetention, safeFilename, sha256Hex, versionSourceKey } from '@vision/core';
+import { createDb, createRetentionStore, privacy } from '@vision/db';
 import { call, signedIn, testApp, testDeps } from './helpers.js';
 
 type Export = Record<string, unknown> & {
@@ -35,8 +35,8 @@ const all = async <T = Record<string, unknown>>(sql: string, ...binds: unknown[]
 const count = async (table: string) =>
   (await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>())!.n;
 
-let admin: { cookie: string; user: { id: string } };
-let member: { cookie: string; user: { email: string } };
+let admin: { cookie: string; user: { id: string; email: string } };
+let member: { cookie: string; user: { id: string; email: string } };
 
 const TABLES = [
   'notifications',
@@ -645,30 +645,63 @@ describe('POST /api/admin/privacy/erase', () => {
     expect(JSON.parse(notes[0]!.payload).email).toBe(OTHER);
   });
 
-  it('removes a pending abort whose key names that address and leaves everyone else', async () => {
-    await env.DB.prepare('DELETE FROM upload_aborts').run();
-    await env.DB.prepare(
-      `INSERT INTO upload_aborts (id, key, r2_upload_id, created_at) VALUES (?, ?, ?, ?), (?, ?, ?, ?), (?, ?, ?, ?)`,
-    )
-      .bind(
-        'hit',
-        `videos/v/versions/ver/source/${VICTIM}.mp4`,
-        'up-hit',
-        1,
-        'near',
-        `videos/v/versions/ver/source/x${VICTIM}.mp4`,
-        'up-near',
-        1,
-        'other',
-        `videos/v/versions/ver/source/${OTHER}.mp4`,
-        'up-other',
-        1,
-      )
-      .run();
-    expect((await erase({ email: VICTIM, confirm: VICTIM })).status).toBe(200);
+  /** The real upload route builds the key. A failed abort then leaves one pending row. */
+  async function rememberAbort(owner: { cookie: string; user: { id: string; email: string } }) {
+    const filename = `${owner.user.email}.mp4`;
+    const spy = vi.spyOn(deps.storage, 'abortMultipart').mockRejectedValue(new Error('network'));
+    try {
+      const created = await call(app, 'POST', '/api/admin/uploads', {
+        cookie: owner.cookie,
+        json: { kind: 'final', filename, size: 11, contentType: 'video/mp4' },
+      });
+      expect(created.status).toBe(201);
+      const { uploadId } = (await created.json()) as { uploadId: string };
+      expect(
+        (await call(app, 'DELETE', `/api/admin/uploads/${uploadId}`, { cookie: owner.cookie }))
+          .status,
+      ).toBe(204);
+    } finally {
+      spy.mockRestore();
+    }
+    const row = await env.DB.prepare('SELECT key, owner_id AS ownerId FROM upload_aborts').first<{
+      key: string;
+      ownerId: string;
+    }>();
+    return { filename, row };
+  }
+
+  const eraseOwner = (email: string) =>
+    privacy.erase(db, email, {
+      actorType: 'user',
+      actorId: admin.user.id,
+      action: 'privacy.erase',
+      targetType: 'privacy',
+      targetId: 'erase',
+      metadata: { emailSha256: 'test' },
+      at: NOW,
+    });
+
+  it('removes a pending abort whose key safeFilename built from that address when that person is erased', async () => {
+    const { filename, row } = await rememberAbort(admin);
+    const stored = safeFilename(filename);
+    expect(row?.key.endsWith(`/${stored}`)).toBe(true);
+    expect(row?.key).not.toContain('@');
+    expect(row?.key).not.toContain(admin.user.email);
+    expect(versionSourceKey('v', 'ver', filename).endsWith(`/${stored}`)).toBe(true);
+    expect(row?.ownerId).toBe(admin.user.id);
+    await eraseOwner(admin.user.email);
+    expect(await all('SELECT id FROM upload_aborts')).toEqual([]);
+  });
+
+  it('leaves a pending abort when a different person is erased', async () => {
+    const { row } = await rememberAbort(admin);
+    expect(row?.ownerId).toBe(admin.user.id);
+    await eraseOwner(member.user.email);
     expect(
-      (await all<{ id: string }>('SELECT id FROM upload_aborts ORDER BY id')).map((row) => row.id),
-    ).toEqual(['near', 'other']);
+      (await all<{ ownerId: string }>('SELECT owner_id AS ownerId FROM upload_aborts')).map(
+        (item) => item.ownerId,
+      ),
+    ).toEqual([admin.user.id]);
   });
 
   it('audits privacy.erase with a hash of the address only', async () => {

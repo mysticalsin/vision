@@ -1,6 +1,14 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { detectCustomers, frameKey, newId, posterKey, type Workflow } from '@vision/core';
+import {
+  detectCustomers,
+  frameKey,
+  newId,
+  posterKey,
+  safeFilename,
+  versionSourceKey,
+  type Workflow,
+} from '@vision/core';
 import {
   adminVideos,
   detectionsRepo,
@@ -1258,6 +1266,41 @@ describe('deleting a video', () => {
     expect(
       (await call(ctx.app, 'DELETE', `/api/admin/videos/${videoId}`, { cookie: ctx.admin.cookie }))
         .status,
+    ).toBe(200);
+    expect(
+      (await rows<{ id: string }>('SELECT id FROM upload_aborts ORDER BY id')).map((row) => row.id),
+    ).toEqual(['kept']);
+  });
+
+  it('still clears a pending abort whose key safeFilename built from an address', async () => {
+    const ctx = await setup();
+    const { videoId } = await seedVideo(ctx);
+    const filename = 'jane.doe@client.com.mp4';
+    const key = versionSourceKey(videoId, 'ver', filename);
+    const other = newId(START);
+    expect(key).not.toContain('@');
+    expect(key.endsWith(`/${safeFilename(filename)}`)).toBe(true);
+    await env.DB.prepare(
+      `INSERT INTO upload_aborts (id, key, r2_upload_id, created_at) VALUES (?, ?, ?, ?), (?, ?, ?, ?)`,
+    )
+      .bind(
+        'sanitised',
+        key,
+        'up-safe',
+        START,
+        'kept',
+        versionSourceKey(other, 'ver', filename),
+        'up-kept',
+        START,
+      )
+      .run();
+    expect(
+      (
+        await call(ctx.app, 'DELETE', `/api/admin/videos/${videoId}`, {
+          cookie: ctx.admin.cookie,
+          json: { confirm: 'Invoice matching' },
+        })
+      ).status,
     ).toBe(200);
     expect(
       (await rows<{ id: string }>('SELECT id FROM upload_aborts ORDER BY id')).map((row) => row.id),
