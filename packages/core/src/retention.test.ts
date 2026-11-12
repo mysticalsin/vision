@@ -54,8 +54,8 @@ function fakeStore(
         })),
       );
     },
-    deleteAbandonedUploads: (ids) => {
-      calls.push({ method: 'deleteAbandonedUploads', args: [ids.length] });
+    deleteAbandonedUploads: (ids, at) => {
+      calls.push({ method: 'deleteAbandonedUploads', args: [ids.length, at] });
       return Promise.resolve(ids.length);
     },
   };
@@ -200,7 +200,7 @@ describe('runRetention', () => {
     ]);
     // U0 has no storage upload id: nothing to abort for it.
     expect(aborted).toEqual(['k1', 'k2']);
-    expect(calls.find((c) => c.method === 'deleteAbandonedUploads')?.args).toEqual([3]);
+    expect(calls.find((c) => c.method === 'deleteAbandonedUploads')?.args).toEqual([3, NOW]);
   });
 
   it('handles at most 100 abandoned uploads per run', async () => {

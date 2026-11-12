@@ -76,8 +76,8 @@ export interface RetentionStore {
     before: number,
     limit: number,
   ): Promise<{ id: string; key: string; r2UploadId: string | null }[]>;
-  /** Deletes those uploads, only while they are still incomplete; resolves to how many were deleted. */
-  deleteAbandonedUploads(ids: readonly string[]): Promise<number>;
+  /** Deletes those uploads only while they are still incomplete and not held by a live claim at `at`. */
+  deleteAbandonedUploads(ids: readonly string[], at: number): Promise<number>;
 }
 
 export interface RetentionDeps {
@@ -114,7 +114,11 @@ async function drain(deleteBatch: (limit: number) => Promise<number>): Promise<n
 }
 
 /** Aborts the storage side of each abandoned upload (a failure there must not keep the row), then deletes the rows. */
-async function purgeAbandonedUploads(deps: RetentionDeps, before: number): Promise<number> {
+async function purgeAbandonedUploads(
+  deps: RetentionDeps,
+  before: number,
+  now: number,
+): Promise<number> {
   let total = 0;
   for (let i = 0; i < UPLOAD_PURGE_MAX_BATCHES; i += 1) {
     const batch = await deps.store.listAbandonedUploads(before, UPLOAD_PURGE_BATCH);
@@ -123,7 +127,12 @@ async function purgeAbandonedUploads(deps: RetentionDeps, before: number): Promi
       await deps.storage?.abortMultipart(upload.key, upload.r2UploadId).catch(() => undefined);
     }
     total +=
-      batch.length === 0 ? 0 : await deps.store.deleteAbandonedUploads(batch.map((u) => u.id));
+      batch.length === 0
+        ? 0
+        : await deps.store.deleteAbandonedUploads(
+            batch.map((u) => u.id),
+            now,
+          );
     if (batch.length < UPLOAD_PURGE_BATCH) break;
   }
   return total;
@@ -156,7 +165,7 @@ export async function runRetention(deps: RetentionDeps, now: number): Promise<Re
     ['shareRecipients', (l) => store.deleteEndedShareRecipients(eventsBefore, l)],
     ['endedShareSessions', (l) => store.deleteEndedShareViewerSessions(eventsBefore, l)],
     // Upload filenames can name a customer; an upload nobody finished has no other owner.
-    ['abandonedUploads', () => purgeAbandonedUploads(deps, now - ABANDONED_UPLOAD_RETENTION_MS)],
+    ['abandonedUploads', () => purgeAbandonedUploads(deps, now - ABANDONED_UPLOAD_RETENTION_MS, now)],
   ];
 
   const result: RetentionResult = {
