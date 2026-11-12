@@ -27,6 +27,14 @@ beforeEach(async () => {
 let clock = 1_700_000_000_000;
 const tick = () => (clock += 1000);
 
+describe('upload claim migration', () => {
+  it('is applied as 0007_upload_claim', () => {
+    const names = (env.TEST_MIGRATIONS as { name: string }[]).map((migration) => migration.name);
+    expect(names.some((name) => name.startsWith('0007_upload_claim'))).toBe(true);
+    expect(names.some((name) => name.includes('0006_upload_claim'))).toBe(false);
+  });
+});
+
 async function seedUser() {
   return (
     (await users.findByEmail(db, 'tony@mantu.com')) ??
