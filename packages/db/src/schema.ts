@@ -313,6 +313,18 @@ export const sourceFiles = sqliteTable(
   (t) => [index('idx_source_files_video_id').on(t.videoId)],
 );
 
+/** Multipart whose upload row is gone and whose abort failed. Retention retries it. */
+export const uploadAborts = sqliteTable(
+  'upload_aborts',
+  {
+    id: id(),
+    key: text('key').notNull(),
+    r2UploadId: text('r2_upload_id').notNull().unique(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('idx_upload_aborts_created_at').on(t.createdAt)],
+);
+
 export const uploads = sqliteTable(
   'uploads',
   {

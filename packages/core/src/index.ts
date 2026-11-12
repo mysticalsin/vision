@@ -23,6 +23,7 @@ export * from './pipeline.js';
 export * from './publish.js';
 export * from './audit.js';
 export * from './retention.js';
+export * from './multipart-abort.js';
 export * from './slug.js';
 export * from './indexing.js';
 export * from './media-manifest.js';

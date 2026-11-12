@@ -1,7 +1,7 @@
 import { DEFAULT_RETENTION_MONTHS, MAX_RETENTION_MONTHS, MIN_RETENTION_MONTHS } from './audit.js';
+import { abortOrRemember, retryUploadAborts, type UploadAbortMemory } from './multipart-abort.js';
 import type { Storage } from './ports.js';
 import { SESSION_IDLE_MS } from './sessions.js';
-import { uploadKeyPrefix } from './storage-keys.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -79,6 +79,11 @@ export interface RetentionStore {
   ): Promise<{ id: string; key: string; r2UploadId: string | null }[]>;
   /** Deletes those uploads only while they are still incomplete and not held by a live claim at `at`. Resolves to the ids removed. */
   deleteAbandonedUploads(ids: readonly string[], at: number): Promise<readonly string[]>;
+  /** Stores a multipart whose row is already gone and whose abort failed. */
+  rememberUploadAbort(row: Parameters<UploadAbortMemory['remember']>[0]): Promise<void>;
+  /** Oldest pending aborts, at most `limit`. */
+  listUploadAborts(limit: number): ReturnType<UploadAbortMemory['list']>;
+  deleteUploadAbort(id: string): Promise<void>;
 }
 
 export interface RetentionDeps {
@@ -114,12 +119,27 @@ async function drain(deleteBatch: (limit: number) => Promise<number>): Promise<n
   return total;
 }
 
+function abortMemory(deps: RetentionDeps): UploadAbortMemory {
+  return {
+    remember: (row) => deps.store.rememberUploadAbort(row),
+    list: (limit) => deps.store.listUploadAborts(limit),
+    forget: (id) => deps.store.deleteUploadAbort(id),
+  };
+}
+
 /** Deletes the rows the lease still allows, then aborts storage only for those ids. A failed abort does not put the row back. */
 async function purgeAbandonedUploads(
   deps: RetentionDeps,
   before: number,
   now: number,
 ): Promise<number> {
+  if (deps.storage) {
+    // Yesterday's failed aborts. A failure in this same run waits for the next one.
+    await retryUploadAborts(
+      { storage: deps.storage, memory: abortMemory(deps), log: deps.log, now },
+      UPLOAD_PURGE_BATCH,
+    );
+  }
   let total = 0;
   for (let i = 0; i < UPLOAD_PURGE_MAX_BATCHES; i += 1) {
     const batch = await deps.store.listAbandonedUploads(before, UPLOAD_PURGE_BATCH);
@@ -130,17 +150,11 @@ async function purgeAbandonedUploads(
     );
     const removedIds = new Set(removed);
     for (const upload of batch) {
-      if (upload.r2UploadId === null || !removedIds.has(upload.id)) continue;
-      await deps.storage?.abortMultipart(upload.key, upload.r2UploadId).catch((err: unknown) => {
-        // The row is already gone. The upload id is the abort handle. The prefix locates the
-        // object without the customer filename in the last segment. The error class only: a
-        // message can quote the object.
-        deps.log?.('retention.uploadAbortFailed', {
-          keyPrefix: uploadKeyPrefix(upload.key),
-          uploadId: upload.r2UploadId,
-          error: err instanceof Error ? err.name : typeof err,
-        });
-      });
+      if (upload.r2UploadId === null || !removedIds.has(upload.id) || !deps.storage) continue;
+      await abortOrRemember(
+        { storage: deps.storage, memory: abortMemory(deps), log: deps.log, now },
+        { key: upload.key, r2UploadId: upload.r2UploadId },
+      );
     }
     total += removed.length;
     if (batch.length < UPLOAD_PURGE_BATCH) break;
@@ -175,7 +189,10 @@ export async function runRetention(deps: RetentionDeps, now: number): Promise<Re
     ['shareRecipients', (l) => store.deleteEndedShareRecipients(eventsBefore, l)],
     ['endedShareSessions', (l) => store.deleteEndedShareViewerSessions(eventsBefore, l)],
     // Upload filenames can name a customer; an upload nobody finished has no other owner.
-    ['abandonedUploads', () => purgeAbandonedUploads(deps, now - ABANDONED_UPLOAD_RETENTION_MS, now)],
+    [
+      'abandonedUploads',
+      () => purgeAbandonedUploads(deps, now - ABANDONED_UPLOAD_RETENTION_MS, now),
+    ],
   ];
 
   const result: RetentionResult = {

@@ -1,6 +1,12 @@
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { newId, runRetention, UPLOAD_PART_SIZE, MAX_UPLOAD_BYTES, type Workflow } from '@vision/core';
+import {
+  newId,
+  runRetention,
+  UPLOAD_PART_SIZE,
+  MAX_UPLOAD_BYTES,
+  type Workflow,
+} from '@vision/core';
 import { createDb, createRetentionStore, uploads, versions, videos } from '@vision/db';
 import { csrfHeaders, ORIGIN, recordingWorkflow, signedIn, testApp, testDeps } from './helpers.js';
 
@@ -15,9 +21,16 @@ beforeEach(async () => {
   const { objects } = await env.BUCKET.list();
   if (objects.length > 0) await env.BUCKET.delete(objects.map((o) => o.key));
   await env.DB.batch(
-    ['audit_log', 'source_files', 'uploads', 'video_versions', 'videos', 'sessions', 'users'].map(
-      (t) => env.DB.prepare(`DELETE FROM ${t}`),
-    ),
+    [
+      'audit_log',
+      'source_files',
+      'upload_aborts',
+      'uploads',
+      'video_versions',
+      'videos',
+      'sessions',
+      'users',
+    ].map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
   );
 });
 
@@ -951,10 +964,7 @@ describe('DELETE /api/admin/uploads/:id', () => {
     expect(logged).not.toContain(filename);
 
     modes.set(failedUploadId, 'ok');
-    await runRetention(
-      { store: createRetentionStore(db), storage: ctx.deps.storage },
-      START + 8 * 24 * 60 * 60 * 1000,
-    );
+    await runRetention({ store: createRetentionStore(db), storage: ctx.deps.storage }, START);
     expect(
       (
         await env.DB.prepare('SELECT id FROM upload_aborts WHERE r2_upload_id = ?')
@@ -977,10 +987,7 @@ describe('DELETE /api/admin/uploads/:id', () => {
     ).toBe(204);
     expect(await uploadRow(missingId)).toBeNull();
     modes.set(missingUploadId, 'missing');
-    await runRetention(
-      { store: createRetentionStore(db), storage: ctx.deps.storage },
-      START + 8 * 24 * 60 * 60 * 1000,
-    );
+    await runRetention({ store: createRetentionStore(db), storage: ctx.deps.storage }, START);
     expect(
       (
         await env.DB.prepare('SELECT id FROM upload_aborts WHERE r2_upload_id = ?')

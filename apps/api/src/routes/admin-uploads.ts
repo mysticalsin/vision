@@ -4,6 +4,8 @@ import {
   UPLOAD_PART_SIZE,
   assertCan,
   newId,
+  abortOrRemember,
+  isMissingMultipart,
   parseUploadKey,
   sourceFileKey,
   titleFromFilename,
@@ -13,6 +15,7 @@ import {
 import {
   recordAudit,
   sourceFiles,
+  uploadAborts,
   uploads,
   versions,
   videos,
@@ -251,7 +254,7 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
         } catch (err) {
           // An unfinished multipart can expire in storage on its own. That is a conflict the
           // caller can act on. The storage message is not logged or returned: it can name the object.
-          if (missingMultipart(err)) {
+          if (isMissingMultipart(err)) {
             throw new AppError('conflict', 'The stored upload is no longer available');
           }
           throw err;
@@ -320,15 +323,19 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
     if (upload.completedAt !== null) throw new AppError('conflict', 'Upload is already completed');
     // Delete first. The statement removes the row only while it is incomplete and not held by a
     // live claim. A refusal leaves the parts where they are.
-    if (!(await uploads.deleteIncomplete(db, upload.id, clock.now()))) {
+    const now = clock.now();
+    if (!(await uploads.deleteIncomplete(db, upload.id, now))) {
       throw new AppError('conflict', 'Upload is already completed');
     }
-    try {
-      await storage.abortMultipart(upload.key, upload.r2UploadId);
-    } catch (err) {
-      // The row is already gone. The error class only: a message can quote the object.
-      console.warn('abort of storage upload failed:', err instanceof Error ? err.name : 'unknown');
-    }
+    await abortOrRemember(
+      {
+        storage,
+        memory: { remember: (row) => uploadAborts.remember(db, row) },
+        log: (event, data) => console.warn(event, JSON.stringify(data)),
+        now,
+      },
+      { key: upload.key, r2UploadId: upload.r2UploadId },
+    );
     await recordAudit(db, {
       actorType: 'user',
       actorId: user.id,
@@ -341,17 +348,10 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
         contentType: upload.contentType,
       },
       ipPrefix: c.var.ipPrefix,
-      at: clock.now(),
+      at: now,
     });
     return c.body(null, 204);
   });
 
   return app;
-}
-
-/** R2 reports a missing multipart as a plain Error. The sentence does not include the object key. */
-function missingMultipart(err: unknown): boolean {
-  return (
-    err instanceof Error && err.message.includes('The specified multipart upload does not exist.')
-  );
 }

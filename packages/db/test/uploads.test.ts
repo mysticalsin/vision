@@ -18,9 +18,16 @@ const db: Db = createDb(env.DB);
 
 beforeEach(async () => {
   await env.DB.batch(
-    ['audit_log', 'source_files', 'uploads', 'video_versions', 'videos', 'sessions', 'users'].map(
-      (t) => env.DB.prepare(`DELETE FROM ${t}`),
-    ),
+    [
+      'audit_log',
+      'source_files',
+      'upload_aborts',
+      'uploads',
+      'video_versions',
+      'videos',
+      'sessions',
+      'users',
+    ].map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
   );
 });
 
@@ -31,6 +38,7 @@ describe('upload claim migration', () => {
   it('is applied as 0007_upload_claim', () => {
     const names = (env.TEST_MIGRATIONS as { name: string }[]).map((migration) => migration.name);
     expect(names.some((name) => name.startsWith('0007_upload_claim'))).toBe(true);
+    expect(names.some((name) => name.startsWith('0008_pending_upload_abort'))).toBe(true);
     expect(names.some((name) => name.includes('0006_upload_claim'))).toBe(false);
   });
 });
@@ -198,9 +206,12 @@ describe('uploads', () => {
     expect(listed.map((item) => item.id)).toContain(id);
     const claimedAt = before + 15 * 60 * 1000;
     expect(await uploads.claimCompletion(db, id, claimedAt)).toBe(true);
-    expect(await store.deleteAbandonedUploads(listed.map((item) => item.id), claimedAt)).toEqual(
-      [],
-    );
+    expect(
+      await store.deleteAbandonedUploads(
+        listed.map((item) => item.id),
+        claimedAt,
+      ),
+    ).toEqual([]);
     expect(await uploads.findById(db, id)).not.toBeNull();
 
     const openAt = claimedAt - 8 * 24 * 60 * 60 * 1000;

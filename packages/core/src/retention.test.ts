@@ -16,7 +16,17 @@ const NOW = 1_800_000_000_000;
 /** Records every call; `remaining` says how many rows each method still has to delete. */
 function fakeStore(
   remaining: Partial<
-    Record<keyof Omit<RetentionStore, 'retentionSetting' | 'deleteAbandonedUploads'>, number>
+    Record<
+      keyof Omit<
+        RetentionStore,
+        | 'retentionSetting'
+        | 'deleteAbandonedUploads'
+        | 'rememberUploadAbort'
+        | 'listUploadAborts'
+        | 'deleteUploadAbort'
+      >,
+      number
+    >
   > = {},
   setting: unknown = undefined,
 ) {
@@ -59,6 +69,9 @@ function fakeStore(
       calls.push({ method: 'deleteAbandonedUploads', args: [ids.length, at] });
       return Promise.resolve([...ids]);
     },
+    rememberUploadAbort: () => Promise.resolve(),
+    listUploadAborts: () => Promise.resolve([]),
+    deleteUploadAbort: () => Promise.resolve(),
   };
   return { store, calls };
 }
@@ -245,10 +258,7 @@ describe('runRetention', () => {
       abortMultipart: () => Promise.reject(new Error(`missing ${finalName} and ${sourceName}`)),
     };
     const logs: [string, unknown][] = [];
-    await runRetention(
-      { store, storage, log: (event, data) => logs.push([event, data]) },
-      NOW,
-    );
+    await runRetention({ store, storage, log: (event, data) => logs.push([event, data]) }, NOW);
     const text = JSON.stringify(logs);
     expect(text).not.toContain(finalName);
     expect(text).not.toContain(sourceName);

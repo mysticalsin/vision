@@ -24,4 +24,4 @@ While the lease is held, a part write and a delete return false. `DELETE /api/ad
 
 `deleteAbandonedUploads(ids, at)` deletes those ids only when `completed_at` is null and (`claimed_at` is null or `claimed_at` is at least 15 minutes before `at`). It returns the ids it removed. A claim taken after the list, and still inside its lease at `at`, stays.
 
-The purge aborts a multipart only for an id that delete returned. It does not abort an id the delete left in place.
+The purge aborts a multipart only for an id that delete returned. It does not abort an id the delete left in place. A failed abort, from the purge or from `DELETE /api/admin/uploads/:id`, inserts `upload_aborts` through one module. The next retention run aborts that multipart and deletes the record, including when storage reports it missing. The log is the key prefix, the upload id, and the error class.

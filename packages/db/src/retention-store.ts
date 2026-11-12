@@ -3,6 +3,7 @@ import { and, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import type { Db } from './client.js';
 import * as settingsRepo from './repos/settings.js';
 import { UPLOAD_CLAIM_LEASE_MS } from './repos/uploads.js';
+import * as uploadAbortsRepo from './repos/upload-aborts.js';
 import { uploads } from './schema.js';
 
 /**
@@ -79,5 +80,8 @@ export function createRetentionStore(db: Db): RetentionStore {
         .returning({ id: uploads.id });
       return deleted.map((row) => row.id);
     },
+    rememberUploadAbort: (row) => uploadAbortsRepo.remember(db, row),
+    listUploadAborts: (limit) => uploadAbortsRepo.list(db, limit),
+    deleteUploadAbort: (id) => uploadAbortsRepo.forget(db, id),
   };
 }
