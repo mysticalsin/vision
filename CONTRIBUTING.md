@@ -39,6 +39,7 @@ Other commands: `npm run build` (production build of the web app), `npm run form
 - Name the branch after the kind of change: `feat/<short-name>`, `fix/<short-name>`, `docs/<short-name>`. Use `security/<short-name>` for hardening and `test/<short-name>` for tests only.
 - Keep a pull request to one change. Fill in the [pull request template](.github/pull_request_template.md), with screenshots for any UI change (use fictional data).
 - Ask for a review. Squash or rebase as you prefer, but keep `main` readable.
+- Every pull request updates the Unreleased section of CHANGELOG.md.
 
 ### Commit style
 
