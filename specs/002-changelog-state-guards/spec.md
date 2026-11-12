@@ -96,7 +96,7 @@ A sign-in code whose window has passed is not marked used. Two overlapping issue
 - **FR-001**: The changelog MUST follow Keep a Changelog and MUST live at the repository root.
 - **FR-002**: Every released line MUST trace to a commit on main or to a merged pull request.
 - **FR-003**: Unreleased MUST list open pull requests 6, 7, 8, 9 and 10 and MUST say they are not released.
-- **FR-004**: The production section MUST identify main `df6f62c4` and Worker version `6d7ebfac`, and MUST point at the deployment record for the live site.
+- **FR-004**: The production section MUST identify main `df6f62c4` and MUST point at the deployment record for the live site. It MUST NOT name a Worker version. The deployment record does not contain one.
 - **FR-005**: The contributing guide MUST say, in one line, that every pull request updates the Unreleased section.
 - **FR-006**: A segment request MUST re-check that a staff account is still present and not disabled, or that the viewer's screening is still live and still lists the video, before any file is read. Cost is one database read per segment. The manifest subject check MUST call that same function. `playback.ts` MUST NOT keep a second copy of the rule.
 - **FR-007**: The segment cache header MUST stay as it is on main. Pull request 8 owns that change.
@@ -128,7 +128,7 @@ A sign-in code whose window has passed is not marked used. Two overlapping issue
 
 ## Assumptions
 
-- Production Worker version `6d7ebfac` is the deployment of main `df6f62c4`. The deployment record describes the live site and does not store that version id. No live request is made.
+- The deployment record describes the live site. It does not name a Worker version. The changelog points at that record and does not add one. No live request is made.
 - Re-checking the subject costs the same one indexed read as comparing a revocation epoch, and it does not change the grant format. That is the cheaper change. The per-segment cost is that one read.
 - The upload lease is 15 minutes. A finish compares the lease it took, so a later claim cannot be closed by the first caller.
 - Sentinel F-RT-2 stays with pull request 7. The test spec is in `contracts/consent-race.md`. It is not committed as a failing test.

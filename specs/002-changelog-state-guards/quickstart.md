@@ -8,7 +8,7 @@ From the repository root, on `cursor/vision-changelog-statemachines-2`.
 npm test -w @vision/core -- src/changelog.test.ts
 ```
 
-The test fails until `CHANGELOG.md` lists Unreleased pull requests 6 to 9, names `df6f62c4` and `6d7ebfac`, and `CONTRIBUTING.md` mentions Unreleased.
+The test fails until `CHANGELOG.md` lists Unreleased pull requests 6 to 9, names `df6f62c4`, points at `docs/deployment-record.md`, and does not name a Worker version. `CONTRIBUTING.md` mentions Unreleased.
 
 ## Findings
 

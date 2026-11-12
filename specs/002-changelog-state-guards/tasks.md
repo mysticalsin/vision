@@ -54,10 +54,11 @@
 - [x] T021 [US3] Abort a multipart only for an id `deleteAbandonedUploads` removed. Commit it green.
 - [x] T022 [US2] Make `authorizeManifest` call `assertPlaybackSubject` and delete the copied subject check in `playback.ts`. The revoked-screening test asks for the manifest and the segment.
 - [x] T023 [US3] Assert the purge records the delete before any abort. Record R-10-7 in the spec: a failed abort leaves the multipart with no row. No lifecycle rule.
+- [x] T024 [US1] The changelog points at the deployment record and does not name Worker version `6d7ebfac`. That id is not in the deployment record.
 
 ## Phase 6: Polish
 
-- [x] T010 Run `npm run typecheck`, `npm run lint`, `npm test`, and `npm run e2e:ci`. Record anything that fails outside this diff. Typecheck, lint, and `npm test` passed (1688 tests). Chromium e2e passed the playback journeys. WebKit on this host shows "This browser cannot play the video" and 12 tests then time out waiting for Play. Those pages are not in this diff.
+- [x] T010 Run `npm run typecheck`, `npm run lint`, `npm test`, and `npm run e2e:ci`. Record anything that fails outside this diff. Typecheck, lint, and `npm test` passed (1688 tests). Chromium e2e passed the playback journeys. A later WebKit run matched main `df6f62c4`: `e2e/player.spec.ts:252` (picture-in-picture) is already red on main, and the text "cannot play the video" appears 0 times. The 12 WebKit timeouts from an earlier host run did not reproduce and are not a regression of this pull request.
 - [x] T011 Leave F-RT-2, F-RT-5, F-RT-6, and `docs/state-machines.md` unedited.
 
 ## Dependencies

@@ -14,7 +14,7 @@ Pending. Not released.
 
 ## [df6f62c4] - 2026-11-12
 
-Production Worker version `6d7ebfac`. The live site and its resources are in [docs/deployment-record.md](docs/deployment-record.md). Merge of [PR #5](https://github.com/mysticalsin/vision/pull/5).
+The live site and its resources are in [docs/deployment-record.md](docs/deployment-record.md). Merge of [PR #5](https://github.com/mysticalsin/vision/pull/5).
 
 ### Added
 

@@ -2,9 +2,9 @@
 
 ## Decision: Changelog sources
 
-**Decision**: Released sections come from `git log --first-parent` on main and merged pull requests 1 to 5. Unreleased lists open pull requests 6 to 9. Production is Worker version `6d7ebfac` at main `df6f62c4`, with the deployment record as the description of the live site.
+**Decision**: Released sections come from `git log --first-parent` on main and merged pull requests 1 to 5. Unreleased lists open pull requests 6 to 9. The `df6f62c4` section points at the deployment record for the live site and does not name a Worker version.
 
-**Rationale**: Those are the sources named for this work. The deployment record does not contain `6d7ebfac`. No request is sent to the live site.
+**Rationale**: The deployment record describes the live site and does not contain a Worker version. Naming one would be an unverified deployment fact. No request is sent to the live site.
 
 **Alternatives considered**: A semver section per merge. Rejected: `package.json` stays `0.1.0` and was not bumped per merge.
 
