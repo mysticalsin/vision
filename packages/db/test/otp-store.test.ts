@@ -166,6 +166,17 @@ describe('createOtpStore', () => {
     expect(row?.consumed_at).toBeNull();
   });
 
+  it('replaceActive leaves the newest code as the only open one', async () => {
+    const first = challenge();
+    const second = challenge({ createdAt: time.now + 1 });
+    await store.replaceActive(staffScope, first);
+    await store.replaceActive(staffScope, second);
+    const open = await env.DB.prepare('SELECT id FROM otp_challenges WHERE consumed_at IS NULL').all<{
+      id: string;
+    }>();
+    expect(open.results.map((row) => row.id)).toEqual([second.id]);
+  });
+
   it('cannot consume a challenge that was invalidated', async () => {
     const c = challenge();
     await store.create(c);

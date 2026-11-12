@@ -64,8 +64,7 @@ export async function issueOtp(
     consumedAt: null,
     createdAt: now,
   };
-  await deps.otpStore.invalidateActive(scope, now);
-  await deps.otpStore.create(challenge);
+  await deps.otpStore.replaceActive(scope, challenge);
   return { code, challengeId: challenge.id };
 }
 

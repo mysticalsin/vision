@@ -144,11 +144,16 @@ export interface OtpStore {
   create(challenge: OtpChallenge): Promise<void>;
   /** Marks every open (unconsumed) challenge in the scope as consumed at `at`. */
   invalidateActive(scope: OtpScope, at: number): Promise<void>;
+  /**
+   * Marks every open challenge in the scope consumed and inserts the replacement
+   * before returning. A second issue that starts after this returns sees the first code cleared.
+   */
+  replaceActive(scope: OtpScope, challenge: OtpChallenge): Promise<void>;
   /** Newest unconsumed challenge in the scope, expired or not (the caller judges expiry). */
   findLatestActive(scope: OtpScope): Promise<OtpChallenge | null>;
   /** Atomically adds one attempt and resolves to the new total. */
   incrementAttempts(id: string): Promise<number>;
-  /** Atomically consumes an open challenge; resolves false when it was already consumed. */
+  /** Consumes an open challenge that has not reached `expiresAt`. False when it is used or expired. */
   consume(id: string, at: number): Promise<boolean>;
 }
 

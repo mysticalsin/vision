@@ -37,9 +37,12 @@ class MemoryOtpStore implements OtpStore {
   }
   consume(id: string, at: number) {
     const row = this.rows.find((r) => r.id === id);
-    if (!row || row.consumedAt !== null) return Promise.resolve(false);
+    if (!row || row.consumedAt !== null || row.expiresAt <= at) return Promise.resolve(false);
     row.consumedAt = at;
     return Promise.resolve(true);
+  }
+  replaceActive(scope: OtpScope, challenge: OtpChallenge) {
+    return this.invalidateActive(scope, challenge.createdAt).then(() => this.create(challenge));
   }
 }
 
@@ -103,6 +106,20 @@ describe('otp expiry and overlapped issue', () => {
           if (!row || row.consumedAt !== null || row.expiresAt <= at) return Promise.resolve(false);
           row.consumedAt = at;
           return Promise.resolve(true);
+        },
+        replaceActive(scope, challenge) {
+          for (const row of rows) {
+            if (
+              row.purpose === scope.purpose &&
+              row.email === scope.email &&
+              row.shareId === scope.shareId &&
+              row.consumedAt === null
+            ) {
+              row.consumedAt = challenge.createdAt;
+            }
+          }
+          rows.push({ ...challenge });
+          return Promise.resolve();
         },
       },
     };
