@@ -996,6 +996,55 @@ describe('DELETE /api/admin/uploads/:id', () => {
       ).results,
     ).toEqual([]);
   });
+
+  it('drops a pending abort after 8 failed attempts or 7 days, logging only the id, the prefix, and the reason', async () => {
+    const ctx = await setup();
+    const week = 7 * 24 * 60 * 60 * 1000;
+    const youngKey = 'videos/v/versions/ver/source/Board-Cut.mp4';
+    const oldKey = 'videos/v/versions/old/source/Old-Name.mp4';
+    await env.DB.prepare(
+      `INSERT INTO upload_aborts (id, key, r2_upload_id, created_at) VALUES (?, ?, ?, ?), (?, ?, ?, ?)`,
+    )
+      .bind('young', youngKey, 'up-young', START, 'old', oldKey, 'up-old', START - week)
+      .run();
+    const aborted: string[] = [];
+    vi.spyOn(ctx.deps.storage, 'abortMultipart').mockImplementation(async (_key, id) => {
+      aborted.push(id);
+      throw new Error('network');
+    });
+    const logs: [string, unknown][] = [];
+    const run = () =>
+      runRetention(
+        {
+          store: createRetentionStore(db),
+          storage: ctx.deps.storage,
+          log: (event, data) => logs.push([event, data]),
+        },
+        START,
+      );
+    await run();
+    expect(aborted).toEqual(['up-young']);
+    expect(
+      (await env.DB.prepare('SELECT id FROM upload_aborts WHERE id = ?').bind('old').all())
+        .results,
+    ).toEqual([]);
+    expect(logs).toContainEqual([
+      'retention.uploadAbortDropped',
+      { uploadId: 'up-old', keyPrefix: 'videos/v/versions/old/source', reason: 'age' },
+    ]);
+    for (let n = 0; n < 7; n += 1) await run();
+    expect(
+      (await env.DB.prepare('SELECT id FROM upload_aborts WHERE id = ?').bind('young').all())
+        .results,
+    ).toEqual([]);
+    expect(logs).toContainEqual([
+      'retention.uploadAbortDropped',
+      { uploadId: 'up-young', keyPrefix: 'videos/v/versions/ver/source', reason: 'attempts' },
+    ]);
+    const text = JSON.stringify(logs);
+    expect(text).not.toContain('Board-Cut.mp4');
+    expect(text).not.toContain('Old-Name.mp4');
+  });
 });
 
 // ------------------------------------------------------------------ source download misses

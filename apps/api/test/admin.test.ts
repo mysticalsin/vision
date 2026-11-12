@@ -1215,6 +1215,55 @@ describe('deleting a video', () => {
     expect(await audits('video.delete')).toHaveLength(0);
   });
 
+  it('removes pending aborts for that video, including when cleanup is repeated on a tombstone', async () => {
+    const ctx = await setup();
+    const { videoId } = await seedVideo(ctx);
+    const other = newId(START);
+    await env.DB.prepare(
+      `INSERT INTO upload_aborts (id, key, r2_upload_id, created_at) VALUES (?, ?, ?, ?), (?, ?, ?, ?), (?, ?, ?, ?)`,
+    )
+      .bind(
+        'final',
+        `videos/${videoId}/versions/ver/source/Talk.mp4`,
+        'up-final',
+        START,
+        'source',
+        `sources/${videoId}/src/raw.mov`,
+        'up-source',
+        START,
+        'kept',
+        `videos/${other}/versions/ver/source/Talk.mp4`,
+        'up-kept',
+        START,
+      )
+      .run();
+    expect(
+      (
+        await call(ctx.app, 'DELETE', `/api/admin/videos/${videoId}`, {
+          cookie: ctx.admin.cookie,
+          json: { confirm: 'Invoice matching' },
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await rows<{ id: string }>('SELECT id FROM upload_aborts ORDER BY id')).map((row) => row.id),
+    ).toEqual(['kept']);
+
+    await env.DB.prepare(
+      `INSERT INTO upload_aborts (id, key, r2_upload_id, created_at) VALUES (?, ?, ?, ?)`,
+    )
+      .bind('again', `videos/${videoId}/versions/ver/source/Again.mp4`, 'up-again', START)
+      .run();
+    expect(
+      (
+        await call(ctx.app, 'DELETE', `/api/admin/videos/${videoId}`, { cookie: ctx.admin.cookie })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await rows<{ id: string }>('SELECT id FROM upload_aborts ORDER BY id')).map((row) => row.id),
+    ).toEqual(['kept']);
+  });
+
   it('leaves a tombstone, purges the children and storage, keeps the share item, and audits', async () => {
     const ctx = await setup();
     const { videoId, share } = await richVideo(ctx);

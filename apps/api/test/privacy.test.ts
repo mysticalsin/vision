@@ -644,6 +644,32 @@ describe('POST /api/admin/privacy/erase', () => {
     expect(JSON.parse(notes[0]!.payload).email).toBe(OTHER);
   });
 
+  it('removes a pending abort whose key names that address and leaves everyone else', async () => {
+    await env.DB.prepare('DELETE FROM upload_aborts').run();
+    await env.DB.prepare(
+      `INSERT INTO upload_aborts (id, key, r2_upload_id, created_at) VALUES (?, ?, ?, ?), (?, ?, ?, ?), (?, ?, ?, ?)`,
+    )
+      .bind(
+        'hit',
+        `videos/v/versions/ver/source/${VICTIM}.mp4`,
+        'up-hit',
+        1,
+        'near',
+        `videos/v/versions/ver/source/x${VICTIM}.mp4`,
+        'up-near',
+        1,
+        'other',
+        `videos/v/versions/ver/source/${OTHER}.mp4`,
+        'up-other',
+        1,
+      )
+      .run();
+    expect((await erase({ email: VICTIM, confirm: VICTIM })).status).toBe(200);
+    expect(
+      (await all<{ id: string }>('SELECT id FROM upload_aborts ORDER BY id')).map((row) => row.id),
+    ).toEqual(['near', 'other']);
+  });
+
   it('audits privacy.erase with a hash of the address only', async () => {
     await erase({ email: VICTIM, confirm: VICTIM });
     const rows = await all<{ metadata: string }>(

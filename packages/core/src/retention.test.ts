@@ -177,7 +177,7 @@ describe('runRetention', () => {
     expect(calls.some((c) => c.method === 'deleteReadNotifications')).toBe(true);
   });
 
-  it('uses at most 900 delete statements in one run, however large the backlog', async () => {
+  it('stays within 898 D1 statements, counting retries and remember-inserts', async () => {
     const big = Number.MAX_SAFE_INTEGER;
     const { calls, store } = fakeStore({
       deleteOtpChallenges: big,
@@ -193,8 +193,26 @@ describe('runRetention', () => {
       deleteEndedShareViewerSessions: big,
       listAbandonedUploads: big,
     });
-    await runRetention({ store }, NOW);
-    expect(calls.length).toBeLessThanOrEqual(900);
+    let abortStatements = 0;
+    store.listUploadAborts = (limit) => {
+      abortStatements += 1;
+      return Promise.resolve(
+        Array.from({ length: limit }, (_, i) => ({
+          id: `p${i}`,
+          key: `videos/v/versions/ver/source/name-${i}.mp4`,
+          r2UploadId: `r2-${i}`,
+        })),
+      );
+    };
+    const remember = store.rememberUploadAbort;
+    store.rememberUploadAbort = (row) => {
+      abortStatements += 1;
+      return remember(row);
+    };
+    const storage = { abortMultipart: () => Promise.reject(new Error('down')) };
+    await runRetention({ store, storage }, NOW);
+    // 11 x 80, plus the settings read, plus every retry and remember. 898 is the ceiling.
+    expect(calls.length + abortStatements + 1).toBeLessThanOrEqual(898);
   });
 
   it('purges uploads unfinished after 7 days: deletes them, then aborts the parts of the rows removed; a failed abort does not restore the row', async () => {
