@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { newId } from '@vision/core';
 import {
   createDb,
+  createRetentionStore,
   isUniqueViolation,
   recordAudit,
   sourceFiles,
@@ -144,6 +145,18 @@ describe('uploads', () => {
     await uploads.claimCompletion(db, b.id, tick());
     expect(await uploads.deleteIncomplete(db, b.id)).toBe(false);
     expect(await uploads.findById(db, b.id)).not.toBeNull();
+  });
+
+  it('uploads.claimed_incomplete_is_releasable_or_purged', async () => {
+    const { id } = await seedUpload();
+    const at = (await uploads.findById(db, id))?.createdAt ?? 0;
+    expect(await uploads.claimCompletion(db, id, at)).toBe(true);
+    const claimed = await uploads.findById(db, id);
+    expect(claimed?.completedAt).toBeNull();
+    const lease = 15 * 60 * 1000;
+    expect(await uploads.claimCompletion(db, id, at + lease)).toBe(true);
+    const listed = await createRetentionStore(db).listAbandonedUploads(at + lease + 1, 10);
+    expect(listed.map((item) => item.id)).toContain(id);
   });
 });
 
