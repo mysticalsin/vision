@@ -16,7 +16,7 @@ describe('CHANGELOG', () => {
     const next = text.indexOf('\n## ', start + 1);
     const unreleased = text.slice(start, next === -1 ? undefined : next);
     expect(unreleased).toMatch(/not released/i);
-    for (const n of [6, 7, 8, 9]) {
+    for (const n of [6, 7, 8, 9, 10]) {
       expect(unreleased).toContain(`https://github.com/mysticalsin/vision/pull/${n}`);
     }
     for (const sha of ['df6f62c4', '1e73b84', 'ef33745', 'c4e141d', 'ee8b733', 'd26cba3']) {
