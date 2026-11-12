@@ -130,7 +130,15 @@ async function purgeAbandonedUploads(
     const removedIds = new Set(removed);
     for (const upload of batch) {
       if (upload.r2UploadId === null || !removedIds.has(upload.id)) continue;
-      await deps.storage?.abortMultipart(upload.key, upload.r2UploadId).catch(() => undefined);
+      await deps.storage?.abortMultipart(upload.key, upload.r2UploadId).catch((err: unknown) => {
+        // The row is already gone. The key and upload id are the handles for the leftover parts.
+        // The error class only: a message can quote the object.
+        deps.log?.('retention.uploadAbortFailed', {
+          key: upload.key,
+          uploadId: upload.r2UploadId,
+          error: err instanceof Error ? err.name : typeof err,
+        });
+      });
     }
     total += removed.length;
     if (batch.length < UPLOAD_PURGE_BATCH) break;

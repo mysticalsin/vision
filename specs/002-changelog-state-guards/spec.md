@@ -85,7 +85,7 @@ A sign-in code whose window has passed is not marked used. Two overlapping issue
 - Rows already marked finished by the old claim cannot be told apart from real finishes. They stay as they are.
 - A claim taken after the list keeps the row and the parts already stored for it. The purge aborts parts only for an id the delete removed.
 - A demoted admin who is not disabled can still fetch preview segments until the grant expires (R-10-1). A partial unique index on one open sign-in code, excluding admin links, is not added (R-10-3). R-10-6 stays as recorded in the design notes.
-- If the multipart abort fails after the row is deleted, those parts stay in storage with no row (R-10-7). The purge does not put the row back. No storage lifecycle rule is added.
+- If the multipart abort fails after the row is deleted, those parts stay in storage with no row (R-10-7). The purge logs a warning with the storage key, the multipart upload id, and the error's class name, and does not put the row back. No storage lifecycle rule is added.
 - An emergency admin link is a different purpose and is not part of the sign-in slot batch.
 - F-RT-2 (a watch event can land after consent is withdrawn) is not fixed here. The failing test is specified below and is not added to the suite.
 

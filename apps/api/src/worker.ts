@@ -133,7 +133,10 @@ export default {
         {
           store: createRetentionStore(db),
           storage,
-          log: (event, data) => console.log(event, JSON.stringify(data)),
+          log: (event, data) => {
+            const write = event === 'retention.uploadAbortFailed' ? console.warn : console.log;
+            write(event, JSON.stringify(data));
+          },
         },
         clock,
       ),
