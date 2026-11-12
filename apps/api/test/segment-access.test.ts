@@ -65,7 +65,6 @@ async function segment(grant: string) {
 
 describe('segment access after the grant was issued', () => {
   it('forbids a segment after the screening is revoked, before the file is read', async () => {
-    const deps = testDeps({ clock: { now: () => START } });
     const owner = await users.create(db, {
       email: 'owner@mantu.com',
       role: 'member',
