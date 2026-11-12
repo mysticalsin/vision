@@ -6,6 +6,7 @@ import {
   hlsPrefix,
   parseUploadKey,
   posterKey,
+  uploadKeyPrefix,
   safeFilename,
   sourceFileKey,
   titleFromFilename,
@@ -95,5 +96,18 @@ describe('storage keys', () => {
     });
     expect(parseUploadKey('videos/x/versions/y/hls/720p/a.ts')).toBeNull();
     expect(parseUploadKey('garbage')).toBeNull();
+  });
+
+  it('drops the filename segment from an upload key and nothing else', () => {
+    const finalName = 'My-Talk.mp4';
+    const sourceName = 'raw-take-1.braw';
+    const finalKey = versionSourceKey(V, VER, 'My Talk.mp4');
+    const sourceKey = sourceFileKey(V, SRC, 'raw take 1.braw');
+    expect(uploadKeyPrefix(finalKey)).toBe(`videos/${V}/versions/${VER}/source`);
+    expect(uploadKeyPrefix(sourceKey)).toBe(`sources/${V}/${SRC}`);
+    expect(uploadKeyPrefix(finalKey)).not.toContain(finalName);
+    expect(uploadKeyPrefix(sourceKey)).not.toContain(sourceName);
+    expect(uploadKeyPrefix('videos/x/versions/y/hls/720p/a.ts')).toBeNull();
+    expect(uploadKeyPrefix('garbage')).toBeNull();
   });
 });

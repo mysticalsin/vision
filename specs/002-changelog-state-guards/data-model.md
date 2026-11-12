@@ -58,7 +58,7 @@ Recorded for the inventory's writers. Not given new reducers here.
 | Old rows with `completed_at` set by a crashed claim | Indistinguishable from a finish. No backfill |
 | Two sign-in issues in two concurrent database batches (R-10-3) | One store call closes the gap in the caller. A partial unique index, excluding admin links, is the follow-up if a concurrent batch still leaves two open rows |
 | R-10-6 | Not changed in this follow-up. The review left it as a residual alongside the demoted-admin preview and the sign-in index |
-| A failed multipart abort after the row is deleted (R-10-7) | The row stays gone, so a later purge has nothing to retry. The failure is logged with the storage key, the multipart upload id, and the error class. A storage lifecycle rule needs approval and is not added |
+| A failed multipart abort after the row is deleted (R-10-7) | The row stays gone, so a later purge has nothing to retry. The failure is logged with the key prefix (no filename segment), the multipart upload id, and the error class. A storage lifecycle rule needs approval and is not added |
 | Several live viewer sessions for one person and one screening | Writers are on pull requests 7 and 9 |
 | Pipeline continues after a lost processing claim | Writers are on pull request 8. Stopping the old run needs a workflow generation |
 | Inventory file not updated | Pull requests 8 and 9 own `docs/state-machines.md` |

@@ -56,7 +56,7 @@
 - [x] T023 [US3] Assert the purge records the delete before any abort. Record R-10-7 in the spec: a failed abort leaves the multipart with no row. No lifecycle rule.
 - [x] T024 [US1] The changelog points at the deployment record and does not name Worker version `6d7ebfac`. That id is not in the deployment record.
 - [x] T025 [US2] `authorizeSubject` calls `assertPlaybackSubject`. The copied subject check stays deleted. The revoked-screening test asks the manifest and the segment.
-- [x] T026 [US3] Log `retention.uploadAbortFailed` with the storage key, multipart upload id, and error class when the abort fails after the delete. No lifecycle rule. L-4, a second local-D1 purge test, stays the next slice: `uploads.test.ts` already covers the delete skip on local D1.
+- [x] T026 [US3] Log `retention.uploadAbortFailed` with the key prefix (no filename segment), multipart upload id, and error class when the abort fails after the delete. No lifecycle rule. L-4, a second local-D1 purge test, stays the next slice: `uploads.test.ts` already covers the delete skip on local D1.
 
 ## Phase 6: Polish
 

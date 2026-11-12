@@ -1,6 +1,7 @@
 import { DEFAULT_RETENTION_MONTHS, MAX_RETENTION_MONTHS, MIN_RETENTION_MONTHS } from './audit.js';
 import type { Storage } from './ports.js';
 import { SESSION_IDLE_MS } from './sessions.js';
+import { uploadKeyPrefix } from './storage-keys.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -131,10 +132,11 @@ async function purgeAbandonedUploads(
     for (const upload of batch) {
       if (upload.r2UploadId === null || !removedIds.has(upload.id)) continue;
       await deps.storage?.abortMultipart(upload.key, upload.r2UploadId).catch((err: unknown) => {
-        // The row is already gone. The key and upload id are the handles for the leftover parts.
-        // The error class only: a message can quote the object.
+        // The row is already gone. The upload id is the abort handle. The prefix locates the
+        // object without the customer filename in the last segment. The error class only: a
+        // message can quote the object.
         deps.log?.('retention.uploadAbortFailed', {
-          key: upload.key,
+          keyPrefix: uploadKeyPrefix(upload.key),
           uploadId: upload.r2UploadId,
           error: err instanceof Error ? err.name : typeof err,
         });

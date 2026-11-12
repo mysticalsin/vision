@@ -206,7 +206,7 @@ describe('runRetention', () => {
     expect(result.abandonedUploads).toBe(3);
     expect(logs).toContainEqual([
       'retention.uploadAbortFailed',
-      { key: 'k2', uploadId: 'r2', error: 'Error' },
+      { keyPrefix: null, uploadId: 'r2', error: 'Error' },
     ]);
     expect(JSON.stringify(logs)).not.toContain('gone');
     expect(calls.find((c) => c.method === 'listAbandonedUploads')?.args).toEqual([

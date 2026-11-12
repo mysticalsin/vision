@@ -80,3 +80,13 @@ export function parseUploadKey(key: string): ParsedUploadKey | null {
   if (source?.[1] && source[2]) return { kind: 'source', videoId: source[1], sourceId: source[2] };
   return null;
 }
+
+/**
+ * An upload key with its filename segment removed. Null for any other key, so a log can name the
+ * object without quoting the customer filename that `safeFilename` put in the last segment.
+ */
+export function uploadKeyPrefix(key: string): string | null {
+  if (parseUploadKey(key) === null) return null;
+  const slash = key.lastIndexOf('/');
+  return slash <= 0 ? null : key.slice(0, slash);
+}
