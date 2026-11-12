@@ -76,8 +76,8 @@ export interface RetentionStore {
     before: number,
     limit: number,
   ): Promise<{ id: string; key: string; r2UploadId: string | null }[]>;
-  /** Deletes those uploads only while they are still incomplete and not held by a live claim at `at`. */
-  deleteAbandonedUploads(ids: readonly string[], at: number): Promise<number>;
+  /** Deletes those uploads only while they are still incomplete and not held by a live claim at `at`. Resolves to the ids removed. */
+  deleteAbandonedUploads(ids: readonly string[], at: number): Promise<readonly string[]>;
 }
 
 export interface RetentionDeps {
@@ -113,7 +113,7 @@ async function drain(deleteBatch: (limit: number) => Promise<number>): Promise<n
   return total;
 }
 
-/** Aborts the storage side of each abandoned upload (a failure there must not keep the row), then deletes the rows. */
+/** Deletes the rows the lease still allows, then aborts storage only for those ids. A failed abort does not put the row back. */
 async function purgeAbandonedUploads(
   deps: RetentionDeps,
   before: number,
@@ -122,17 +122,17 @@ async function purgeAbandonedUploads(
   let total = 0;
   for (let i = 0; i < UPLOAD_PURGE_MAX_BATCHES; i += 1) {
     const batch = await deps.store.listAbandonedUploads(before, UPLOAD_PURGE_BATCH);
+    if (batch.length === 0) break;
+    const removed = await deps.store.deleteAbandonedUploads(
+      batch.map((u) => u.id),
+      now,
+    );
+    const removedIds = new Set(removed);
     for (const upload of batch) {
-      if (upload.r2UploadId === null) continue;
+      if (upload.r2UploadId === null || !removedIds.has(upload.id)) continue;
       await deps.storage?.abortMultipart(upload.key, upload.r2UploadId).catch(() => undefined);
     }
-    total +=
-      batch.length === 0
-        ? 0
-        : await deps.store.deleteAbandonedUploads(
-            batch.map((u) => u.id),
-            now,
-          );
+    total += removed.length;
     if (batch.length < UPLOAD_PURGE_BATCH) break;
   }
   return total;

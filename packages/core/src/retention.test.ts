@@ -56,7 +56,7 @@ function fakeStore(
     },
     deleteAbandonedUploads: (ids, at) => {
       calls.push({ method: 'deleteAbandonedUploads', args: [ids.length, at] });
-      return Promise.resolve(ids.length);
+      return Promise.resolve([...ids]);
     },
   };
   return { store, calls };
@@ -183,7 +183,7 @@ describe('runRetention', () => {
     expect(calls.length).toBeLessThanOrEqual(900);
   });
 
-  it('purges uploads unfinished after 7 days: aborts their parts, then deletes them; a failed abort does not keep the row', async () => {
+  it('purges uploads unfinished after 7 days: deletes them, then aborts the parts of the rows removed; a failed abort does not restore the row', async () => {
     const { store, calls } = fakeStore({ listAbandonedUploads: 3 });
     const aborted: string[] = [];
     const storage = {
@@ -216,7 +216,7 @@ describe('runRetention', () => {
       calls.push({ method: 'deleteAbandonedUploads', args: [ids.length, at] });
       // Claimed after the list: the guarded delete removes `open` and leaves `claimed`.
       const removed = ids.filter((id) => id !== 'claimed');
-      return Promise.resolve(removed.length);
+      return Promise.resolve(removed);
     };
     const aborted: string[] = [];
     const storage = {

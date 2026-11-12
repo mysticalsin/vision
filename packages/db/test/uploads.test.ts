@@ -198,18 +198,20 @@ describe('uploads', () => {
     expect(listed.map((item) => item.id)).toContain(id);
     const claimedAt = before + 15 * 60 * 1000;
     expect(await uploads.claimCompletion(db, id, claimedAt)).toBe(true);
-    expect(await store.deleteAbandonedUploads(listed.map((item) => item.id), claimedAt)).toBe(0);
+    expect(await store.deleteAbandonedUploads(listed.map((item) => item.id), claimedAt)).toEqual(
+      [],
+    );
     expect(await uploads.findById(db, id)).not.toBeNull();
 
     const openAt = claimedAt - 8 * 24 * 60 * 60 * 1000;
     const { id: openId } = await seedUpload({ key: 'open-abandoned', createdAt: openAt });
-    expect(await store.deleteAbandonedUploads([openId], claimedAt)).toBe(1);
+    expect(await store.deleteAbandonedUploads([openId], claimedAt)).toEqual([openId]);
     expect(await uploads.findById(db, openId)).toBeNull();
 
     const { id: expiredId } = await seedUpload({ key: 'expired-claim', createdAt: openAt });
     const expiredClaim = claimedAt - 16 * 60 * 1000;
     expect(await uploads.claimCompletion(db, expiredId, expiredClaim)).toBe(true);
-    expect(await store.deleteAbandonedUploads([expiredId], claimedAt)).toBe(1);
+    expect(await store.deleteAbandonedUploads([expiredId], claimedAt)).toEqual([expiredId]);
     expect(await uploads.findById(db, expiredId)).toBeNull();
   });
 });
