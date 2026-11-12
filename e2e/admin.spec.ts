@@ -4,6 +4,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { ADMIN_STATE, expect, readCode, test, toastText, uniqueEmail } from './fixtures';
 import { seedPublishedVideo } from './helpers/seed';
 import { expectNoSeriousViolations } from './helpers/a11y';
+import { skipIfNoHlsPlayback } from './helpers/playback';
 
 // The fake AI gives every video the same on-screen text: the fixture OCR contains "ACME Logistics", which the
 // pipeline turns into one pending detection with an evidence frame.
@@ -193,6 +194,7 @@ test.describe('upload, review, publish', () => {
   test('Anonymised is blocked while a detection is pending; dismissing it with a reason unblocks it', async ({
     page,
   }) => {
+    await skipIfNoHlsPlayback(page);
     await page.goto(`/admin/review/${ids.blocked}`);
     // The player plays this unpublished version through an admin grant.
     await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({

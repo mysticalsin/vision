@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { type APIRequestContext, type Page } from '@playwright/test';
 import { ADMIN_EMAIL, ADMIN_STATE, expect, test } from './fixtures';
 import { seedPublishedVideo } from './helpers/seed';
+import { skipIfNoHlsPlayback } from './helpers/playback';
 
 // The e2e Worker issues playback grants that live 10 s (PLAYBACK_GRANT_TTL_SECONDS in wrangler.jsonc, env e2e) and
 // the fixture video is 10 s long, so every full playback lives through at least one grant refresh.
@@ -44,6 +45,10 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 });
 test.afterAll(async () => {
   await admin.dispose();
+});
+
+test.beforeEach(async ({ page }) => {
+  await skipIfNoHlsPlayback(page);
 });
 
 /** Opens the staff video page with the three-chapter list the fake pipeline does not produce. */

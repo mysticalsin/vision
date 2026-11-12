@@ -11,6 +11,7 @@ import {
   uniqueEmail,
 } from './fixtures';
 import { expectNoSeriousViolations, expectTheme } from './helpers/a11y';
+import { skipIfNoHlsPlayback } from './helpers/playback';
 import { seedPublishedVideo } from './helpers/seed';
 
 // axe (WCAG 2.0, 2.1 and 2.2, levels A and AA) on every route of the product, in the light and the dark theme:
@@ -230,6 +231,7 @@ for (const scheme of ['light', 'dark'] as const) {
       test.use({ storageState: ADMIN_STATE });
       for (const route of staffRoutes) {
         test(`${route.name} has no serious violations`, async ({ page }) => {
+          if (route.ready === player) await skipIfNoHlsPlayback(page);
           await check(page, route, scheme);
         });
       }
@@ -247,6 +249,7 @@ for (const scheme of ['light', 'dark'] as const) {
       test.use({ storageState: ADMIN_STATE });
       for (const route of adminRoutes) {
         test(`${route.name} has no serious violations`, async ({ page }) => {
+          if (route.ready === player) await skipIfNoHlsPlayback(page);
           await check(page, route, scheme);
         });
       }
@@ -274,6 +277,7 @@ for (const scheme of ['light', 'dark'] as const) {
       });
 
       test('viewer: landing, code step and room', async ({ page }) => {
+        await skipIfNoHlsPlayback(page);
         await page.goto(`/s/${ctx.token}`);
         await expect(page.getByLabel('Email address')).toBeVisible();
         await expectTheme(page, scheme);

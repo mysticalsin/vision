@@ -3,6 +3,7 @@ import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { ADMIN_STATE, expect, readCode, test } from './fixtures';
 import { expectNoSeriousViolations } from './helpers/a11y';
 import { seedPublishedVideo } from './helpers/seed';
+import { skipIfNoHlsPlayback } from './helpers/playback';
 
 // Screening rooms end to end, with synthetic people and stories only (`.example` domains): the rights check in
 // the builder, a domain-locked link, a private question answered by staff and confirmed by the buyer.
@@ -224,6 +225,12 @@ test.describe('the locked room', () => {
   test('optional watch analytics: nothing before a choice, Allow records watching, No, thanks records nothing', async ({
     browser,
   }) => {
+    const probe = await browser.newPage();
+    try {
+      await skipIfNoHlsPlayback(probe);
+    } finally {
+      await probe.close();
+    }
     const people = [
       { email: `eve.${tag}@buyer.example`, choice: 'Allow' },
       { email: `fay.${tag}@buyer.example`, choice: 'No, thanks' },

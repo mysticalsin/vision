@@ -10,6 +10,7 @@ import {
   toastText,
   uniqueEmail,
 } from './fixtures';
+import { skipIfNoHlsPlayback } from './helpers/playback';
 
 // The whole product in one story, through the real interface wherever there is one: an admin uploads two videos,
 // reviews them (detection evidence, customer confirmation, dismissal) and publishes one to Customers and one to
@@ -112,6 +113,7 @@ test('upload, review, publish, share, watch, analyse, revoke', async ({
   browser,
   baseURL,
 }) => {
+  await skipIfNoHlsPlayback(admin);
   test.setTimeout(480_000);
   const base = baseURL ?? '';
   const member = { email: uniqueEmail('member'), invitee: uniqueEmail('customer') };
