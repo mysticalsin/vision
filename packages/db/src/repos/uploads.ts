@@ -1,9 +1,12 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, lte, or, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { uploads } from '../schema.js';
 import type { UploadKind, UploadPart } from '../types.js';
 
 export type Upload = typeof uploads.$inferSelect;
+
+/** How long a completion claim is held before another caller may take it. */
+export const UPLOAD_CLAIM_LEASE_MS = 15 * 60 * 1000;
 
 export interface NewUpload {
   id: string;
@@ -31,9 +34,15 @@ export async function findById(db: Db, id: string): Promise<Upload | null> {
 
 /**
  * Records (or replaces) one uploaded part. A single UPDATE rewrites the JSON list, so parts
- * arriving in parallel never overwrite each other. False when the upload is gone or completed.
+ * arriving in parallel never overwrite each other. False when the upload is gone, finished,
+ * or held by a claim that has not reached its lease.
  */
-export async function recordPart(db: Db, id: string, part: UploadPart): Promise<boolean> {
+export async function recordPart(
+  db: Db,
+  id: string,
+  part: UploadPart,
+  now: number,
+): Promise<boolean> {
   const rows = await db
     .update(uploads)
     .set({
@@ -45,31 +54,59 @@ export async function recordPart(db: Db, id: string, part: UploadPart): Promise<
         )
       )`,
     })
-    .where(and(eq(uploads.id, id), isNull(uploads.completedAt)))
+    .where(and(eq(uploads.id, id), openOrExpiredClaim(now)))
     .returning({ id: uploads.id });
   return rows.length > 0;
 }
 
-/** Atomically takes the right to complete an upload; exactly one caller gets true. */
+function openOrExpiredClaim(now: number) {
+  return and(
+    isNull(uploads.completedAt),
+    or(isNull(uploads.claimedAt), lte(uploads.claimedAt, now - UPLOAD_CLAIM_LEASE_MS)),
+  );
+}
+
+/**
+ * Takes the right to complete an upload without marking it done. One caller wins.
+ * A claim older than the lease can be taken again.
+ */
 export async function claimCompletion(db: Db, id: string, at: number): Promise<boolean> {
   const rows = await db
     .update(uploads)
-    .set({ completedAt: at })
-    .where(and(eq(uploads.id, id), isNull(uploads.completedAt)))
+    .set({ claimedAt: at })
+    .where(and(eq(uploads.id, id), openOrExpiredClaim(at)))
     .returning({ id: uploads.id });
   return rows.length > 0;
 }
 
-/** Gives the claim back after a failed completion so the client can retry. */
-export async function releaseCompletion(db: Db, id: string): Promise<void> {
-  await db.update(uploads).set({ completedAt: null }).where(eq(uploads.id, id));
+/** Marks the upload done only while this caller's claim is still the one on the row. */
+export async function finishCompletion(
+  db: Db,
+  id: string,
+  claimedAt: number,
+  at: number,
+): Promise<boolean> {
+  const rows = await db
+    .update(uploads)
+    .set({ completedAt: at })
+    .where(and(eq(uploads.id, id), eq(uploads.claimedAt, claimedAt), isNull(uploads.completedAt)))
+    .returning({ id: uploads.id });
+  return rows.length > 0;
 }
 
-/** Removes an upload that has not completed (abort); false when it is gone or already completed. */
-export async function deleteIncomplete(db: Db, id: string): Promise<boolean> {
+/** Gives an unfinished claim back so the client can retry. A finished upload stays finished. */
+export async function releaseCompletion(db: Db, id: string): Promise<void> {
+  await db
+    .update(uploads)
+    .set({ claimedAt: null })
+    .where(and(eq(uploads.id, id), isNull(uploads.completedAt)));
+}
+
+/** Removes an upload that has not completed and is not held by a live claim. */
+export async function deleteIncomplete(db: Db, id: string, now: number): Promise<boolean> {
   const rows = await db
     .delete(uploads)
-    .where(and(eq(uploads.id, id), isNull(uploads.completedAt)))
+    .where(and(eq(uploads.id, id), openOrExpiredClaim(now)))
     .returning({ id: uploads.id });
   return rows.length > 0;
 }

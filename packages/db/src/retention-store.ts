@@ -1,5 +1,5 @@
 import type { RetentionStore } from '@vision/core';
-import { and, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from './client.js';
 import * as settingsRepo from './repos/settings.js';
 import { uploads } from './schema.js';
@@ -55,7 +55,13 @@ export function createRetentionStore(db: Db): RetentionStore {
       db
         .select({ id: uploads.id, key: uploads.key, r2UploadId: uploads.r2UploadId })
         .from(uploads)
-        .where(and(isNull(uploads.completedAt), lt(uploads.createdAt, before)))
+        .where(
+          and(
+            isNull(uploads.completedAt),
+            lt(uploads.createdAt, before),
+            or(isNull(uploads.claimedAt), lt(uploads.claimedAt, before)),
+          ),
+        )
         .orderBy(uploads.createdAt)
         .limit(limit),
     deleteAbandonedUploads: async (ids) => {

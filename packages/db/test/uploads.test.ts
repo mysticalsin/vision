@@ -106,10 +106,10 @@ describe('uploads', () => {
     const { id } = await seedUpload();
     await Promise.all(
       [1, 2, 3, 4, 5, 6].map((n) =>
-        uploads.recordPart(db, id, { partNumber: n, etag: `e${n}`, size: 100 }),
+        uploads.recordPart(db, id, { partNumber: n, etag: `e${n}`, size: 100 }, tick()),
       ),
     );
-    await uploads.recordPart(db, id, { partNumber: 3, etag: 'e3b', size: 100 });
+    await uploads.recordPart(db, id, { partNumber: 3, etag: 'e3b', size: 100 }, tick());
     const parts = (await uploads.findById(db, id))?.parts ?? [];
     expect(parts.map((p) => p.partNumber).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(parts.find((p) => p.partNumber === 3)?.etag).toBe('e3b');
@@ -117,33 +117,41 @@ describe('uploads', () => {
 
   it('refuses to record a part on a completed or missing upload', async () => {
     const { id } = await seedUpload();
-    expect(await uploads.recordPart(db, id, { partNumber: 1, etag: 'e', size: 1 })).toBe(true);
+    expect(await uploads.recordPart(db, id, { partNumber: 1, etag: 'e', size: 1 }, tick())).toBe(
+      true,
+    );
     expect(await uploads.claimCompletion(db, id, tick())).toBe(true);
-    expect(await uploads.recordPart(db, id, { partNumber: 2, etag: 'e', size: 1 })).toBe(false);
-    expect(await uploads.recordPart(db, newId(1), { partNumber: 1, etag: 'e', size: 1 })).toBe(
+    expect(await uploads.recordPart(db, id, { partNumber: 2, etag: 'e', size: 1 }, tick())).toBe(
       false,
     );
+    expect(
+      await uploads.recordPart(db, newId(1), { partNumber: 1, etag: 'e', size: 1 }, tick()),
+    ).toBe(false);
   });
 
   it('lets exactly one caller claim the completion, and releases it again', async () => {
     const { id } = await seedUpload();
     const claims = await Promise.all([1, 2, 3].map(() => uploads.claimCompletion(db, id, tick())));
     expect(claims.filter(Boolean)).toHaveLength(1);
-    expect((await uploads.findById(db, id))?.completedAt).not.toBeNull();
+    const held = await uploads.findById(db, id);
+    expect(held?.claimedAt).not.toBeNull();
+    expect(held?.completedAt).toBeNull();
     await uploads.releaseCompletion(db, id);
-    expect((await uploads.findById(db, id))?.completedAt).toBeNull();
+    const released = await uploads.findById(db, id);
+    expect(released?.claimedAt).toBeNull();
+    expect(released?.completedAt).toBeNull();
     expect(await uploads.claimCompletion(db, id, tick())).toBe(true);
   });
 
   it('deletes only an incomplete upload', async () => {
     const a = await seedUpload();
-    expect(await uploads.deleteIncomplete(db, a.id)).toBe(true);
+    expect(await uploads.deleteIncomplete(db, a.id, tick())).toBe(true);
     expect(await uploads.findById(db, a.id)).toBeNull();
-    expect(await uploads.deleteIncomplete(db, a.id)).toBe(false);
+    expect(await uploads.deleteIncomplete(db, a.id, tick())).toBe(false);
 
     const b = await seedUpload({ key: 'k2' });
     await uploads.claimCompletion(db, b.id, tick());
-    expect(await uploads.deleteIncomplete(db, b.id)).toBe(false);
+    expect(await uploads.deleteIncomplete(db, b.id, tick())).toBe(false);
     expect(await uploads.findById(db, b.id)).not.toBeNull();
   });
 
@@ -157,6 +165,10 @@ describe('uploads', () => {
     expect(await uploads.claimCompletion(db, id, at + lease)).toBe(true);
     const listed = await createRetentionStore(db).listAbandonedUploads(at + lease + 1, 10);
     expect(listed.map((item) => item.id)).toContain(id);
+    const claimedAt = (await uploads.findById(db, id))?.claimedAt;
+    expect(await uploads.finishCompletion(db, id, claimedAt ?? 0, at + lease)).toBe(true);
+    const finished = await createRetentionStore(db).listAbandonedUploads(at + lease + 1, 10);
+    expect(finished.map((item) => item.id)).not.toContain(id);
   });
 });
 

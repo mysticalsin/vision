@@ -182,11 +182,16 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
     });
     // The body outgrew its Content-Length: what was stored is a truncated part, so it is not recorded.
     if (state.exceeded) throw tooLarge(expected);
-    const recorded = await uploads.recordPart(db, upload.id, {
-      partNumber: n,
-      etag,
-      size: expected,
-    });
+    const recorded = await uploads.recordPart(
+      db,
+      upload.id,
+      {
+        partNumber: n,
+        etag,
+        size: expected,
+      },
+      clock.now(),
+    );
     if (!recorded) throw new AppError('conflict', 'Upload is no longer open');
     return c.json({ partNumber: n, size: expected });
   });
@@ -218,7 +223,7 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
     // The video may have been deleted since the upload began.
     if (upload.videoId) await requireLiveVideo(upload.videoId);
 
-    // Exactly one caller gets past the claim; a failure from here on gives it back.
+    // Exactly one caller gets past the claim; a failure before the done mark gives it back.
     const now = clock.now();
     if (!(await uploads.claimCompletion(db, upload.id, now))) {
       throw new AppError('conflict', 'Upload is already completed');
@@ -235,6 +240,7 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
       at: now,
     };
     let result: { videoId: string; versionId: string } | { videoId: string; sourceId: string };
+    let finished = false;
     try {
       // Idempotent: when an earlier attempt already assembled the object (and then failed in the
       // database), the storage upload id is consumed, so go straight to recording it.
@@ -278,8 +284,10 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
           });
         result = { videoId: ids.videoId, versionId: ids.versionId };
       }
+      finished = await uploads.finishCompletion(db, upload.id, now, now);
+      if (!finished) throw new AppError('conflict', 'Upload is already completed');
     } catch (err) {
-      await uploads.releaseCompletion(db, upload.id);
+      if (!finished) await uploads.releaseCompletion(db, upload.id);
       throw err;
     }
 
@@ -307,7 +315,7 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
       // Already gone on the storage side (or expired there): the row must still go.
       console.warn('abort of storage upload failed:', err instanceof Error ? err.name : 'unknown');
     }
-    if (!(await uploads.deleteIncomplete(db, upload.id))) {
+    if (!(await uploads.deleteIncomplete(db, upload.id, clock.now()))) {
       throw new AppError('conflict', 'Upload is already completed');
     }
     await recordAudit(db, {
