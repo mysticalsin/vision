@@ -3,10 +3,7 @@ import { retryUploadAborts, type UploadAbortMemory } from './multipart-abort.js'
 
 const NOW = 1_800_000_000_000;
 
-/**
- * Two runs at once. The memory leases with a compare-and-set the production store also has to provide.
- * The current retry lists every row for every run, so both aborts proceed and this fails.
- */
+/** Two runs at once. The lease is the compare-and-set, so the second run does not abort or count. */
 describe('pending abort lease', () => {
   it('lets two overlapping runs abort a row once and count one attempt', async () => {
     const row = {

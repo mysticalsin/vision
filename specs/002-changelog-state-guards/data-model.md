@@ -13,7 +13,7 @@
 
 `claimed_at` is null on every row that exists before the migration. The purge and the admin delete abort stored parts only for a row the guarded delete removed. A live claim keeps the row and its parts.
 
-`upload_aborts` (`0008_pending_upload_abort`, local file only) is the multipart left behind when that abort throws. The migration is unreleased, so `attempts` and `claimed_at` are in that file rather than a later one. It stores the object key and the storage upload id, because the retry has to name the object. Logs do not. A retention run leases the row (`claimed_at`) and adds one to `attempts`. The next run deletes the row when the abort succeeds, storage reports the upload missing, `attempts` reaches 8, or `created_at` is 7 days old. Privacy erase removes a row whose key names that address. Video delete removes rows under that video's prefixes. No lifecycle rule.
+`upload_aborts` (`0008_pending_upload_abort`, local file only) is the multipart left behind when that abort throws. The migration is unreleased, so `attempts` and `claimed_at` are in that file rather than a later one. There is no `0009`. Apply `0008` to production before deploying the code that reads this table. The row stores the object key only while a later retry will pass it to abort, and the storage upload id. Logs do not store the key. A retention run leases the row (`claimed_at`) and adds one to `attempts`. The run deletes the row, key included, when the abort succeeds, storage reports the upload missing, `attempts` reaches 8, or `created_at` is 7 days old. The drop log is `uploadId`, `keyPrefix`, and the reason. Privacy erase removes a row whose key names that address. Video delete removes rows under that video's prefixes. No lifecycle rule.
 
 ## Sign-in code
 

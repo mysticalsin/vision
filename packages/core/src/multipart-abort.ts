@@ -118,9 +118,9 @@ export async function abortOrRemember(
 }
 
 /**
- * Retries pending aborts. A live lease is left alone. Clears a row when the abort succeeds, storage reports
- * the multipart missing, or the row is past 8 failed attempts or 7 days. A later failure releases the lease
- * and does not insert another row.
+ * Retries pending aborts. A live lease is left alone. The object key stays on the row only while a later
+ * retry will pass it to abort. Success, a missing upload, the 8th failed attempt, or an age of 7 days
+ * deletes the row, key included. A later failure below that cap releases the lease and leaves the key.
  */
 export async function retryUploadAborts(deps: UploadAbortDeps, limit: number): Promise<number> {
   const capped = await deps.memory.dropCapped(deps.now, limit);

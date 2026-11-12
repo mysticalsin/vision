@@ -64,6 +64,7 @@
 - [x] T031 [US3] Checked `onError` / `loggableError`. Unhandled messages are still logged. The R2 missing-upload error observed here does not contain a key or a filename, and query failures are already reduced to the driver message. No sanitizer added.
 - [x] T032 [US3] Failing tests (R-10-8): a pending abort is dropped after 8 failed attempts or 7 days, logging only the upload id, the key prefix, and the reason; two overlapping retries abort a row once and count one attempt; privacy erase and video delete remove the matching `upload_aborts` rows; the retention statement count includes retries and remember-inserts and stays within 898. Commit it red.
 - [x] T033 [US3] Fold `attempts` and `claimed_at` into unreleased `0008_pending_upload_abort` (no `0009`, no remote apply). The cap, the lease, and the drop log live in `multipart-abort.ts`. Privacy erase and video delete call the same row removal. Recount the upload job so 880 + 1 settings read + at most 17 upload statements = 898. Commit it green.
+- [x] T034 [US3] Separate tests: the 8th failed attempt, and age 7 days. Each deletes the row. The drop log is only `uploadId`, `keyPrefix`, and the reason, with no filename. The key stays only while a later retry can still use it. Two overlapping retention runs: only one aborts and counts the attempt. `0008` must be applied to production before this code deploys.
 
 ## Phase 6: Polish
 
