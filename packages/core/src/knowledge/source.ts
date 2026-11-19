@@ -20,8 +20,15 @@ export const KNOWLEDGE_KINDS = [
 ] as const;
 export type KnowledgeKind = (typeof KNOWLEDGE_KINDS)[number];
 
+/** Strictest first. Internal is owner and Admin only. */
 export const CONFIDENTIALITY = ['internal', 'named_client', 'external'] as const;
 export type Confidentiality = (typeof CONFIDENTIALITY)[number];
+
+export const CONFIDENTIALITY_LABEL: Record<Confidentiality, string> = {
+  internal: 'Internal: only you and admins',
+  named_client: 'Named client: anyone with Knowledge',
+  external: 'External: anyone with Knowledge',
+};
 
 /** Uploads have no remote tenant. */
 export const UPLOAD_TENANT_ID = 'local';

@@ -1,4 +1,4 @@
-import { LOW_OCR_CONFIDENCE } from '@vision/core';
+import { CONFIDENTIALITY_LABEL, LOW_OCR_CONFIDENCE, type Confidentiality } from '@vision/core';
 import { lowPageSentence } from '@/lib/knowledge';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -63,7 +63,13 @@ export default function KnowledgeItemPage() {
           <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2">
             <Row label="Kind" value={item.kind.replaceAll('_', ' ')} />
             <Row label="Label" value={item.label.replaceAll('_', ' ')} />
-            <Row label="Confidentiality" value={item.confidentiality.replaceAll('_', ' ')} />
+            <Row
+              label="Confidentiality"
+              value={
+                CONFIDENTIALITY_LABEL[item.confidentiality as Confidentiality] ??
+                item.confidentiality.replaceAll('_', ' ')
+              }
+            />
             <Row label="Region" value={item.region ?? ''} />
             <Row label="Client" value={item.client ?? ''} />
             <Row label="Sector" value={item.sector ?? ''} />
