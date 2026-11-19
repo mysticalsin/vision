@@ -5,6 +5,7 @@
  */
 
 import { languageAfterDetection, textLayerUsable } from '@vision/core';
+import JSZip from 'jszip';
 
 export class PrepareError extends Error {
   constructor(message: string) {
@@ -122,20 +123,10 @@ function logUndetected(err: unknown): void {
   );
 }
 
-function undetected(blobs: readonly Blob[]): ReviewedText {
-  return {
-    kind: 'review',
-    text: '',
-    confidence: 0,
-    script: null,
-    language: null,
-    pages: blobs.map((_, index) => ({
-      page: index + 1,
-      confidence: 0,
-      script: null,
-      language: null,
-    })),
-  };
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
+
+function missedLanguage(): never {
+  throw new PrepareError('Language not detected');
 }
 
 async function loadCreateWorker(): Promise<CreateWorker> {
@@ -170,9 +161,9 @@ async function detectScript(blob: Blob, createWorker: CreateWorker): Promise<str
 
 async function recogniseBlobs(
   blobs: readonly Blob[],
-  onProgress: (ratio: number) => void,
+  onProgress: (ratio: number, detail?: string) => void,
 ): Promise<ReviewedText> {
-  onProgress(0);
+  onProgress(0, 'Recognising');
   const createWorker = await loadCreateWorker();
   const first = blobs[0];
   let detectedScript: string | null = null;
@@ -181,7 +172,7 @@ async function recogniseBlobs(
       detectedScript = await detectScript(first, createWorker);
     } catch (err) {
       logUndetected(err);
-      return undetected(blobs);
+      missedLanguage();
     }
   }
   const decision = languageAfterDetection({
@@ -191,14 +182,14 @@ async function recogniseBlobs(
   });
   if (decision.undetected || decision.language === null) {
     logUndetected(new Error('undetected'));
-    return undetected(blobs);
+    missedLanguage();
   }
   let worker: OcrEngine;
   try {
     worker = await createWorker(decision.language, 1, workerOptions(onProgress, 'read'));
   } catch (err) {
     logUndetected(err);
-    return undetected(blobs);
+    missedLanguage();
   }
   try {
     const pages: OcrPage[] = [];
@@ -210,6 +201,7 @@ async function recogniseBlobs(
     let language = decision.language;
     let start = 0;
     if (first) {
+      onProgress(0, `Page 1 of ${blobs.length}`);
       const sample = await read(first);
       const refined = languageAfterDetection({
         detected: true,
@@ -218,7 +210,7 @@ async function recogniseBlobs(
       });
       if (refined.undetected || refined.language === null) {
         logUndetected(new Error('undetected'));
-        return undetected(blobs);
+        missedLanguage();
       }
       language = refined.language;
       if (language !== decision.language) {
@@ -226,7 +218,7 @@ async function recogniseBlobs(
           await worker.reinitialize(language);
         } catch (err) {
           logUndetected(err);
-          return undetected(blobs);
+          missedLanguage();
         }
       } else {
         pages.push({
@@ -237,11 +229,14 @@ async function recogniseBlobs(
         });
         if (sample.text !== '') parts.push(sample.text);
         start = 1;
+        onProgress(1 / blobs.length, `Page 1 of ${blobs.length}`);
       }
     }
     for (let index = start; index < blobs.length; index += 1) {
       const blob = blobs[index];
       if (!blob) continue;
+      const detail = `Page ${index + 1} of ${blobs.length}`;
+      onProgress(index / blobs.length, detail);
       const result = await read(blob);
       pages.push({
         page: index + 1,
@@ -250,7 +245,7 @@ async function recogniseBlobs(
         language,
       });
       if (result.text !== '') parts.push(result.text);
-      onProgress((index + 1) / blobs.length);
+      onProgress((index + 1) / blobs.length, detail);
     }
     const confidence =
       pages.length === 0 ? 0 : pages.reduce((min, page) => Math.min(min, page.confidence), 100);
@@ -300,11 +295,38 @@ async function pdfText(file: File): Promise<string | null> {
   }
 }
 
-/** Text layer first. Images, and PDF pages without one, come back for review. */
+function isOfficeFile(file: File): boolean {
+  const ext = extension(file.name);
+  return ext === 'docx' || ext === 'pptx';
+}
+
+async function officeReading(file: File): Promise<{ text: string; images: Blob[] }> {
+  const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  const images: Blob[] = [];
+  const texts: string[] = [];
+  for (const name of Object.keys(zip.files)) {
+    const entry = zip.files[name];
+    if (!entry || entry.dir) continue;
+    if (/\/media\/.+\.(png|jpe?g)$/i.test(name)) {
+      const data = await entry.async('uint8array');
+      const type = /\.png$/i.test(name) ? 'image/png' : 'image/jpeg';
+      images.push(new Blob([data], { type }));
+      continue;
+    }
+    if (/^word\/document\.xml$/.test(name) || /^ppt\/slides\/slide\d+\.xml$/.test(name)) {
+      const xml = await entry.async('string');
+      texts.push(xml.replace(/<[^>]+>/g, ' '));
+    }
+  }
+  return { text: texts.join(' '), images };
+}
+
+/** Text layer first. Images, scans, and office files whose pictures are the text come back for review. */
 export async function prepareKnowledgeFile(
   file: File,
-  onProgress: (ratio: number) => void,
+  onProgress: (ratio: number, detail?: string) => void,
 ): Promise<PreparedFile> {
+  if (file.size > MAX_FILE_BYTES) throw new PrepareError('That file is too large');
   if (isImageFile(file)) {
     try {
       return await recogniseBlobs([file], onProgress);
@@ -313,17 +335,27 @@ export async function prepareKnowledgeFile(
       throw new PrepareError('That file could not be read');
     }
   }
+  if (isOfficeFile(file)) {
+    let reading: { text: string; images: Blob[] };
+    try {
+      reading = await officeReading(file);
+    } catch {
+      throw new PrepareError('That file could not be read');
+    }
+    if (textLayerUsable(reading.text)) return { kind: 'direct' };
+    if (reading.images.length === 0) throw new PrepareError('That file needs text');
+    return recogniseBlobs(reading.images, onProgress);
+  }
   if (!isPdfFile(file)) return { kind: 'direct' };
   const text = await pdfText(file);
   if (text !== null && textLayerUsable(text)) return { kind: 'direct' };
-  if (text === null) return { kind: 'direct' };
   return recogniseDocument(file, onProgress);
 }
 
 /** Used when the server finds no text layer after the browser thought the file was ready. */
 export async function recogniseDocument(
   file: File,
-  onProgress: (ratio: number) => void,
+  onProgress: (ratio: number, detail?: string) => void,
 ): Promise<ReviewedText> {
   try {
     if (isImageFile(file)) return await recogniseBlobs([file], onProgress);

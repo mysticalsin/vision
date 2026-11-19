@@ -163,8 +163,12 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
         isPdfFile(job.file)
       ) {
         try {
-          const recognised = await recogniseDocument(job.file, (ratio) => {
-            patch(job.id, { status: 'Recognising', progress: Math.round(ratio * 80), error: '' });
+          const recognised = await recogniseDocument(job.file, (ratio, detail) => {
+            patch(job.id, {
+              status: detail && detail !== '' ? detail : 'Recognising',
+              progress: Math.round(ratio * 80),
+              error: '',
+            });
           });
           patch(job.id, {
             status: 'Review',
@@ -224,10 +228,19 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
   const run = async (job: Job) => {
     if (!job.file) return;
     try {
-      const prepared = await prepareKnowledgeFile(job.file, (ratio) => {
-        patch(job.id, { status: 'Recognising', progress: Math.round(ratio * 80) });
+      const prepared = await prepareKnowledgeFile(job.file, (ratio, detail) => {
+        patch(job.id, {
+          status: detail && detail !== '' ? detail : 'Recognising',
+          progress: Math.round(ratio * 80),
+        });
       });
       if (prepared.kind === 'review') {
+        if (prepared.text.trim() === '') {
+          const message =
+            prepared.language === null ? 'Language not detected' : 'That file could not be read';
+          patch(job.id, { status: message, error: message, review: null });
+          return;
+        }
         patch(job.id, {
           status: 'Review',
           progress: 80,

@@ -206,9 +206,11 @@ export async function readUpload(
   stored.set(bytes);
   const contentSha256 = await sha256HexBytes(stored);
   const image = mediaType === PNG || mediaType === JPEG;
-  // Images have no text layer. A PDF with too little text is a scan. Everything else is read here.
+  const office = mediaType === DOCX || mediaType === PPTX;
+  // Images have no text layer. A PDF, Word file, or PowerPoint file with too little text is a scan.
   const extracted = image ? '' : await extractDocument(stored.slice(), mediaType);
-  const needsReviewed = image || (mediaType === 'application/pdf' && !textLayerUsable(extracted));
+  const needsReviewed =
+    image || ((mediaType === 'application/pdf' || office) && !textLayerUsable(extracted));
   let text = extracted;
   let ocr: ReturnType<typeof ocrFacts> | undefined;
   if (needsReviewed) {
