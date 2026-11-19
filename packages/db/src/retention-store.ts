@@ -79,7 +79,7 @@ export function createRetentionStore(db: Db): RetentionStore {
         .orderBy(uploads.createdAt)
         .limit(limit),
     deleteAbandonedUploads: async (ids, at) => {
-      if (ids.length === 0) return 0;
+      if (ids.length === 0) return [];
       const deleted = await db
         .delete(uploads)
         .where(
