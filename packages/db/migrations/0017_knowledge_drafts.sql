@@ -1,5 +1,5 @@
 -- Pending OCR reviews. The file and the reading stay until the person saves.
--- Down migration: packages/db/down/0012_knowledge_drafts.sql
+-- Down migration: packages/db/down/0017_knowledge_drafts.sql
 CREATE TABLE `knowledge_drafts` (
 	`id` text PRIMARY KEY NOT NULL,
 	`tenant_id` text NOT NULL,

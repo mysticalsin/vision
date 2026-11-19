@@ -14,7 +14,7 @@
 - `apps/api/src/routes/admin-knowledge.ts`, `apps/api/src/routes/admin-access.ts`, `apps/api/src/routes/admin-users.ts`
 - `packages/core/src/knowledge/source.ts`, `packages/core/src/knowledge/provenance.ts`, `packages/core/src/knowledge/ocr.ts`
 - `packages/db/src/repos/knowledge.ts`, `packages/db/src/repos/access.ts`, `packages/db/src/schema.ts`
-- `packages/db/migrations/0013_knowledge_confidential.sql`, `packages/db/migrations/0014_user_job_title.sql` and their down files
+- `packages/db/migrations/0018_knowledge_confidential.sql`, `packages/db/migrations/0019_user_job_title.sql` and their down files. Drafts are 0017. 0012 through 0016 are left for other work.
 - Tests named below
 
 ## Out of scope
@@ -60,7 +60,7 @@ npm test -w @vision/core -- src/knowledge/provenance.test.ts src/knowledge/ocr.t
 ## Steps
 
 1. Commit this plan and the debate.
-2. Finish K2: add `confidential` beside the existing values, rebuild the check in migration 0013 by copying rows, hide it with the same owner-or-admin rule as `internal`, and add the control on upload and on the item.
+2. Finish K2: add `confidential` beside the existing values, rebuild the check in migration 0018 by copying rows, hide it with the same owner-or-admin rule as `internal`, and add the control on upload and on the item.
 3. Red tests for the OCR cases, then the reading changes. Office images are unzipped in the browser and read with the same review path. A failed detection or an empty reading is an error on that file. A file over 25 MB errors before recognition. Cyrillic still bootstraps `rus` and is marked low when detection did not settle it.
 4. Red tests for job title, then one Users save that writes the title and the existing role ids. The title is display only.
 5. Hands-on QA on the local app. Screenshots use synthetic names only.

@@ -1,9 +1,6 @@
--- Down migration for 0013. Not applied by Wrangler.
--- Confidential rows become internal, then the old check is restored by the same copy.
-UPDATE `source_items` SET `confidentiality` = 'internal' WHERE `confidentiality` = 'confidential';
---> statement-breakpoint
--- The up migration is reversed by restoring the check from 0011. Apply that file's
--- source_items definition only after this update. The copy is the reverse of 0013.
+-- Adds confidential to the source_items check. SQLite cannot change a check in place,
+-- so the rows are copied and the full-text triggers are created again.
+-- Down migration: packages/db/down/0018_knowledge_confidential.sql
 CREATE TABLE `knowledge_chunks__hold` (
 	`id` text PRIMARY KEY NOT NULL,
 	`tenant_id` text NOT NULL,
@@ -52,7 +49,7 @@ CREATE TABLE `source_items__next` (
 	`adapter` text NOT NULL CHECK (`adapter` IN ('upload', 'mcp', 'graph')),
 	`kind` text NOT NULL CHECK (`kind` IN ('proposal', 'success_story', 'rfp', 'company_fact', 'crm_record', 'other')),
 	`label` text NOT NULL CHECK (`label` IN ('sales_knowledge', 'client_references', 'case_studies', 'recruitment', 'internal_processes', 'project_records', 'marketing', 'confidential_customer')),
-	`confidentiality` text NOT NULL CHECK (`confidentiality` IN ('internal', 'named_client', 'external')),
+	`confidentiality` text NOT NULL CHECK (`confidentiality` IN ('internal', 'named_client', 'external', 'confidential')),
 	`region` text,
 	`client` text,
 	`sector` text,

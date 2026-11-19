@@ -16,7 +16,7 @@ Rebuilding `source_items` can drop the full-text index or a foreign key and hide
 
 ### Realist
 
-The check constraint cannot be altered in place. Migration 0013 copies `source_items`, `item_versions`, and `knowledge_chunks`, then recreates the indexes, the FTS table, and the triggers. A test inserts `confidential` and shows the other holder gets 404, while an existing `external` item stays visible. The down file maps `confidential` back to `internal` before it restores the old check. Job title is a nullable column on `users` (migration 0014). It is not read by section checks. The Users dialog sends the title and the role ids in one request, and that request calls the existing `setUserRoles` batch, including the last-admin and grant rules. Access keeps defining what a role grants. Bid visibility is not reimplemented. A failed detection stays `low` with no language, and the card shows an error instead of an empty review. Office images use the same review path as a scan.
+The check constraint cannot be altered in place. Migration 0018 copies `source_items`, `item_versions`, and `knowledge_chunks`, then recreates the indexes, the FTS table, and the triggers. A test inserts `confidential` and shows the other holder gets 404, while an existing `external` item stays visible. The down file maps `confidential` back to `internal` before it restores the old check. Job title is a nullable column on `users` (migration 0019). It is not read by section checks. The Users dialog sends the title and the role ids in one request, and that request calls the existing `setUserRoles` batch, including the last-admin and grant rules. Access keeps defining what a role grants. Bid visibility is not reimplemented. A failed detection stays `low` with no language, and the card shows an error instead of an empty review. Office images use the same review path as a scan.
 
 ## Round 2
 
@@ -75,7 +75,7 @@ Realist: Agreed. No new audience rule and no new migration.
 ## CONSENSUS: AGREED
 
 - `confidential` joins the existing confidentiality values and the existing owner-or-admin rule.
-- Migration 0013 copies the knowledge rows. It does not use 0015 or 0016.
+- Migration 0018 copies the knowledge rows. Drafts are 0017 and the job title is 0019. 0012 through 0016 are not used.
 - Job title grants nothing. One Users save writes it with the existing role ids.
 - Bid Pipeline stays on section `bid`.
 - A failed or empty reading is an error on that file. It is not stored as settled text.
