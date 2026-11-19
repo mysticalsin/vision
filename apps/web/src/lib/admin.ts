@@ -317,6 +317,7 @@ const ACTION_LABEL: Record<string, string> = {
   'ignored_org.create': 'added an organisation to the not-a-customer list',
   'ignored_org.delete': 'removed an organisation from the not-a-customer list',
   'user.role_change': 'changed a role',
+  'user.roles_change': 'changed a role',
   'user.disable': 'disabled an account',
   'user.enable': 'enabled an account',
   'allowed_domain.create': 'allowed a sign-in domain',

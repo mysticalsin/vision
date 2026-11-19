@@ -22,6 +22,7 @@ test('a gated page has a level-1 heading', async ({ browser }) => {
   const page = await context.newPage();
   try {
     await signInThroughUi(page, uniqueEmail('gate'));
+    await expect(page.getByRole('button', { name: /Account menu/ })).toBeVisible();
     for (const path of ['/admin', '/bids']) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();

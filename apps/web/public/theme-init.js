@@ -7,8 +7,15 @@
   } catch {
     /* storage unavailable: follow the system */
   }
-  var dark =
-    theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  var query = matchMedia('(prefers-color-scheme: dark)');
   var root = document.documentElement;
-  root.classList.toggle('dark', dark);
+  var paint = function () {
+    var dark = theme === 'dark' || (theme === 'system' && query.matches);
+    root.classList.toggle('dark', dark);
+  };
+  paint();
+  // Emulation can arrive after this file runs. Follow the scheme while the choice is still System.
+  query.addEventListener('change', function () {
+    if (theme === 'system') paint();
+  });
 })();

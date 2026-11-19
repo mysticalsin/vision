@@ -36,7 +36,6 @@ test('an admin sees library, the bid pipeline and Access', async ({
         entries: [
           { kind: 'location', value: 'paris', region: 'emea' },
           { kind: 'team', value: 'sales-fr', region: 'emea' },
-          { kind: 'team', value: 'directors', region: 'all' },
           { kind: 'powerbi', value: 'emea-report', region: 'emea' },
         ],
       },
