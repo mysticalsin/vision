@@ -1,12 +1,15 @@
 import {
   AppError,
   rewriteManifest,
+  resolveRightsGate,
+  rightsVerdict,
+  ROOM_SETTING_KEYS,
   verifyGrant,
   readObjectBytes,
   shareState,
   type GrantClaims,
 } from '@vision/core';
-import { adminVideos, library, users, viewers } from '@vision/db';
+import { adminVideos, library, rooms, settingsRepo, users, viewers } from '@vision/db';
 import { Hono, type Context } from 'hono';
 import type { AppDeps } from '../deps.js';
 import { resolveRange } from '../http-range.js';
@@ -23,8 +26,9 @@ const hlsBase = (claims: GrantClaims) =>
 /**
  * HLS playback through the Worker. Authentication is the grant in the URL alone (no cookie), so staff and the
  * external viewers of Screenings use the same routes. Manifests re-check the database on every fetch (they are
- * fetched once per grant refresh, so revoking access takes effect within one grant lifetime); segments, the hot
- * path, check only the signature and expiry.
+ * fetched once per grant refresh, so revoking access takes effect within one grant lifetime). A screening
+ * segment re-checks that story's rights before the file is opened. Staff segments still check only the
+ * signature and expiry.
  */
 export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -96,6 +100,21 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
     }
   }
 
+  /**
+   * A screening segment re-checks the story's rights before the file is opened. Revoked, expired,
+   * stale, internal-only and link-excluded stories stop. Unreviewed stops only while the gate is
+   * enforce. A staff grant has no screening, so the library is not judged here.
+   */
+  async function assertSegmentRights(claims: GrantClaims): Promise<void> {
+    if (!claims.shareId) return;
+    const gate = resolveRightsGate(await settingsRepo.get(db, ROOM_SETTING_KEYS.rightsGate));
+    const row = await rooms.rightsOf(db, claims.videoId);
+    const verdict = rightsVerdict(row ? rooms.factsOf(row) : null, gate, clock.now());
+    if (verdict.block !== null) {
+      throw new AppError('forbidden', 'Playback is no longer available');
+    }
+  }
+
   async function serveManifest(
     c: Context<AppEnv>,
     claims: GrantClaims,
@@ -144,6 +163,7 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
     if (!RENDITION.test(rendition) || !SEGMENT.test(segment)) {
       throw new AppError('validation', 'Invalid segment path');
     }
+    await assertSegmentRights(claims);
     const key = `${hlsBase(claims)}${rendition}/${segment}`;
     const headers = {
       'Content-Type': 'video/mp2t',
