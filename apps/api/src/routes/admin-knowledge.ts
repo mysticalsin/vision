@@ -113,13 +113,10 @@ async function knowledgeViewer(deps: AppDeps, user: { id: string }) {
   };
 }
 
-/** An item is stored only after both were sent. A missing confidentiality must not become internal. */
-function requireConfirmed(title: string | undefined, confidentiality: string | undefined): void {
+/** A title has to be sent. Confidentiality is checked in readUpload, the only place that rule lives. */
+function requireTitle(title: string | undefined): void {
   if (title === undefined || title.trim() === '') {
     throw new AppError('validation', 'A title is required');
-  }
-  if (confidentiality === undefined || confidentiality.trim() === '') {
-    throw new AppError('validation', 'Confidentiality is required');
   }
 }
 
@@ -145,7 +142,7 @@ export function adminKnowledgeRoutes(deps: AppDeps): Hono<AppEnv> {
     }
     const file = form.get('file');
     if (!(file instanceof File)) throw new AppError('validation', 'A file is required');
-    requireConfirmed(textField(form, 'title'), textField(form, 'confidentiality'));
+    requireTitle(textField(form, 'title'));
     const at = deps.clock.now();
     const draft = await readUpload(
       file,

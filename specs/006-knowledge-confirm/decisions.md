@@ -1,8 +1,6 @@
 # Decision record: confirm a knowledge item before it is stored
 
-Severity: medium. Picking a file stores it immediately. The stored confidentiality is `internal`, which is the most restrictive level, so this does not widen who can see the text. The choice made afterwards is lost.
-
-The default confidentiality 'internal' is the most restrictive level (visible to the owner and Admin only; see scopeSql in the db knowledge repo), which was the stated condition for MEDIUM rather than HIGH.
+Severity: HIGH. A confidentiality default is a privacy decision. Picking a file must not store a level the person did not choose.
 
 ## What the source does
 
@@ -15,6 +13,8 @@ There is no knowledge download or export route. `knowledgeOriginalKey` is only w
 Among `internal`, `named_client`, and `external`, **internal is the most restrictive**. `named_client` and `external` are not excluded, so both are visible to every knowledge holder. The source does not rank those two against each other.
 
 ## Debate
+
+Risk: HIGH. A confidentiality default is a privacy decision.
 
 ### Round 1
 

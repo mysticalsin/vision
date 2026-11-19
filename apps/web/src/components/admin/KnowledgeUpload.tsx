@@ -1,4 +1,4 @@
-import { LOW_OCR_CONFIDENCE, titleFromFilename } from '@vision/core';
+import { LOW_OCR_CONFIDENCE } from '@vision/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
@@ -109,15 +109,9 @@ export function KnowledgeUpload({
         }
       : {};
     try {
-      const current = fieldsRef.current;
-      if (current.confidentiality.trim() === '') {
-        patch(job.id, { error: 'Confidentiality is required' });
-        return;
-      }
       const result = await knowledgeResource.create(job.file, {
-        ...current,
+        ...fieldsRef.current,
         ...extra,
-        title: current.title.trim() === '' ? titleFromFilename(job.file.name) : current.title,
       });
       patch(job.id, {
         status: result.created ? 'Uploaded' : 'That file is already here',
