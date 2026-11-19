@@ -6,6 +6,7 @@ export default defineConfig({
     include: [
       'scripts/security/**/*.test.ts',
       'scripts/fetch-tessdata.test.ts',
+      'scripts/deploy-migrations.test.ts',
       'e2e/helpers/**/*.test.ts',
     ],
   },

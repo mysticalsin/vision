@@ -52,11 +52,37 @@ def plan_ladder(source_height: int) -> list[tuple[int, int]]:
     return [(height, int(max(bitrate, _MIN_BITRATE)))]
 
 
+def _even(raw: float) -> int:
+    """Nearest even number, the same rounding `scale=-2` uses, and never below 2."""
+    return max(2, int(round(raw / 2.0)) * 2)
+
+
+def _macroblock(n: int) -> int:
+    """Next multiple of 16. Padding up keeps the picture; shrinking it would stretch it."""
+    return n if n % 16 == 0 else n + (16 - n % 16)
+
+
+def picture_size(source_width: int, source_height: int, height: int) -> tuple[int, int]:
+    """Even picture size for a ladder step. Same aspect the old `scale=-2:{height}` kept."""
+    if source_width <= 0 or source_height <= 0:
+        return 16, _macroblock(height)
+    return _even(source_width * height / source_height), _even(height)
+
+
+def coded_size(picture_width: int, picture_height: int) -> tuple[int, int]:
+    """H.264 coded size. The picture is padded out to the macroblock grid, never scaled to it."""
+    return _macroblock(picture_width), _macroblock(picture_height)
+
+
 def _encode_rendition(src: Path, info: ProbeResult, height: int, bitrate: int, out_dir: Path) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
+    picture_w, picture_h = picture_size(info.width, info.height, height)
+    coded_w, coded_h = coded_size(picture_w, picture_h)
+    # Scale to the even picture, then pad. A scale straight to the macroblock grid would stretch it.
+    vf = f"scale={picture_w}:{picture_h},pad={coded_w}:{coded_h}:(ow-iw)/2:(oh-ih)/2,setsar=1"
     cmd = ffmpeg_cmd("-i", str(src), "-map", f"0:{info.video_index}")
     cmd += [
-        "-vf", f"scale=-2:{height}",
+        "-vf", vf,
         "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-pix_fmt", "yuv420p",
         "-b:v", str(bitrate), "-maxrate", str(int(bitrate * 1.1)), "-bufsize", str(bitrate * 2),
         # keyframes on the 6 s grid (identical across renditions) so segments cut cleanly
