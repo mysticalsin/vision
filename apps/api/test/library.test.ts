@@ -993,6 +993,66 @@ describe('HLS segments', () => {
   const segment = (grant: string, name = 'seg_00000.ts', rendition = '720p') =>
     `/api/play/${grant}/${rendition}/${name}`;
 
+  it('refuses a screening segment when the story rights are revoked, before relying on the file', async () => {
+    const ctx = await setup();
+    const v = await seedVideo(ctx, { title: 'Alpha' });
+    await env.DB.prepare(
+      `INSERT INTO video_rights (video_id, status, audience, channels, updated_at) VALUES (?, 'revoked', 'external', '["link"]', ?)`,
+    )
+      .bind(v.videoId, START)
+      .run();
+    const grant = await signGrant(
+      {
+        sub: `viewer:${newId(START)}`,
+        shareId: newId(START),
+        videoId: v.videoId,
+        versionId: v.versionId,
+        exp: START + 60_000,
+      },
+      SECRET,
+    );
+    const res = await play(ctx, segment(grant));
+    expect(res.status).toBe(403);
+    expect(await textOf(res)).not.toBe('SEG-Alpha-0123456789');
+  });
+
+  it('still serves a screening segment when the story rights allow a link', async () => {
+    const ctx = await setup();
+    const v = await seedVideo(ctx, { title: 'Alpha' });
+    await env.DB.prepare(
+      `INSERT INTO video_rights (video_id, status, audience, channels, updated_at) VALUES (?, 'cleared', 'external', '["link"]', ?)`,
+    )
+      .bind(v.videoId, START)
+      .run();
+    const grant = await signGrant(
+      {
+        sub: `viewer:${newId(START)}`,
+        shareId: newId(START),
+        videoId: v.videoId,
+        versionId: v.versionId,
+        exp: START + 60_000,
+      },
+      SECRET,
+    );
+    const res = await play(ctx, segment(grant));
+    expect(res.status).toBe(200);
+    expect(await textOf(res)).toBe('SEG-Alpha-0123456789');
+  });
+
+  it('still serves a staff segment when that story is revoked for sharing', async () => {
+    const ctx = await setup();
+    const v = await seedVideo(ctx, { title: 'Alpha' });
+    await env.DB.prepare(
+      `INSERT INTO video_rights (video_id, status, audience, channels, updated_at) VALUES (?, 'revoked', 'external', '["link"]', ?)`,
+    )
+      .bind(v.videoId, START)
+      .run();
+    const { body } = await grantFor(ctx, v.videoId);
+    const res = await play(ctx, segment(body.grant));
+    expect(res.status).toBe(200);
+    expect(await textOf(res)).toBe('SEG-Alpha-0123456789');
+  });
+
   it('serves the whole segment with video/mp2t and a one minute private cache', async () => {
     const ctx = await setup();
     const v = await seedVideo(ctx, { title: 'Alpha' });
