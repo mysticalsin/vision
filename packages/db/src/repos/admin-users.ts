@@ -15,9 +15,17 @@ import {
 } from 'drizzle-orm';
 import { ROLE_IDS, newId } from '@vision/core';
 import type { Db } from '../client.js';
-import { auditLog, sessions, shares, userRoles, users } from '../schema.js';
+import {
+  auditLog,
+  notifications,
+  otpChallenges,
+  sessions,
+  shares,
+  userRoles,
+  users,
+} from '../schema.js';
 import { actualAdminSql, guardHeldSql, abortBatch } from './access.js';
-import { auditInsertIf, auditInsertIfId, type AuditEntry } from './audit.js';
+import { auditInsert, auditInsertIf, auditInsertIfId, type AuditEntry } from './audit.js';
 
 export async function listUsers(db: Db, f: { limit: number; cursor?: { at: number; id: string } }) {
   const rows = await db
@@ -327,4 +335,25 @@ export async function listAudit(
     items,
     nextCursor: rows.length > f.limit && last ? { at: last.createdAt, id: last.id } : null,
   };
+}
+
+/**
+ * Replaces the address and name, and drops sessions, notifications and sign-in codes.
+ * Pending upload aborts are removed by the caller after the multipart abort, not here.
+ */
+export async function clearPersonalData(
+  db: Db,
+  user: { id: string; email: string },
+  audit: AuditEntry,
+): Promise<void> {
+  await db.batch([
+    db.delete(sessions).where(eq(sessions.userId, user.id)),
+    db.delete(notifications).where(eq(notifications.userId, user.id)),
+    db.delete(otpChallenges).where(eq(otpChallenges.email, user.email)),
+    db
+      .update(users)
+      .set({ email: `erased-${user.id}@erased.invalid`, name: null })
+      .where(eq(users.id, user.id)),
+    auditInsert(db, audit),
+  ]);
 }

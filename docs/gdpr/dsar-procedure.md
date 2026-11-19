@@ -83,9 +83,9 @@ Send the result by a secure channel.
 
 **Erasure or leaving the company.**
 
-1. In **Users**, disable the account. This ends access on their next request.
+1. In **Users**, disable the account. This ends access on their next request. Disable does not remove a pending upload.
 2. Decide with the DPO what must go. Normally: name and address are anonymised, work records (videos, screenings, audit) stay because Mantu needs them.
-3. After approval, run on the remote database (replace `<user id>`; try it with `--local --env dev` first):
+3. After approval, an admin calls `POST /api/admin/users/<user id>/clear-personal-data`. That aborts the person's pending multipart uploads, deletes those `upload_aborts` rows by `owner_id`, drops sessions, notifications and sign-in codes, and replaces the name and address. Portal erase still returns 409 for a staff address and does not look at those rows. The manual statements below are the same anonymising writes, without the upload abort:
 
 ```sql
 DELETE FROM sessions WHERE user_id = '<user id>';
