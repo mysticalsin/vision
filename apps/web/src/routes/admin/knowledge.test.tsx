@@ -172,4 +172,54 @@ describe('knowledge page states', () => {
       'confidential',
     );
   });
+
+  it('stages a picked file until Save, then stores the title and confidentiality chosen after', async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubApi({
+      '/api/admin/knowledge/items': () => json({ items: [], created: true, item }),
+      '/api/admin/knowledge/drafts': () => json({ drafts: [] }),
+    });
+    const posts = () =>
+      fetchMock.mock.calls.filter((call) => {
+        const [url, init] = call as unknown as [unknown, RequestInit | undefined];
+        return String(url).includes('/api/admin/knowledge/items') && init?.method === 'POST';
+      });
+    page();
+    await user.upload(
+      screen.getByLabelText('Upload'),
+      new File(['hello'], 'harbour-note.txt', { type: 'text/plain' }),
+    );
+    expect(posts()).toHaveLength(0);
+    expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Title')).toHaveValue('harbour-note');
+    await user.clear(screen.getByLabelText('Title'));
+    await user.type(screen.getByLabelText('Title'), 'Client note');
+    await user.selectOptions(screen.getByLabelText('Confidentiality'), 'named_client');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(posts()).toHaveLength(1);
+    const body = (posts()[0] as unknown as [unknown, RequestInit])[1].body as FormData;
+    expect(body.get('title')).toBe('Client note');
+    expect(body.get('confidentiality')).toBe('named_client');
+  });
+
+  it('lists confidentiality from the narrowest audience to the widest', () => {
+    stubApi({
+      '/api/admin/knowledge/items': () => json({ items: [] }),
+      '/api/admin/knowledge/drafts': () => json({ drafts: [] }),
+    });
+    page();
+    const select = screen.getByLabelText('Confidentiality') as HTMLSelectElement;
+    expect(Array.from(select.options).map((option) => option.textContent)).toEqual([
+      'Confidential, only you and Admin',
+      'Internal, only you and Admin',
+      'Named client, shared in Knowledge',
+      'External, shared in Knowledge',
+    ]);
+    expect(Array.from(select.options).map((option) => option.value)).toEqual([
+      'confidential',
+      'internal',
+      'named_client',
+      'external',
+    ]);
+  });
 });
