@@ -114,4 +114,39 @@ describe('KnowledgeUpload low pages', () => {
     expect(await screen.findByDisplayValue('Harbour scan')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
+
+  it('shows an error when a reading comes back empty', async () => {
+    const user = userEvent.setup();
+    stubApi({ '/api/admin/knowledge/drafts': () => json({ drafts: [] }) });
+    prepare.mockResolvedValue({
+      kind: 'review',
+      text: '',
+      confidence: 0,
+      pages: [],
+      script: null,
+      language: null,
+    });
+    renderWithProviders(<KnowledgeUpload fields={fields} />);
+    const input = document.querySelector('#knowledge-file');
+    if (!(input instanceof HTMLInputElement)) throw new Error('missing file input');
+    await user.upload(input, new File(['x'], 'scan.png', { type: 'image/png' }));
+    expect(await screen.findByText('Language not detected')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+  });
+
+  it('shows which page is being read', async () => {
+    const user = userEvent.setup();
+    stubApi({ '/api/admin/knowledge/drafts': () => json({ drafts: [] }) });
+    prepare.mockImplementation(
+      (_file: File, onProgress: (ratio: number, detail?: string) => void) => {
+        onProgress(0.5, 'Page 2 of 3');
+        return new Promise(() => undefined);
+      },
+    );
+    renderWithProviders(<KnowledgeUpload fields={fields} />);
+    const input = document.querySelector('#knowledge-file');
+    if (!(input instanceof HTMLInputElement)) throw new Error('missing file input');
+    await user.upload(input, new File(['x'], 'scan.pdf', { type: 'application/pdf' }));
+    expect(await screen.findByText('Page 2 of 3')).toBeInTheDocument();
+  });
 });
