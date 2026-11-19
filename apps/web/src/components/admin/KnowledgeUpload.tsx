@@ -34,6 +34,8 @@ interface Job {
   status: string;
   error: string;
   review: ReviewState | null;
+  /** Prepared, and not stored until Save. */
+  hold: boolean;
 }
 
 function messageOf(err: unknown): string {
@@ -65,6 +67,10 @@ export function KnowledgeUpload({
     setJobs((current) => current.map((job) => (job.id === id ? { ...job, ...partial } : job)));
   };
 
+  const dismiss = (id: string) => {
+    setJobs((current) => current.filter((job) => job.id !== id));
+  };
+
   const send = async (job: Job, review: ReviewState | null) => {
     const draft = review?.text.trim() ?? '';
     if (review && draft === '') {
@@ -84,18 +90,21 @@ export function KnowledgeUpload({
       : {};
     try {
       const current = fieldsRef.current;
+      if (current.confidentiality.trim() === '') {
+        patch(job.id, { error: 'Confidentiality is required' });
+        return;
+      }
       const result = await knowledgeResource.create(job.file, {
         ...current,
         ...extra,
         title: current.title.trim() === '' ? titleFromFilename(job.file.name) : current.title,
-        confidentiality:
-          current.confidentiality.trim() === '' ? 'internal' : current.confidentiality,
       });
       patch(job.id, {
         status: result.created ? 'Uploaded' : 'That file is already here',
         progress: 100,
         error: '',
         review: null,
+        hold: false,
       });
       await client.invalidateQueries({ queryKey: ['knowledge'] });
     } catch (err) {
@@ -152,7 +161,7 @@ export function KnowledgeUpload({
         });
         return;
       }
-      await send(job, null);
+      patch(job.id, { status: 'Ready', progress: 100, hold: true });
     } catch (err) {
       patch(job.id, { status: messageOf(err), error: messageOf(err) });
     }
@@ -167,6 +176,7 @@ export function KnowledgeUpload({
       status: 'Reading',
       error: '',
       review: null,
+      hold: false,
     }));
     setJobs((current) => [...current, ...next]);
     for (const file of files) onFile?.(file);
@@ -243,6 +253,7 @@ export function KnowledgeUpload({
         <ul className="grid min-w-0 gap-3">
           {jobs.map((job) => {
             const low = job.review ? lowPages(job.review) : [];
+            const confidentialityChosen = fields.confidentiality.trim() !== '';
             return (
               <li key={job.id} className="min-w-0 rounded-3xl border border-border bg-card p-4">
                 <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
@@ -277,15 +288,41 @@ export function KnowledgeUpload({
                     {job.review.language === null ? <p>Language not detected</p> : null}
                     {job.review.script ? <p>{job.review.script}</p> : null}
                     {low.length > 0 ? <p>{lowPageSentence(low)}</p> : null}
-                    <div>
+                    <div className="flex flex-wrap gap-3">
                       <Button
                         type="button"
                         onClick={() => void send(job, job.review)}
-                        disabled={job.status === 'Uploading'}
+                        disabled={job.status === 'Uploading' || !confidentialityChosen}
                       >
                         Save
                       </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => dismiss(job.id)}
+                        disabled={job.status === 'Uploading'}
+                      >
+                        Cancel
+                      </Button>
                     </div>
+                  </div>
+                ) : job.hold ? (
+                  <div className="mt-4 flex flex-wrap gap-3">
+                    <Button
+                      type="button"
+                      onClick={() => void send(job, null)}
+                      disabled={job.status === 'Uploading' || !confidentialityChosen}
+                    >
+                      Save
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => dismiss(job.id)}
+                      disabled={job.status === 'Uploading'}
+                    >
+                      Cancel
+                    </Button>
                   </div>
                 ) : null}
               </li>

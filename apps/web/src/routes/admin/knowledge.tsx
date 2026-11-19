@@ -29,6 +29,7 @@ function SelectField({
   options,
   onChange,
   blank = false,
+  emptyLabel,
   labelFor,
 }: {
   id: string;
@@ -37,6 +38,7 @@ function SelectField({
   options: readonly string[];
   onChange: (value: string) => void;
   blank?: boolean;
+  emptyLabel?: string;
   labelFor?: (option: string) => string;
 }) {
   return (
@@ -48,6 +50,7 @@ function SelectField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
       >
+        {emptyLabel ? <option value="">{emptyLabel}</option> : null}
         {blank ? <option value="">Any</option> : null}
         {options.map((option) => (
           <option key={option} value={option}>
@@ -63,7 +66,7 @@ const EMPTY: KnowledgeUploadFields = {
   title: '',
   kind: 'proposal',
   label: 'sales_knowledge',
-  confidentiality: 'internal',
+  confidentiality: '',
   region: '',
   client: '',
   sector: '',
@@ -141,6 +144,7 @@ export default function KnowledgePage() {
             value={fields.confidentiality}
             options={CONFIDENTIALITY}
             onChange={set('confidentiality')}
+            emptyLabel="Choose"
             labelFor={(option) => CONFIDENTIALITY_LABEL[option as Confidentiality]}
           />
           <div className="min-w-0">

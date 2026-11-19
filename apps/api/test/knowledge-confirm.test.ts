@@ -1,6 +1,8 @@
 /**
  * A file alone must not become a knowledge item. Title and confidentiality have to be sent.
  */
+import { readUpload } from '@vision/cf/knowledge/upload';
+import { AppError } from '@vision/core';
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { call, clearKnowledge, count, knowledgeApp } from './knowledge-helpers.js';
@@ -41,5 +43,28 @@ describe('knowledge confirm', () => {
     expect(item.title).toBe('Client note');
     expect(item.confidentiality).toBe('named_client');
     expect(await count('SELECT COUNT(*) AS n FROM source_items')).toBe(1);
+  });
+
+  it('a POST without confidentiality returns 400 and stores no row or object', async () => {
+    const { app, admin } = await knowledgeApp();
+    const omitted = await call(app, 'POST', '/api/admin/knowledge/items', {
+      cookie: admin.cookie,
+      body: form({ title: 'Client note' }),
+    });
+    expect(omitted.status).toBe(400);
+    expect(await count('SELECT COUNT(*) AS n FROM source_items')).toBe(0);
+    const hidden = await env.BUCKET.list({ prefix: 'knowledge/local/' });
+    expect(hidden.objects).toHaveLength(0);
+  });
+
+  it('readUpload refuses a missing confidentiality instead of filling internal', async () => {
+    const file = new File([bytes], 'harbour-note.txt', { type: 'text/plain' });
+    await expect(
+      readUpload(file, { title: 'Client note' }, '01ADMIN', 1_700_000_000_000),
+    ).rejects.toMatchObject({
+      name: 'AppError',
+      status: 400,
+      message: 'Confidentiality is required',
+    } satisfies Partial<AppError>);
   });
 });

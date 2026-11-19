@@ -75,6 +75,8 @@ test('picker, paste, drop and a rejected file', async ({ page }) => {
     buffer: Buffer.from(`Northwind keeps the regional proposal ${stamp} picker\n`),
   });
   await expect(page.getByText(`picker-${stamp}.txt`)).toBeVisible();
+  await page.getByLabel('Confidentiality').selectOption('internal');
+  await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Uploaded').first()).toBeVisible();
 
   await page.getByLabel('Paste').fill(`Northwind keeps the regional proposal ${stamp} paste`);
@@ -122,6 +124,7 @@ test('a scan is reviewed before it is saved', async ({ page }) => {
   await expect(text).toBeVisible({ timeout: 120_000 });
   await expect(page.getByText(/Confidence \d+/)).toBeVisible();
   await text.fill(`Northwind keeps the regional proposal ${stamp} scan`);
+  await page.getByLabel('Confidentiality').selectOption('internal');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Uploaded')).toBeVisible();
   await page.getByRole('link', { name: title }).click();
@@ -143,6 +146,7 @@ test('a textless pdf is reviewed before it is saved', async ({ page }) => {
   });
   await expect(page.getByLabel('Text')).toBeVisible({ timeout: 120_000 });
   await page.getByLabel('Text').fill(`Northwind keeps the regional proposal ${stamp} pages`);
+  await page.getByLabel('Confidentiality').selectOption('internal');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Uploaded')).toBeVisible();
 });

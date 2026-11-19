@@ -6,7 +6,7 @@ The default confidentiality 'internal' is the most restrictive level (visible to
 
 ## What the source does
 
-The form starts at `confidentiality: 'internal'` (`apps/web/src/routes/admin/knowledge.tsx`, `EMPTY`). The upload adapter stores a missing confidentiality as `internal` (`packages/cf/src/knowledge/upload.ts`, `optional(meta.confidentiality) ?? 'internal'`).
+The form starts with no confidentiality chosen (`apps/web/src/routes/admin/knowledge.tsx`, `EMPTY`). Save stays disabled until one is chosen. `readUpload` throws `Confidentiality is required` when the field is missing (`packages/cf/src/knowledge/upload.ts`). It does not fill `internal`.
 
 `packages/db/src/repos/knowledge.ts` `scopeSql`: an actual Admin sees every item. Anyone else sees a row only when `confidentiality` is not `internal`, or they are the owner. The same predicate is in `findVisibleKnowledgeBySha`, `findKnowledgeById`, and `listKnowledge`. Search uses `scopeSql`.
 
@@ -43,5 +43,6 @@ Realist: Agreed. No new audience rule and no migration.
 ## CONSENSUS: AGREED
 
 - No knowledge item and no `knowledge/local/` object until the request sends a title and a confidentiality.
-- A plain file is sent when it is prepared, so the card says Uploaded. Holding it at Ready failed `e2e/knowledge.spec.ts` ('picker, paste, drop and a rejected file') on Chromium and WebKit. The title fills from the filename when the field is empty, and that title is what is sent.
-- Labels, strictest first: Internal: only you and admins. Named client: anyone with Knowledge. External: anyone with Knowledge.
+- A plain file stays on the card until Save. Save is disabled until a confidentiality is chosen. Nothing is pre-selected. Cancel drops the file and stores nothing. The title fills from the filename when the field is empty.
+- `e2e/knowledge.spec.ts` 'picker, paste, drop and a rejected file' chooses a confidentiality and clicks Save before it expects Uploaded. The other assertions in that test are unchanged. Sending the file as soon as it was prepared stored `internal` before a choice, and that is not the rule.
+- Labels, strictest first, after Choose: Internal: only you and admins. Named client: anyone with Knowledge. External: anyone with Knowledge.

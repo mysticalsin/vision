@@ -228,6 +228,10 @@ export async function readUpload(
     });
   }
   const title = optional(meta.title) ?? titleFromFilename(locatorName(file.name));
+  const confidentiality = optional(meta.confidentiality);
+  if (confidentiality === null) {
+    throw new AppError('validation', 'Confidentiality is required');
+  }
   const item = feedKnowledge(uploadKnowledgeSource(), {
     provenance: {
       adapter: 'upload',
@@ -248,7 +252,7 @@ export async function readUpload(
       retrievedBy: actorId,
       contentSha256,
       rights: UNREVIEWED,
-      confidentiality: optional(meta.confidentiality) ?? 'internal',
+      confidentiality,
       region: optional(meta.region),
     },
     text,
