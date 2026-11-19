@@ -240,6 +240,30 @@ describe('knowledge page states', () => {
     expect(screen.queryByText('harbour-note.txt')).not.toBeInTheDocument();
   });
 
+  it('refuses an empty file and an unsupported type before Save', async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubApi({
+      '/api/admin/knowledge/items': () => json({ items: [] }),
+    });
+    const posts = () =>
+      fetchMock.mock.calls.filter((call) => {
+        const [, init] = call as unknown as [unknown, RequestInit | undefined];
+        return init?.method === 'POST';
+      });
+    page();
+    await user.upload(
+      screen.getByLabelText('Upload'),
+      new File([], 'empty.txt', { type: 'text/plain' }),
+    );
+    expect(await screen.findByText('That file is empty')).toBeInTheDocument();
+    await user.upload(
+      screen.getByLabelText('Upload'),
+      new File(['<p>Northwind</p>'], 'note.html', { type: 'text/html' }),
+    );
+    expect(await screen.findByText('That file type is not supported')).toBeInTheDocument();
+    expect(posts()).toHaveLength(0);
+  });
+
   it('lists confidentiality strictest first, saying who can see each', () => {
     stubApi({
       '/api/admin/knowledge/items': () => json({ items: [] }),

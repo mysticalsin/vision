@@ -43,6 +43,26 @@ function messageOf(err: unknown): string {
   return 'Could not upload';
 }
 
+const DIRECT_EXTENSIONS = new Set([
+  'pdf',
+  'docx',
+  'xlsx',
+  'pptx',
+  'txt',
+  'md',
+  'png',
+  'jpg',
+  'jpeg',
+]);
+
+/** Shown before Save. These files cannot be stored, so the card says so immediately. */
+function refusal(file: File): string | null {
+  if (file.size === 0) return 'That file is empty';
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+  if (!DIRECT_EXTENSIONS.has(ext)) return 'That file type is not supported';
+  return null;
+}
+
 function lowPages(review: ReviewState): number[] {
   return review.pages
     .filter((page) => page.confidence < LOW_OCR_CONFIDENCE)
@@ -142,6 +162,11 @@ export function KnowledgeUpload({
   };
 
   const run = async (job: Job) => {
+    const refused = refusal(job.file);
+    if (refused) {
+      patch(job.id, { status: refused, error: refused });
+      return;
+    }
     try {
       const prepared = await prepareKnowledgeFile(job.file, (ratio) => {
         patch(job.id, { status: 'Recognising', progress: Math.round(ratio * 80) });
