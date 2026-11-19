@@ -12,6 +12,7 @@
   var paint = function () {
     var dark = theme === 'dark' || (theme === 'system' && query.matches);
     root.classList.toggle('dark', dark);
+    root.style.colorScheme = dark ? 'dark' : 'light';
   };
   paint();
   // Emulation can arrive after this file runs. Follow the scheme while the choice is still System.

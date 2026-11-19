@@ -35,6 +35,9 @@ function applyTheme(theme: Theme): boolean {
   const dark = theme === 'dark' || (theme === 'system' && systemQuery().matches);
   const root = document.documentElement;
   root.classList.toggle('dark', dark);
+  // Set with the class. A stylesheet that has not been applied yet leaves color-scheme at
+  // `normal`, and contrast is then scored against white.
+  root.style.colorScheme = dark ? 'dark' : 'light';
   return dark;
 }
 
