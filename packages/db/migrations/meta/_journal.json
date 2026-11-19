@@ -78,6 +78,13 @@
       "when": 1793502077533,
       "tag": "0012_knowledge_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1793502077534,
+      "tag": "0013_knowledge_confidential",
+      "breakpoints": true
     }
   ]
 }

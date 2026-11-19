@@ -1,7 +1,9 @@
 import {
   AppError,
   chunkDocument,
+  isOwnerOnlyConfidentiality,
   MAX_KNOWLEDGE_CHUNKS,
+  type Confidentiality,
   type DataSource,
   type KnowledgeItem,
   type KnowledgeKind,
@@ -24,15 +26,16 @@ export type KnowledgeRow = typeof sourceItems.$inferSelect;
 
 const SOURCE_NAME = 'Upload';
 
-/** Who is asking. An admin sees every item in the tenant. Anyone else does not see `internal` items they do not own. */
+/** Who is asking. An admin sees every item. Anyone else does not see owner-only items they do not own. */
 export interface KnowledgeScope {
   userId: string;
   admin: boolean;
 }
 
+/** `internal` and `confidential` match `isOwnerOnlyConfidentiality`. */
 function scopeSql(scope: KnowledgeScope | null) {
   if (!scope || scope.admin) return sql`1 = 1`;
-  return sql`(i.confidentiality <> 'internal' OR i.owner_user_id = ${scope.userId})`;
+  return sql`(i.confidentiality NOT IN ('internal', 'confidential') OR i.owner_user_id = ${scope.userId})`;
 }
 
 function ensureUploadSource(db: Db, actorId: string, at: number) {
@@ -64,7 +67,10 @@ export async function findVisibleKnowledgeBySha(
     .from(sourceItems)
     .where(and(eq(sourceItems.tenantId, tenantId), eq(sourceItems.contentSha256, contentSha256)));
   const visible = rows.filter(
-    (row) => scope.admin || row.confidentiality !== 'internal' || row.ownerUserId === scope.userId,
+    (row) =>
+      scope.admin ||
+      !isOwnerOnlyConfidentiality(row.confidentiality) ||
+      row.ownerUserId === scope.userId,
   );
   return visible.find((row) => row.ownerUserId === scope.userId) ?? visible[0] ?? null;
 }
@@ -83,7 +89,7 @@ export async function findKnowledgeById(
         eq(sourceItems.tenantId, tenantId),
         eq(sourceItems.id, id),
         scope && !scope.admin
-          ? sql`(${sourceItems.confidentiality} <> 'internal' OR ${sourceItems.ownerUserId} = ${scope.userId})`
+          ? sql`(${sourceItems.confidentiality} NOT IN ('internal', 'confidential') OR ${sourceItems.ownerUserId} = ${scope.userId})`
           : undefined,
       ),
     )
@@ -104,7 +110,7 @@ export async function listKnowledge(
         eq(sourceItems.tenantId, tenantId),
         scope.admin
           ? undefined
-          : sql`(${sourceItems.confidentiality} <> 'internal' OR ${sourceItems.ownerUserId} = ${scope.userId})`,
+          : sql`(${sourceItems.confidentiality} NOT IN ('internal', 'confidential') OR ${sourceItems.ownerUserId} = ${scope.userId})`,
       ),
     )
     .orderBy(desc(sourceItems.retrievedAt), desc(sourceItems.id));
@@ -463,6 +469,26 @@ export async function updateKnowledgeDraftText(
       ),
     );
   return (result.meta?.changes ?? 0) > 0;
+}
+
+export async function updateKnowledgeConfidentiality(
+  db: Db,
+  tenantId: string,
+  id: string,
+  confidentiality: Confidentiality,
+  audit: AuditEntry,
+): Promise<'updated' | 'same' | 'missing'> {
+  const existing = await findKnowledgeById(db, tenantId, id, null);
+  if (!existing) return 'missing';
+  if (existing.confidentiality === confidentiality) return 'same';
+  await db.batch([
+    db
+      .update(sourceItems)
+      .set({ confidentiality, updatedAt: audit.at })
+      .where(and(eq(sourceItems.id, id), eq(sourceItems.tenantId, tenantId))),
+    auditInsert(db, audit),
+  ]);
+  return 'updated';
 }
 
 export async function deleteKnowledgeDraft(

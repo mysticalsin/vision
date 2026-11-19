@@ -1,6 +1,7 @@
 import { readUpload, type UploadDraft } from '@vision/cf/knowledge/upload';
 import {
   AppError,
+  CONFIDENTIALITY,
   DATA_SOURCES,
   ftsMatchQuery,
   KNOWLEDGE_KINDS,
@@ -15,6 +16,7 @@ import {
   snippetAround,
   tokenizeQuery,
   UPLOAD_TENANT_ID,
+  type Confidentiality,
   type DataSource,
   type KnowledgeKind,
 } from '@vision/core';
@@ -507,6 +509,40 @@ export function adminKnowledgeRoutes(deps: AppDeps): Hono<AppEnv> {
     if (!row) throw new AppError('not_found', 'Knowledge item not found');
     const preview = await knowledge.knowledgePreview(deps.db, row.id);
     return c.json({ item: present(row), preview });
+  });
+
+  app.patch('/api/admin/knowledge/items/:id', async (c) => {
+    const user = currentUser(c);
+    const id = idParam(c, 'id');
+    const fields = await jsonFields(c);
+    const value = fields.confidentiality ?? '';
+    if (!(CONFIDENTIALITY as readonly string[]).includes(value)) {
+      throw new AppError('validation', 'That confidentiality is not available');
+    }
+    const scope = await knowledgeViewer(deps, user);
+    const visible = await knowledge.findKnowledgeById(deps.db, UPLOAD_TENANT_ID, id, scope);
+    if (!visible) throw new AppError('not_found', 'Knowledge item not found');
+    if (!scope.admin && visible.ownerUserId !== user.id) {
+      throw new AppError('forbidden', 'Admin access required');
+    }
+    const at = deps.clock.now();
+    const outcome = await knowledge.updateKnowledgeConfidentiality(
+      deps.db,
+      UPLOAD_TENANT_ID,
+      id,
+      value as Confidentiality,
+      auditFor(deps, c, {
+        action: 'knowledge.update',
+        targetType: 'knowledge_item',
+        targetId: id,
+        metadata: { confidentiality: value },
+        at,
+      }),
+    );
+    if (outcome === 'missing') throw new AppError('not_found', 'Knowledge item not found');
+    const row = await knowledge.findKnowledgeById(deps.db, UPLOAD_TENANT_ID, id, scope);
+    if (!row) throw new AppError('not_found', 'Knowledge item not found');
+    return c.json({ item: present(row) });
   });
 
   app.delete('/api/admin/knowledge/items/:id', async (c) => {

@@ -1039,7 +1039,7 @@ export const sourceItems = sqliteTable(
     ),
     check(
       'source_items_confidentiality_check',
-      sql`${t.confidentiality} IN ('internal', 'named_client', 'external')`,
+      sql`${t.confidentiality} IN ('internal', 'named_client', 'external', 'confidential')`,
     ),
     check(
       'source_items_year_check',

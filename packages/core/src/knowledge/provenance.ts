@@ -25,7 +25,7 @@ import type {
 // source.ts re-exports `feedKnowledge`, and a value import the other way would run before the lists exist.
 const SHA256 = /^[a-f0-9]{64}$/;
 const ADAPTERS: ReadonlySet<string> = new Set(['upload', 'mcp', 'graph']);
-const CONF: ReadonlySet<string> = new Set(['internal', 'named_client', 'external']);
+const CONF: ReadonlySet<string> = new Set(['internal', 'named_client', 'external', 'confidential']);
 const KINDS: ReadonlySet<string> = new Set([
   'proposal',
   'success_story',

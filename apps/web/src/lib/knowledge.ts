@@ -212,6 +212,13 @@ export const knowledgeResource = {
     );
     return { data: saved.item, created: saved.created };
   },
+  async updateConfidentiality(id: string, confidentiality: string): Promise<KnowledgeItem> {
+    const body = await api<{ item: KnowledgeItem }>(`/api/admin/knowledge/items/${id}`, {
+      method: 'PATCH',
+      body: { confidentiality },
+    });
+    return body.item;
+  },
   async deleteOne(id: string): Promise<void> {
     await api<void>(`/api/admin/knowledge/items/${id}`, { method: 'DELETE' });
   },
@@ -245,6 +252,15 @@ export function useKnowledgeSearch(params: URLSearchParams, enabled: boolean) {
     enabled,
     retry: false,
     queryFn: () => knowledgeResource.search(params),
+  });
+}
+
+export function useUpdateKnowledgeConfidentiality(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (confidentiality: string) =>
+      knowledgeResource.updateConfidentiality(id, confidentiality),
+    onSuccess: () => client.invalidateQueries({ queryKey: [...RESOURCE_KEY] }),
   });
 }
 

@@ -20,8 +20,13 @@ export const KNOWLEDGE_KINDS = [
 ] as const;
 export type KnowledgeKind = (typeof KNOWLEDGE_KINDS)[number];
 
-export const CONFIDENTIALITY = ['internal', 'named_client', 'external'] as const;
+export const CONFIDENTIALITY = ['internal', 'named_client', 'external', 'confidential'] as const;
 export type Confidentiality = (typeof CONFIDENTIALITY)[number];
+
+/** Visible only to the owner and an actual Admin. */
+export function isOwnerOnlyConfidentiality(value: string): boolean {
+  return value === 'internal' || value === 'confidential';
+}
 
 /** Uploads have no remote tenant. */
 export const UPLOAD_TENANT_ID = 'local';

@@ -1,13 +1,19 @@
-import { LOW_OCR_CONFIDENCE } from '@vision/core';
-import { lowPageSentence } from '@/lib/knowledge';
-import { useState } from 'react';
+import { CONFIDENTIALITY, LOW_OCR_CONFIDENCE } from '@vision/core';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { KnowledgeText } from '@/components/admin/KnowledgeText';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/input';
+import { ApiError } from '@/lib/api';
 import { formatDateTimeWithZone } from '@/lib/format';
-import { useDeleteKnowledge, useKnowledgeItem } from '@/lib/knowledge';
+import {
+  lowPageSentence,
+  useDeleteKnowledge,
+  useKnowledgeItem,
+  useUpdateKnowledgeConfidentiality,
+} from '@/lib/knowledge';
 
 function Row({ label, value }: { label: string; value: string }) {
   if (value.trim() === '') return null;
@@ -25,8 +31,15 @@ export default function KnowledgeItemPage() {
   const navigate = useNavigate();
   const query = useKnowledgeItem(id);
   const remove = useDeleteKnowledge();
+  const update = useUpdateKnowledgeConfidentiality(id);
   const [confirm, setConfirm] = useState(false);
+  const [confidentiality, setConfidentiality] = useState('internal');
+  const [saveError, setSaveError] = useState('');
   const item = query.data?.data;
+
+  useEffect(() => {
+    if (item) setConfidentiality(item.confidentiality);
+  }, [item]);
 
   const ocr = item?.provenance.locator.ocr;
   const low = ocr?.pages.filter((page) => page.confidence < LOW_OCR_CONFIDENCE) ?? [];
@@ -63,7 +76,6 @@ export default function KnowledgeItemPage() {
           <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2">
             <Row label="Kind" value={item.kind.replaceAll('_', ' ')} />
             <Row label="Label" value={item.label.replaceAll('_', ' ')} />
-            <Row label="Confidentiality" value={item.confidentiality.replaceAll('_', ' ')} />
             <Row label="Region" value={item.region ?? ''} />
             <Row label="Client" value={item.client ?? ''} />
             <Row label="Sector" value={item.sector ?? ''} />
@@ -88,6 +100,39 @@ export default function KnowledgeItemPage() {
               <p>{lowPageSentence(low.map((page) => page.page))}</p>
             ) : null}
           </dl>
+          <form
+            className="grid max-w-sm gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setSaveError('');
+              update.mutate(confidentiality, {
+                onError: (err) =>
+                  setSaveError(err instanceof ApiError ? err.message : 'Could not save'),
+              });
+            }}
+          >
+            <div>
+              <Label htmlFor="item-confidentiality">Confidentiality</Label>
+              <select
+                id="item-confidentiality"
+                className="h-12 w-full min-w-0 rounded-xl border border-input bg-card px-4 text-base text-foreground"
+                value={confidentiality}
+                onChange={(event) => setConfidentiality(event.target.value)}
+              >
+                {CONFIDENTIALITY.map((option) => (
+                  <option key={option} value={option}>
+                    {option.replaceAll('_', ' ')}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {saveError ? <p className="text-danger">{saveError}</p> : null}
+            <div>
+              <Button type="submit" disabled={update.isPending}>
+                Save
+              </Button>
+            </div>
+          </form>
           <KnowledgeText text={query.data?.preview ?? ''} />
           <ConfirmDialog
             open={confirm}
