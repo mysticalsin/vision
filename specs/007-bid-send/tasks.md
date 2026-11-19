@@ -7,4 +7,4 @@
 - [x] T005 Preview and send routes on `deps.mailer`. No retry and no attachment.
 - [x] T006 Bid page: typed recipients, review, then send. No address book.
 - [x] T007 E2E on Chromium and WebKit with `buyer@test.invalid` only.
-- [ ] T008 Decision record after the gates. Sign-off stays NOT RUN.
+- [x] T008 Decision record after the gates. Sign-off stays NOT RUN.

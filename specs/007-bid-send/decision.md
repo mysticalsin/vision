@@ -1,0 +1,71 @@
+# Decision record: Send a bid
+
+## Debate
+
+The written answers are what was built. Recorded in `debate.md`.
+
+| Role      | Round 1                                          |
+| --------- | ------------------------------------------------ |
+| Optimist  | The existing mailer and a confirmation.          |
+| Pessimist | OBJECT until Devin or Sentinel signs.            |
+| Realist   | Build the answers. That is not their acceptance. |
+
+Devin or Sentinel sign-off: NOT RUN.
+
+The pessimist section names ten points. Each has an answer in `debate.md`. This record does not sign that section.
+
+## Commits
+
+- Red: `8446fd88118b1d5273da92ddcb54c66714477e5b` — failing tests and the spec set.
+- Implementation: `dc8a7bbf3feec309cbaa3988adcecbc77b6cfe83` — preview, confirm, send, audit.
+- This record also moves the browser test to `e2e/send-bid.spec.ts` so it does not run before the empty Bid Pipeline and Company facts checks.
+
+## Test command
+
+`npm run typecheck && npm run lint && npm run format:check && npm test`
+
+Result on the implementation: typecheck 0, lint 0, format 0, test 0.
+
+Unit counts: api 902, web 401, cf 117, core 624, db 108, checks 25. Total 2177.
+
+`npm run security:attack`: 151/151 passed, exit 0.
+
+`uv run pytest` was not re-run. This slice does not change `services/media`.
+
+## QA
+
+Command: `CI=1 npx playwright test e2e/send-bid.spec.ts --retries=0 --workers=1`
+
+The same test was run once under the name `e2e/bids-send.spec.ts` before the rename. Chromium and WebKit. Exit 0.
+
+Recipient: `buyer@test.invalid` only. The message was read from the dev outbox. Nothing was delivered.
+
+Screenshot, synthetic data only:
+
+- `.github/pr-assets/pr-send/send-review-1440-light.png`
+
+QA: PASS
+
+Full suite after the rename: `CI=1 npm run e2e:ci`. Exit 0. 533 passed, 74 skipped, Chromium and WebKit, 9.9 minutes.
+
+## Features touched
+
+- Bid page: typed recipients, review, then send
+- `POST /api/bids/:id/send/preview` and `POST /api/bids/:id/send`
+- Existing `Mailer` port. No new provider, binding, or from address
+- Audit action `bid.send`
+- Rate limit: 10 messages per person per hour
+
+## Provider
+
+Cloudflare Email Service, through the existing `Mailer` port, can send a bid as the message body (`to`, `subject`, `html`, `text`). It cannot attach a file. The worker still does not pass the `send_email` binding, and `MAILER` is unchanged. Dev and e2e use the outbox.
+
+Cost of this slice: none. The repo records a domain at about $10 a year and does not record a per-message price. No new spend.
+
+## Retention
+
+Decided by Tony, 19 Nov 2026, 14:15 BRT: "Keep company facts and bids until deleted, same as Knowledge." This slice does not delete bids. The send row is an audit row. The daily job's existing deletion of old audit rows still applies. No new period.
+
+## Verdict
+
+Not graded by the author. A separate reviewer checks the head SHA. Devin or Sentinel have not signed the pessimist section.
