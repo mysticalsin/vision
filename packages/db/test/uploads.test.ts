@@ -105,10 +105,10 @@ describe('uploads', () => {
     const { id } = await seedUpload();
     await Promise.all(
       [1, 2, 3, 4, 5, 6].map((n) =>
-        uploads.recordPart(db, id, { partNumber: n, etag: `e${n}`, size: 100 }),
+        uploads.recordPart(db, id, { partNumber: n, etag: `e${n}`, size: 100 }, tick()),
       ),
     );
-    await uploads.recordPart(db, id, { partNumber: 3, etag: 'e3b', size: 100 });
+    await uploads.recordPart(db, id, { partNumber: 3, etag: 'e3b', size: 100 }, tick());
     const parts = (await uploads.findById(db, id))?.parts ?? [];
     expect(parts.map((p) => p.partNumber).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(parts.find((p) => p.partNumber === 3)?.etag).toBe('e3b');
@@ -116,40 +116,52 @@ describe('uploads', () => {
 
   it('refuses to record a part on a completed or missing upload', async () => {
     const { id } = await seedUpload();
-    expect(await uploads.recordPart(db, id, { partNumber: 1, etag: 'e', size: 1 })).toBe(true);
-    expect(await uploads.claimCompletion(db, id, tick())).toBe(true);
-    expect(await uploads.recordPart(db, id, { partNumber: 2, etag: 'e', size: 1 })).toBe(false);
-    expect(await uploads.recordPart(db, newId(1), { partNumber: 1, etag: 'e', size: 1 })).toBe(
+    const now = tick();
+    expect(await uploads.recordPart(db, id, { partNumber: 1, etag: 'e', size: 1 }, now)).toBe(true);
+    expect(await uploads.claimCompletion(db, id, now)).toBe(true);
+    expect(await uploads.recordPart(db, id, { partNumber: 2, etag: 'e', size: 1 }, now)).toBe(
       false,
     );
+    expect(
+      await uploads.recordPart(db, newId(1), { partNumber: 1, etag: 'e', size: 1 }, now),
+    ).toBe(false);
   });
 
   it('a claim does not mark the upload finished', async () => {
     const { id } = await seedUpload();
     const at = tick();
     expect(await uploads.claimCompletion(db, id, at)).toBe(true);
-    expect((await uploads.findById(db, id))?.completedAt).toBeNull();
+    const row = await uploads.findById(db, id);
+    expect(row?.completedAt).toBeNull();
+    expect(row?.claimedAt).toBe(at);
+    expect(await uploads.finishCompletion(db, id, at, at + 1)).toBe(true);
+    expect((await uploads.findById(db, id))?.completedAt).toBe(at + 1);
   });
 
   it('lets exactly one caller claim the completion, and releases it again', async () => {
     const { id } = await seedUpload();
-    const claims = await Promise.all([1, 2, 3].map(() => uploads.claimCompletion(db, id, tick())));
+    const at = tick();
+    const claims = await Promise.all([1, 2, 3].map(() => uploads.claimCompletion(db, id, at)));
     expect(claims.filter(Boolean)).toHaveLength(1);
-    expect((await uploads.findById(db, id))?.completedAt).not.toBeNull();
-    await uploads.releaseCompletion(db, id);
     expect((await uploads.findById(db, id))?.completedAt).toBeNull();
+    expect((await uploads.findById(db, id))?.claimedAt).toBe(at);
+    expect(await uploads.releaseCompletion(db, id, at - 1)).toBe(false);
+    expect(await uploads.releaseCompletion(db, id, at)).toBe(true);
+    expect((await uploads.findById(db, id))?.claimedAt).toBeNull();
     expect(await uploads.claimCompletion(db, id, tick())).toBe(true);
   });
 
   it('deletes only an incomplete upload', async () => {
     const a = await seedUpload();
-    expect(await uploads.deleteIncomplete(db, a.id)).toBe(true);
+    const now = tick();
+    expect(await uploads.deleteIncomplete(db, a.id, now)).toBe(true);
     expect(await uploads.findById(db, a.id)).toBeNull();
-    expect(await uploads.deleteIncomplete(db, a.id)).toBe(false);
+    expect(await uploads.deleteIncomplete(db, a.id, now)).toBe(false);
 
     const b = await seedUpload({ key: 'k2' });
-    await uploads.claimCompletion(db, b.id, tick());
-    expect(await uploads.deleteIncomplete(db, b.id)).toBe(false);
+    const claimed = tick();
+    await uploads.claimCompletion(db, b.id, claimed);
+    expect(await uploads.deleteIncomplete(db, b.id, claimed)).toBe(false);
     expect(await uploads.findById(db, b.id)).not.toBeNull();
   });
 });
@@ -311,6 +323,45 @@ describe('versions', () => {
       status: 'needs_review',
       error: null,
     });
+  });
+});
+
+function script(name: 'TEST_SQL_0012_UP' | 'TEST_SQL_0012_DOWN'): string {
+  const value = (env as unknown as Record<string, unknown>)[name];
+  if (typeof value !== 'string' || value.trim() === '') throw new Error(`missing ${name}`);
+  return value;
+}
+
+async function execScript(sqlText: string): Promise<void> {
+  const parts = sqlText
+    .split('--> statement-breakpoint')
+    .map((part) =>
+      part
+        .split('\n')
+        .filter((line) => !line.trim().startsWith('--'))
+        .join('\n')
+        .trim(),
+    )
+    .filter((part) => part !== '');
+  for (const part of parts) await env.DB.exec(part);
+}
+
+async function hasClaimedAt(): Promise<boolean> {
+  const { results } = await env.DB.prepare('PRAGMA table_info(uploads)').all<{ name: string }>();
+  return results.some((row) => row.name === 'claimed_at');
+}
+
+describe('0012_upload_claim', () => {
+  it('drops claimed_at and adds it back', async () => {
+    expect(await hasClaimedAt()).toBe(true);
+    try {
+      await execScript(script('TEST_SQL_0012_DOWN'));
+      expect(await hasClaimedAt()).toBe(false);
+      await execScript(script('TEST_SQL_0012_UP'));
+      expect(await hasClaimedAt()).toBe(true);
+    } finally {
+      if (!(await hasClaimedAt())) await execScript(script('TEST_SQL_0012_UP'));
+    }
   });
 });
 

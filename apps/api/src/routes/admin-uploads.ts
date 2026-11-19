@@ -184,11 +184,16 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
     });
     // The body outgrew its Content-Length: what was stored is a truncated part, so it is not recorded.
     if (state.exceeded) throw tooLarge(expected);
-    const recorded = await uploads.recordPart(db, upload.id, {
-      partNumber: n,
-      etag,
-      size: expected,
-    });
+    const recorded = await uploads.recordPart(
+      db,
+      upload.id,
+      {
+        partNumber: n,
+        etag,
+        size: expected,
+      },
+      clock.now(),
+    );
     if (!recorded) throw new AppError('conflict', 'Upload is no longer open');
     return c.json({ partNumber: n, size: expected });
   });
@@ -281,8 +286,11 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
           });
         result = { videoId: ids.videoId, versionId: ids.versionId };
       }
+      if (!(await uploads.finishCompletion(db, upload.id, now, clock.now()))) {
+        throw new AppError('conflict', 'Upload is already completed');
+      }
     } catch (err) {
-      await uploads.releaseCompletion(db, upload.id);
+      await uploads.releaseCompletion(db, upload.id, now);
       throw err;
     }
 
@@ -304,14 +312,20 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
   app.delete('/api/admin/uploads/:id', async (c) => {
     const { user, upload } = await loadUpload(c);
     if (upload.completedAt !== null) throw new AppError('conflict', 'Upload is already completed');
-    try {
-      await storage.abortMultipart(upload.key, upload.r2UploadId);
-    } catch (err) {
-      // Already gone on the storage side (or expired there): the row must still go.
-      console.warn('abort of storage upload failed:', err instanceof Error ? err.name : 'unknown');
-    }
-    if (!(await uploads.deleteIncomplete(db, upload.id))) {
+    const now = clock.now();
+    // A live claim keeps the row and its parts. Abort only after this delete removes the row.
+    if (!(await uploads.deleteIncomplete(db, upload.id, now))) {
       throw new AppError('conflict', 'Upload is already completed');
+    }
+    if (upload.r2UploadId) {
+      try {
+        await storage.abortMultipart(upload.key, upload.r2UploadId);
+      } catch (err) {
+        console.warn(
+          'abort of storage upload failed:',
+          err instanceof Error ? err.name : 'unknown',
+        );
+      }
     }
     await recordAudit(db, {
       actorType: 'user',

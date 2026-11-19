@@ -1,7 +1,8 @@
 import type { BuyerConcern, RetentionStore } from '@vision/core';
-import { and, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import type { Db } from './client.js';
 import * as settingsRepo from './repos/settings.js';
+import { UPLOAD_CLAIM_LEASE_MS } from './repos/uploads.js';
 import {
   assumptionEntries,
   buyerContentClock,
@@ -58,18 +59,30 @@ export function createRetentionStore(db: Db): RetentionStore {
       deleteLimited('share_recipients', sql`share_id IN (${shareEndedBefore(endedBefore)})`, limit),
     deleteEndedShareViewerSessions: (endedBefore, limit) =>
       deleteLimited('viewer_sessions', sql`share_id IN (${shareEndedBefore(endedBefore)})`, limit),
-    listAbandonedUploads: (before, limit) =>
+    listAbandonedUploads: (before, at, limit) =>
       db
         .select({ id: uploads.id, key: uploads.key, r2UploadId: uploads.r2UploadId })
         .from(uploads)
-        .where(and(isNull(uploads.completedAt), lt(uploads.createdAt, before)))
+        .where(
+          and(
+            isNull(uploads.completedAt),
+            lt(uploads.createdAt, before),
+            or(isNull(uploads.claimedAt), lte(uploads.claimedAt, at - UPLOAD_CLAIM_LEASE_MS)),
+          ),
+        )
         .orderBy(uploads.createdAt)
         .limit(limit),
-    deleteAbandonedUploads: async (ids) => {
+    deleteAbandonedUploads: async (ids, at) => {
       if (ids.length === 0) return 0;
       const deleted = await db
         .delete(uploads)
-        .where(and(inArray(uploads.id, [...ids]), isNull(uploads.completedAt)))
+        .where(
+          and(
+            inArray(uploads.id, [...ids]),
+            isNull(uploads.completedAt),
+            or(isNull(uploads.claimedAt), lte(uploads.claimedAt, at - UPLOAD_CLAIM_LEASE_MS)),
+          ),
+        )
         .returning({ id: uploads.id });
       return deleted.length;
     },

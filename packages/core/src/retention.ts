@@ -99,10 +99,11 @@ export interface RetentionStore {
   /** Uploads started before `before` that never completed (`completed_at` unset), at most `limit`. */
   listAbandonedUploads(
     before: number,
+    at: number,
     limit: number,
   ): Promise<{ id: string; key: string; r2UploadId: string | null }[]>;
-  /** Deletes those uploads, only while they are still incomplete; resolves to how many were deleted. */
-  deleteAbandonedUploads(ids: readonly string[]): Promise<number>;
+  /** Deletes those uploads only while they are still incomplete and not held by a live claim at `at`. */
+  deleteAbandonedUploads(ids: readonly string[], at: number): Promise<number>;
   /**
    * One concern: two deletes in one batch (the content-free clock rows for the due keys, then those content rows).
    * Selection is inside each DELETE. Returns how many content rows went.
@@ -158,19 +159,23 @@ async function drain(
 async function purgeAbandonedUploads(
   deps: RetentionDeps,
   before: number,
+  now: number,
   issued: { n: number },
 ): Promise<number> {
   let total = 0;
   for (let i = 0; i < UPLOAD_PURGE_MAX_BATCHES; i += 1) {
     issued.n += 1;
-    const batch = await deps.store.listAbandonedUploads(before, UPLOAD_PURGE_BATCH);
+    const batch = await deps.store.listAbandonedUploads(before, now, UPLOAD_PURGE_BATCH);
     for (const upload of batch) {
       if (upload.r2UploadId === null) continue;
       await deps.storage?.abortMultipart(upload.key, upload.r2UploadId).catch(() => undefined);
     }
     if (batch.length === 0) break;
     issued.n += 1;
-    total += await deps.store.deleteAbandonedUploads(batch.map((u) => u.id));
+    total += await deps.store.deleteAbandonedUploads(
+      batch.map((u) => u.id),
+      now,
+    );
     if (batch.length < UPLOAD_PURGE_BATCH) break;
   }
   return total;
@@ -288,6 +293,7 @@ export async function runRetention(deps: RetentionDeps, now: number): Promise<Re
     result.abandonedUploads = await purgeAbandonedUploads(
       deps,
       now - ABANDONED_UPLOAD_RETENTION_MS,
+      now,
       issued,
     );
   } catch (err) {

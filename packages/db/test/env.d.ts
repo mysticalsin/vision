@@ -8,6 +8,8 @@ declare global {
       TEST_MIGRATIONS: D1Migration[];
       TEST_SQL_0010_UP: string;
       TEST_SQL_0010_DOWN: string;
+      TEST_SQL_0012_UP: string;
+      TEST_SQL_0012_DOWN: string;
     }
   }
 }

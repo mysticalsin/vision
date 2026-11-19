@@ -342,6 +342,8 @@ export const uploads = sqliteTable(
     parts: text('parts', { mode: 'json' }).$type<UploadPart[]>(),
     createdBy: text('created_by'),
     createdAt: integer('created_at').notNull(),
+    /** Set while a completion is in progress. Null when the upload is open or the claim was released. */
+    claimedAt: integer('claimed_at'),
     completedAt: integer('completed_at'),
     /** Set when this upload creates a story. A new version does not change the story. */
     synthetic: integer('synthetic', { mode: 'boolean' }).notNull().default(false),

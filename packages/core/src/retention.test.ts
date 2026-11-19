@@ -50,8 +50,8 @@ function fakeStore(
     anonymiseEndedViewers: (b, l) => take('anonymiseEndedViewers', l, b),
     deleteEndedShareRecipients: (b, l) => take('deleteEndedShareRecipients', l, b),
     deleteEndedShareViewerSessions: (b, l) => take('deleteEndedShareViewerSessions', l, b),
-    listAbandonedUploads: (b, l) => {
-      calls.push({ method: 'listAbandonedUploads', args: [b, l] });
+    listAbandonedUploads: (b, at, l) => {
+      calls.push({ method: 'listAbandonedUploads', args: [b, at, l] });
       const n = Math.min(left['listAbandonedUploads' as keyof typeof left] ?? 0, l);
       left['listAbandonedUploads' as keyof typeof left] =
         (left['listAbandonedUploads' as keyof typeof left] ?? 0) - n;
@@ -63,7 +63,7 @@ function fakeStore(
         })),
       );
     },
-    deleteAbandonedUploads: (ids) => {
+    deleteAbandonedUploads: (ids, _at) => {
       calls.push({ method: 'deleteAbandonedUploads', args: [ids.length] });
       return Promise.resolve(ids.length);
     },
@@ -224,6 +224,7 @@ describe('runRetention', () => {
     expect(result.abandonedUploads).toBe(3);
     expect(calls.find((c) => c.method === 'listAbandonedUploads')?.args).toEqual([
       NOW - 7 * DAY,
+      NOW,
       25,
     ]);
     // U0 has no storage upload id: nothing to abort for it.

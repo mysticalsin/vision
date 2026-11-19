@@ -71,6 +71,13 @@
       "when": 1793502077532,
       "tag": "0011_knowledge",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1793502077533,
+      "tag": "0012_upload_claim",
+      "breakpoints": true
     }
   ]
 }
