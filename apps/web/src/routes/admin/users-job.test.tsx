@@ -39,11 +39,13 @@ describe('users job title and roles', () => {
     await user.type(screen.getByLabelText('Reason'), 'Set the desk');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     const sent = fetchMock.mock.calls.find((call) => {
-      const init = (call as readonly unknown[])[1] as RequestInit | undefined;
+      const init = (call as unknown as readonly [unknown, RequestInit | undefined])[1];
       return init?.method === 'PUT';
     });
     expect(sent).toBeTruthy();
-    const body = JSON.parse(String((sent?.[1] as RequestInit).body)) as {
+    const body = JSON.parse(
+      String((sent as unknown as readonly [unknown, RequestInit])[1].body),
+    ) as {
       jobTitle: string;
       roleIds: string[];
     };

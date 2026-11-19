@@ -310,7 +310,9 @@ async function officeReading(file: File): Promise<{ text: string; images: Blob[]
     if (/\/media\/.+\.(png|jpe?g)$/i.test(name)) {
       const data = await entry.async('uint8array');
       const type = /\.png$/i.test(name) ? 'image/png' : 'image/jpeg';
-      images.push(new Blob([data], { type }));
+      const copy = new Uint8Array(data.byteLength);
+      copy.set(data);
+      images.push(new Blob([copy.buffer], { type }));
       continue;
     }
     if (/^word\/document\.xml$/.test(name) || /^ppt\/slides\/slide\d+\.xml$/.test(name)) {

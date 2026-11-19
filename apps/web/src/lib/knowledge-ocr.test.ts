@@ -95,7 +95,7 @@ describe('knowledge reading', () => {
       lang === 'osd' ? engine('Latin', '') : engine('Latin', 'Harbour figure in the document'),
     );
     const prepared = await prepareKnowledgeFile(
-      new File([officeZip('word/media/image1.png')], 'figure.docx'),
+      new File([bytesOf(officeZip('word/media/image1.png'))], 'figure.docx'),
       () => undefined,
     );
     expect(prepared.kind).toBe('review');
@@ -108,7 +108,7 @@ describe('knowledge reading', () => {
       lang === 'osd' ? engine('Latin', '') : engine('Latin', 'Harbour figure on the slide'),
     );
     const prepared = await prepareKnowledgeFile(
-      new File([officeZip('ppt/media/image1.jpeg')], 'figure.pptx'),
+      new File([bytesOf(officeZip('ppt/media/image1.jpeg'))], 'figure.pptx'),
       () => undefined,
     );
     expect(prepared.kind).toBe('review');
@@ -153,6 +153,12 @@ describe('knowledge reading', () => {
     expect(createWorker.mock.calls.map((call) => call[0])).toContain('rus');
   });
 });
+
+function bytesOf(data: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(data.byteLength);
+  copy.set(data);
+  return copy.buffer;
+}
 
 /** A stored zip with one image entry and no document text. */
 function officeZip(imageName: string): Uint8Array {

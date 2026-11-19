@@ -47,7 +47,12 @@ function reviewFromDraft(draft: KnowledgeDraft): ReviewState {
     text: draft.text,
     recognized: draft.recognized,
     confidence: draft.confidence,
-    pages: draft.pages,
+    pages: draft.pages.map((page) => ({
+      page: page.page,
+      confidence: page.confidence,
+      script: page.script ?? null,
+      language: page.language ?? null,
+    })),
     script: draft.script,
     language: draft.language,
   };

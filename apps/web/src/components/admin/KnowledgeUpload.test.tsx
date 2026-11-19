@@ -101,7 +101,7 @@ describe('KnowledgeUpload low pages', () => {
     expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
     await waitFor(() => {
       const posted = fetchMock.mock.calls.some((call) => {
-        const [url, init] = call as [unknown, RequestInit | undefined];
+        const [url, init] = call as unknown as [unknown, RequestInit | undefined];
         return String(url).includes('/api/admin/knowledge/drafts') && init?.method === 'POST';
       });
       expect(posted).toBe(true);
