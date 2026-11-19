@@ -1095,3 +1095,35 @@ export const knowledgeChunks = sqliteTable(
     index('idx_knowledge_chunks_tenant').on(t.tenantId),
   ],
 );
+
+/** A reviewed upload that has not been saved. The bytes live in object storage. */
+export const knowledgeDrafts = sqliteTable(
+  'knowledge_drafts',
+  {
+    id: id(),
+    tenantId: text('tenant_id').notNull(),
+    ownerUserId: text('owner_user_id')
+      .notNull()
+      .references(() => users.id),
+    filename: text('filename').notNull(),
+    mediaType: text('media_type').notNull(),
+    byteSize: integer('byte_size').notNull(),
+    contentSha256: text('content_sha256').notNull(),
+    ocrText: text('ocr_text').notNull(),
+    ocrRecognized: text('ocr_recognized').notNull(),
+    ocrConfidence: integer('ocr_confidence').notNull(),
+    ocrPages: text('ocr_pages').notNull(),
+    ocrLanguage: text('ocr_language'),
+    ocrScript: text('ocr_script'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    index('idx_knowledge_drafts_owner').on(t.tenantId, t.ownerUserId, t.createdAt),
+    check('knowledge_drafts_byte_size_check', sql`${t.byteSize} >= 0`),
+    check(
+      'knowledge_drafts_confidence_check',
+      sql`${t.ocrConfidence} >= 0 AND ${t.ocrConfidence} <= 100`,
+    ),
+  ],
+);

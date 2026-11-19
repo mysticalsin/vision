@@ -10,7 +10,7 @@ Parsing, deduplication, chunking, metadata, search and field extraction are rule
 
 - PDF, DOCX, XLSX, PPTX, TXT and MD are read with unpdf, mammoth and JSZip. The same file bytes do not add a version.
 - A PDF page with a usable text layer keeps that text. The layer is the source.
-- PNG, JPEG, and a PDF page with no usable text layer are read in the browser with Tesseract before the file is saved. The person sees the text and the confidence, and can correct the text. A page under 80 is stored with `low` set. It is not treated as settled text.
+- PNG, JPEG, and a PDF page with no usable text layer are read in the browser with Tesseract before the file is saved. The person sees the text and the confidence, and can correct the text. That reading is stored until they save, so leaving the page does not drop the file. A page under 80 is stored with `low` set. It is not treated as settled text.
 - The Worker does not run OCR. There is no OCR binding and no paid OCR API.
 - Chunks are heading-sized pieces of the stored text. Search is FTS5 with BM25. A hit is the passage itself: the item, the chunk, the character span and the provenance.
 

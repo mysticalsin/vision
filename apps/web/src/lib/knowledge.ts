@@ -71,6 +71,22 @@ export interface KnowledgeHit {
   };
 }
 
+export interface KnowledgeDraft {
+  id: string;
+  filename: string;
+  text: string;
+  recognized: string;
+  confidence: number;
+  pages: {
+    page: number;
+    confidence: number;
+    language?: string | null;
+    script?: string | null;
+  }[];
+  script: string | null;
+  language: string | null;
+}
+
 export interface KnowledgeUploadFields {
   title: string;
   kind: string;
@@ -143,6 +159,58 @@ export const knowledgeResource = {
     }
     const created = payload as { created: boolean; item: KnowledgeItem };
     return { data: created.item, created: created.created };
+  },
+  async listDrafts(): Promise<KnowledgeDraft[]> {
+    const body = await api<{ drafts: KnowledgeDraft[] }>('/api/admin/knowledge/drafts');
+    return body.drafts;
+  },
+  async createDraft(
+    file: File,
+    review: {
+      text: string;
+      confidence: number;
+      pages: KnowledgeDraft['pages'];
+      language: string | null;
+      script: string | null;
+    },
+  ): Promise<KnowledgeDraft> {
+    const body = new FormData();
+    body.set('file', file);
+    body.set('ocrText', review.text);
+    body.set('ocrConfidence', String(review.confidence));
+    body.set('ocrPages', JSON.stringify(review.pages));
+    body.set('ocrLanguage', review.language ?? '');
+    body.set('ocrScript', review.script ?? '');
+    const res = await fetch('/api/admin/knowledge/drafts', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-Vision-Request': '1', Accept: 'application/json' },
+      body,
+    });
+    const text = await res.text();
+    const payload = text ? (JSON.parse(text) as unknown) : undefined;
+    if (!res.ok) {
+      const error = (payload as { error?: { code?: string; message?: string } } | undefined)?.error;
+      throw new ApiError(
+        res.status,
+        error?.code ?? `http_${res.status}`,
+        error?.message || 'Something went wrong. Try again.',
+      );
+    }
+    return (payload as { draft: KnowledgeDraft }).draft;
+  },
+  async updateDraft(id: string, text: string): Promise<void> {
+    await api(`/api/admin/knowledge/drafts/${id}`, { method: 'PATCH', body: { text } });
+  },
+  async saveDraft(
+    id: string,
+    fields: KnowledgeUploadFields,
+  ): Promise<{ data: KnowledgeItem; created: boolean }> {
+    const saved = await api<{ created: boolean; item: KnowledgeItem }>(
+      `/api/admin/knowledge/drafts/${id}/save`,
+      { method: 'POST', body: fields },
+    );
+    return { data: saved.item, created: saved.created };
   },
   async deleteOne(id: string): Promise<void> {
     await api<void>(`/api/admin/knowledge/items/${id}`, { method: 'DELETE' });

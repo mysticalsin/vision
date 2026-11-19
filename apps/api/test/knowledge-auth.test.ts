@@ -28,6 +28,9 @@ describe('knowledge routes', () => {
       ['GET', '/api/admin/knowledge/items/01ARZ3NDEKTSV4RRFFQ69G5FAV'],
       ['DELETE', '/api/admin/knowledge/items/01ARZ3NDEKTSV4RRFFQ69G5FAV'],
       ['GET', '/api/admin/knowledge/search?q=northwind'],
+      ['POST', '/api/admin/knowledge/drafts'],
+      ['GET', '/api/admin/knowledge/drafts'],
+      ['POST', '/api/admin/knowledge/drafts/01ARZ3NDEKTSV4RRFFQ69G5FAV/save'],
     ];
     for (const [method, path] of paths) {
       expect((await call(app, method, path)).status, `anon ${method}`).toBe(401);

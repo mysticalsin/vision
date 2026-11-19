@@ -1,6 +1,6 @@
 import { LOW_OCR_CONFIDENCE } from '@vision/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/input';
@@ -12,7 +12,12 @@ import {
   recogniseDocument,
   type ReviewedText,
 } from '@/lib/knowledge-ocr';
-import { knowledgeResource, lowPageSentence, type KnowledgeUploadFields } from '@/lib/knowledge';
+import {
+  knowledgeResource,
+  lowPageSentence,
+  type KnowledgeDraft,
+  type KnowledgeUploadFields,
+} from '@/lib/knowledge';
 
 const areaClass =
   'min-h-28 w-full min-w-0 max-w-full rounded-xl border border-input bg-card px-4 py-3 text-base text-foreground focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring';
@@ -29,11 +34,23 @@ interface ReviewState {
 interface Job {
   id: string;
   name: string;
-  file: File;
+  file: File | null;
   progress: number;
   status: string;
   error: string;
   review: ReviewState | null;
+  draftId: string | null;
+}
+
+function reviewFromDraft(draft: KnowledgeDraft): ReviewState {
+  return {
+    text: draft.text,
+    recognized: draft.recognized,
+    confidence: draft.confidence,
+    pages: draft.pages,
+    script: draft.script,
+    language: draft.language,
+  };
 }
 
 function messageOf(err: unknown): string {
@@ -54,6 +71,47 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
   fieldsRef.current = fields;
   const [jobs, setJobs] = useState<Job[]>([]);
   const [paste, setPaste] = useState('');
+  const pendingDrafts = useRef(new Map<string, Promise<string | null>>());
+  const draftTimers = useRef(new Map<string, number>());
+
+  useEffect(() => {
+    let cancel = false;
+    knowledgeResource
+      .listDrafts()
+      .then((drafts) => {
+        if (cancel) return;
+        setJobs((current) => {
+          const known = new Set(current.map((job) => job.draftId));
+          const restored = drafts
+            .filter((draft) => !known.has(draft.id))
+            .map((draft) => ({
+              id: draft.id,
+              name: draft.filename,
+              file: null,
+              progress: 80,
+              status: 'Review',
+              error: '',
+              review: reviewFromDraft(draft),
+              draftId: draft.id,
+            }));
+          return [...restored, ...current];
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancel = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const unsaved = jobs.some((job) => job.review && !job.draftId);
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [jobs]);
 
   const patch = (id: string, partial: Partial<Job>) => {
     setJobs((current) => current.map((job) => (job.id === id ? { ...job, ...partial } : job)));
@@ -77,7 +135,18 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
         }
       : {};
     try {
-      const result = await knowledgeResource.create(job.file, { ...fieldsRef.current, ...extra });
+      let draftId = job.draftId;
+      if (review && !draftId) draftId = (await pendingDrafts.current.get(job.id)) ?? null;
+      const fields = { ...fieldsRef.current, ...extra };
+      const result = draftId
+        ? await knowledgeResource.saveDraft(draftId, fields)
+        : job.file
+          ? await knowledgeResource.create(job.file, fields)
+          : null;
+      if (!result) {
+        patch(job.id, { error: 'Could not upload' });
+        return;
+      }
       patch(job.id, {
         status: result.created ? 'Uploaded' : 'That file is already here',
         progress: 100,
@@ -90,6 +159,7 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
         err instanceof ApiError &&
         err.message === 'That file needs text' &&
         review === null &&
+        job.file !== null &&
         isPdfFile(job.file)
       ) {
         try {
@@ -109,6 +179,14 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
               language: recognised.language,
             },
           });
+          remember(job, {
+            text: recognised.text,
+            recognized: recognised.text,
+            confidence: recognised.confidence,
+            pages: recognised.pages,
+            script: recognised.script,
+            language: recognised.language,
+          });
           return;
         } catch (ocrErr) {
           patch(job.id, { status: 'Review', error: messageOf(ocrErr) });
@@ -119,7 +197,32 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
     }
   };
 
+  const remember = (job: Job, review: ReviewState) => {
+    if (!job.file) return;
+    const task = knowledgeResource.createDraft(job.file, review).then(
+      (draft) => {
+        patch(job.id, { draftId: draft.id });
+        return draft.id;
+      },
+      () => null,
+    );
+    pendingDrafts.current.set(job.id, task);
+  };
+
+  const keepText = (draftId: string, text: string) => {
+    const pending = draftTimers.current.get(draftId);
+    if (pending !== undefined) window.clearTimeout(pending);
+    draftTimers.current.set(
+      draftId,
+      window.setTimeout(() => {
+        draftTimers.current.delete(draftId);
+        void knowledgeResource.updateDraft(draftId, text).catch(() => undefined);
+      }, 400),
+    );
+  };
+
   const run = async (job: Job) => {
+    if (!job.file) return;
     try {
       const prepared = await prepareKnowledgeFile(job.file, (ratio) => {
         patch(job.id, { status: 'Recognising', progress: Math.round(ratio * 80) });
@@ -136,6 +239,14 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
             script: prepared.script,
             language: prepared.language,
           },
+        });
+        remember(job, {
+          text: prepared.text,
+          recognized: prepared.text,
+          confidence: prepared.confidence,
+          pages: prepared.pages,
+          script: prepared.script,
+          language: prepared.language,
         });
         return;
       }
@@ -154,6 +265,7 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
       status: 'Reading',
       error: '',
       review: null,
+      draftId: null,
     }));
     setJobs((current) => [...current, ...next]);
     for (const job of next) void run(job);
@@ -256,6 +368,16 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
                           patch(job.id, {
                             review: job.review ? { ...job.review, text } : job.review,
                           });
+                          if (job.draftId) keepText(job.draftId, text);
+                        }}
+                        onBlur={(event) => {
+                          if (!job.draftId) return;
+                          const pending = draftTimers.current.get(job.draftId);
+                          if (pending !== undefined) window.clearTimeout(pending);
+                          draftTimers.current.delete(job.draftId);
+                          void knowledgeResource
+                            .updateDraft(job.draftId, event.target.value)
+                            .catch(() => undefined);
                         }}
                       />
                     </div>

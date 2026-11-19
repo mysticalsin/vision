@@ -43,6 +43,19 @@ export const MAX_JSON_BODY_BYTES = 64 * 1024;
 const KNOWLEDGE_BODY_BYTES = 25 * 1024 * 1024 + 64 * 1024;
 const UPLOAD_PART_PATH = /^\/api\/admin\/uploads\/[^/]+\/parts\/[^/]+$/;
 const KNOWLEDGE_UPLOAD_PATH = '/api/admin/knowledge/items';
+
+/** Uploads and the OCR draft that keeps one carry the file, or the reading, not a small JSON body. */
+function allowsKnowledgeBody(method: string, path: string): boolean {
+  if (
+    method === 'POST' &&
+    (path === KNOWLEDGE_UPLOAD_PATH || path === '/api/admin/knowledge/drafts')
+  ) {
+    return true;
+  }
+  if (method === 'PATCH' && /^\/api\/admin\/knowledge\/drafts\/[^/]+$/.test(path)) return true;
+  if (method === 'POST' && /^\/api\/admin\/knowledge\/drafts\/[^/]+\/save$/.test(path)) return true;
+  return false;
+}
 const jsonBodyLimit = bodyLimit({
   maxSize: MAX_JSON_BODY_BYTES,
   onError: (c) =>
@@ -73,7 +86,7 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): Hono<AppEnv>
   app.use('*', csrf);
   app.use('/api/*', (c, next) => {
     if (c.req.method === 'PUT' && UPLOAD_PART_PATH.test(c.req.path)) return next();
-    if (c.req.method === 'POST' && c.req.path === KNOWLEDGE_UPLOAD_PATH) {
+    if (allowsKnowledgeBody(c.req.method, c.req.path)) {
       return knowledgeBodyLimit(c, next);
     }
     return jsonBodyLimit(c, next);

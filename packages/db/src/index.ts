@@ -35,4 +35,4 @@ export * as videos from './repos/videos.js';
 export * as viewers from './repos/viewers.js';
 export * as connections from './repos/connections.js';
 export * as knowledge from './repos/knowledge.js';
-export type { KnowledgeRow } from './repos/knowledge.js';
+export type { KnowledgeDraftRow, KnowledgeRow } from './repos/knowledge.js';

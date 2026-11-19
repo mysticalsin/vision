@@ -8,6 +8,7 @@ export async function clearKnowledge(): Promise<void> {
   if (objects.length > 0) await env.BUCKET.delete(objects.map((object) => object.key));
   await env.DB.batch(
     [
+      'knowledge_drafts',
       'knowledge_chunks',
       'item_versions',
       'source_items',

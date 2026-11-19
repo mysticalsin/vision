@@ -11,7 +11,13 @@ import {
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { isUniqueViolation } from '../errors.js';
-import { itemVersions, knowledgeChunks, knowledgeSources, sourceItems } from '../schema.js';
+import {
+  itemVersions,
+  knowledgeChunks,
+  knowledgeDrafts,
+  knowledgeSources,
+  sourceItems,
+} from '../schema.js';
 import { auditInsert, type AuditEntry } from './audit.js';
 
 export type KnowledgeRow = typeof sourceItems.$inferSelect;
@@ -363,4 +369,115 @@ export async function replaceKnowledgeText(
     auditInsert(db, audit),
   ]);
   return 'updated';
+}
+
+export type KnowledgeDraftRow = typeof knowledgeDrafts.$inferSelect;
+
+export interface NewKnowledgeDraft {
+  id: string;
+  tenantId: string;
+  ownerUserId: string;
+  filename: string;
+  mediaType: string;
+  byteSize: number;
+  contentSha256: string;
+  ocrText: string;
+  ocrRecognized: string;
+  ocrConfidence: number;
+  ocrPages: string;
+  ocrLanguage: string | null;
+  ocrScript: string | null;
+  at: number;
+}
+
+export async function insertKnowledgeDraft(db: Db, input: NewKnowledgeDraft): Promise<void> {
+  await db.insert(knowledgeDrafts).values({
+    id: input.id,
+    tenantId: input.tenantId,
+    ownerUserId: input.ownerUserId,
+    filename: input.filename,
+    mediaType: input.mediaType,
+    byteSize: input.byteSize,
+    contentSha256: input.contentSha256,
+    ocrText: input.ocrText,
+    ocrRecognized: input.ocrRecognized,
+    ocrConfidence: input.ocrConfidence,
+    ocrPages: input.ocrPages,
+    ocrLanguage: input.ocrLanguage,
+    ocrScript: input.ocrScript,
+    createdAt: input.at,
+    updatedAt: input.at,
+  });
+}
+
+export async function listKnowledgeDrafts(
+  db: Db,
+  tenantId: string,
+  ownerUserId: string,
+): Promise<KnowledgeDraftRow[]> {
+  return db
+    .select()
+    .from(knowledgeDrafts)
+    .where(
+      and(eq(knowledgeDrafts.tenantId, tenantId), eq(knowledgeDrafts.ownerUserId, ownerUserId)),
+    )
+    .orderBy(desc(knowledgeDrafts.createdAt), desc(knowledgeDrafts.id));
+}
+
+export async function findKnowledgeDraft(
+  db: Db,
+  tenantId: string,
+  id: string,
+  ownerUserId: string,
+): Promise<KnowledgeDraftRow | null> {
+  const rows = await db
+    .select()
+    .from(knowledgeDrafts)
+    .where(
+      and(
+        eq(knowledgeDrafts.tenantId, tenantId),
+        eq(knowledgeDrafts.id, id),
+        eq(knowledgeDrafts.ownerUserId, ownerUserId),
+      ),
+    )
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function updateKnowledgeDraftText(
+  db: Db,
+  tenantId: string,
+  id: string,
+  ownerUserId: string,
+  text: string,
+  at: number,
+): Promise<boolean> {
+  const result = await db
+    .update(knowledgeDrafts)
+    .set({ ocrText: text, updatedAt: at })
+    .where(
+      and(
+        eq(knowledgeDrafts.tenantId, tenantId),
+        eq(knowledgeDrafts.id, id),
+        eq(knowledgeDrafts.ownerUserId, ownerUserId),
+      ),
+    );
+  return (result.meta?.changes ?? 0) > 0;
+}
+
+export async function deleteKnowledgeDraft(
+  db: Db,
+  tenantId: string,
+  id: string,
+  ownerUserId: string,
+): Promise<void> {
+  await db
+    .delete(knowledgeDrafts)
+    .where(
+      and(
+        eq(knowledgeDrafts.tenantId, tenantId),
+        eq(knowledgeDrafts.id, id),
+        eq(knowledgeDrafts.ownerUserId, ownerUserId),
+      ),
+    );
 }

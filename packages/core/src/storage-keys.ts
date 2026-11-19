@@ -73,6 +73,9 @@ export const knowledgeTextKey = (itemId: string) => `knowledge/local/${itemId}/t
 /** Every object stored for one knowledge item. */
 export const knowledgeItemPrefix = (itemId: string) => `knowledge/local/${itemId}/`;
 
+/** Original bytes of a reviewed upload that has not been saved yet. */
+export const knowledgeDraftKey = (draftId: string) => `knowledge/drafts/${draftId}/original`;
+
 /** An admin-only raw/source file attached to a video. */
 export const sourceFileKey = (videoId: string, sourceId: string, filename: string) =>
   `sources/${videoId}/${sourceId}/${safeFilename(filename)}`;
