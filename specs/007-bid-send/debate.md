@@ -2,8 +2,8 @@
 
 Risk: high. An external send and a privacy boundary. No new provider.
 
-| Role      | Round 1                                                                         |
-| --------- | ------------------------------------------------------------------------------- |
+| Role      | Round 1                                                                        |
+| --------- | ------------------------------------------------------------------------------ |
 | Optimist  | The existing mailer and a confirmation screen are enough.                      |
 | Pessimist | OBJECT. The points below are for Devin or Sentinel. Sign-off is not this file. |
 | Realist   | Build only the answers in this file. Do not treat that as their acceptance.    |

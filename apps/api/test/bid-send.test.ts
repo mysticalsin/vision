@@ -26,7 +26,8 @@ beforeEach(async () => {
 function mailer(sent: { to: string; subject: string; text: string; html: string }[], failAt = 0) {
   return {
     async send(msg: { to: string; subject: string; text: string; html: string }) {
-      if (!msg.to.endsWith('.invalid')) throw new Error('refusing a recipient that is not .invalid');
+      if (!msg.to.endsWith('.invalid'))
+        throw new Error('refusing a recipient that is not .invalid');
       sent.push(msg);
       if (failAt > 0 && sent.length === failAt) throw new Error('down');
     },
@@ -107,7 +108,7 @@ async function readyBid(
 
 describe('bid send', () => {
   it('does not send while a field is open, without confirmation, or for someone without bid', async () => {
-    const sent: { to: string; text: string }[] = [];
+    const sent: { to: string; subject: string; text: string; html: string }[] = [];
     const deps = testDeps({ mailer: mailer(sent) });
     const app = testApp(deps);
     const admin = await signedIn(deps, 'admin');
@@ -128,9 +129,9 @@ describe('bid send', () => {
     });
     expect(open.status).toBe(409);
     expect(sent).toHaveLength(0);
-    expect((await call(app, 'POST', `/api/bids/${id}/send`, { cookie: member.cookie })).status).toBe(
-      404,
-    );
+    expect(
+      (await call(app, 'POST', `/api/bids/${id}/send`, { cookie: member.cookie })).status,
+    ).toBe(404);
   });
 
   it('sends the reviewed document once to a .invalid address and audits the domain', async () => {
@@ -178,7 +179,10 @@ describe('bid send', () => {
       .first<{ actor_id: string; created_at: number; metadata: string }>();
     expect(row?.actor_id).toBe(admin.user.id);
     expect(row?.created_at).toBe(deps.clock.now());
-    const metadata = JSON.parse(row?.metadata ?? '{}') as { domain?: string; documentHash?: string };
+    const metadata = JSON.parse(row?.metadata ?? '{}') as {
+      domain?: string;
+      documentHash?: string;
+    };
     expect(metadata.domain).toBe('test.invalid');
     expect(metadata.documentHash).toBe(body.documentHash);
     expect(row?.metadata ?? '').not.toContain('buyer@');
@@ -186,7 +190,7 @@ describe('bid send', () => {
   });
 
   it('does not retry a failed send and stops the rest of the list', async () => {
-    const sent: { to: string }[] = [];
+    const sent: { to: string; subject: string; text: string; html: string }[] = [];
     const deps = testDeps({ mailer: mailer(sent, 2) });
     const app = testApp(deps);
     const admin = await signedIn(deps, 'admin');
@@ -211,7 +215,7 @@ describe('bid send', () => {
   });
 
   it('refuses the 11th message and does not send it', async () => {
-    const sent: { to: string }[] = [];
+    const sent: { to: string; subject: string; text: string; html: string }[] = [];
     const deps = testDeps({ mailer: mailer(sent) });
     const app = testApp(deps);
     const admin = await signedIn(deps, 'admin');

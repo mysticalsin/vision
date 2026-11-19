@@ -77,6 +77,18 @@ export const bidsResource = {
     }
     return payload as BidDraft;
   },
+  async preview(
+    id: string,
+    recipients: string[],
+  ): Promise<{ recipients: string[]; subject: string; text: string; documentHash: string }> {
+    return api(`/api/bids/${id}/send/preview`, { method: 'POST', body: { recipients } });
+  },
+  async send(
+    id: string,
+    body: { recipients: string[]; documentHash: string; confirm: true },
+  ): Promise<{ sent: string[] }> {
+    return api(`/api/bids/${id}/send`, { method: 'POST', body });
+  },
   async validate(
     id: string,
     fieldId: string,
@@ -135,6 +147,19 @@ export function rebindDeletedBidCache(client: QueryClient, id: string): void {
     const data = current.data.filter((bid) => bid.id !== id);
     if (data.length === current.data.length) return current;
     return { data, total: data.length };
+  });
+}
+
+export function usePreviewBid(id: string) {
+  return useMutation({
+    mutationFn: (recipients: string[]) => bidsResource.preview(id, recipients),
+  });
+}
+
+export function useSendBid(id: string) {
+  return useMutation({
+    mutationFn: (body: { recipients: string[]; documentHash: string; confirm: true }) =>
+      bidsResource.send(id, body),
   });
 }
 

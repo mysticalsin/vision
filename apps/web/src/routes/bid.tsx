@@ -8,7 +8,14 @@ import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
 import { ApiError } from '@/lib/api';
 import { useMe } from '@/lib/auth';
-import { useBid, useDeleteBid, useValidateField, type BidField } from '@/lib/bids';
+import {
+  useBid,
+  useDeleteBid,
+  usePreviewBid,
+  useSendBid,
+  useValidateField,
+  type BidField,
+} from '@/lib/bids';
 
 function FieldBlock({
   field,
@@ -91,6 +98,99 @@ function FieldBlock({
   );
 }
 
+function typedRecipients(value: string): string[] {
+  return value
+    .split(/[\n,]/)
+    .map((item) => item.trim())
+    .filter((item) => item !== '');
+}
+
+function SendBid({ id }: { id: string }) {
+  const preview = usePreviewBid(id);
+  const send = useSendBid(id);
+  const [typed, setTyped] = useState('');
+  const [reviewedFor, setReviewedFor] = useState('');
+  const [error, setError] = useState('');
+  const [sent, setSent] = useState('');
+  const recipients = typedRecipients(typed);
+  const current = preview.data && reviewedFor === typed ? preview.data : null;
+
+  return (
+    <section className="grid min-w-0 gap-3" data-testid="bid-send">
+      <Label htmlFor="bid-recipients">Recipients</Label>
+      <textarea
+        id="bid-recipients"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        aria-autocomplete="none"
+        className="min-h-28 w-full min-w-0 rounded-xl border border-input bg-card px-4 py-3 text-base"
+        value={typed}
+        onChange={(event) => {
+          setTyped(event.target.value);
+          setSent('');
+          setError('');
+        }}
+      />
+      <Button
+        type="button"
+        variant="secondary"
+        loading={preview.isPending}
+        disabled={recipients.length === 0}
+        onClick={() => {
+          setError('');
+          setSent('');
+          preview.mutate(recipients, {
+            onSuccess: () => setReviewedFor(typed),
+            onError: (err) => setError(err instanceof ApiError ? err.message : 'Could not review'),
+          });
+        }}
+      >
+        Review
+      </Button>
+      {current ? (
+        <div className="grid min-w-0 gap-3">
+          <ul>
+            {current.recipients.map((address) => (
+              <li key={address}>{address}</li>
+            ))}
+          </ul>
+          <p>{current.subject}</p>
+          <pre
+            data-testid="bid-document"
+            className="overflow-x-auto whitespace-pre-wrap break-words"
+          >
+            {current.text}
+          </pre>
+          <Button
+            type="button"
+            loading={send.isPending}
+            onClick={() => {
+              setError('');
+              send.mutate(
+                {
+                  recipients: current.recipients,
+                  documentHash: current.documentHash,
+                  confirm: true,
+                },
+                {
+                  onSuccess: (result) => setSent(result.sent.join(', ')),
+                  onError: (err) =>
+                    setError(err instanceof ApiError ? err.message : 'That message was not sent'),
+                },
+              );
+            }}
+          >
+            Send this
+          </Button>
+        </div>
+      ) : null}
+      {sent ? <p>Sent</p> : null}
+      {error ? <p className="text-danger">{error}</p> : null}
+    </section>
+  );
+}
+
 /** The draft, with yellow fields and the span each filled field came from. */
 export default function BidPage() {
   const { id = '' } = useParams();
@@ -151,6 +251,7 @@ export default function BidPage() {
             }}
           />
         ))}
+        {draft.fields.every((field) => field.status === 'filled') ? <SendBid id={id} /> : null}
         <ConfirmDialog
           open={confirm}
           onOpenChange={(open) => {

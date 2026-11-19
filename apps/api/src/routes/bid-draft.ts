@@ -5,6 +5,10 @@ import {
   checkClaim,
   CONTEXT_MAX,
   factWindow,
+  bidDocument,
+  bidDocumentHash,
+  bidMessage,
+  enforceBidSendLimit,
   fillProposal,
   ftsMatchQuery,
   hasSection,
@@ -12,7 +16,11 @@ import {
   knowledgeTextKey,
   labeledLine,
   needTokens,
+  emailDomain,
+  FACT_COMPANY_LABEL,
   newId,
+  parseRecipients,
+  PROPOSAL_FIELDS,
   RFP_TEXT_MAX,
   sliceSpan,
   templateField,
@@ -365,6 +373,91 @@ export function mountBidDraftRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
     );
     return c.json({ href: `/bids/${loaded.row.id}` });
   });
+
+  app.post('/api/bids/:id{[0-9A-HJKMNP-TV-Z]{26}}/send/preview', async (c) => {
+    const loaded = await loadBid(deps, idParam(c, 'id'));
+    if (openField(loaded.fields)) throw new AppError('conflict', 'A field is still open');
+    const parsed = parseRecipients(await jsonBody(c));
+    if (!parsed.ok) throw new AppError('validation', parsed.reason);
+    const text = documentText(loaded.row, loaded.fields);
+    const message = bidMessage(text, loaded.row.title);
+    return c.json({
+      recipients: parsed.recipients,
+      subject: message.subject,
+      text,
+      documentHash: await bidDocumentHash(text),
+    });
+  });
+
+  app.post('/api/bids/:id{[0-9A-HJKMNP-TV-Z]{26}}/send', async (c) => {
+    const user = currentUser(c);
+    const loaded = await loadBid(deps, idParam(c, 'id'));
+    if (openField(loaded.fields)) throw new AppError('conflict', 'A field is still open');
+    const body = await jsonObject(c);
+    const postedHash = body.documentHash;
+    if (body.confirm !== true || typeof postedHash !== 'string') {
+      throw new AppError('validation', 'Confirm the document');
+    }
+    const text = documentText(loaded.row, loaded.fields);
+    const documentHash = await bidDocumentHash(text);
+    if (postedHash !== documentHash) throw new AppError('validation', 'Confirm the document');
+    const parsed = parseRecipients(body.recipients);
+    if (!parsed.ok) throw new AppError('validation', parsed.reason);
+    for (let index = 0; index < parsed.recipients.length; index += 1) {
+      await enforceBidSendLimit(deps.rateLimiter, user.id);
+    }
+    const message = bidMessage(text, loaded.row.title);
+    for (const to of parsed.recipients) {
+      try {
+        await deps.mailer.send({ to, ...message });
+      } catch (err) {
+        if (err instanceof AppError) throw err;
+        throw new AppError('unavailable', 'That message was not sent');
+      }
+      await recordAudit(
+        deps.db,
+        auditFor(deps, c, {
+          action: 'bid.send',
+          targetType: 'bid',
+          targetId: loaded.row.id,
+          metadata: { domain: emailDomain(to), documentHash },
+          at: deps.clock.now(),
+        }),
+      );
+    }
+    return c.json({ sent: parsed.recipients.map((to) => emailDomain(to)) });
+  });
+}
+
+function documentText(row: BidRow, fields: readonly BidFieldRow[]): string {
+  const ordered = PROPOSAL_FIELDS.map((template) => {
+    const field = fields.find((item) => item.fieldId === template.id);
+    if (!field) throw new AppError('not_found', 'Not found');
+    return { label: template.label, value: field.value };
+  });
+  return bidDocument({
+    title: row.title,
+    company: FACT_COMPANY_LABEL[row.company],
+    fields: ordered,
+  });
+}
+
+async function jsonObject(c: Parameters<typeof auditFor>[1]): Promise<Record<string, unknown>> {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    throw new AppError('validation', 'Request body must be valid JSON');
+  }
+  if (typeof body !== 'object' || body === null) {
+    throw new AppError('validation', 'Request body must be valid JSON');
+  }
+  return body as Record<string, unknown>;
+}
+
+async function jsonBody(c: Parameters<typeof auditFor>[1]): Promise<unknown> {
+  const body = await jsonObject(c);
+  return body.recipients;
 }
 
 async function resolveCitation(

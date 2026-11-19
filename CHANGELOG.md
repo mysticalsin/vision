@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A finished bid can be sent to addresses the person types. The page shows those addresses and the exact text, and the send is refused until that text is confirmed. The message is the bid document only. One audit row records the sender, the time, the recipient domain, and the document hash. Ten messages an hour. A failed send is not retried. No new mail provider.
 - Deleting a bid removes that bid and its fields, and one audit row records the bid id, the actor and the time. A missing bid or a bid in another tenant answers 404. The screen asks first. Migration 0016 is unchanged.
 - Bid Pipeline lists bids and starts one from a file, a paste, or both. Labeled lines in the file and the paste fill the draft and show the span they came from. Pricing, legal and contract terms, staffing, dates, client-specific claims, and a certification that is not a verified current fact stay empty until the owner section validates them. A line that names Mantu or Amaris is not taken from the file or the paste. Coverage is the count of filled fields over every field, computed each time the draft is read. Export and share answer 409 while a field is still open. Share does not send anything. It records `/bids/` for people who hold Bid Pipeline. Facts and bids stay until they are deleted. Migration 0016.
 - Deleting a company fact drops that row from the facts list and the overdue list before those reads return. A payload still in flight cannot put the row back.
