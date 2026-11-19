@@ -20,11 +20,7 @@ describe('knowledge confirm', () => {
   it('stores nothing until the title and the confidentiality are sent', async () => {
     const { app, admin } = await knowledgeApp();
 
-    for (const fields of [
-      {},
-      { title: 'Client note' },
-      { confidentiality: 'named_client' },
-    ]) {
+    for (const fields of [{}, { title: 'Client note' }, { confidentiality: 'named_client' }]) {
       const omitted = await call(app, 'POST', '/api/admin/knowledge/items', {
         cookie: admin.cookie,
         body: form(fields),
