@@ -72,6 +72,14 @@ describe('knowledge port', () => {
     }
   });
 
+  it('accepts a confidential item', () => {
+    const accepted = feedKnowledge(
+      uploadKnowledgeSource(),
+      item({ ...valid(), confidentiality: 'confidential' }),
+    );
+    expect(accepted.provenance.confidentiality).toBe('confidential');
+  });
+
   it('keeps OCR facts and marks a low page even when the caller does not', () => {
     const source = uploadKnowledgeSource();
     const provenance = valid();

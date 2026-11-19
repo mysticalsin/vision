@@ -123,4 +123,27 @@ describe('knowledge item text', () => {
     await user.click(screen.getByRole('button', { name: 'Delete this item' }));
     expect(sentDelete()).toBe(true);
   });
+
+  it('can mark the item confidential', async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubApi({
+      [`/api/admin/knowledge/items/${item.id}`]: () => json({ item, preview: 'Harbour.' }),
+    });
+    renderRoutes(
+      [
+        { path: '/knowledge/:id', element: <KnowledgeItemPage /> },
+        { path: '/knowledge', element: <p>Knowledge</p> },
+      ],
+      [`/knowledge/${item.id}`],
+    );
+    const select = await screen.findByLabelText('Confidentiality');
+    await user.selectOptions(select, 'confidential');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      fetchMock.mock.calls.some((call) => {
+        const init = (call as readonly unknown[])[1] as RequestInit | undefined;
+        return init?.method === 'PATCH' && String(init.body).includes('"confidential"');
+      }),
+    ).toBe(true);
+  });
 });

@@ -161,4 +161,15 @@ describe('knowledge page states', () => {
     await user.click(screen.getByRole('button', { name: 'Search' }));
     expect(await screen.findByText('Could not search')).toBeInTheDocument();
   });
+
+  it('can mark an upload confidential', async () => {
+    stubApi({
+      '/api/admin/knowledge/items': () => json({ items: [] }),
+    });
+    page();
+    const select = await screen.findByLabelText('Confidentiality');
+    expect(Array.from((select as HTMLSelectElement).options).map((option) => option.value)).toContain(
+      'confidential',
+    );
+  });
 });

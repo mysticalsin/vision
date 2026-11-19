@@ -574,3 +574,78 @@ describe('knowledge item scope', () => {
     expect(minePreview).toContain('My copy revised');
   });
 });
+
+describe('confidential knowledge', () => {
+  it('hides a confidential item from a holder who is not the owner or an Admin', async () => {
+    const deps = testDeps();
+    const app = testApp(deps);
+    const owner = await signedIn(deps, 'member');
+    const other = await signedIn(deps, 'member');
+    const admin = await signedIn(deps, 'admin');
+    await plantKnowledge(owner.user.id);
+    await plantKnowledge(other.user.id);
+
+    const saved = await call(app, 'POST', '/api/admin/knowledge/items', {
+      cookie: owner.cookie,
+      body: knowledgeForm(new TextEncoder().encode('Harbour confidential note'), 'note.txt', {
+        title: 'Confidential note',
+        confidentiality: 'confidential',
+      }),
+    });
+    expect(saved.status).toBe(201);
+    const id = ((await saved.json()) as { item: { id: string; confidentiality: string } }).item;
+    expect(id.confidentiality).toBe('confidential');
+
+    const listed = (await (
+      await call(app, 'GET', '/api/admin/knowledge/items', { cookie: other.cookie })
+    ).json()) as { items: { id: string }[] };
+    expect(listed.items.map((item) => item.id)).not.toContain(id.id);
+    expect(
+      (await call(app, 'GET', `/api/admin/knowledge/items/${id.id}`, { cookie: other.cookie }))
+        .status,
+    ).toBe(404);
+    const search = (await (
+      await call(app, 'GET', '/api/admin/knowledge/search?q=Harbour', { cookie: other.cookie })
+    ).json()) as { hits: { item: { id: string } }[] };
+    expect(search.hits.map((hit) => hit.item.id)).not.toContain(id.id);
+    expect(
+      (await call(app, 'GET', `/api/admin/knowledge/items/${id.id}`, { cookie: owner.cookie }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await call(app, 'GET', `/api/admin/knowledge/items/${id.id}`, { cookie: admin.cookie }))
+        .status,
+    ).toBe(200);
+  });
+
+  it('saves confidentiality from the item', async () => {
+    const deps = testDeps();
+    const app = testApp(deps);
+    const owner = await signedIn(deps, 'member');
+    const other = await signedIn(deps, 'member');
+    await plantKnowledge(owner.user.id);
+    await plantKnowledge(other.user.id);
+
+    const saved = await call(app, 'POST', '/api/admin/knowledge/items', {
+      cookie: owner.cookie,
+      body: knowledgeForm(new TextEncoder().encode('Harbour shared note'), 'shared.txt', {
+        title: 'Shared note',
+        confidentiality: 'external',
+      }),
+    });
+    expect(saved.status).toBe(201);
+    const id = ((await saved.json()) as { item: { id: string } }).item.id;
+    const edited = await call(app, 'PATCH', `/api/admin/knowledge/items/${id}`, {
+      cookie: owner.cookie,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ confidentiality: 'confidential' }),
+    });
+    expect(edited.status).toBe(200);
+    expect(
+      ((await edited.json()) as { item: { confidentiality: string } }).item.confidentiality,
+    ).toBe('confidential');
+    expect(
+      (await call(app, 'GET', `/api/admin/knowledge/items/${id}`, { cookie: other.cookie })).status,
+    ).toBe(404);
+  });
+});
