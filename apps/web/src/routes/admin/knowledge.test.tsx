@@ -111,7 +111,6 @@ describe('knowledge page states', () => {
     });
     page();
     await user.upload(screen.getByLabelText('Upload'), file);
-    await user.click(await screen.findByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Uploaded')).toBeInTheDocument();
     cleanup();
 
@@ -120,7 +119,6 @@ describe('knowledge page states', () => {
     });
     page();
     await user.upload(screen.getByLabelText('Upload'), file);
-    await user.click(await screen.findByRole('button', { name: 'Save' }));
     expect(await screen.findByText('That file is already here')).toBeInTheDocument();
     cleanup();
 
@@ -132,11 +130,10 @@ describe('knowledge page states', () => {
     );
     page();
     await user.upload(screen.getByLabelText('Upload'), file);
-    await user.click(await screen.findByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Could not upload')).toBeInTheDocument();
   });
 
-  it('stages a picked file until Save, then stores the title and confidentiality chosen after', async () => {
+  it('stores a picked file with the filename title and the confidentiality already chosen', async () => {
     const user = userEvent.setup();
     const fetchMock = stubApi({
       '/api/admin/knowledge/items': () => json({ items: [], created: true, item }),
@@ -151,13 +148,32 @@ describe('knowledge page states', () => {
       screen.getByLabelText('Upload'),
       new File(['hello'], 'harbour-note.txt', { type: 'text/plain' }),
     );
-    expect(posts()).toHaveLength(0);
-    expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(await screen.findByText('Uploaded')).toBeInTheDocument();
     expect(screen.getByLabelText('Title')).toHaveValue('harbour-note');
-    await user.clear(screen.getByLabelText('Title'));
+    expect(posts()).toHaveLength(1);
+    const body = (posts()[0] as unknown as [unknown, RequestInit])[1].body as FormData;
+    expect(body.get('title')).toBe('harbour-note');
+    expect(body.get('confidentiality')).toBe('internal');
+  });
+
+  it('sends the title and confidentiality chosen before the file', async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubApi({
+      '/api/admin/knowledge/items': () => json({ items: [], created: true, item }),
+    });
+    const posts = () =>
+      fetchMock.mock.calls.filter((call) => {
+        const [url, init] = call as unknown as [unknown, RequestInit | undefined];
+        return String(url).includes('/api/admin/knowledge/items') && init?.method === 'POST';
+      });
+    page();
     await user.type(screen.getByLabelText('Title'), 'Client note');
     await user.selectOptions(screen.getByLabelText('Confidentiality'), 'named_client');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.upload(
+      screen.getByLabelText('Upload'),
+      new File(['hello'], 'harbour-note.txt', { type: 'text/plain' }),
+    );
+    expect(await screen.findByText('Uploaded')).toBeInTheDocument();
     expect(posts()).toHaveLength(1);
     const body = (posts()[0] as unknown as [unknown, RequestInit])[1].body as FormData;
     expect(body.get('title')).toBe('Client note');
@@ -190,7 +206,6 @@ describe('knowledge page states', () => {
     page();
     await user.type(screen.getByLabelText('Paste'), 'Northwind keeps the regional proposal');
     await user.click(screen.getByRole('button', { name: 'Add' }));
-    await user.click(await screen.findByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Uploaded')).toBeInTheDocument();
     expect(screen.getByText('pasted.txt')).toBeInTheDocument();
   });

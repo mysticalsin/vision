@@ -43,5 +43,5 @@ Realist: Agreed. No new audience rule and no migration.
 ## CONSENSUS: AGREED
 
 - No knowledge item and no `knowledge/local/` object until the request sends a title and a confidentiality.
-- The page keeps the file on the card until Save. The title fills from the filename when the field is empty.
+- A plain file is sent when it is prepared, so the card says Uploaded. Holding it at Ready failed `e2e/knowledge.spec.ts` ('picker, paste, drop and a rejected file') on Chromium and WebKit. The title fills from the filename when the field is empty, and that title is what is sent.
 - Labels, strictest first: Internal: only you and admins. Named client: anyone with Knowledge. External: anyone with Knowledge.

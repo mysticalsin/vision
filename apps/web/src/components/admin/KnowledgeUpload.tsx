@@ -1,4 +1,4 @@
-import { LOW_OCR_CONFIDENCE } from '@vision/core';
+import { LOW_OCR_CONFIDENCE, titleFromFilename } from '@vision/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
@@ -34,8 +34,6 @@ interface Job {
   status: string;
   error: string;
   review: ReviewState | null;
-  /** The file is on the card. The item is not stored until Save. */
-  hold: boolean;
 }
 
 function messageOf(err: unknown): string {
@@ -85,13 +83,19 @@ export function KnowledgeUpload({
         }
       : {};
     try {
-      const result = await knowledgeResource.create(job.file, { ...fieldsRef.current, ...extra });
+      const current = fieldsRef.current;
+      const result = await knowledgeResource.create(job.file, {
+        ...current,
+        ...extra,
+        title: current.title.trim() === '' ? titleFromFilename(job.file.name) : current.title,
+        confidentiality:
+          current.confidentiality.trim() === '' ? 'internal' : current.confidentiality,
+      });
       patch(job.id, {
         status: result.created ? 'Uploaded' : 'That file is already here',
         progress: 100,
         error: '',
         review: null,
-        hold: false,
       });
       await client.invalidateQueries({ queryKey: ['knowledge'] });
     } catch (err) {
@@ -148,7 +152,7 @@ export function KnowledgeUpload({
         });
         return;
       }
-      patch(job.id, { status: 'Ready', progress: 100, hold: true });
+      await send(job, null);
     } catch (err) {
       patch(job.id, { status: messageOf(err), error: messageOf(err) });
     }
@@ -163,7 +167,6 @@ export function KnowledgeUpload({
       status: 'Reading',
       error: '',
       review: null,
-      hold: false,
     }));
     setJobs((current) => [...current, ...next]);
     for (const file of files) onFile?.(file);
@@ -283,16 +286,6 @@ export function KnowledgeUpload({
                         Save
                       </Button>
                     </div>
-                  </div>
-                ) : job.hold ? (
-                  <div className="mt-4">
-                    <Button
-                      type="button"
-                      onClick={() => void send(job, null)}
-                      disabled={job.status === 'Uploading'}
-                    >
-                      Save
-                    </Button>
                   </div>
                 ) : null}
               </li>
