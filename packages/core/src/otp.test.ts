@@ -24,6 +24,9 @@ class MemoryOtpStore implements OtpStore {
     }
     return Promise.resolve();
   }
+  replaceActive(scope: OtpScope, challenge: OtpChallenge) {
+    return this.invalidateActive(scope, challenge.createdAt).then(() => this.create(challenge));
+  }
   findLatestActive(scope: OtpScope) {
     const open = this.rows.filter((r) => inScope(r, scope) && r.consumedAt === null);
     const latest = open.sort((a, b) => b.createdAt - a.createdAt).at(0);
@@ -37,7 +40,7 @@ class MemoryOtpStore implements OtpStore {
   }
   consume(id: string, at: number) {
     const row = this.rows.find((r) => r.id === id);
-    if (!row || row.consumedAt !== null) return Promise.resolve(false);
+    if (!row || row.consumedAt !== null || row.expiresAt <= at) return Promise.resolve(false);
     row.consumedAt = at;
     return Promise.resolve(true);
   }
@@ -89,7 +92,9 @@ describe('otp expiry and overlapped issue', () => {
               row.shareId === scope.shareId &&
               row.consumedAt === null,
           );
-          const latest = open.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))[0];
+          const latest = open.sort(
+            (a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1),
+          )[0];
           return Promise.resolve(latest ? { ...latest } : null);
         },
         incrementAttempts(id) {
@@ -100,9 +105,23 @@ describe('otp expiry and overlapped issue', () => {
         },
         consume(id, at) {
           const row = rows.find((item) => item.id === id);
-          if (!row || row.consumedAt !== null) return Promise.resolve(false);
+          if (!row || row.consumedAt !== null || row.expiresAt <= at) return Promise.resolve(false);
           row.consumedAt = at;
           return Promise.resolve(true);
+        },
+        replaceActive(scope, challenge) {
+          for (const row of rows) {
+            if (
+              row.purpose === scope.purpose &&
+              row.email === scope.email &&
+              row.shareId === scope.shareId &&
+              row.consumedAt === null
+            ) {
+              row.consumedAt = challenge.createdAt;
+            }
+          }
+          rows.push({ ...challenge });
+          return Promise.resolve();
         },
       },
     };

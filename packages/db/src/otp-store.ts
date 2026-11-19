@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import type { OtpChallenge, OtpScope, OtpStore } from '@vision/core';
 import type { Db } from './client.js';
 import { otpChallenges } from './schema.js';
@@ -35,6 +35,16 @@ export function createOtpStore(db: Db): OtpStore {
         .where(and(inScope(scope), isNull(otpChallenges.consumedAt)));
     },
 
+    async replaceActive(scope, challenge) {
+      await db.batch([
+        db
+          .update(otpChallenges)
+          .set({ consumedAt: challenge.createdAt })
+          .where(and(inScope(scope), isNull(otpChallenges.consumedAt))),
+        db.insert(otpChallenges).values(challenge),
+      ]);
+    },
+
     async findLatestActive(scope) {
       const [row] = await db
         .select()
@@ -59,7 +69,13 @@ export function createOtpStore(db: Db): OtpStore {
       const rows = await db
         .update(otpChallenges)
         .set({ consumedAt: at })
-        .where(and(eq(otpChallenges.id, id), isNull(otpChallenges.consumedAt)))
+        .where(
+          and(
+            eq(otpChallenges.id, id),
+            isNull(otpChallenges.consumedAt),
+            gt(otpChallenges.expiresAt, at),
+          ),
+        )
         .returning({ id: otpChallenges.id });
       return rows.length === 1;
     },
