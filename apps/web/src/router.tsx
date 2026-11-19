@@ -145,21 +145,13 @@ export const createRoutes = (client: QueryClient): RouteObject[] => [
               return { Component: (await import('@/routes/bids')).default };
             },
           },
-          {
-            path: 'knowledge',
-            element: <RequireSection section="knowledge" />,
-            errorElement: <RouteError />,
-            children: [
-              {
-                index: true,
-                lazy: () => loadDefault(() => import('@/routes/admin/knowledge')),
-              },
-              {
-                path: ':id',
-                lazy: () => loadDefault(() => import('@/routes/admin/knowledge-item')),
-              },
-            ],
-          },
+          gatedStaff(client, 'knowledge', 'knowledge', () => import('@/routes/admin/knowledge')),
+          gatedStaff(
+            client,
+            'knowledge/:id',
+            'knowledge',
+            () => import('@/routes/admin/knowledge-item'),
+          ),
           {
             path: 'admin',
             children: [

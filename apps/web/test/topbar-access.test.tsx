@@ -12,7 +12,7 @@ const BID = [
   'bid.drafting',
   'bid.reviews',
   'winloss',
-  'knowledge.read',
+  'knowledge',
 ] as const;
 
 describe('top bar', () => {
@@ -29,6 +29,24 @@ describe('top bar', () => {
     );
     renderRoutes(createRoutes, ['/']);
     expect(await screen.findByRole('heading', { name: 'Bid Pipeline' })).toBeInTheDocument();
+    expect(screen.queryByRole('searchbox', { name: 'Search the library' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Search' })).not.toBeInTheDocument();
+  });
+
+  it('hides library search from someone who only holds Knowledge', async () => {
+    stubApi(
+      signedInAs({
+        id: '01A',
+        email: 'mia@mantu.com',
+        name: 'Mia',
+        role: 'member',
+        sections: ['knowledge'],
+        roles: [{ id: 'role_director', name: 'Director' }],
+      }),
+    );
+    renderRoutes(createRoutes, ['/knowledge']);
+    expect(await screen.findByRole('heading', { name: 'Knowledge' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Search')).toBeInTheDocument();
     expect(screen.queryByRole('searchbox', { name: 'Search the library' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Search' })).not.toBeInTheDocument();
   });

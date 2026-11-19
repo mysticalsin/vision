@@ -18,6 +18,8 @@ const GATED = [
   `/screenings/${VIDEO}`,
 ] as const;
 
+const KNOWLEDGE = ['/knowledge', `/knowledge/${VIDEO}`] as const;
+
 const BID_ROLES = SEEDED_ROLES.filter((role) => !role.sections.includes('videos'));
 
 function signIn(sections: readonly string[]) {
@@ -87,6 +89,28 @@ describe('section gates', () => {
     expect(await screen.findByRole('heading', { name: 'Search' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Page not found' })).not.toBeInTheDocument();
     view.unmount();
+  });
+
+  it('opens Knowledge only for the section, and hides it from the other roles', async () => {
+    for (const role of SEEDED_ROLES) {
+      for (const path of KNOWLEDGE) {
+        const view = await open(role.sections, path);
+        if (role.sections.includes('knowledge')) {
+          expect(
+            await screen.findByRole('heading', { name: 'Knowledge' }),
+            path,
+          ).toBeInTheDocument();
+          expect(screen.queryByRole('heading', { name: 'Page not found' })).not.toBeInTheDocument();
+        } else {
+          expect(
+            await screen.findByRole('heading', { name: 'Page not found' }),
+            path,
+          ).toBeInTheDocument();
+          expect(screen.queryByLabelText('Search')).not.toBeInTheDocument();
+        }
+        view.unmount();
+      }
+    }
   });
 
   it('splits videos and shares, so one section does not open the other', async () => {

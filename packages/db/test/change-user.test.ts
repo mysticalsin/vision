@@ -108,7 +108,11 @@ describe('changeUser', () => {
     expect(await audits(plain.id)).toBe(2);
   });
 
-  it('keeps bid roles on the round trip and does not add Manager', async () => {
+  it.each([
+    ['Bid manager', ROLE_IDS.bidManager],
+    ['Bid contributor', ROLE_IDS.bidContributor],
+    ['Director', ROLE_IDS.director],
+  ])('keeps %s, including Knowledge, and does not add Manager', async (_name, roleId) => {
     const actor = await users.create(db, {
       email: 'ada@mantu.com',
       role: 'admin',
@@ -121,14 +125,15 @@ describe('changeUser', () => {
     });
     await env.DB.prepare('DELETE FROM user_roles WHERE user_id = ?').bind(bidder.id).run();
     await env.DB.prepare('INSERT INTO user_roles (user_id, role_id, granted_at) VALUES (?, ?, ?)')
-      .bind(bidder.id, ROLE_IDS.bidManager, NOW)
+      .bind(bidder.id, roleId, NOW)
       .run();
 
     await roundTrip(bidder, actor.id);
 
-    expect(await access.roleIdsForUser(db, bidder.id)).toEqual([ROLE_IDS.bidManager]);
+    expect(await access.roleIdsForUser(db, bidder.id)).toEqual([roleId]);
     const sections = await access.sectionsForUser(db, bidder.id);
     expect(sections).toContain('bid');
+    expect(sections).toContain('knowledge');
     expect(sections).not.toContain('videos');
     expect(sections).not.toContain('shares');
     expect(await audits(bidder.id)).toBe(2);

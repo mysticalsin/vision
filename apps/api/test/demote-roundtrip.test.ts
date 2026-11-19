@@ -75,24 +75,32 @@ describe('legacy role round trips', () => {
     expect(await roleChanges(plain.user.id)).toBe(2);
   });
 
-  it('keeps a bid manager on bid roles and does not add Library or Screenings', async () => {
-    const deps = testDeps();
-    const app = testApp(deps);
-    const admin = await signedIn(deps, 'admin');
-    const bidder = await signedIn(deps, 'member');
-    await env.DB.prepare('DELETE FROM user_roles WHERE user_id = ?').bind(bidder.user.id).run();
-    await env.DB.prepare('INSERT INTO user_roles (user_id, role_id, granted_at) VALUES (?, ?, ?)')
-      .bind(bidder.user.id, ROLE_IDS.bidManager, START)
-      .run();
+  it.each([
+    ['Bid manager', ROLE_IDS.bidManager],
+    ['Bid contributor', ROLE_IDS.bidContributor],
+    ['Director', ROLE_IDS.director],
+  ])(
+    'keeps %s, including Knowledge, and does not add Library or Screenings',
+    async (_name, roleId) => {
+      const deps = testDeps();
+      const app = testApp(deps);
+      const admin = await signedIn(deps, 'admin');
+      const bidder = await signedIn(deps, 'member');
+      await env.DB.prepare('DELETE FROM user_roles WHERE user_id = ?').bind(bidder.user.id).run();
+      await env.DB.prepare('INSERT INTO user_roles (user_id, role_id, granted_at) VALUES (?, ?, ?)')
+        .bind(bidder.user.id, roleId, START)
+        .run();
 
-    expect((await patchRole(app, admin.cookie, bidder.user.id, 'admin')).status).toBe(200);
-    expect((await patchRole(app, admin.cookie, bidder.user.id, 'member')).status).toBe(200);
+      expect((await patchRole(app, admin.cookie, bidder.user.id, 'admin')).status).toBe(200);
+      expect((await patchRole(app, admin.cookie, bidder.user.id, 'member')).status).toBe(200);
 
-    expect(await roleIdsOf(bidder.user.id)).toEqual([ROLE_IDS.bidManager]);
-    const sections = await sectionsOf(bidder.user.id);
-    expect(sections).toContain('bid');
-    expect(sections).not.toContain('videos');
-    expect(sections).not.toContain('shares');
-    expect(await roleChanges(bidder.user.id)).toBe(2);
-  });
+      expect(await roleIdsOf(bidder.user.id)).toEqual([roleId]);
+      const sections = await sectionsOf(bidder.user.id);
+      expect(sections).toContain('bid');
+      expect(sections).toContain('knowledge');
+      expect(sections).not.toContain('videos');
+      expect(sections).not.toContain('shares');
+      expect(await roleChanges(bidder.user.id)).toBe(2);
+    },
+  );
 });
