@@ -111,6 +111,7 @@ describe('knowledge page states', () => {
     });
     page();
     await user.upload(screen.getByLabelText('Upload'), file);
+    await user.click(await screen.findByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Uploaded')).toBeInTheDocument();
     cleanup();
 
@@ -119,6 +120,7 @@ describe('knowledge page states', () => {
     });
     page();
     await user.upload(screen.getByLabelText('Upload'), file);
+    await user.click(await screen.findByRole('button', { name: 'Save' }));
     expect(await screen.findByText('That file is already here')).toBeInTheDocument();
     cleanup();
 
@@ -130,6 +132,7 @@ describe('knowledge page states', () => {
     );
     page();
     await user.upload(screen.getByLabelText('Upload'), file);
+    await user.click(await screen.findByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Could not upload')).toBeInTheDocument();
   });
 
@@ -141,6 +144,7 @@ describe('knowledge page states', () => {
     page();
     await user.type(screen.getByLabelText('Paste'), 'Northwind keeps the regional proposal');
     await user.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(await screen.findByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Uploaded')).toBeInTheDocument();
     expect(screen.getByText('pasted.txt')).toBeInTheDocument();
   });
@@ -168,9 +172,9 @@ describe('knowledge page states', () => {
     });
     page();
     const select = await screen.findByLabelText('Confidentiality');
-    expect(Array.from((select as HTMLSelectElement).options).map((option) => option.value)).toContain(
-      'confidential',
-    );
+    expect(
+      Array.from((select as HTMLSelectElement).options).map((option) => option.value),
+    ).toContain('confidential');
   });
 
   it('stages a picked file until Save, then stores the title and confidentiality chosen after', async () => {

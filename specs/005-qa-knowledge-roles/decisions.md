@@ -32,6 +32,16 @@ Agreed if the migration test proves an external item is still listed after the r
 
 The scope test already lists an external item and will run on the migrated schema. The title save sends the role ids currently held, so a title-only edit replaces those roles with the same ids. An unknown role id still returns `unknown_role` and writes neither the title nor the roles.
 
+## K3
+
+Picking a file was writing the item with the form as it stood. The title and confidentiality chosen afterwards were ignored.
+
+A picked file stays on the card, including an OCR review, until Save. The title fills from the filename when the field is empty, and a title already typed stays. Save sends the form as it is then. The draft from K1 is still the reading, not the item.
+
+The audience rule is unchanged, so this is not a new permissions debate. The options are ordered from the narrowest audience to the widest, and each label says who can see it: confidential and internal are only you and Admin; named client and external are shared in Knowledge.
+
+plan debate skipped: not high-risk (no new access rule, no migration).
+
 ## CONSENSUS: AGREED
 
 - `confidential` joins the existing confidentiality values and the existing owner-or-admin rule.

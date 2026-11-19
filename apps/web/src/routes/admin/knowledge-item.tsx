@@ -1,4 +1,4 @@
-import { CONFIDENTIALITY, LOW_OCR_CONFIDENCE } from '@vision/core';
+import { CONFIDENTIALITY, CONFIDENTIALITY_LABEL, LOW_OCR_CONFIDENCE } from '@vision/core';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
@@ -121,7 +121,7 @@ export default function KnowledgeItemPage() {
               >
                 {CONFIDENTIALITY.map((option) => (
                   <option key={option} value={option}>
-                    {option.replaceAll('_', ' ')}
+                    {CONFIDENTIALITY_LABEL[option]}
                   </option>
                 ))}
               </select>

@@ -40,6 +40,8 @@ interface Job {
   error: string;
   review: ReviewState | null;
   draftId: string | null;
+  /** The file is on the card. The item is not stored until Save. */
+  hold: boolean;
 }
 
 function reviewFromDraft(draft: KnowledgeDraft): ReviewState {
@@ -70,7 +72,13 @@ function lowPages(review: ReviewState): number[] {
 }
 
 /** One drop zone, a file picker, and a paste box. Each file shows its own progress. */
-export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
+export function KnowledgeUpload({
+  fields,
+  onFile,
+}: {
+  fields: KnowledgeUploadFields;
+  onFile?: (file: File) => void;
+}) {
   const client = useQueryClient();
   const fieldsRef = useRef(fields);
   fieldsRef.current = fields;
@@ -98,6 +106,7 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
               error: '',
               review: reviewFromDraft(draft),
               draftId: draft.id,
+              hold: true,
             }));
           return [...restored, ...current];
         });
@@ -157,6 +166,7 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
         progress: 100,
         error: '',
         review: null,
+        hold: false,
       });
       await client.invalidateQueries({ queryKey: ['knowledge'] });
     } catch (err) {
@@ -268,7 +278,7 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
         });
         return;
       }
-      await send(job, null);
+      patch(job.id, { status: 'Ready', progress: 100, hold: true });
     } catch (err) {
       patch(job.id, { status: messageOf(err), error: messageOf(err) });
     }
@@ -284,8 +294,10 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
       error: '',
       review: null,
       draftId: null,
+      hold: false,
     }));
     setJobs((current) => [...current, ...next]);
+    for (const file of files) onFile?.(file);
     for (const job of next) void run(job);
   };
 
@@ -412,6 +424,16 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
                         Save
                       </Button>
                     </div>
+                  </div>
+                ) : job.hold ? (
+                  <div className="mt-4">
+                    <Button
+                      type="button"
+                      onClick={() => void send(job, null)}
+                      disabled={job.status === 'Uploading'}
+                    >
+                      Save
+                    </Button>
                   </div>
                 ) : null}
               </li>

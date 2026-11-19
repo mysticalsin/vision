@@ -1,4 +1,11 @@
-import { CONFIDENTIALITY, DATA_SOURCES, KNOWLEDGE_KINDS } from '@vision/core';
+import {
+  CONFIDENTIALITY,
+  CONFIDENTIALITY_LABEL,
+  DATA_SOURCES,
+  KNOWLEDGE_KINDS,
+  titleFromFilename,
+  type Confidentiality,
+} from '@vision/core';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { KnowledgeText } from '@/components/admin/KnowledgeText';
@@ -22,6 +29,7 @@ function SelectField({
   options,
   onChange,
   blank = false,
+  labelFor,
 }: {
   id: string;
   label: string;
@@ -29,6 +37,7 @@ function SelectField({
   options: readonly string[];
   onChange: (value: string) => void;
   blank?: boolean;
+  labelFor?: (option: string) => string;
 }) {
   return (
     <div className="min-w-0">
@@ -42,7 +51,7 @@ function SelectField({
         {blank ? <option value="">Any</option> : null}
         {options.map((option) => (
           <option key={option} value={option}>
-            {words(option)}
+            {(labelFor ?? words)(option)}
           </option>
         ))}
       </select>
@@ -93,7 +102,16 @@ export default function KnowledgePage() {
     <>
       <PageHeader title="Knowledge" />
       <div data-testid="knowledge-page" className="grid min-w-0 max-w-3xl gap-8">
-        <KnowledgeUpload fields={fields} />
+        <KnowledgeUpload
+          fields={fields}
+          onFile={(file) => {
+            setFields((current) =>
+              current.title.trim() === ''
+                ? { ...current, title: titleFromFilename(file.name) }
+                : current,
+            );
+          }}
+        />
         <div className="grid min-w-0 gap-4 sm:grid-cols-2">
           <div className="min-w-0 sm:col-span-2">
             <Label htmlFor="knowledge-title">Title</Label>
@@ -123,6 +141,7 @@ export default function KnowledgePage() {
             value={fields.confidentiality}
             options={CONFIDENTIALITY}
             onChange={set('confidentiality')}
+            labelFor={(option) => CONFIDENTIALITY_LABEL[option as Confidentiality]}
           />
           <div className="min-w-0">
             <Label htmlFor="knowledge-region">Region</Label>
