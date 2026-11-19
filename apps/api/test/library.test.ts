@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAi, MemorySearchIndex } from '@vision/cf';
-import { newId, posterKey, signGrant, verifyGrant, type Ai } from '@vision/core';
+import { newId, posterKey, ROLE_IDS, signGrant, verifyGrant, type Ai } from '@vision/core';
 import { createDb, schema, users, videos } from '@vision/db';
 import { call, ORIGIN, signedIn, testApp, testDeps } from './helpers.js';
 
@@ -28,6 +28,7 @@ beforeEach(async () => {
       'video_analysis',
       'source_files',
       'uploads',
+      'video_rights',
       'video_versions',
       'videos',
       'customers',
@@ -372,6 +373,99 @@ describe('GET /api/library', () => {
     expect(new Set(seen).size).toBe(5);
     expect(seen).toHaveLength(5);
     expect([...seen].sort()).toEqual(created.map((c) => c.videoId).sort());
+  });
+
+  it('access default: an internal audience video is listed for a signed-in member', async () => {
+    const ctx = await setup();
+    const memberRoles = await env.DB.prepare(
+      `SELECT role_id FROM user_roles WHERE user_id = ? ORDER BY role_id`,
+    )
+      .bind(ctx.member.user.id)
+      .all<{ role_id: string }>();
+    expect(ctx.member.user.role).toBe('member');
+    expect(memberRoles.results.map((row) => row.role_id)).toEqual([ROLE_IDS.manager]);
+
+    const video = await seedVideo(ctx, {
+      title: 'Quarterly briefing',
+      ownerId: ctx.admin.user.id,
+    });
+    expect(ctx.member.user.id).not.toBe(ctx.admin.user.id);
+    // `internal` is the rights audience field. The library query does not read it.
+    await env.DB.prepare(
+      `INSERT INTO video_rights (video_id, status, audience, channels, updated_at)
+       VALUES (?, 'cleared', 'internal', '[]', ?)`,
+    )
+      .bind(video.videoId, START)
+      .run();
+    expect(
+      (
+        await env.DB.prepare(`SELECT audience FROM video_rights WHERE video_id = ?`)
+          .bind(video.videoId)
+          .first<{ audience: string }>()
+      )?.audience,
+    ).toBe('internal');
+
+    const res = await get(ctx, '/api/library');
+    expect(res.status).toBe(200);
+    expect(ids((await json(res)).items)).toContain(video.videoId);
+  });
+
+  it('access default: an unreviewed internal video is listed for a Manager', async () => {
+    const ctx = await setup();
+    const memberRoles = await env.DB.prepare(
+      `SELECT role_id FROM user_roles WHERE user_id = ? ORDER BY role_id`,
+    )
+      .bind(ctx.member.user.id)
+      .all<{ role_id: string }>();
+    expect(ctx.member.user.role).toBe('member');
+    expect(memberRoles.results.map((row) => row.role_id)).toEqual([ROLE_IDS.manager]);
+
+    const video = await seedVideo(ctx, {
+      title: 'Unreviewed briefing',
+      ownerId: ctx.admin.user.id,
+    });
+    expect(ctx.member.user.id).not.toBe(ctx.admin.user.id);
+    await env.DB.prepare(
+      `INSERT INTO video_rights (video_id, status, audience, channels, updated_at)
+       VALUES (?, 'unreviewed', 'internal', '[]', ?)`,
+    )
+      .bind(video.videoId, START)
+      .run();
+    expect(
+      await env.DB.prepare(`SELECT status, audience FROM video_rights WHERE video_id = ?`)
+        .bind(video.videoId)
+        .first<{ status: string; audience: string }>(),
+    ).toEqual({ status: 'unreviewed', audience: 'internal' });
+
+    const res = await get(ctx, '/api/library', ctx.member);
+    expect(res.status).toBe(200);
+    expect(ids((await json(res)).items)).toContain(video.videoId);
+  });
+
+  it('access default: a published video with no rights row is listed for a Manager', async () => {
+    const ctx = await setup();
+    const memberRoles = await env.DB.prepare(
+      `SELECT role_id FROM user_roles WHERE user_id = ? ORDER BY role_id`,
+    )
+      .bind(ctx.member.user.id)
+      .all<{ role_id: string }>();
+    expect(ctx.member.user.role).toBe('member');
+    expect(memberRoles.results.map((row) => row.role_id)).toEqual([ROLE_IDS.manager]);
+
+    const video = await seedVideo(ctx, {
+      title: 'Published with no rights',
+      ownerId: ctx.admin.user.id,
+    });
+    expect(ctx.member.user.id).not.toBe(ctx.admin.user.id);
+    expect(
+      await env.DB.prepare(`SELECT video_id FROM video_rights WHERE video_id = ?`)
+        .bind(video.videoId)
+        .first(),
+    ).toBeNull();
+
+    const res = await get(ctx, '/api/library', ctx.member);
+    expect(res.status).toBe(200);
+    expect(ids((await json(res)).items)).toContain(video.videoId);
   });
 });
 

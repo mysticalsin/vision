@@ -57,6 +57,14 @@ A number, a name, a retention period, or a permission the owner has not set stay
 - Personal data at rest stays in the EU jurisdiction already used for D1 and R2. Workers AI remains the documented demo exception and is not part of this feature.
 - Outbound calls to MCP servers are HTTPS, allowlisted, and absent from automated tests.
 
+## Access defaults
+
+Tony, 2026-11-19, verbatim: "Keep today's Manager default for new users" and "Internal-only videos are visible to every signed-in member". Both are the rule. There is no viewer role.
+
+A new staff user who is not the bootstrap admin gets the Manager role. `apps/api/src/routes/auth.ts` sends `member`. `packages/db/src/repos/users.ts` maps that to `ROLE_IDS.manager`.
+
+A video whose audience is internal is visible in the Library to every signed-in member. On a video, internal is the field `video_rights.audience` with value `internal`. The Library listing has no audience filter.
+
 ## Delivery
 
 - Gates before a behaviour change is called done: `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test`. UI behaviour also needs an end-to-end check. This spec-only change runs the four commands and does not change product behaviour.
@@ -71,10 +79,12 @@ Buyer questions, calculator entries, calculator-open marks, and champion-brief t
 
 The code is the authority for behaviour that already shipped. A spec that describes that behaviour quotes it. It does not replace it with a rule the tests do not enforce.
 
-**Version**: 1.0.3 | **Ratified**: 2026-11-18 | **Last Amended**: 2026-11-19
+**Version**: 1.0.4 | **Ratified**: 2026-11-18 | **Last Amended**: 2026-11-19
 
 ## Sync Impact Report
 
 Spec Kit v1.4.0 was not previously installed in this repository. This run created `.specify/memory/constitution.md` (same text as this file) and `.specify/feature.json`. It did not add command templates, scripts, or agent hooks. No product template was rewritten.
 
 2026-11-19: Amended for Bid Pipeline. Principles X and XI record deterministic handling before a model, and the rule against inventing an unset fact. The file already held the quality, testing, simplicity, and security rules. The specify CLI was not added.
+
+2026-11-19: Amended to record the access defaults Tony set the same day. A new non-bootstrap staff user is a Manager, and a video with audience `internal` stays in the Library for every signed-in member. Docs and tests only. No product behaviour change.
