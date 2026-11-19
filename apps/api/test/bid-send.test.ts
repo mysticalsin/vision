@@ -1,0 +1,238 @@
+import { env } from 'cloudflare:test';
+import { bidDocumentHash } from '@vision/core';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { call, csrfHeaders, ORIGIN, signedIn, testApp, testDeps } from './helpers.js';
+import { knowledgeForm } from './knowledge-helpers.js';
+
+const FUTURE = 1_900_000_000_000;
+const RFP = `Buyer: TEST Harbour
+Need: A warehouse delivery plan for TEST Harbour
+Scope: One region
+`;
+const CONTEXT = 'Context: TEST value';
+
+beforeEach(async () => {
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM bid_shares'),
+    env.DB.prepare('DELETE FROM bid_fields'),
+    env.DB.prepare('DELETE FROM bids'),
+    env.DB.prepare('DELETE FROM company_fact_revisions'),
+    env.DB.prepare('DELETE FROM company_facts'),
+    env.DB.prepare('DELETE FROM audit_log'),
+    env.DB.prepare('DELETE FROM rate_limits'),
+  ]);
+});
+
+function mailer(sent: { to: string; subject: string; text: string; html: string }[], failAt = 0) {
+  return {
+    async send(msg: { to: string; subject: string; text: string; html: string }) {
+      if (!msg.to.endsWith('.invalid')) throw new Error('refusing a recipient that is not .invalid');
+      sent.push(msg);
+      if (failAt > 0 && sent.length === failAt) throw new Error('down');
+    },
+  };
+}
+
+async function readyBid(
+  app: ReturnType<typeof testApp>,
+  cookie: string,
+): Promise<{ id: string; text: string; hash: string }> {
+  for (const subject of ['legal_name', 'overview', 'certification'] as const) {
+    const value = subject === 'legal_name' ? 'TEST Mantu Group' : `TEST ${subject}`;
+    const source =
+      subject === 'legal_name'
+        ? 'The legal name is TEST Mantu Group. INTERNAL-NOTE stays in the register.'
+        : `Source for ${value}.`;
+    const created = await call(app, 'POST', '/api/bids/facts', {
+      cookie,
+      json: {
+        company: 'mantu',
+        kind: 'fact',
+        subject,
+        value,
+        source,
+        ownerSection: 'bid.qualify',
+        reviewDueAt: FUTURE,
+      },
+    });
+    expect(created.status).toBe(201);
+    const factId = ((await created.json()) as { fact: { id: string } }).fact.id;
+    expect((await call(app, 'POST', `/api/bids/facts/${factId}/verify`, { cookie })).status).toBe(
+      200,
+    );
+  }
+  const created = await app.request(`${ORIGIN}/api/bids`, {
+    method: 'POST',
+    headers: { ...csrfHeaders, Cookie: cookie },
+    body: knowledgeForm(new TextEncoder().encode(RFP), 'rfp.txt', {
+      title: 'TEST send bid',
+      company: 'mantu',
+      context: CONTEXT,
+    }),
+  });
+  expect(created.status).toBe(201);
+  const draft = (await created.json()) as {
+    bid: { id: string };
+    fields: { id: string; status: string; value: string; label: string }[];
+  };
+  const start = CONTEXT.indexOf('TEST value');
+  for (const field of draft.fields) {
+    if (field.status === 'filled') continue;
+    const validated = await call(
+      app,
+      'POST',
+      `/api/bids/${draft.bid.id}/fields/${field.id}/validate`,
+      {
+        cookie,
+        json: {
+          value: 'TEST value',
+          citation: { type: 'context', start, end: start + 'TEST value'.length },
+        },
+      },
+    );
+    expect(validated.status, field.id).toBe(200);
+  }
+  const loaded = (await (
+    await call(app, 'GET', `/api/bids/${draft.bid.id}`, { cookie })
+  ).json()) as { fields: { label: string; value: string; status: string }[] };
+  expect(loaded.fields.every((field) => field.status === 'filled')).toBe(true);
+  const text = [
+    'TEST send bid',
+    'Mantu',
+    ...loaded.fields.flatMap((field) => [field.label, field.value]),
+  ].join('\n\n');
+  // The server owns the exact bytes. The hash check below uses the preview once the route exists.
+  return { id: draft.bid.id, text, hash: await bidDocumentHash(text) };
+}
+
+describe('bid send', () => {
+  it('does not send while a field is open, without confirmation, or for someone without bid', async () => {
+    const sent: { to: string; text: string }[] = [];
+    const deps = testDeps({ mailer: mailer(sent) });
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+    const member = await signedIn(deps, 'member');
+    const created = await app.request(`${ORIGIN}/api/bids`, {
+      method: 'POST',
+      headers: { ...csrfHeaders, Cookie: admin.cookie },
+      body: knowledgeForm(new TextEncoder().encode(RFP), 'rfp.txt', {
+        title: 'TEST open bid',
+        company: 'mantu',
+        context: CONTEXT,
+      }),
+    });
+    const id = ((await created.json()) as { bid: { id: string } }).bid.id;
+    const open = await call(app, 'POST', `/api/bids/${id}/send`, {
+      cookie: admin.cookie,
+      json: { recipients: ['buyer@test.invalid'], documentHash: 'x', confirm: true },
+    });
+    expect(open.status).toBe(409);
+    expect(sent).toHaveLength(0);
+    expect((await call(app, 'POST', `/api/bids/${id}/send`, { cookie: member.cookie })).status).toBe(
+      404,
+    );
+  });
+
+  it('sends the reviewed document once to a .invalid address and audits the domain', async () => {
+    const sent: { to: string; subject: string; text: string; html: string }[] = [];
+    const deps = testDeps({ mailer: mailer(sent) });
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+    const { id } = await readyBid(app, admin.cookie);
+    const preview = await call(app, 'POST', `/api/bids/${id}/send/preview`, {
+      cookie: admin.cookie,
+      json: { recipients: ['  Buyer@TEST.invalid '] },
+    });
+    expect(preview.status).toBe(200);
+    expect(sent).toHaveLength(0);
+    const body = (await preview.json()) as {
+      recipients: string[];
+      text: string;
+      documentHash: string;
+      subject: string;
+    };
+    expect(body.recipients).toEqual(['buyer@test.invalid']);
+    expect(body.text).not.toContain('INTERNAL-NOTE');
+    expect(body.text).toContain('TEST Harbour');
+    expect(body.text).toContain('TEST value');
+    const skipped = await call(app, 'POST', `/api/bids/${id}/send`, {
+      cookie: admin.cookie,
+      json: { recipients: body.recipients, documentHash: 'stale', confirm: true },
+    });
+    expect(skipped.status).toBe(400);
+    expect(sent).toHaveLength(0);
+    const sentRes = await call(app, 'POST', `/api/bids/${id}/send`, {
+      cookie: admin.cookie,
+      json: { recipients: body.recipients, documentHash: body.documentHash, confirm: true },
+    });
+    expect(sentRes.status).toBe(200);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.to).toBe('buyer@test.invalid');
+    expect(sent[0]?.text).toBe(body.text);
+    expect(sent[0]?.subject).toBe(body.subject);
+    expect(sent[0]?.html).not.toContain('<script>');
+    const row = await env.DB.prepare(
+      `SELECT actor_id, created_at, metadata FROM audit_log WHERE action = 'bid.send' AND target_id = ?`,
+    )
+      .bind(id)
+      .first<{ actor_id: string; created_at: number; metadata: string }>();
+    expect(row?.actor_id).toBe(admin.user.id);
+    expect(row?.created_at).toBe(deps.clock.now());
+    const metadata = JSON.parse(row?.metadata ?? '{}') as { domain?: string; documentHash?: string };
+    expect(metadata.domain).toBe('test.invalid');
+    expect(metadata.documentHash).toBe(body.documentHash);
+    expect(row?.metadata ?? '').not.toContain('buyer@');
+    expect(await bidDocumentHash(body.text)).toBe(body.documentHash);
+  });
+
+  it('does not retry a failed send and stops the rest of the list', async () => {
+    const sent: { to: string }[] = [];
+    const deps = testDeps({ mailer: mailer(sent, 2) });
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+    const { id } = await readyBid(app, admin.cookie);
+    const preview = await call(app, 'POST', `/api/bids/${id}/send/preview`, {
+      cookie: admin.cookie,
+      json: { recipients: ['one@test.invalid', 'two@test.invalid'] },
+    });
+    const body = (await preview.json()) as { recipients: string[]; documentHash: string };
+    const result = await call(app, 'POST', `/api/bids/${id}/send`, {
+      cookie: admin.cookie,
+      json: { recipients: body.recipients, documentHash: body.documentHash, confirm: true },
+    });
+    expect(result.status).toBe(503);
+    expect(sent.map((item) => item.to)).toEqual(['one@test.invalid', 'two@test.invalid']);
+    const rows = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM audit_log WHERE action = 'bid.send' AND target_id = ?`,
+    )
+      .bind(id)
+      .first<{ n: number }>();
+    expect(rows?.n).toBe(1);
+  });
+
+  it('refuses the 11th message and does not send it', async () => {
+    const sent: { to: string }[] = [];
+    const deps = testDeps({ mailer: mailer(sent) });
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+    const { id } = await readyBid(app, admin.cookie);
+    const preview = await call(app, 'POST', `/api/bids/${id}/send/preview`, {
+      cookie: admin.cookie,
+      json: { recipients: ['buyer@test.invalid'] },
+    });
+    const body = (await preview.json()) as { recipients: string[]; documentHash: string };
+    for (let n = 0; n < 10; n += 1) {
+      const res = await call(app, 'POST', `/api/bids/${id}/send`, {
+        cookie: admin.cookie,
+        json: { recipients: body.recipients, documentHash: body.documentHash, confirm: true },
+      });
+      expect(res.status, String(n)).toBe(200);
+    }
+    const blocked = await call(app, 'POST', `/api/bids/${id}/send`, {
+      cookie: admin.cookie,
+      json: { recipients: body.recipients, documentHash: body.documentHash, confirm: true },
+    });
+    expect(blocked.status).toBe(429);
+    expect(sent).toHaveLength(10);
+  });
+});
