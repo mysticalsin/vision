@@ -40,6 +40,12 @@ Pessimist: Agreed.
 
 Realist: Agreed. No new audience rule and no migration.
 
+## Tony's decision
+
+Tony, verbatim: "Wait for Save, with no pre-set confidentiality A".
+
+That settles save-confirm. A picked file is not uploaded until Save. No confidentiality is pre-selected.
+
 ## CONSENSUS: AGREED
 
 - No knowledge item and no `knowledge/local/` object until the request sends a title and a confidentiality.
