@@ -157,9 +157,19 @@ export function authRoutes(deps: AppDeps): Hono<AppEnv> {
     await users.markSignedIn(deps.db, user.id, deps.clock.now());
     await recordSignIn(c, deps, user, 'otp');
     await startSession(c, deps, user.id);
-    const sections = await access.sectionsForUser(deps.db, user.id);
+    const [sections, held] = await Promise.all([
+      access.sectionsForUser(deps.db, user.id),
+      access.rolesForUsers(deps.db, [user.id]),
+    ]);
     return c.json({
-      user: { id: user.id, email: user.email, name: user.name, role: user.role, sections },
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        sections,
+        roles: held.get(user.id) ?? [],
+      },
     });
   });
 

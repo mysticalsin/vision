@@ -25,6 +25,20 @@ import {
 import { errorMessage } from '@/lib/portal';
 import { ApiError } from '@/lib/api';
 
+function fieldIssues(error: unknown): { path: string; message: string }[] {
+  if (!(error instanceof ApiError) || !error.details || typeof error.details !== 'object')
+    return [];
+  const issues = (error.details as { issues?: unknown }).issues;
+  if (!Array.isArray(issues)) return [];
+  return issues.flatMap((issue) => {
+    if (!issue || typeof issue !== 'object') return [];
+    const path = (issue as { path?: unknown }).path;
+    const message = (issue as { message?: unknown }).message;
+    if (typeof path !== 'string' || typeof message !== 'string' || message === '') return [];
+    return [{ path, message }];
+  });
+}
+
 const TABS = [
   { value: 'mapping', label: 'Mapping' },
   { value: 'reviews', label: 'Review queue' },
@@ -87,6 +101,8 @@ function MappingTab() {
   const [entries, setEntries] = useState<MappingEntry[] | null>(null);
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [issues, setIssues] = useState<{ path: string; message: string }[]>([]);
+  const directorIssue = issues.find((issue) => issue.path === 'directorGroup');
   const group = directorGroup ?? mapping.data?.directorGroup ?? '';
   const rows = entries ?? mapping.data?.entries ?? [];
 
@@ -96,6 +112,7 @@ function MappingTab() {
       onSubmit={(event) => {
         event.preventDefault();
         setError(null);
+        setIssues([]);
         save.mutate(
           {
             directorGroup: group,
@@ -107,9 +124,14 @@ function MappingTab() {
               setDirectorGroup(null);
               setEntries(null);
               setReason('');
+              setIssues([]);
               toast.success({ title: `Mapping ${saved.version}` });
             },
-            onError: (err) => setError(errorMessage(err)),
+            onError: (err) => {
+              const found = fieldIssues(err);
+              setIssues(found);
+              setError(found.length > 0 ? null : errorMessage(err));
+            },
           },
         );
       }}
@@ -123,8 +145,14 @@ function MappingTab() {
           value={group}
           onChange={(event) => setDirectorGroup(event.target.value)}
           autoComplete="off"
+          aria-invalid={directorIssue ? true : undefined}
         />
       </label>
+      {directorIssue ? (
+        <p role="alert" className="text-sm text-danger">
+          {directorIssue.message}
+        </p>
+      ) : null}
       <div className="overflow-x-auto rounded-3xl border border-border bg-card">
         <table className="w-full border-collapse text-sm">
           <caption className="sr-only">Region mapping</caption>
@@ -163,12 +191,22 @@ function MappingTab() {
                   <Input
                     aria-label={`Value ${index + 1}`}
                     value={row.value}
+                    aria-invalid={
+                      issues.some((issue) => issue.path === `entries.${index}.value`) || undefined
+                    }
                     onChange={(event) => {
                       const next = [...rows];
                       next[index] = { ...row, value: event.target.value };
                       setEntries(next);
                     }}
                   />
+                  {issues
+                    .filter((issue) => issue.path === `entries.${index}.value`)
+                    .map((issue) => (
+                      <p key={issue.path} role="alert" className="mt-1 text-sm text-danger">
+                        {issue.message}
+                      </p>
+                    ))}
                 </td>
                 <td className="px-4 py-3">
                   <Input

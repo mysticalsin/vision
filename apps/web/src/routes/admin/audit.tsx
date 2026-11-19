@@ -59,7 +59,7 @@ function Entry({ row }: { row: AuditRow }) {
               <span className="sr-only"> of {actionLabel(row.action)}</span>
             </summary>
             {/* React escapes the text: a value that looks like markup is shown as written. */}
-            <pre className="mt-2 max-w-md overflow-x-auto whitespace-pre-wrap break-words rounded-xl bg-muted p-3 font-mono text-xs text-foreground">
+            <pre className="mt-2 max-w-full overflow-x-auto whitespace-pre-wrap break-words rounded-xl bg-muted p-3 font-mono text-xs text-foreground">
               {JSON.stringify(row.metadata, null, 2)}
             </pre>
           </details>
@@ -68,6 +68,48 @@ function Entry({ row }: { row: AuditRow }) {
         )}
       </td>
     </tr>
+  );
+}
+
+function AuditCard({ row }: { row: AuditRow }) {
+  const target = auditTarget(row.targetType, row.targetId, row.metadata);
+  const hasDetails = row.metadata !== null && Object.keys(row.metadata).length > 0;
+  return (
+    <li className="grid min-w-0 gap-1 rounded-3xl border border-border bg-card p-4">
+      <p className="font-medium break-words text-heading">
+        {row.actorName ?? (row.actorType === 'viewer' ? 'A viewer' : 'Vision')}
+      </p>
+      <p className="break-words">{actionLabel(row.action)}</p>
+      <p className="break-all font-mono text-xs text-muted-foreground">{row.action}</p>
+      <p className="text-sm text-muted-foreground">
+        <time dateTime={new Date(row.createdAt).toISOString()}>
+          {formatDateTime(row.createdAt)}
+        </time>
+      </p>
+      <p className="break-words text-sm">
+        {target?.to ? (
+          <Link to={target.to} className="text-link hover:underline">
+            {target.label}
+          </Link>
+        ) : (
+          <span className="text-muted-foreground">{target?.label ?? '–'}</span>
+        )}
+      </p>
+      {hasDetails ? (
+        <details className="group min-w-0">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-sm text-link focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+            <ChevronRight
+              className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none"
+              aria-hidden="true"
+            />
+            Details
+          </summary>
+          <pre className="mt-2 max-w-full overflow-x-auto whitespace-pre-wrap break-words rounded-xl bg-muted p-3 font-mono text-xs text-foreground">
+            {JSON.stringify(row.metadata, null, 2)}
+          </pre>
+        </details>
+      ) : null}
+    </li>
   );
 }
 
@@ -93,10 +135,7 @@ export default function AuditPage() {
 
   return (
     <>
-      <PageHeader
-        title="Audit log"
-        description="Who did what, and when. Entries are kept for the retention period set in Settings."
-      />
+      <PageHeader title="Audit log" />
 
       <form
         aria-label="Filter the audit log"
@@ -210,13 +249,18 @@ export default function AuditPage() {
             log.isFetching && !log.isFetchingNextPage && 'opacity-70 transition-opacity',
           )}
         >
+          <ul aria-label="Audit entries" className="grid gap-3 lg:hidden">
+            {log.items.map((row) => (
+              <AuditCard key={row.id} row={row} />
+            ))}
+          </ul>
           <div
             role="region"
             aria-label="Audit entries"
             tabIndex={0}
-            className="overflow-x-auto rounded-3xl border border-border bg-card shadow-card"
+            className="hidden min-w-0 overflow-x-auto rounded-3xl border border-border bg-card shadow-card lg:block"
           >
-            <table className="w-full min-w-[56rem] border-collapse text-sm">
+            <table className="w-full border-collapse text-sm">
               <caption className="sr-only">Audit log, newest first</caption>
               <thead>
                 <tr className="border-b border-border bg-muted/40">

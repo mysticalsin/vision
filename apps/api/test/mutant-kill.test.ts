@@ -366,7 +366,7 @@ describe('admin user changes', () => {
     expect(stored).toEqual({ role: 'member', disabledAt: null });
     expect(body.user.role).toBe(stored.role);
     expect(body.user.disabledAt).toBe(stored.disabledAt);
-    expect(await roleIdsOf(other.user.id)).toEqual([ROLE_IDS.manager]);
+    expect(await roleIdsOf(other.user.id)).toEqual([]);
     expect(await audits('user.role_change', other.user.id)).toBe(1);
   });
 

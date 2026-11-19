@@ -7,6 +7,7 @@ import {
   PlaybackGrantBody,
   rrfMerge,
   SearchQuery,
+  SEMANTIC_MIN_SIMILARITY,
   nativeGrantTtlSeconds,
   signGrant,
   snippetAround,
@@ -143,7 +144,9 @@ export function libraryRoutes(deps: AppDeps): Hono<AppEnv> {
       try {
         const [vector] = await ai.embed([q]);
         if (!vector) return [];
-        return (await search.query(vector, CANDIDATES)).map((hit) => hit.id);
+        return (await search.query(vector, CANDIDATES))
+          .filter((hit) => hit.score >= SEMANTIC_MIN_SIMILARITY)
+          .map((hit) => hit.id);
       } catch (err) {
         // Search stays useful on the full-text side alone if embedding or the vector index is down.
         console.error('search: semantic side failed', err instanceof Error ? err.message : 'error');

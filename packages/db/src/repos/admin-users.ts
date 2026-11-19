@@ -56,8 +56,9 @@ export interface UserChange {
 }
 
 /**
- * Role rows that follow a legacy admin/member change. `held` is the guard row written at the start of the
- * batch, so these statements do not re-read role rows the batch itself is about to replace.
+ * Role rows that follow a legacy admin/member change. Promoting adds Admin and leaves every other role.
+ * Demoting removes only Admin. It does not add Manager or any other role. `held` is the guard row written
+ * at the start of the batch, so these statements do not re-read role rows the batch itself is about to change.
  */
 function legacyRoleStatements(
   db: Db,
@@ -79,22 +80,9 @@ function legacyRoleStatements(
     ];
   }
   return [
-    db.delete(userRoles).where(
-      and(
-        eq(userRoles.userId, userId),
-        sql`${userRoles.roleId} IN (
-          SELECT role_id FROM role_sections WHERE section IN ('access.admin', 'platform.admin')
-        )`,
-        held,
-      ),
-    ),
-    db.insert(userRoles).select(
-      sql`SELECT ${userId}, ${ROLE_IDS.manager}, ${grantedBy}, ${at}
-          WHERE ${held}
-            AND NOT EXISTS (
-              SELECT 1 FROM user_roles WHERE user_id = ${userId} AND role_id = ${ROLE_IDS.manager}
-            )`,
-    ),
+    db
+      .delete(userRoles)
+      .where(and(eq(userRoles.userId, userId), eq(userRoles.roleId, ROLE_IDS.admin), held)),
   ];
 }
 
@@ -234,13 +222,7 @@ export async function changeUser(
               OR ${change.disabled === false ? sql`(SELECT disabled_at FROM users WHERE id = ${target.id}) IS NOT NULL` : sql`0`}
               OR ${
                 change.role === 'member'
-                  ? sql`NOT EXISTS (SELECT 1 FROM user_roles WHERE user_id = ${target.id} AND role_id = ${ROLE_IDS.manager})
-                    OR EXISTS (
-                      SELECT 1 FROM user_roles ur
-                      JOIN role_sections rs ON rs.role_id = ur.role_id
-                      WHERE ur.user_id = ${target.id}
-                        AND rs.section IN ('access.admin', 'platform.admin')
-                      )`
+                  ? sql`EXISTS (SELECT 1 FROM user_roles WHERE user_id = ${target.id} AND role_id = ${ROLE_IDS.admin})`
                   : sql`0`
               }
               OR ${

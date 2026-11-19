@@ -647,13 +647,16 @@ describe('GET /api/search', () => {
       },
     ]);
 
-    for (const q of ['invoice', 'invoice ghost', 'invoice replacement cut']) {
-      const { items } = await json(await get(ctx, `/api/search?q=${encodeURIComponent(q)}`));
+    const { items } = await json(await get(ctx, '/api/search?q=invoice'));
+    expect(items.map((i: { video: { title: string } }) => i.video.title)).toEqual(['Live']);
+    expect(items[0].ms).toBe(5000);
+    // The ghost vector and the replacement cut are the only similar hits, and neither chunk is live.
+    for (const q of ['invoice ghost', 'invoice replacement cut']) {
+      const hidden = await json(await get(ctx, `/api/search?q=${encodeURIComponent(q)}`));
       expect(
-        items.map((i: { video: { title: string } }) => i.video.title),
+        hidden.items.map((i: { video: { title: string } }) => i.video.title),
         q,
-      ).toEqual(['Live']);
-      expect(items[0].ms).toBe(5000);
+      ).toEqual([]);
     }
   });
 

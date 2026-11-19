@@ -6,7 +6,7 @@ test('the audit log does not widen a 375px page', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/admin/audit');
   await expect(page.getByRole('heading', { level: 1, name: 'Audit log' })).toBeVisible();
-  await expect(page.getByRole('table', { name: /Audit log/ })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Audit entries' })).toBeVisible();
   const widths = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     clientWidth: document.documentElement.clientWidth,

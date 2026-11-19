@@ -1,11 +1,4 @@
-import {
-  Search,
-  ShieldCheck,
-  ShieldOff,
-  UserCheck,
-  UserRoundX,
-  Users as UsersIcon,
-} from 'lucide-react';
+import { Search, UserCheck, UserRoundX, Users as UsersIcon } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDeferredValue, useState } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
@@ -30,7 +23,7 @@ import { useMe } from '@/lib/auth';
 import { ME_KEY } from '@/lib/query';
 import { errorMessage, usePatchUser, useStaff, type StaffRow } from '@/lib/portal';
 
-type Change = { kind: 'role'; to: 'admin' | 'member' } | { kind: 'disabled'; to: boolean };
+type Change = { kind: 'disabled'; to: boolean };
 
 function UserActions({
   user,
@@ -47,21 +40,6 @@ function UserActions({
 }) {
   return (
     <div className="flex flex-wrap gap-2 lg:justify-end">
-      <Button
-        variant="secondary"
-        size="sm"
-        aria-label={`${user.role === 'admin' ? 'Make member' : 'Make admin'}: ${user.name || user.email}`}
-        onClick={() =>
-          onOpen(user, { kind: 'role', to: user.role === 'admin' ? 'member' : 'admin' })
-        }
-      >
-        {user.role === 'admin' ? (
-          <ShieldOff aria-hidden="true" />
-        ) : (
-          <ShieldCheck aria-hidden="true" />
-        )}
-        {user.role === 'admin' ? 'Make member' : 'Make admin'}
-      </Button>
       <Button
         variant="secondary"
         size="sm"
@@ -98,22 +76,6 @@ export function matchesUser(user: Pick<StaffRow, 'name' | 'email'>, query: strin
 
 export function copyFor({ user, change }: Pending) {
   const who = user.name || user.email;
-  if (change.kind === 'role' && change.to === 'admin')
-    return {
-      title: `Make ${who} an admin?`,
-      body: 'Admins upload and publish videos, see every screening, and manage users and settings.',
-      confirm: 'Make admin',
-      danger: false,
-      done: `${who} is now an admin`,
-    };
-  if (change.kind === 'role')
-    return {
-      title: `Make ${who} a member?`,
-      body: 'They lose access to the admin area straight away. Their screenings stay as they are.',
-      confirm: 'Make member',
-      danger: true,
-      done: `${who} is now a member`,
-    };
   if (change.to)
     return {
       title: `Disable ${who}?`,
@@ -146,10 +108,7 @@ export default function UsersPage() {
   const [error, setError] = useState<string | null>(null);
   const rows = staff.items.filter((u) => matchesUser(u, query));
   const copy = pending ? copyFor(pending) : null;
-  const losesOwnAccess =
-    pending !== null &&
-    pending.user.id === me?.id &&
-    (pending.change.kind === 'disabled' ? pending.change.to : pending.change.to === 'member');
+  const losesOwnAccess = pending !== null && pending.user.id === me?.id && pending.change.to;
 
   const open = (user: StaffRow, change: Change) => {
     setError(null);
@@ -158,10 +117,7 @@ export default function UsersPage() {
 
   return (
     <>
-      <PageHeader
-        title="Users"
-        description="People who can sign in. Assign a role to decide what each person can open."
-      />
+      <PageHeader title="Users" />
 
       <div className="relative mb-6 max-w-md">
         <Search
@@ -329,7 +285,7 @@ export default function UsersPage() {
           patch.mutate(
             {
               id: user.id,
-              ...(change.kind === 'role' ? { role: change.to } : { disabled: change.to }),
+              disabled: change.to,
             },
             {
               onSuccess: () => {

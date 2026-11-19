@@ -1,6 +1,8 @@
+import { hasSection } from '@vision/core';
 import { LogOut, Menu, Search } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { cn } from '@/lib/cn';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -87,7 +89,11 @@ function AccountMenu() {
         <DropdownMenuLabel className="grid gap-0.5">
           <span className="truncate text-sm font-medium text-foreground">{user.name}</span>
           <span className="truncate font-normal">{user.email}</span>
-          <span className="font-normal capitalize">{user.role}</span>
+          <span className="font-normal">
+            {(user.roles ?? []).length > 0
+              ? (user.roles ?? []).map((role) => role.name).join(', ')
+              : 'No role'}
+          </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onSignOut}>
@@ -99,6 +105,7 @@ function AccountMenu() {
 }
 
 export function Topbar() {
+  const canSearch = hasSection(useMe().data?.sections, 'videos');
   return (
     <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border bg-background/85 px-4 backdrop-blur-md sm:px-6 lg:px-10">
       {/* A real trigger, so closing the sheet returns focus to this button. */}
@@ -107,13 +114,15 @@ export function Topbar() {
           <Menu aria-hidden="true" />
         </Button>
       </SheetTrigger>
-      <SearchBox />
-      <Button asChild variant="ghost" size="icon" className="ml-auto sm:hidden">
-        <Link to="/search" aria-label="Search">
-          <Search aria-hidden="true" />
-        </Link>
-      </Button>
-      <div className="flex items-center gap-1 sm:ml-auto">
+      {canSearch ? <SearchBox /> : null}
+      {canSearch ? (
+        <Button asChild variant="ghost" size="icon" className="ml-auto sm:hidden">
+          <Link to="/search" aria-label="Search">
+            <Search aria-hidden="true" />
+          </Link>
+        </Button>
+      ) : null}
+      <div className={cn('flex items-center gap-1', canSearch ? 'sm:ml-auto' : 'ml-auto')}>
         <NotificationsBell />
         <ThemeToggle />
         <AccountMenu />

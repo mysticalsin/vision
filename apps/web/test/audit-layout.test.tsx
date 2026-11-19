@@ -33,7 +33,7 @@ describe('audit log', () => {
     );
     const view = renderRoutes(createRoutes, ['/admin/audit']);
     expect(await screen.findByRole('list', { name: 'Audit entries' })).toBeInTheDocument();
-    expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
+    expect(screen.getAllByText('Ada Lovelace').length).toBeGreaterThan(0);
     expect(view.container.querySelector('[class*="min-w-[56rem]"]')).toBeNull();
   });
 });

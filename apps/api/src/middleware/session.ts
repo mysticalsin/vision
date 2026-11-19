@@ -32,8 +32,15 @@ export function loadSession(deps: AppDeps): MiddlewareHandler<AppEnv> {
     if (cookie) {
       const principal = await resolveSession(sessionDeps(deps), cookie);
       if (principal) {
-        const sections = await access.sectionsForUser(deps.db, principal.user.id);
-        c.set('user', { ...principal.user, sections });
+        const [sections, held] = await Promise.all([
+          access.sectionsForUser(deps.db, principal.user.id),
+          access.rolesForUsers(deps.db, [principal.user.id]),
+        ]);
+        c.set('user', {
+          ...principal.user,
+          sections,
+          roles: held.get(principal.user.id) ?? [],
+        });
       }
     }
     await next();

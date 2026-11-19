@@ -10,19 +10,50 @@ const sectionList = z
   .max(SECTIONS.length)
   .refine((list) => new Set(list).size === list.length, 'Duplicate section');
 
-export const PutMappingBody = z.object({
-  directorGroup: z.string().trim().max(120),
-  reason,
-  entries: z
-    .array(
-      z.object({
-        kind: z.enum(SIGNAL_KINDS),
-        value: z.string().trim().min(1).max(200),
-        region: z.string().trim().min(1).max(64),
-      }),
-    )
-    .max(500),
-});
+export const PutMappingBody = z
+  .object({
+    directorGroup: z.string().trim().max(120),
+    reason,
+    entries: z
+      .array(
+        z.object({
+          kind: z.enum(SIGNAL_KINDS),
+          value: z.string().trim().min(1).max(200),
+          region: z.string().trim().min(1).max(64),
+        }),
+      )
+      .max(500),
+  })
+  .superRefine((body, ctx) => {
+    const seen = new Set<string>();
+    let directorMarked = false;
+    body.entries.forEach((entry, index) => {
+      const key = `${entry.kind}\0${entry.value}`;
+      if (seen.has(key)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['entries', index, 'value'],
+          message: 'Already in the mapping',
+        });
+      } else {
+        seen.add(key);
+      }
+      // The director group is stored as a team row, so it shares the (kind, value) key.
+      if (
+        !directorMarked &&
+        body.directorGroup !== '' &&
+        entry.kind === 'team' &&
+        entry.value === body.directorGroup
+      ) {
+        directorMarked = true;
+        ctx.addIssue({
+          code: 'custom',
+          path: ['directorGroup'],
+          message: 'Matches a team signal',
+        });
+      }
+    });
+  });
 export type PutMappingBody = z.infer<typeof PutMappingBody>;
 
 export const ResolveReviewBody = z.object({

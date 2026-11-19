@@ -16,6 +16,7 @@ export function NotFoundPage({ embedded = false }: { embedded?: boolean }) {
       <EmptyState
         icon={Compass}
         title="Page not found"
+        level={1}
         description="This page does not exist, or you do not have access to it."
         action={home}
       />

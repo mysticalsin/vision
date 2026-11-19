@@ -15,20 +15,40 @@ const lazyPage = (path: string, load: () => Promise<{ default: ComponentType }>)
   lazy: () => loadDefault(load),
 });
 
-const staffPages = (): RouteObject[] => [
+/**
+ * `/` stays open: it sends someone without videos to their first section.
+ * Every other staff page is not found unless the person holds its section.
+ */
+function gatedStaff(
+  client: QueryClient,
+  path: string,
+  section: string,
+  load: () => Promise<{ default: ComponentType }>,
+): RouteObject {
+  return gateLazy(
+    {
+      path,
+      loader: () => assertSection(client, section),
+      lazy: () => loadDefault(load),
+    },
+    client,
+    section,
+  );
+}
+
+const staffPages = (client: QueryClient): RouteObject[] => [
   {
     index: true,
     lazy: () => loadDefault(() => import('@/routes/home')),
   },
-  lazyPage('customers', () => import('@/routes/customers')),
-  lazyPage('customers/:id', () => import('@/routes/customer')),
-  lazyPage('anonymised', () => import('@/routes/anonymised')),
-  lazyPage('search', () => import('@/routes/search')),
-  lazyPage('videos/:id', () => import('@/routes/video')),
-
-  lazyPage('screenings', () => import('@/routes/screenings')),
-  lazyPage('screenings/new', () => import('@/routes/screening-new')),
-  lazyPage('screenings/:id', () => import('@/routes/screening-detail')),
+  gatedStaff(client, 'customers', 'videos', () => import('@/routes/customers')),
+  gatedStaff(client, 'customers/:id', 'videos', () => import('@/routes/customer')),
+  gatedStaff(client, 'anonymised', 'videos', () => import('@/routes/anonymised')),
+  gatedStaff(client, 'search', 'videos', () => import('@/routes/search')),
+  gatedStaff(client, 'videos/:id', 'videos', () => import('@/routes/video')),
+  gatedStaff(client, 'screenings', 'shares', () => import('@/routes/screenings')),
+  gatedStaff(client, 'screenings/new', 'shares', () => import('@/routes/screening-new')),
+  gatedStaff(client, 'screenings/:id', 'shares', () => import('@/routes/screening-detail')),
 ];
 
 const adminPages = (): RouteObject[] => [
@@ -116,7 +136,7 @@ export const createRoutes = (client: QueryClient): RouteObject[] => [
         element: <AppShell />,
         errorElement: <RouteError />,
         children: [
-          ...staffPages(),
+          ...staffPages(client),
           {
             path: 'bids',
             loader: () => assertSection(client, 'bid'),

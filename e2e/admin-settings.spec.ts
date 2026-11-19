@@ -302,23 +302,25 @@ test.describe('users', () => {
       await page.getByLabel('Search users').fill(email);
       const row = page.getByRole('row').filter({ hasText: email });
       await expect(row).toContainText('Manager');
-      await row.getByRole('button', { name: /^Make admin/ }).click();
-      await page
-        .getByRole('dialog', { name: /^Make .* an admin\?/ })
-        .getByRole('button', { name: 'Make admin' })
-        .click();
+      await expect(row.getByRole('button', { name: /^Make admin/ })).toHaveCount(0);
+      await row.getByRole('button', { name: /^Assign roles:/ }).click();
+      const grant = page.getByRole('dialog');
+      await grant.getByRole('checkbox', { name: 'Admin' }).check();
+      await grant.getByLabel('Reason').fill('Promotion check');
+      await grant.getByRole('button', { name: 'Save' }).click();
       await expect(row).toContainText('Admin');
 
       await member.reload();
       await expect(nav(member).getByRole('link', { name: 'Audit log' })).toBeVisible();
 
-      // Demote and disable again: the member loses the area, and the disable button is off for yourself.
-      await row.getByRole('button', { name: /^Make member/ }).click();
-      await page
-        .getByRole('dialog', { name: /^Make .* a member\?/ })
-        .getByRole('button', { name: 'Make member' })
-        .click();
+      // Taking Admin off leaves Manager. The disable button stays off for yourself.
+      await row.getByRole('button', { name: /^Assign roles:/ }).click();
+      const revoke = page.getByRole('dialog');
+      await revoke.getByRole('checkbox', { name: 'Admin' }).uncheck();
+      await revoke.getByLabel('Reason').fill('Demotion check');
+      await revoke.getByRole('button', { name: 'Save' }).click();
       await expect(row).toContainText('Manager');
+      await expect(row).not.toContainText('Admin');
       await member.reload();
       await expect(nav(member).getByRole('link', { name: 'Audit log' })).toHaveCount(0);
     } finally {

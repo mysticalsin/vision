@@ -2,6 +2,17 @@
 
 /** Reciprocal Rank Fusion constant (Cormack et al.); 60 is the value the literature and most engines use. */
 export const RRF_K = 60;
+
+/**
+ * Lowest cosine similarity kept from the semantic side.
+ *
+ * `@cf/baai/bge-m3` returns L2-normalised 1024-d vectors. The index scores them with cosine
+ * similarity, the dot product, in [-1, 1]. The model card's own dense example
+ * (https://huggingface.co/BAAI/bge-m3) prints the matching pairs at 0.6265 and 0.678 and the
+ * crossed, unrelated pairs at 0.3477 and 0.3499. 0.5 sits above those unrelated scores and below
+ * those matching scores. It is that published gap, not a precision or recall measured here.
+ */
+export const SEMANTIC_MIN_SIMILARITY = 0.5;
 export const SNIPPET_LENGTH = 200;
 
 /** The lower-cased runs of letters and digits (any script) in `q`: no operator, quote or wildcard survives. */

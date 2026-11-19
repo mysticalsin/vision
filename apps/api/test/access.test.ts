@@ -20,7 +20,6 @@ const mappingBody = {
     { kind: 'location', value: 'chicago', region: 'americas' },
     { kind: 'team', value: 'sales-fr', region: 'emea' },
     { kind: 'team', value: 'sales-us', region: 'americas' },
-    { kind: 'team', value: 'directors', region: 'all' },
     { kind: 'team', value: 'exec', region: 'all' },
     { kind: 'powerbi', value: 'emea-report', region: 'emea' },
     { kind: 'powerbi', value: 'us-report', region: 'americas' },
@@ -391,7 +390,7 @@ describe('section boundaries', () => {
     expect(row?.role).toBe('member');
   });
 
-  it('drops admin sections when an admin is demoted', async () => {
+  it('removes only the Admin role on a legacy demotion', async () => {
     const deps = testDeps();
     const app = testApp(deps);
     const admin = await signedIn(deps, 'admin');
@@ -414,11 +413,21 @@ describe('section boundaries', () => {
       json: { role: 'member' },
     });
     expect(res.status).toBe(200);
+    const ids = await env.DB.prepare(
+      'SELECT role_id AS roleId FROM user_roles WHERE user_id = ? ORDER BY role_id',
+    )
+      .bind(other.user.id)
+      .all<{ roleId: string }>();
+    const roleIds = ids.results.map((row) => row.roleId);
+    expect(roleIds).toContain(ROLE_IDS.bidManager);
+    expect(roleIds).toContain('role_extra_platform');
+    expect(roleIds).not.toContain(ROLE_IDS.admin);
+    expect(roleIds).not.toContain(ROLE_IDS.manager);
     const sections = await sectionsOf(other.user.id);
-    expect(sections).not.toContain('platform.admin');
-    expect(sections).not.toContain('access.admin');
-    expect(sections).toContain('videos');
+    expect(sections).toContain('platform.admin');
     expect(sections).toContain('bid');
+    expect(sections).not.toContain('videos');
+    expect(sections).not.toContain('shares');
   });
 });
 
