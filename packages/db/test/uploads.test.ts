@@ -124,6 +124,13 @@ describe('uploads', () => {
     );
   });
 
+  it('a claim does not mark the upload finished', async () => {
+    const { id } = await seedUpload();
+    const at = tick();
+    expect(await uploads.claimCompletion(db, id, at)).toBe(true);
+    expect((await uploads.findById(db, id))?.completedAt).toBeNull();
+  });
+
   it('lets exactly one caller claim the completion, and releases it again', async () => {
     const { id } = await seedUpload();
     const claims = await Promise.all([1, 2, 3].map(() => uploads.claimCompletion(db, id, tick())));
