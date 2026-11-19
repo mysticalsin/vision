@@ -86,6 +86,7 @@ export const DeleteRoleBody = z.object({ reason });
 export const SetUserRolesBody = z.object({
   roleIds: z.array(z.string().trim().min(1).max(64)).max(20),
   reason,
+  jobTitle: z.string().trim().max(80).optional(),
 });
 export type SetUserRolesBody = z.infer<typeof SetUserRolesBody>;
 

@@ -10,7 +10,8 @@ import {
   UpdateRoleBody,
   newId,
 } from '@vision/core';
-import { access, isUniqueViolation, recordAudit } from '@vision/db';
+import { access, isUniqueViolation, recordAudit, schema } from '@vision/db';
+import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { ensureScope, recomputeAll } from '../access-scope.js';
 import { auditFor } from '../admin-audit.js';
@@ -225,6 +226,9 @@ export function adminAccessRoutes(deps: AppDeps): Hono<AppEnv> {
     const outcome = await access.setUserRoles(db, {
       userId,
       roleIds: body.roleIds,
+      ...(body.jobTitle === undefined
+        ? {}
+        : { jobTitle: body.jobTitle === '' ? null : body.jobTitle }),
       grantedBy: me.id,
       at,
       bootstrapEmail: deps.config.secrets.bootstrapAdminEmail,
@@ -244,7 +248,12 @@ export function adminAccessRoutes(deps: AppDeps): Hono<AppEnv> {
       throw new AppError('conflict', 'There must be at least one active admin');
     }
     const stored = await access.roleIdsForUser(db, userId);
-    return c.json({ userId, roleIds: stored });
+    const [row] = await db
+      .select({ jobTitle: schema.users.jobTitle })
+      .from(schema.users)
+      .where(eq(schema.users.id, userId))
+      .limit(1);
+    return c.json({ userId, roleIds: stored, jobTitle: row?.jobTitle ?? null });
   });
 
   return app;

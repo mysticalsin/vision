@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/input';
+import { Input, Label } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toast';
 import { useSetUserRoles, useAccessRoles } from '@/lib/access';
@@ -196,6 +196,7 @@ export default function UsersPage() {
                           ) : null}
                         </p>
                         <p className="mt-0.5 text-muted-foreground">{u.email}</p>
+                        {u.jobTitle ? <p className="mt-0.5 text-sm">{u.jobTitle}</p> : null}
                       </th>
                       <td className="px-4 py-4">
                         {(u.roles ?? []).length > 0
@@ -238,6 +239,7 @@ export default function UsersPage() {
                       ) : null}
                     </p>
                     <p className="mt-0.5 text-muted-foreground">{u.email}</p>
+                    {u.jobTitle ? <p className="mt-0.5 text-sm">{u.jobTitle}</p> : null}
                     <p className="mt-2 text-sm">
                       {(u.roles ?? []).length > 0
                         ? (u.roles ?? []).map((role) => role.name).join(', ')
@@ -309,9 +311,11 @@ function AssignRolesDialog({ user, onClose }: { user: StaffRow | null; onClose: 
   const catalog = useAccessRoles();
   const save = useSetUserRoles();
   const [selected, setSelected] = useState<string[] | null>(null);
+  const [title, setTitle] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const chosen = selected ?? user?.roles?.map((role) => role.id) ?? [];
+  const jobTitle = title ?? user?.jobTitle ?? '';
 
   return (
     <Dialog
@@ -319,6 +323,7 @@ function AssignRolesDialog({ user, onClose }: { user: StaffRow | null; onClose: 
       onOpenChange={(next) => {
         if (!next) {
           setSelected(null);
+          setTitle(null);
           setReason('');
           setError(null);
           onClose();
@@ -329,6 +334,14 @@ function AssignRolesDialog({ user, onClose }: { user: StaffRow | null; onClose: 
         <DialogHeader>
           <DialogTitle>Roles for {user?.name || user?.email}</DialogTitle>
         </DialogHeader>
+        <div>
+          <Label htmlFor="user-job-title">Job title</Label>
+          <Input
+            id="user-job-title"
+            value={jobTitle}
+            onChange={(event) => setTitle(event.target.value)}
+          />
+        </div>
         <fieldset className="grid gap-2">
           <legend className="sr-only">Roles</legend>
           {(catalog.data ?? []).map((role) => (
@@ -361,11 +374,12 @@ function AssignRolesDialog({ user, onClose }: { user: StaffRow | null; onClose: 
             onClick={() => {
               if (!user) return;
               save.mutate(
-                { id: user.id, roleIds: chosen, reason },
+                { id: user.id, roleIds: chosen, reason, jobTitle },
                 {
                   onSuccess: () => {
                     toast.success({ title: 'Roles updated' });
                     setSelected(null);
+                    setTitle(null);
                     setReason('');
                     onClose();
                   },

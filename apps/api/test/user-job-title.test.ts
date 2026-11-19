@@ -32,7 +32,7 @@ describe('job title and roles', () => {
     expect(listed.items.find((item) => item.id === person.user.id)?.jobTitle).toBe('Producer');
 
     const bids = await call(app, 'GET', '/api/bids', { cookie: person.cookie });
-    expect(bids.status).toBe(403);
+    expect(bids.status).toBe(404);
 
     const rejected = await call(app, 'PUT', `/api/admin/access/users/${person.user.id}/roles`, {
       cookie: admin.cookie,

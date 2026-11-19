@@ -64,6 +64,7 @@ export const users = sqliteTable('users', {
   id: id(),
   email: text('email').notNull().unique(),
   name: text('name'),
+  jobTitle: text('job_title'),
   role: text('role').$type<Role>().notNull().default('member'),
   createdAt: integer('created_at').notNull(),
   lastLoginAt: integer('last_login_at'),

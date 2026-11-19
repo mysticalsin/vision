@@ -397,6 +397,8 @@ export async function setUserRoles(
   input: {
     userId: string;
     roleIds: readonly string[];
+    /** Undefined leaves the title unchanged. Null clears it. */
+    jobTitle?: string | null;
     grantedBy: string;
     at: number;
     bootstrapEmail: string;
@@ -544,7 +546,10 @@ export async function setUserRoles(
     db.delete(userRoles).where(and(eq(userRoles.userId, user.id), held, sql`NOT (${keep})`)),
     db
       .update(users)
-      .set({ role: legacyRoleFor(unique) })
+      .set({
+        role: legacyRoleFor(unique),
+        ...(input.jobTitle !== undefined ? { jobTitle: input.jobTitle } : {}),
+      })
       .where(and(eq(users.id, user.id), held)),
     abortBatch(
       db,

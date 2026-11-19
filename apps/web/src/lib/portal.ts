@@ -199,6 +199,7 @@ export interface StaffRow {
   id: string;
   email: string;
   name: string;
+  jobTitle?: string | null;
   role: 'admin' | 'member';
   roles?: { id: string; name: string }[];
   createdAt: number;

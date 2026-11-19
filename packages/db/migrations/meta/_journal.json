@@ -85,6 +85,13 @@
       "when": 1793502077534,
       "tag": "0013_knowledge_confidential",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1793502077535,
+      "tag": "0014_user_job_title",
+      "breakpoints": true
     }
   ]
 }
