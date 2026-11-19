@@ -211,12 +211,17 @@ describe('runRetention', () => {
     expect(calls.length).toBeLessThanOrEqual(900);
   });
 
-  it('purges uploads unfinished after 7 days: aborts their parts, then deletes them; a failed abort does not keep the row', async () => {
+  it('purges uploads unfinished after 7 days: deletes them, then aborts only the rows that went', async () => {
     const { store, calls } = fakeStore({ listAbandonedUploads: 3 });
-    const aborted: string[] = [];
+    const order: string[] = [];
+    const original = store.deleteAbandonedUploads.bind(store);
+    store.deleteAbandonedUploads = (ids, at) => {
+      order.push('delete');
+      return original(ids, at);
+    };
     const storage = {
       abortMultipart: (key: string) => {
-        aborted.push(key);
+        order.push(`abort:${key}`);
         return key === 'k2' ? Promise.reject(new Error('gone')) : Promise.resolve();
       },
     };
@@ -227,8 +232,7 @@ describe('runRetention', () => {
       NOW,
       25,
     ]);
-    // U0 has no storage upload id: nothing to abort for it.
-    expect(aborted).toEqual(['k1', 'k2']);
+    expect(order).toEqual(['delete', 'abort:k1', 'abort:k2']);
     expect(calls.find((c) => c.method === 'deleteAbandonedUploads')?.args).toEqual([3]);
   });
 
