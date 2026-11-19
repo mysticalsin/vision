@@ -327,6 +327,26 @@ export const sourceFiles = sqliteTable(
   (t) => [index('idx_source_files_video_id').on(t.videoId)],
 );
 
+export const uploadAborts = sqliteTable(
+  'upload_aborts',
+  {
+    id: id(),
+    key: text('key').notNull(),
+    r2UploadId: text('r2_upload_id').notNull().unique(),
+    /** The uploading user's id. Never an email. Null only when that upload had no creator. */
+    ownerId: text('owner_id'),
+    /** Failed retries so far. The lease that runs the retry adds one. */
+    attempts: integer('attempts').notNull().default(0),
+    /** Set while a retention run is aborting this row. Null when nobody holds it. */
+    claimedAt: integer('claimed_at'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    index('idx_upload_aborts_created_at').on(t.createdAt),
+    index('idx_upload_aborts_owner_id').on(t.ownerId),
+  ],
+);
+
 export const uploads = sqliteTable(
   'uploads',
   {

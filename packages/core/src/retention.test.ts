@@ -60,12 +60,28 @@ function fakeStore(
           id: `U${i}`,
           key: `k${i}`,
           r2UploadId: i === 0 ? null : `r${i}`,
+          createdBy: 'user-1',
         })),
       );
     },
     deleteAbandonedUploads: (ids, _at) => {
       calls.push({ method: 'deleteAbandonedUploads', args: [ids.length] });
-      return Promise.resolve(ids.length);
+      return Promise.resolve([...ids]);
+    },
+    uploadAborts: {
+      remember: () => {
+        calls.push({ method: 'remember', args: [1] });
+        return Promise.resolve();
+      },
+      rememberMany: (rows) => {
+        calls.push({ method: 'rememberMany', args: [rows.length] });
+        return Promise.resolve();
+      },
+      dropCapped: () => Promise.resolve([]),
+      lease: () => Promise.resolve([]),
+      forgetLeased: () => Promise.resolve(),
+      releaseLeased: () => Promise.resolve(),
+      dropLeased: () => Promise.resolve(),
     },
     purgeBuyerConcern: (concern, before, limit) => {
       calls.push({ method: 'purgeBuyerConcern', args: [before, limit] });
@@ -234,6 +250,7 @@ describe('runRetention', () => {
     ]);
     expect(order).toEqual(['delete', 'abort:k1', 'abort:k2']);
     expect(calls.find((c) => c.method === 'deleteAbandonedUploads')?.args).toEqual([3]);
+    expect(calls.find((c) => c.method === 'rememberMany')?.args).toEqual([1]);
   });
 
   it('handles at most 100 abandoned uploads per run', async () => {

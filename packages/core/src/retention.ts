@@ -1,4 +1,10 @@
 import { DEFAULT_RETENTION_MONTHS, MAX_RETENTION_MONTHS, MIN_RETENTION_MONTHS } from './audit.js';
+import {
+  pendingAbort,
+  retryUploadAborts,
+  UPLOAD_ABORT_RETRY_BATCH,
+  type UploadAbortMemory,
+} from './multipart-abort.js';
 import type { Storage } from './ports.js';
 import { SESSION_IDLE_MS } from './sessions.js';
 
@@ -21,9 +27,9 @@ export const MONTH_MS = 30.44 * DAY_MS;
 
 /**
  * Rows per statement, and statements per job per run. 11 jobs x 80 statements = 880 (plus one settings read; the upload purge adds at most 8)
- * is 889. The buyer purge then reserves 10 (two deletes for each of four concerns, one delete for a clock
- * whose content was never saved, plus one observation), worst case 899.
- * Re-checked against main 8426aeb: that merge added no retention statements. The cap is 900. One statement stays unused.
+ * is 881. The upload job adds at most 17 (five abort-retry statements, then four batches of a list, a delete,
+ * and a remember-insert) for 898. That is past the buyer start, so a full upload job leaves the buyer purge
+ * for the next day. The cap is 900.
  * A bigger backlog drains over the following days. Erasure is a separate request and is not under this cap.
  */
 export const RETENTION_BATCH = 500;
@@ -101,9 +107,11 @@ export interface RetentionStore {
     before: number,
     at: number,
     limit: number,
-  ): Promise<{ id: string; key: string; r2UploadId: string | null }[]>;
+  ): Promise<{ id: string; key: string; r2UploadId: string | null; createdBy: string | null }[]>;
   /** Deletes those uploads only while they are still incomplete and not held by a live claim at `at`. */
-  deleteAbandonedUploads(ids: readonly string[], at: number): Promise<number>;
+  deleteAbandonedUploads(ids: readonly string[], at: number): Promise<readonly string[]>;
+  /** Pending multipart aborts. The retry rule lives in `multipart-abort.ts`. */
+  uploadAborts: UploadAbortMemory;
   /**
    * One concern: two deletes in one batch (the content-free clock rows for the due keys, then those content rows).
    * Selection is inside each DELETE. Returns how many content rows went.
@@ -155,27 +163,51 @@ async function drain(
   return total;
 }
 
-/** Aborts the storage side of each abandoned upload (a failure there must not keep the row), then deletes the rows. */
+/** Deletes the rows the lease still allows, then aborts storage only for those ids. A failed abort is remembered. */
 async function purgeAbandonedUploads(
   deps: RetentionDeps,
   before: number,
   now: number,
   issued: { n: number },
 ): Promise<number> {
+  if (deps.storage) {
+    // Count the worst case (drop, lease, and up to three finish statements) so the buyer job stays inside 900.
+    issued.n += 5;
+    await retryUploadAborts(
+      {
+        storage: deps.storage,
+        memory: deps.store.uploadAborts,
+        log: deps.log,
+        now,
+      },
+      UPLOAD_ABORT_RETRY_BATCH,
+    );
+  }
   let total = 0;
   for (let i = 0; i < UPLOAD_PURGE_MAX_BATCHES; i += 1) {
     issued.n += 1;
     const batch = await deps.store.listAbandonedUploads(before, now, UPLOAD_PURGE_BATCH);
-    for (const upload of batch) {
-      if (upload.r2UploadId === null) continue;
-      await deps.storage?.abortMultipart(upload.key, upload.r2UploadId).catch(() => undefined);
-    }
     if (batch.length === 0) break;
     issued.n += 1;
-    total += await deps.store.deleteAbandonedUploads(
+    const removed = await deps.store.deleteAbandonedUploads(
       batch.map((u) => u.id),
       now,
     );
+    const removedIds = new Set(removed);
+    const pending = [];
+    for (const upload of batch) {
+      if (upload.r2UploadId === null || !removedIds.has(upload.id) || !deps.storage) continue;
+      const row = await pendingAbort(
+        { storage: deps.storage, log: deps.log, now },
+        { key: upload.key, r2UploadId: upload.r2UploadId, ownerId: upload.createdBy },
+      );
+      if (row) pending.push(row);
+    }
+    if (pending.length > 0) {
+      issued.n += 1;
+      await deps.store.uploadAborts.rememberMany(pending);
+    }
+    total += removed.length;
     if (batch.length < UPLOAD_PURGE_BATCH) break;
   }
   return total;

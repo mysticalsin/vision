@@ -1,4 +1,5 @@
 import {
+  abortOrRemember,
   AppError,
   CreateUploadBody,
   UPLOAD_PART_SIZE,
@@ -13,6 +14,7 @@ import {
 import {
   recordAudit,
   sourceFiles,
+  uploadAbortsRepo,
   uploads,
   versions,
   videos,
@@ -318,14 +320,15 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
       throw new AppError('conflict', 'Upload is already completed');
     }
     if (upload.r2UploadId) {
-      try {
-        await storage.abortMultipart(upload.key, upload.r2UploadId);
-      } catch (err) {
-        console.warn(
-          'abort of storage upload failed:',
-          err instanceof Error ? err.name : 'unknown',
-        );
-      }
+      await abortOrRemember(
+        {
+          storage,
+          memory: { remember: (row) => uploadAbortsRepo.remember(db, row) },
+          log: (event, data) => console.warn(event, JSON.stringify(data)),
+          now,
+        },
+        { key: upload.key, r2UploadId: upload.r2UploadId, ownerId: user.id },
+      );
     }
     await recordAudit(db, {
       actorType: 'user',

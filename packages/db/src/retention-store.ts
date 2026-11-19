@@ -3,6 +3,7 @@ import { and, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import type { Db } from './client.js';
 import * as settingsRepo from './repos/settings.js';
 import { UPLOAD_CLAIM_LEASE_MS } from './repos/uploads.js';
+import * as uploadAbortRows from './repos/upload-aborts.js';
 import {
   assumptionEntries,
   buyerContentClock,
@@ -61,7 +62,12 @@ export function createRetentionStore(db: Db): RetentionStore {
       deleteLimited('viewer_sessions', sql`share_id IN (${shareEndedBefore(endedBefore)})`, limit),
     listAbandonedUploads: (before, at, limit) =>
       db
-        .select({ id: uploads.id, key: uploads.key, r2UploadId: uploads.r2UploadId })
+        .select({
+          id: uploads.id,
+          key: uploads.key,
+          r2UploadId: uploads.r2UploadId,
+          createdBy: uploads.createdBy,
+        })
         .from(uploads)
         .where(
           and(
@@ -84,7 +90,16 @@ export function createRetentionStore(db: Db): RetentionStore {
           ),
         )
         .returning({ id: uploads.id });
-      return deleted.length;
+      return deleted.map((row) => row.id);
+    },
+    uploadAborts: {
+      remember: (row) => uploadAbortRows.remember(db, row),
+      rememberMany: (rows) => uploadAbortRows.rememberMany(db, rows),
+      dropCapped: (now, limit) => uploadAbortRows.dropCapped(db, now, limit),
+      lease: (limit, now) => uploadAbortRows.lease(db, limit, now),
+      forgetLeased: (ids, claimedAt) => uploadAbortRows.forgetLeased(db, ids, claimedAt),
+      releaseLeased: (ids, claimedAt) => uploadAbortRows.releaseLeased(db, ids, claimedAt),
+      dropLeased: (ids, claimedAt) => uploadAbortRows.dropLeased(db, ids, claimedAt),
     },
     purgeBuyerConcern: (concern, before, limit) => purgeBuyerConcern(db, concern, before, limit),
     observeBuyerBacklog: (before) => observeBuyerBacklog(db, before),

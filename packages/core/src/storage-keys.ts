@@ -22,6 +22,12 @@ function clean(name: string): string {
  * (everything else becomes `-`), repeats collapsed, at most 120 characters (a short extension
  * survives truncation), never empty and never starting with `.`.
  */
+/** The key without its filename, including the trailing slash. Logs use this and not the name. */
+export function uploadKeyPrefix(key: string): string {
+  const slash = key.lastIndexOf('/');
+  return slash === -1 ? '' : key.slice(0, slash + 1);
+}
+
 export function safeFilename(name: string): string {
   let out = clean(name);
   if (out.length > MAX_NAME_LENGTH) {

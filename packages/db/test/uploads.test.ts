@@ -351,6 +351,28 @@ async function hasClaimedAt(): Promise<boolean> {
   return results.some((row) => row.name === 'claimed_at');
 }
 
+describe('0013_pending_upload_abort', () => {
+  it('drops upload_aborts and creates it again', async () => {
+    const up = (env as unknown as Record<string, string>).TEST_SQL_0013_UP;
+    const down = (env as unknown as Record<string, string>).TEST_SQL_0013_DOWN;
+    const exists = async () => {
+      const row = await env.DB.prepare(
+        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'upload_aborts'`,
+      ).first<{ name: string }>();
+      return row?.name === 'upload_aborts';
+    };
+    expect(await exists()).toBe(true);
+    try {
+      await execScript(down ?? '');
+      expect(await exists()).toBe(false);
+      await execScript(up ?? '');
+      expect(await exists()).toBe(true);
+    } finally {
+      if (!(await exists())) await execScript(up ?? '');
+    }
+  });
+});
+
 describe('0012_upload_claim', () => {
   it('drops claimed_at and adds it back', async () => {
     expect(await hasClaimedAt()).toBe(true);

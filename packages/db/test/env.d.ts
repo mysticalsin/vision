@@ -10,6 +10,8 @@ declare global {
       TEST_SQL_0010_DOWN: string;
       TEST_SQL_0012_UP: string;
       TEST_SQL_0012_DOWN: string;
+      TEST_SQL_0013_UP: string;
+      TEST_SQL_0013_DOWN: string;
     }
   }
 }

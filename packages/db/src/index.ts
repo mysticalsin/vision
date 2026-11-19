@@ -28,6 +28,7 @@ export * as sourceFiles from './repos/source-files.js';
 export * as shares from './repos/shares.js';
 export * as stats from './repos/stats.js';
 export * as uploads from './repos/uploads.js';
+export * as uploadAbortsRepo from './repos/upload-aborts.js';
 export * as users from './repos/users.js';
 export * as access from './repos/access.js';
 export * as versions from './repos/versions.js';
