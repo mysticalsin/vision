@@ -1,7 +1,7 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderWithProviders } from '../../../test/helpers';
+import { json, renderWithProviders, stubApi } from '../../../test/helpers';
 import { KnowledgeUpload } from './KnowledgeUpload';
 
 const prepare = vi.hoisted(() => vi.fn());
@@ -69,5 +69,49 @@ describe('KnowledgeUpload low pages', () => {
     await user.upload(input, new File(['x'], 'scan.png', { type: 'image/png' }));
     expect(await screen.findByText('Confidence 80')).toBeInTheDocument();
     expect(screen.queryByText(/^Low/)).not.toBeInTheDocument();
+  });
+
+  it('keeps a reviewed upload after the page loads again', async () => {
+    const user = userEvent.setup();
+    const draft = {
+      id: '01DRAFT000000000000000000',
+      filename: 'scan.png',
+      text: 'Harbour scan',
+      recognized: 'Harbour scan',
+      confidence: 90,
+      pages: [{ page: 1, confidence: 90 }],
+      script: null,
+      language: 'eng',
+    };
+    prepare.mockResolvedValue({
+      kind: 'review',
+      text: draft.text,
+      confidence: draft.confidence,
+      pages: draft.pages,
+      script: draft.script,
+      language: draft.language,
+    });
+    const fetchMock = stubApi({
+      '/api/admin/knowledge/drafts': () => json({ drafts: [], draft }),
+    });
+    const view = renderWithProviders(<KnowledgeUpload fields={fields} />);
+    const input = document.querySelector('#knowledge-file');
+    if (!(input instanceof HTMLInputElement)) throw new Error('missing file input');
+    await user.upload(input, new File(['x'], 'scan.png', { type: 'image/png' }));
+    expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
+    await waitFor(() => {
+      const posted = fetchMock.mock.calls.some((call) => {
+        const [url, init] = call as [unknown, RequestInit | undefined];
+        return String(url).includes('/api/admin/knowledge/drafts') && init?.method === 'POST';
+      });
+      expect(posted).toBe(true);
+    });
+    view.unmount();
+    stubApi({
+      '/api/admin/knowledge/drafts': () => json({ drafts: [draft] }),
+    });
+    renderWithProviders(<KnowledgeUpload fields={fields} />);
+    expect(await screen.findByDisplayValue('Harbour scan')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
 });
