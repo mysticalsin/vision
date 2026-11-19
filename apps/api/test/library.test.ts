@@ -734,6 +734,28 @@ describe('GET /api/search', () => {
     const { items } = await json(await get(ctx, '/api/search?q=quarterly'));
     expect(items[0].ms).toBeNull();
   });
+
+  it('returns nothing for a nonsense query and still returns a real semantic match', async () => {
+    const ctx = await setup();
+    const hit = await seedVideo(ctx, {
+      title: 'Invoice matching',
+      chunks: [
+        {
+          startMs: 1000,
+          text: 'Totally different words in the stored text.',
+          vectorText: 'invoice matching engine',
+        },
+      ],
+    });
+    const nonsense = await json(await get(ctx, '/api/search?q=qxvblorptangle'));
+    expect(nonsense.items).toEqual([]);
+    const real = await json(
+      await get(ctx, `/api/search?q=${encodeURIComponent('invoice matching engine')}`),
+    );
+    expect(real.items.map((item: { video: { id: string } }) => item.video.id)).toEqual([
+      hit.videoId,
+    ]);
+  });
 });
 
 // ------------------------------------------------------------------ playback

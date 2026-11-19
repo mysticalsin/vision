@@ -13,6 +13,15 @@ export const json = (body: unknown, status = 200) =>
 export const MEMBER = { id: '01A', email: 'mia@mantu.com', name: 'Mia', role: 'member' as const };
 export const ADMIN = { id: '01B', email: 'ada@mantu.com', name: 'Ada', role: 'admin' as const };
 
+export interface AccountStub {
+  id: string;
+  email: string;
+  name: string;
+  role: 'admin' | 'member';
+  sections?: readonly string[];
+  roles?: readonly { id: string; name: string }[];
+}
+
 /** Stubs `fetch` with per-path handlers; anything unlisted is a 404 JSON error. */
 export function stubApi(handlers: Record<string, () => Response | Promise<Response>>) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -24,19 +33,12 @@ export function stubApi(handlers: Record<string, () => Response | Promise<Respon
   return fetchMock;
 }
 
-export const signedInAs = (
-  user: (typeof MEMBER | typeof ADMIN) & { sections?: readonly string[] },
-) => ({
+export const signedInAs = (user: AccountStub) => ({
   '/api/me': () =>
     json({
       user: {
         ...user,
-        sections:
-          'sections' in user && user.sections
-            ? user.sections
-            : user.role === 'admin'
-              ? [...SECTIONS]
-              : ['videos', 'shares'],
+        sections: user.sections ?? (user.role === 'admin' ? [...SECTIONS] : ['videos', 'shares']),
       },
     }),
   '/api/notifications': () => json({ items: [], nextCursor: null }),
