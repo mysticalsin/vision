@@ -43,6 +43,74 @@ class MemoryOtpStore implements OtpStore {
   }
 }
 
+describe('otp expiry and overlapped issue', () => {
+  it('does not consume a code at the moment it expires', async () => {
+    const { deps, store } = setup();
+    await issueOtp(deps, staff);
+    const row = store.rows[0]!;
+    expect(await store.consume(row.id, row.expiresAt)).toBe(false);
+    expect(row.consumedAt).toBeNull();
+  });
+
+  it('an issue that starts during another issue leaves one open code', async () => {
+    const rows: OtpChallenge[] = [];
+    let nested = false;
+    const time = { now: 1_700_000_000_000 };
+    const deps: OtpDeps = {
+      clock: { now: () => time.now },
+      pepper: PEPPER,
+      otpStore: {
+        create(challenge) {
+          rows.push({ ...challenge });
+          return Promise.resolve();
+        },
+        async invalidateActive(scope, at) {
+          for (const row of rows) {
+            if (
+              row.purpose === scope.purpose &&
+              row.email === scope.email &&
+              row.shareId === scope.shareId &&
+              row.consumedAt === null
+            ) {
+              row.consumedAt = at;
+            }
+          }
+          if (!nested) {
+            nested = true;
+            time.now += 1000;
+            await issueOtp(deps, staff);
+          }
+        },
+        findLatestActive(scope) {
+          const open = rows.filter(
+            (row) =>
+              row.purpose === scope.purpose &&
+              row.email === scope.email &&
+              row.shareId === scope.shareId &&
+              row.consumedAt === null,
+          );
+          const latest = open.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))[0];
+          return Promise.resolve(latest ? { ...latest } : null);
+        },
+        incrementAttempts(id) {
+          const row = rows.find((item) => item.id === id);
+          if (!row) throw new Error('no such challenge');
+          row.attempts += 1;
+          return Promise.resolve(row.attempts);
+        },
+        consume(id, at) {
+          const row = rows.find((item) => item.id === id);
+          if (!row || row.consumedAt !== null) return Promise.resolve(false);
+          row.consumedAt = at;
+          return Promise.resolve(true);
+        },
+      },
+    };
+    await issueOtp(deps, staff);
+    expect(rows.filter((row) => row.consumedAt === null)).toHaveLength(1);
+  });
+});
+
 function inScope(r: OtpScope, s: OtpScope): boolean {
   return r.purpose === s.purpose && r.email === s.email && r.shareId === s.shareId;
 }

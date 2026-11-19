@@ -156,6 +156,16 @@ describe('createOtpStore', () => {
     expect(await store.findLatestActive(staffScope)).toBeNull();
   });
 
+  it('consume refuses a challenge at or after expiresAt', async () => {
+    const c = challenge({ expiresAt: time.now });
+    await store.create(c);
+    expect(await store.consume(c.id, time.now)).toBe(false);
+    const row = await env.DB.prepare('SELECT consumed_at FROM otp_challenges WHERE id = ?')
+      .bind(c.id)
+      .first<{ consumed_at: number | null }>();
+    expect(row?.consumed_at).toBeNull();
+  });
+
   it('cannot consume a challenge that was invalidated', async () => {
     const c = challenge();
     await store.create(c);
