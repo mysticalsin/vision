@@ -117,6 +117,16 @@ async function knowledgeViewer(deps: AppDeps, user: { id: string }) {
   };
 }
 
+/** An item is stored only after the person has sent both. A missing value must not become internal. */
+function requireConfirmed(title: string | undefined, confidentiality: string | undefined): void {
+  if (title === undefined || title.trim() === '') {
+    throw new AppError('validation', 'A title is required');
+  }
+  if (confidentiality === undefined || confidentiality.trim() === '') {
+    throw new AppError('validation', 'Confidentiality is required');
+  }
+}
+
 function filterYear(value: string | undefined): number | undefined {
   if (value === undefined || value === '') return undefined;
   if (!/^\d{4}$/.test(value)) throw new AppError('validation', 'That year is not available');
@@ -293,6 +303,7 @@ export function adminKnowledgeRoutes(deps: AppDeps): Hono<AppEnv> {
     }
     const file = form.get('file');
     if (!(file instanceof File)) throw new AppError('validation', 'A file is required');
+    requireConfirmed(textField(form, 'title'), textField(form, 'confidentiality'));
     const at = deps.clock.now();
     const draft = await readUpload(
       file,
@@ -410,6 +421,7 @@ export function adminKnowledgeRoutes(deps: AppDeps): Hono<AppEnv> {
     const bytes = await readObjectBytes(deps.storage, knowledgeDraftKey(id));
     if (!bytes) throw new AppError('not_found', 'Knowledge item not found');
     const fields = await jsonFields(c);
+    requireConfirmed(fields.title, fields.confidentiality);
     const text = (fields.ocrText ?? row.ocrText).trim();
     if (text === '') throw new AppError('validation', 'That file needs text');
     const at = deps.clock.now();

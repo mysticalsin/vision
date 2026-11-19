@@ -214,14 +214,14 @@ describe('knowledge page states', () => {
     page();
     const select = screen.getByLabelText('Confidentiality') as HTMLSelectElement;
     expect(Array.from(select.options).map((option) => option.textContent)).toEqual([
-      'Confidential, only you and Admin',
-      'Internal, only you and Admin',
-      'Named client, shared in Knowledge',
-      'External, shared in Knowledge',
+      'Internal: only you and admins',
+      'Confidential: only you and admins',
+      'Named client: anyone with Knowledge',
+      'External: anyone with Knowledge',
     ]);
     expect(Array.from(select.options).map((option) => option.value)).toEqual([
-      'confidential',
       'internal',
+      'confidential',
       'named_client',
       'external',
     ]);

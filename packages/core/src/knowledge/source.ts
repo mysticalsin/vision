@@ -20,15 +20,15 @@ export const KNOWLEDGE_KINDS = [
 ] as const;
 export type KnowledgeKind = (typeof KNOWLEDGE_KINDS)[number];
 
-/** Narrowest audience first. `confidential` and `internal` stay with the owner and an Admin. */
-export const CONFIDENTIALITY = ['confidential', 'internal', 'named_client', 'external'] as const;
+/** Strictest first. `internal` and `confidential` are owner and Admin only. */
+export const CONFIDENTIALITY = ['internal', 'confidential', 'named_client', 'external'] as const;
 export type Confidentiality = (typeof CONFIDENTIALITY)[number];
 
 export const CONFIDENTIALITY_LABEL: Record<Confidentiality, string> = {
-  confidential: 'Confidential, only you and Admin',
-  internal: 'Internal, only you and Admin',
-  named_client: 'Named client, shared in Knowledge',
-  external: 'External, shared in Knowledge',
+  internal: 'Internal: only you and admins',
+  confidential: 'Confidential: only you and admins',
+  named_client: 'Named client: anyone with Knowledge',
+  external: 'External: anyone with Knowledge',
 };
 
 /** Visible only to the owner and an actual Admin. */

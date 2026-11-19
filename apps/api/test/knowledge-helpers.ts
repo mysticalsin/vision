@@ -52,7 +52,8 @@ export function knowledgeForm(
 ): FormData {
   const form = new FormData();
   form.set('file', new File([bytes], name, { type }));
-  for (const [key, value] of Object.entries(fields)) form.set(key, value);
+  const sent = { title: 'Note', confidentiality: 'internal', ...fields };
+  for (const [key, value] of Object.entries(sent)) form.set(key, value);
   return form;
 }
 
