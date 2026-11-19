@@ -36,7 +36,8 @@ describe('knowledge confirm', () => {
       body: form({ title: 'Client note', confidentiality: 'named_client' }),
     });
     expect(saved.status).toBe(201);
-    const item = ((await saved.json()) as { item: { title: string; confidentiality: string } }).item;
+    const item = ((await saved.json()) as { item: { title: string; confidentiality: string } })
+      .item;
     expect(item.title).toBe('Client note');
     expect(item.confidentiality).toBe('named_client');
     expect(await count('SELECT COUNT(*) AS n FROM source_items')).toBe(1);

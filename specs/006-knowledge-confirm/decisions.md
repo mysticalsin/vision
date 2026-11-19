@@ -2,6 +2,8 @@
 
 Severity: medium. Picking a file stores it immediately. The stored confidentiality is `internal`, which is the most restrictive level, so this does not widen who can see the text. The choice made afterwards is lost.
 
+The default confidentiality 'internal' is the most restrictive level (visible to the owner and Admin only; see scopeSql in the db knowledge repo), which was the stated condition for MEDIUM rather than HIGH.
+
 ## What the source does
 
 The form starts at `confidentiality: 'internal'` (`apps/web/src/routes/admin/knowledge.tsx`, `EMPTY`). The upload adapter stores a missing confidentiality as `internal` (`packages/cf/src/knowledge/upload.ts`, `optional(meta.confidentiality) ?? 'internal'`).
