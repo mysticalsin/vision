@@ -117,9 +117,7 @@ describe('seal overlap', () => {
     const sealRead = reads.find((region) => region.label === 'seal');
     expect(sealRead).toMatchObject({ x: 1005, y: 150, width: 626, height: 292 });
     expect(textRead?.masks).toEqual([{ x: 1005, y: 150, width: 625, height: 177, keep: 'body' }]);
-    expect(sealRead?.masks).toEqual([
-      { x: 1005, y: 150, width: 625, height: 177, keep: 'stamp' },
-    ]);
+    expect(sealRead?.masks).toEqual([{ x: 1005, y: 150, width: 625, height: 177, keep: 'stamp' }]);
   });
 
   it('hides red stamp ink from the text box', () => {
