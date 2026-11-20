@@ -7,6 +7,12 @@
 export const LAYOUT_SIDE = 800;
 /** From PaddlePaddle/PP-DocLayoutV3_onnx inference.yml. */
 export const LAYOUT_DRAW_THRESHOLD = 0.5;
+/**
+ * Table class only. Borderless tables on the benchmark score 0.358 to 0.496,
+ * under the official 0.5 cutoff, and the box still covers the grid.
+ * The highest table score on a non-table page is 0.079. This floor sits in that gap.
+ */
+export const LAYOUT_TABLE_DRAW_THRESHOLD = 0.3;
 
 export const LAYOUT_LABELS = [
   'abstract',
@@ -94,8 +100,9 @@ export function layoutRegions(
   const regions: LayoutRegion[] = [];
   for (let index = 0; index + 6 < rows.length; index += 7) {
     const score = rows[index + 1] ?? 0;
-    if (score < LAYOUT_DRAW_THRESHOLD) continue;
     const label = LAYOUT_LABELS[rows[index] ?? -1] ?? 'text';
+    const threshold = label === 'table' ? LAYOUT_TABLE_DRAW_THRESHOLD : LAYOUT_DRAW_THRESHOLD;
+    if (score < threshold) continue;
     const prompt = layoutPrompt(label);
     if (!prompt) continue;
     const x1 = ((rows[index + 2] ?? 0) / LAYOUT_SIDE) * pageWidth;
