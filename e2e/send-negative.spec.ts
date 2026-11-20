@@ -132,7 +132,7 @@ test('a send confirmation is single-use, and a different recipient list is refus
     expect(first.to).toBe(buyer);
 
     await page.getByRole('button', { name: 'Send this' }).click();
-    await expect(page.getByText('That message was not sent')).toBeVisible();
+    await expect(page.getByText('That confirmation was not accepted')).toBeVisible();
     expect(await outbox(admin, buyer, since)).toHaveLength(1);
 
     const changed = await admin.post(`/api/bids/${id}/send`, {
@@ -172,7 +172,7 @@ test('an expired confirmation is refused and nothing is mailed', async ({
       // The pre-fix build has no confirmation table. The send below is still required to be refused.
     }
     await page.getByRole('button', { name: 'Send this' }).click();
-    await expect(page.getByText('That message was not sent')).toBeVisible();
+    await expect(page.getByText('That confirmation was not accepted')).toBeVisible();
     expect(await outbox(admin, buyer, since)).toEqual([]);
   } finally {
     await admin.dispose();
