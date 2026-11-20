@@ -7,7 +7,7 @@ import {
   shareState,
   type GrantClaims,
 } from '@vision/core';
-import { adminVideos, library, users, viewers } from '@vision/db';
+import { adminVideos, library, privacy, users, viewers } from '@vision/db';
 import { Hono, type Context } from 'hono';
 import type { AppDeps } from '../deps.js';
 import { resolveRange } from '../http-range.js';
@@ -70,6 +70,10 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
       if (!share) throw denied();
       // Room close is `revoked_at`. Expiry is `expiresAt <= now`. `shareState` is that order.
       if (shareState(share, clock.now()) !== 'active') throw denied();
+      // Erase keeps the id and writes `erased` or `erased:<id>`. Grants are not stored, so this marker is what ends them.
+      if (share.email === privacy.ERASED || share.email.startsWith(`${privacy.ERASED}:`)) {
+        throw denied();
+      }
       if (!domainLockAllows(share.domainLock, share.email, share.invited)) throw denied();
       return;
     }
