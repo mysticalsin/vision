@@ -468,4 +468,19 @@ describe('segment access is re-checked while the grant is unexpired', () => {
     ).toBeNull();
     await expectRefused(ctx, crossed);
   });
+
+  it('refuses an admin preview after that admin is disabled', async () => {
+    const ctx = await setup();
+    const admin = await signedIn(ctx.deps, 'admin');
+    const v = await seedVideo(ctx);
+    const grant = await staffGrant(ctx, admin.cookie, v.videoId);
+    await env.DB.prepare(`UPDATE videos SET status = 'archived', archived_at = ? WHERE id = ?`)
+      .bind(START, v.videoId)
+      .run();
+    expect((await play(ctx, seg(grant))).status).toBe(200);
+    await env.DB.prepare('UPDATE users SET disabled_at = ? WHERE id = ?')
+      .bind(START, admin.user.id)
+      .run();
+    await expectRefused(ctx, grant);
+  });
 });

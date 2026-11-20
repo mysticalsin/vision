@@ -1,0 +1,52 @@
+
+> @vision/api@0.1.0 test
+> node --import tsx scripts/check-test-output.ts test/segment-revoke.test.ts
+
+
+ RUN  v5.0.5 /agent/repos/vision/apps/api
+
+ ❯ test/segment-revoke.test.ts (16 tests | 1 failed) 1345ms
+   ❯ segment access is re-checked while the grant is unexpired (16)
+     × refuses an admin preview after that admin is disabled 62ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  test/segment-revoke.test.ts > segment access is re-checked while the grant is unexpired > refuses an admin preview after that admin is disabled
+AssertionError: segment and both manifests: expected { segment: 200, master: 200, …(1) } to deeply equal { segment: 403, master: 403, …(1) }
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[2m  {[22m
+[32m-   "master": 403,[39m
+[32m-   "rendition": 403,[39m
+[32m-   "segment": 403,[39m
+[31m+   "master": 200,[39m
+[31m+   "rendition": 200,[39m
+[31m+   "segment": 200,[39m
+[2m  }[22m
+
+ ❯ expectRefused test/segment-revoke.test.ts:217:52
+    215|   ).not.toBeNull();
+    216|   const got = await statuses(ctx, grant);
+    217|   expect(got.status, 'segment and both manifests').toEqual({
+       |                                                    ^
+    218|     segment: 403,
+    219|     master: 403,
+ ❯ test/segment-revoke.test.ts:484:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 15 passed (16)
+   Start at  20:16:55
+   Duration  4.93s (transform 52%, tests 31%, setup 16%)
+
+npm error Lifecycle script `test` failed with error:
+npm error code 1
+npm error path /agent/repos/vision/apps/api
+npm error workspace @vision/api@0.1.0
+npm error location /agent/repos/vision/apps/api
+npm error command failed
+npm error command sh -c node --import tsx scripts/check-test-output.ts test/segment-revoke.test.ts
