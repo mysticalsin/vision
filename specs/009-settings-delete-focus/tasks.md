@@ -22,6 +22,6 @@
 
 ## Phase 4: Check
 
-- [ ] T008 `npm run typecheck`, `npm run lint`, `npm test` twice, the new component tests 50 times with workers 1 and retries 0
-- [ ] T009 Settings Playwright spec, `e2e/admin-settings.spec.ts`, and `e2e/a11y.spec.ts` on Chromium and WebKit
-- [ ] T010 One changelog line. No new UI text.
+- [x] T008 `npm run typecheck`, `npm run lint`, `npm test` twice, the new component tests 50 times with workers 1 and retries 0
+- [x] T009 Settings Playwright spec, `e2e/admin-settings.spec.ts`, and `e2e/a11y.spec.ts` on Chromium and WebKit
+- [x] T010 One changelog line. No new UI text.
