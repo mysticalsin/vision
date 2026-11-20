@@ -528,7 +528,10 @@ describe('existing buyer links and an internal audience', () => {
     // internal, without asking the server. `no-store` would also revalidate, and would forbid keeping
     // the copy at all. Revalidation is the requirement.
     const ctx = await setup();
-    const video = await seedVideo(ctx, KEPT, { poster: 'POSTER-LX1-KEPT', segment: 'SEG-LX1-KEPT' });
+    const video = await seedVideo(ctx, KEPT, {
+      poster: 'POSTER-LX1-KEPT',
+      segment: 'SEG-LX1-KEPT',
+    });
     const created = await createShare(ctx, [video.videoId]);
     expect(created.res.status).toBe(201);
     const cookie = await verifyBuyer(ctx, created.token);
