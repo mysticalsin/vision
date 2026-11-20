@@ -129,7 +129,7 @@ None. No mail, no AI, no MCP, no R2 API change.
 
 ### Sentinel review
 
-NOT RUN.
+The Sentinel HIGH debate is pending. No Sentinel review has been run.
 
 ## Rollback
 
