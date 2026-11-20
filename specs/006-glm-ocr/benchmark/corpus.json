@@ -370,21 +370,9 @@
     "text": "Cuadro del lote 1828.\nLote\nLugar\nFecha\n1828\nIsla Seca\n3 mayo 2021\n1839\nValle Nulo\n3 mayo 2021",
     "table": {
       "rows": [
-        [
-          "Lote",
-          "Lugar",
-          "Fecha"
-        ],
-        [
-          "1828",
-          "Isla Seca",
-          "3 mayo 2021"
-        ],
-        [
-          "1839",
-          "Valle Nulo",
-          "3 mayo 2021"
-        ]
+        ["Lote", "Lugar", "Fecha"],
+        ["1828", "Isla Seca", "3 mayo 2021"],
+        ["1839", "Valle Nulo", "3 mayo 2021"]
       ],
       "merges": []
     },
@@ -402,21 +390,9 @@
     "text": "Tableau du lot 1829.\nLot\nLieu\nDate\n1829\nBaie-Creuse\n4 juin 2022\n1840\nPort-Gris\n4 juin 2022",
     "table": {
       "rows": [
-        [
-          "Lot",
-          "Lieu",
-          "Date"
-        ],
-        [
-          "1829",
-          "Baie-Creuse",
-          "4 juin 2022"
-        ],
-        [
-          "1840",
-          "Port-Gris",
-          "4 juin 2022"
-        ]
+        ["Lot", "Lieu", "Date"],
+        ["1829", "Baie-Creuse", "4 juin 2022"],
+        ["1840", "Port-Gris", "4 juin 2022"]
       ],
       "merges": []
     },
@@ -434,21 +410,9 @@
     "text": "Sheet for lot 1830.\nLot\nPlace\nDate\n1830\nEastkiln\nJuly 5, 2023\n1841\nNorthwharf\nJuly 5, 2023",
     "table": {
       "rows": [
-        [
-          "Lot",
-          "Place",
-          "Date"
-        ],
-        [
-          "1830",
-          "Eastkiln",
-          "July 5, 2023"
-        ],
-        [
-          "1841",
-          "Northwharf",
-          "July 5, 2023"
-        ]
+        ["Lot", "Place", "Date"],
+        ["1830", "Eastkiln", "July 5, 2023"],
+        ["1841", "Northwharf", "July 5, 2023"]
       ],
       "merges": []
     },
@@ -466,21 +430,9 @@
     "text": "Sheet for lot 1831.\nLot\nPlace\nDate\n1831\nBrambleyard\nAugust 6, 2024\n1842\nMillbend\nAugust 6, 2024",
     "table": {
       "rows": [
-        [
-          "Lot",
-          "Place",
-          "Date"
-        ],
-        [
-          "1831",
-          "Brambleyard",
-          "August 6, 2024"
-        ],
-        [
-          "1842",
-          "Millbend",
-          "August 6, 2024"
-        ]
+        ["Lot", "Place", "Date"],
+        ["1831", "Brambleyard", "August 6, 2024"],
+        ["1842", "Millbend", "August 6, 2024"]
       ],
       "merges": []
     },
@@ -498,21 +450,9 @@
     "text": "Quadro do lote 1832.\nLote\nPraça\nData\n1832\nRibeira Nova\n7 de setembro de 2021\n1843\nCampo Leste\n7 de setembro de 2021",
     "table": {
       "rows": [
-        [
-          "Lote",
-          "Praça",
-          "Data"
-        ],
-        [
-          "1832",
-          "Ribeira Nova",
-          "7 de setembro de 2021"
-        ],
-        [
-          "1843",
-          "Campo Leste",
-          "7 de setembro de 2021"
-        ]
+        ["Lote", "Praça", "Data"],
+        ["1832", "Ribeira Nova", "7 de setembro de 2021"],
+        ["1843", "Campo Leste", "7 de setembro de 2021"]
       ],
       "merges": []
     },
@@ -530,21 +470,9 @@
     "text": "Quadro do lote 1833.\nLote\nPraça\nData\n1833\nPorto Cinzento\n8 de outubro de 2022\n1844\nIlha Seca\n8 de outubro de 2022",
     "table": {
       "rows": [
-        [
-          "Lote",
-          "Praça",
-          "Data"
-        ],
-        [
-          "1833",
-          "Porto Cinzento",
-          "8 de outubro de 2022"
-        ],
-        [
-          "1844",
-          "Ilha Seca",
-          "8 de outubro de 2022"
-        ]
+        ["Lote", "Praça", "Data"],
+        ["1833", "Porto Cinzento", "8 de outubro de 2022"],
+        ["1844", "Ilha Seca", "8 de outubro de 2022"]
       ],
       "merges": []
     },
@@ -562,19 +490,9 @@
     "text": "Quadro do lote 1834.\nLote e praça\nLote\nPraça\nData\n1834\nSerra Baixa\n9 de novembro de 2023",
     "table": {
       "rows": [
-        [
-          "Lote e praça"
-        ],
-        [
-          "Lote",
-          "Praça",
-          "Data"
-        ],
-        [
-          "1834",
-          "Serra Baixa",
-          "9 de novembro de 2023"
-        ]
+        ["Lote e praça"],
+        ["Lote", "Praça", "Data"],
+        ["1834", "Serra Baixa", "9 de novembro de 2023"]
       ],
       "merges": [
         {
@@ -599,19 +517,9 @@
     "text": "Blatt für Los 1835.\nLos und Ort\nLos\nOrt\nDatum\n1835\nSteinfaehr\n10. Dezember 2024",
     "table": {
       "rows": [
-        [
-          "Los und Ort"
-        ],
-        [
-          "Los",
-          "Ort",
-          "Datum"
-        ],
-        [
-          "1835",
-          "Steinfaehr",
-          "10. Dezember 2024"
-        ]
+        ["Los und Ort"],
+        ["Los", "Ort", "Datum"],
+        ["1835", "Steinfaehr", "10. Dezember 2024"]
       ],
       "merges": [
         {
@@ -636,19 +544,9 @@
     "text": "Cuadro del lote 1836.\nLote y lugar\nLote\nLugar\nFecha\n1836\nIsla Seca\n11 enero 2021",
     "table": {
       "rows": [
-        [
-          "Lote y lugar"
-        ],
-        [
-          "Lote",
-          "Lugar",
-          "Fecha"
-        ],
-        [
-          "1836",
-          "Isla Seca",
-          "11 enero 2021"
-        ]
+        ["Lote y lugar"],
+        ["Lote", "Lugar", "Fecha"],
+        ["1836", "Isla Seca", "11 enero 2021"]
       ],
       "merges": [
         {
@@ -673,19 +571,9 @@
     "text": "Cuadro del lote 1837.\nLote y lugar\nLote\nLugar\nFecha\n1837\nCerro Claro\n12 febrero 2022",
     "table": {
       "rows": [
-        [
-          "Lote y lugar"
-        ],
-        [
-          "Lote",
-          "Lugar",
-          "Fecha"
-        ],
-        [
-          "1837",
-          "Cerro Claro",
-          "12 febrero 2022"
-        ]
+        ["Lote y lugar"],
+        ["Lote", "Lugar", "Fecha"],
+        ["1837", "Cerro Claro", "12 febrero 2022"]
       ],
       "merges": [
         {
@@ -709,21 +597,7 @@
     "language": "fr",
     "text": "Tableau du lot 1838.\nLot et lieu\nLot\nLieu\nDate\n1838\nChamp-Levant\n13 mars 2023",
     "table": {
-      "rows": [
-        [
-          "Lot et lieu"
-        ],
-        [
-          "Lot",
-          "Lieu",
-          "Date"
-        ],
-        [
-          "1838",
-          "Champ-Levant",
-          "13 mars 2023"
-        ]
-      ],
+      "rows": [["Lot et lieu"], ["Lot", "Lieu", "Date"], ["1838", "Champ-Levant", "13 mars 2023"]],
       "merges": [
         {
           "row": 0,
@@ -747,21 +621,9 @@
     "text": "Sheet for lot 1839.\nLot\nPlace\nDate\n1839\nBrambleyard\nApril 14, 2024\n1850\nMillbend\nApril 14, 2024",
     "table": {
       "rows": [
-        [
-          "Lot",
-          "Place",
-          "Date"
-        ],
-        [
-          "1839",
-          "Brambleyard",
-          "April 14, 2024"
-        ],
-        [
-          "1850",
-          "Millbend",
-          "April 14, 2024"
-        ]
+        ["Lot", "Place", "Date"],
+        ["1839", "Brambleyard", "April 14, 2024"],
+        ["1850", "Millbend", "April 14, 2024"]
       ],
       "merges": []
     },
@@ -779,21 +641,9 @@
     "text": "Sheet for lot 1840.\nLot\nPlace\nDate\n1840\nGreyhaven\nMay 15, 2021\n1851\nStoneferry\nMay 15, 2021",
     "table": {
       "rows": [
-        [
-          "Lot",
-          "Place",
-          "Date"
-        ],
-        [
-          "1840",
-          "Greyhaven",
-          "May 15, 2021"
-        ],
-        [
-          "1851",
-          "Stoneferry",
-          "May 15, 2021"
-        ]
+        ["Lot", "Place", "Date"],
+        ["1840", "Greyhaven", "May 15, 2021"],
+        ["1851", "Stoneferry", "May 15, 2021"]
       ],
       "merges": []
     },
@@ -811,21 +661,9 @@
     "text": "Quadro do lote 1841.\nLote\nPraça\nData\n1841\nPorto Cinzento\n16 de junho de 2022\n1852\nIlha Seca\n16 de junho de 2022",
     "table": {
       "rows": [
-        [
-          "Lote",
-          "Praça",
-          "Data"
-        ],
-        [
-          "1841",
-          "Porto Cinzento",
-          "16 de junho de 2022"
-        ],
-        [
-          "1852",
-          "Ilha Seca",
-          "16 de junho de 2022"
-        ]
+        ["Lote", "Praça", "Data"],
+        ["1841", "Porto Cinzento", "16 de junho de 2022"],
+        ["1852", "Ilha Seca", "16 de junho de 2022"]
       ],
       "merges": []
     },
@@ -843,21 +681,9 @@
     "text": "Quadro do lote 1842.\nLote\nPraça\nData\n1842\nSerra Baixa\n17 de julho de 2023\n1853\nMorro Claro\n17 de julho de 2023",
     "table": {
       "rows": [
-        [
-          "Lote",
-          "Praça",
-          "Data"
-        ],
-        [
-          "1842",
-          "Serra Baixa",
-          "17 de julho de 2023"
-        ],
-        [
-          "1853",
-          "Morro Claro",
-          "17 de julho de 2023"
-        ]
+        ["Lote", "Praça", "Data"],
+        ["1842", "Serra Baixa", "17 de julho de 2023"],
+        ["1853", "Morro Claro", "17 de julho de 2023"]
       ],
       "merges": []
     },
@@ -875,21 +701,9 @@
     "text": "Sheet for lot 1843.\nLot\nPlace\nDate\n1843\nStoneferry\nAugust 18, 2024\n1854\nEastkiln\nAugust 18, 2024",
     "table": {
       "rows": [
-        [
-          "Lot",
-          "Place",
-          "Date"
-        ],
-        [
-          "1843",
-          "Stoneferry",
-          "August 18, 2024"
-        ],
-        [
-          "1854",
-          "Eastkiln",
-          "August 18, 2024"
-        ]
+        ["Lot", "Place", "Date"],
+        ["1843", "Stoneferry", "August 18, 2024"],
+        ["1854", "Eastkiln", "August 18, 2024"]
       ],
       "merges": []
     },
