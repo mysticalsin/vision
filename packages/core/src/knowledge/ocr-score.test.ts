@@ -14,6 +14,7 @@ import {
   repeatLoopCount,
   scorePages,
   stampRecall,
+  tableMarkupToPlain,
   tableTeds,
 } from './ocr-score.js';
 
@@ -58,6 +59,48 @@ describe('ocr text score', () => {
     expect(stampRecall('VISTO 1847', 'Body VISTO  1847 end')).toBe(1);
     expect(stampRecall('VISTO 1847', 'Body only')).toBe(0);
     expect(stampRecall(null, 'Body')).toBeNull();
+  });
+});
+
+describe('table plain text, not a gate', () => {
+  it('drops html tags before a second character error rate', () => {
+    const html =
+      '<table border="1"><tr><td>Lot</td><td>City</td></tr><tr><td>1847</td><td>Ribeira</td></tr></table>';
+    const truth = 'Lot\nCity\n1847\nRibeira';
+    expect(characterErrorRate(truth, html)).toBeGreaterThan(0.5);
+    expect(tableMarkupToPlain(html)).toBe('Lot\nCity\n1847\nRibeira');
+    expect(characterErrorRate(truth, tableMarkupToPlain(html))).toBe(0);
+  });
+
+  it('reports that rate and per-category TEDS without changing the raw gate', () => {
+    const page = {
+      id: 'p28',
+      category: 'table-simple' as const,
+      language: 'es' as const,
+      text: 'Lot\nCity\n1847\nRibeira',
+      table: {
+        rows: [
+          ['Lot', 'City'],
+          ['1847', 'Ribeira'],
+        ],
+        merges: [],
+      },
+      stamp: null,
+    };
+    const html =
+      '<table border="1"><tr><td>Lot</td><td>City</td></tr><tr><td>1847</td><td>Ribeira</td></tr></table>';
+    const report = scorePages(
+      [page],
+      [{ id: 'p28', text: html, tableHtml: html, seconds: 1 }],
+    );
+    expect(report.characterErrorRate).toBeGreaterThan(0.5);
+    expect(report.tablePlainTextCharacterErrorRate).toBe(0);
+    expect(report.tableTedsByCategory).toEqual([
+      { name: 'table-simple', pages: 1, tableTeds: 1 },
+    ]);
+    const verdict = evaluateThresholds(report, report, true);
+    expect(verdict.pass).toBe(false);
+    expect(verdict.reasons.join(' ')).toMatch(/character error rate/i);
   });
 });
 
