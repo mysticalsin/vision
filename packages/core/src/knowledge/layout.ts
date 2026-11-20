@@ -165,24 +165,30 @@ function oneTablePerGrid(regions: readonly LayoutRegion[]): LayoutRegion[] {
 }
 
 /**
- * A seal that overlaps a text box is read once, as the seal.
- * The text box is kept, with the overlap marked to be painted white.
- * The seal box is never clipped and never masked.
+ * The text box is read whole. Where it overlaps a seal, the seal read skips body
+ * ink that was already covered and keeps red stamp ink.
  * Two table boxes on the same grid are reduced to the higher score.
  */
 export function readingRegions(regions: readonly LayoutRegion[]): ReadingRegion[] {
   const kept = oneTablePerGrid(regions);
-  const seals = kept.filter((region) => region.label === 'seal');
-  return kept.flatMap((region) => {
-    if (region.label === 'seal') return [{ ...region, masks: [] }];
-    const masks = seals
-      .map((seal) => boxIntersection(region, seal))
+  const covered = kept.filter((region) => region.label !== 'seal');
+  return kept.map((region) => {
+    if (region.label !== 'seal') return { ...region, masks: [] };
+    const masks = covered
+      .map((other) => boxIntersection(region, other))
       .filter((box): box is LayoutBox => box !== null);
-    return [{ ...region, masks }];
+    return { ...region, masks };
   });
 }
 
-/** Paints mask rectangles white. Coordinates are page space; origin is the crop's top left. */
+function isStampInk(red: number, green: number, blue: number): boolean {
+  return red >= 90 && red >= green + 25 && red >= blue + 25;
+}
+
+/**
+ * Inside a mask, paints body ink white and leaves red stamp ink and paper.
+ * Coordinates are page space; origin is the crop's top left.
+ */
 export function blankMasks(
   pixels: { [index: number]: number; length: number },
   width: number,
@@ -200,7 +206,12 @@ export function blankMasks(
     for (let y = y0; y < y1; y += 1) {
       for (let x = x0; x < x1; x += 1) {
         const pixel = (y * width + x) * channels;
-        for (let channel = 0; channel < channels; channel += 1) {
+        const red = pixels[pixel] ?? 0;
+        const green = channels > 1 ? (pixels[pixel + 1] ?? 0) : red;
+        const blue = channels > 2 ? (pixels[pixel + 2] ?? 0) : red;
+        if (isStampInk(red, green, blue) || (red + green + blue) / 3 >= 210) continue;
+        const painted = Math.min(channels, 3);
+        for (let channel = 0; channel < painted; channel += 1) {
           pixels[pixel + channel] = 255;
         }
       }
