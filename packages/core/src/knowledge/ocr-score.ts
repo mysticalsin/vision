@@ -84,6 +84,11 @@ export interface EngineReport {
    * serializes cells, then scored with {@link characterErrorRate}. Not a gate.
    */
   tablePlainTextCharacterErrorRate: number | null;
+  /**
+   * Overall character error rate where table pages use the plain cell text and other
+   * pages use the raw transcript. Not a gate. The gate stays {@link EngineReport.characterErrorRate}.
+   */
+  informationalOverallCharacterErrorRate: number;
   /** Mean TEDS inside each table category. Not a gate. The gate stays the single mean. */
   tableTedsByCategory: { name: string; pages: number; tableTeds: number }[];
   hallucinatedCharacterRate: number;
@@ -502,6 +507,21 @@ export function scorePages(truth: readonly PageTruth[], reads: readonly PageRead
   }
   const refLength = rows.reduce((sum, row) => sum + row.refLength, 0);
   const distance = rows.reduce((sum, row) => sum + row.distance, 0);
+  let infoDistance = 0;
+  let infoRef = 0;
+  for (const row of rows) {
+    if (row.truth.table === null) {
+      infoDistance += row.distance;
+      infoRef += row.refLength;
+      continue;
+    }
+    const plain = alignmentOf(
+      row.truth.text,
+      tableMarkupToPlain(row.read.tableHtml ?? row.read.text),
+    );
+    infoDistance += plain.distance;
+    infoRef += plain.refLength;
+  }
   const insertions = rows.reduce((sum, row) => sum + row.insertions, 0);
   const hypLength = rows.reduce((sum, row) => sum + row.hypLength, 0);
   const seconds = rows.reduce((sum, row) => sum + row.read.seconds, 0);
@@ -570,6 +590,7 @@ export function scorePages(truth: readonly PageTruth[], reads: readonly PageRead
     exactCellMatch: truthCells === 0 ? null : matchedCells / truthCells,
     stampRecall: stamps.length === 0 ? null : stampsFound / stamps.length,
     tablePlainTextCharacterErrorRate: plainRef === 0 ? null : plainDistance / plainRef,
+    informationalOverallCharacterErrorRate: infoRef === 0 ? 0 : infoDistance / infoRef,
     tableTedsByCategory: [...tedsByCategory.entries()].map(([name, values]) => ({
       name,
       pages: values.length,
