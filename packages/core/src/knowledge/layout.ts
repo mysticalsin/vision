@@ -209,7 +209,7 @@ export function blankMasks(
         const red = pixels[pixel] ?? 0;
         const green = channels > 1 ? (pixels[pixel + 1] ?? 0) : red;
         const blue = channels > 2 ? (pixels[pixel + 2] ?? 0) : red;
-        if (isStampInk(red, green, blue) || (red + green + blue) / 3 >= 210) continue;
+        if (isStampInk(red, green, blue) || (red + green + blue) / 3 >= 245) continue;
         const painted = Math.min(channels, 3);
         for (let channel = 0; channel < painted; channel += 1) {
           pixels[pixel + channel] = 255;
