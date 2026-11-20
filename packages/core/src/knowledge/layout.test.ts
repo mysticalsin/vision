@@ -127,4 +127,11 @@ describe('seal overlap', () => {
     expect([...pixels.slice(3, 6)]).toEqual([160, 30, 30]);
     expect([...pixels.slice(6, 9)]).toEqual([250, 250, 250]);
   });
+
+  it('blanks a faint body-text edge inside the seal', () => {
+    const pixels = new Uint8Array([220, 220, 220, 160, 30, 30]);
+    blankMasks(pixels, 2, 1, 3, [{ x: 0, y: 0, width: 2, height: 1 }]);
+    expect([...pixels.slice(0, 3)]).toEqual([255, 255, 255]);
+    expect([...pixels.slice(3, 6)]).toEqual([160, 30, 30]);
+  });
 });
