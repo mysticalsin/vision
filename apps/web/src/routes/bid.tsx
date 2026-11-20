@@ -276,7 +276,12 @@ export default function BidPage() {
                 void queryClient.cancelQueries({ queryKey: ['bids', 'one', id] });
                 void navigate('/bids', { state: { deletedBid: true, deletedId: id } });
               },
-              onError: () => setDeleteError('Could not delete. Try again.'),
+              onError: (err) =>
+                setDeleteError(
+                  err instanceof ApiError && err.status === 403
+                    ? 'You do not have access to do that.'
+                    : 'Could not delete. Try again.',
+                ),
             });
           }}
         />
