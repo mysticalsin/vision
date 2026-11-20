@@ -4,6 +4,7 @@
  */
 
 import { franc } from 'franc';
+import { glmPageLow } from './ocr-quality.js';
 import { OCR_LANGUAGE_SET } from './ocr-languages.js';
 
 export { OCR_LANGUAGES } from './ocr-languages.js';
@@ -14,18 +15,33 @@ export const LOW_OCR_CONFIDENCE = 80;
 /** A text layer shorter than this is treated as a scan. */
 const MIN_TEXT_LAYER_CHARS = 20;
 
+export const OCR_ENGINES = ['tesseract', 'glm'] as const;
+export type OcrEngineId = (typeof OCR_ENGINES)[number];
+
 export interface OcrPageFact {
   page: number;
-  confidence: number;
+  /** Tesseract's 0–100 score. Absent for GLM, which does not return one. */
+  confidence?: number;
+  engine?: OcrEngineId;
   /** Tesseract script name, when this page was recognised. */
   script?: string | null;
   /** Hosted language code, when this page was recognised. Null means it was not detected. */
   language?: string | null;
+  /** GLM only. Count of repeat loops in the page text. */
+  repeatLoops?: number;
+  /** GLM only. True when the invented-text detector fired. */
+  invented?: boolean;
+  /**
+   * GLM only. Mean selected-token log-prob, or null when the runtime does not expose it.
+   * No cutoff is applied.
+   */
+  meanLogprob?: number | null;
 }
 
 export interface OcrFacts {
   derived: true;
-  confidence: number;
+  /** Null when every page was read by GLM and no confidence exists. */
+  confidence: number | null;
   corrected: boolean;
   /** True when the item or any page is under {@link LOW_OCR_CONFIDENCE}, or the language was not detected. */
   low: boolean;
@@ -130,9 +146,21 @@ export function chooseOcrLanguage(input: { script?: string | undefined; text: st
   return ocrBootstrap(input.script) ?? 'eng';
 }
 
+/** Tesseract uses 80. GLM uses the repeat-loop and invented-text signals, not a made-up score. */
+export function pageNeedsReview(page: OcrPageFact): boolean {
+  if (page.engine === 'glm') {
+    return glmPageLow({
+      repeatLoops: page.repeatLoops ?? 0,
+      invented: page.invented === true,
+      meanLogprob: page.meanLogprob ?? null,
+    });
+  }
+  return (page.confidence ?? 0) < LOW_OCR_CONFIDENCE;
+}
+
 /** Builds the facts the store keeps. `low` is computed here and is not taken from the caller. */
 export function ocrFacts(
-  confidence: number,
+  confidence: number | null,
   pages: readonly OcrPageFact[],
   corrected: boolean,
   recognition?: { language: string | null; script: string | null; undetected?: boolean },
@@ -140,8 +168,8 @@ export function ocrFacts(
   const undetected = recognition?.undetected === true;
   const low =
     undetected ||
-    confidence < LOW_OCR_CONFIDENCE ||
-    pages.some((page) => page.confidence < LOW_OCR_CONFIDENCE);
+    (confidence !== null && confidence < LOW_OCR_CONFIDENCE) ||
+    pages.some((page) => pageNeedsReview(page));
   return {
     derived: true,
     confidence,
@@ -152,9 +180,13 @@ export function ocrFacts(
     ...(undetected ? { detected: false as const } : {}),
     pages: pages.map((page) => ({
       page: page.page,
-      confidence: page.confidence,
+      ...(page.confidence !== undefined ? { confidence: page.confidence } : {}),
+      ...(page.engine !== undefined ? { engine: page.engine } : {}),
       ...(page.script !== undefined ? { script: page.script } : {}),
       ...(page.language !== undefined ? { language: page.language } : {}),
+      ...(page.repeatLoops !== undefined ? { repeatLoops: page.repeatLoops } : {}),
+      ...(page.invented !== undefined ? { invented: page.invented } : {}),
+      ...(page.meanLogprob !== undefined ? { meanLogprob: page.meanLogprob } : {}),
     })),
   };
 }

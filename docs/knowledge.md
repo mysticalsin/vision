@@ -11,10 +11,14 @@ Parsing, deduplication, chunking, metadata, search and field extraction are rule
 - PDF, DOCX, XLSX, PPTX, TXT and MD are read with unpdf, mammoth and JSZip. The same file bytes do not add a version.
 - A PDF page with a usable text layer keeps that text. The layer is the source.
 - PNG, JPEG, and a PDF page with no usable text layer are read in the browser with Tesseract before the file is saved. The person sees the text and the confidence, and can correct the text. A page under 80 is stored with `low` set. It is not treated as settled text.
-- The Worker does not run OCR. There is no OCR binding and no paid OCR API.
+- The server does not run OCR. There is no OCR binding and no paid OCR API. Recognition stays in the browser.
 - Chunks are heading-sized pieces of the stored text. Search is FTS5 with BM25. A hit is the passage itself: the item, the chunk, the character span and the provenance.
 
-No language-model call is added in this change.
+Parsing, deduplication, chunking, search, and field extraction do not call a model.
+
+## Scan reading
+
+A scan can be read in the browser by GLM-OCR after the administrator allows the download. The size on that prompt is the sum of the pinned files. Tesseract remains the reader when that download is refused, the device cannot run it, or a page fails. GLM does not return a confidence. A page is low when its text repeats or the invented-text detector fires. A log-prob cutoff is not set. Notices are in `docs/third-party-licences.md`.
 
 ## Where a model comes later
 

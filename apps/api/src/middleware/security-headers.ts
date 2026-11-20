@@ -2,19 +2,27 @@ import type { MiddlewareHandler } from 'hono';
 import { isApiPath, isKnowledgeShell, isNoReferrerPath, isOcrAsset } from '../paths.js';
 import type { AppEnv } from '../types.js';
 
-const CSP_TAIL = [
-  "style-src 'self'",
-  "style-src-attr 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "media-src 'self' blob:",
-  "worker-src 'self' blob:",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join('; ');
+/** The two hosts a pinned weight resolve uses. No other host, and only on Knowledge. */
+export const KNOWLEDGE_WEIGHT_HOSTS = [
+  'https://huggingface.co',
+  'https://us.aws.cdn.hf.co',
+] as const;
+
+function cspTail(connect: string): string {
+  return [
+    "style-src 'self'",
+    "style-src-attr 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
+    "worker-src 'self' blob:",
+    "font-src 'self'",
+    connect,
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
 
 /**
  * Tesseract compiles its WebAssembly on the knowledge page and in the worker that page loads.
@@ -26,7 +34,10 @@ function contentSecurityPolicy(path: string): string {
     isKnowledgeShell(path) || isOcrAsset(path)
       ? "script-src 'self' 'wasm-unsafe-eval'"
       : "script-src 'self'";
-  return `default-src 'self'; ${script}; ${CSP_TAIL}`;
+  const connect = isKnowledgeShell(path)
+    ? `connect-src 'self' ${KNOWLEDGE_WEIGHT_HOSTS.join(' ')}`
+    : "connect-src 'self'";
+  return `default-src 'self'; ${script}; ${cspTail(connect)}`;
 }
 
 const STATIC_HEADERS: Readonly<Record<string, string>> = {

@@ -25,17 +25,17 @@
 
 ## Phase 4: Slice B, red
 
-- [ ] T009 Failing tests for the manifest, consent, capability, per-page fallback, and document bytes off the network.
+- [x] T009 Failing tests for the manifest, consent, capability, per-page fallback, and document bytes off the network.
 
 ## Phase 5: Slice B, reader
 
-- [ ] T010 Weight manifest and host allowlist. Mismatch refuses the file.
-- [ ] T011 Knowledge-page `connect-src` for the two hosts only.
-- [ ] T012 Allow prompt, Cache API, Remove.
-- [ ] T013 Worker, progress, cancel, timeout, Tesseract fallback per page.
-- [ ] T014 Engine name on each page. GLM low signal with no invented confidence.
-- [ ] T015 Licence notices.
-- [ ] T016 CPU acceptance run on the pinned weights. Thresholds unchanged.
+- [x] T010 Weight manifest and host allowlist. Mismatch refuses the file.
+- [x] T011 Knowledge-page `connect-src` for the two hosts only.
+- [x] T012 Allow prompt, Cache API, Remove.
+- [x] T013 Worker, progress, cancel, timeout, Tesseract fallback per page.
+- [x] T014 Engine name on each page. GLM low signal with no invented confidence.
+- [x] T015 Licence notices.
+- [x] T016 CPU acceptance run on the pinned weights. Thresholds unchanged. The measured run does not pass them.
 
 ## Phase 6: Gates
 

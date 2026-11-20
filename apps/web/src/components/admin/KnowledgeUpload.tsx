@@ -1,17 +1,26 @@
-import { LOW_OCR_CONFIDENCE } from '@vision/core';
+import { GLM_WEIGHT_MB, pageNeedsReview } from '@vision/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Label } from '@/components/ui/input';
 import { ApiError } from '@/lib/api';
 import {
-  isPdfFile,
-  prepareKnowledgeFile,
-  PrepareError,
-  recogniseDocument,
-  type ReviewedText,
-} from '@/lib/knowledge-ocr';
+  GLM_WEIGHT_BYTES,
+  readKnowledgeFile,
+  removeWeights,
+  rereadKnowledgeFile,
+  weightsStored,
+  type ReadPage,
+} from '@/lib/glm/read';
+import { isPdfFile, PrepareError } from '@/lib/knowledge-ocr';
 import { knowledgeResource, lowPageSentence, type KnowledgeUploadFields } from '@/lib/knowledge';
 
 const areaClass =
@@ -20,8 +29,8 @@ const areaClass =
 interface ReviewState {
   text: string;
   recognized: string;
-  confidence: number;
-  pages: ReviewedText['pages'];
+  confidence: number | null;
+  pages: ReadPage[];
   script: string | null;
   language: string | null;
 }
@@ -34,6 +43,7 @@ interface Job {
   status: string;
   error: string;
   review: ReviewState | null;
+  abort: AbortController;
 }
 
 function messageOf(err: unknown): string {
@@ -42,9 +52,41 @@ function messageOf(err: unknown): string {
 }
 
 function lowPages(review: ReviewState): number[] {
-  return review.pages
-    .filter((page) => page.confidence < LOW_OCR_CONFIDENCE)
-    .map((page) => page.page);
+  return review.pages.filter((page) => pageNeedsReview(page)).map((page) => page.page);
+}
+
+function engineLine(pages: readonly ReadPage[]): string {
+  const name = (engine: ReadPage['engine']) => (engine === 'glm' ? 'GLM' : 'Tesseract');
+  const names = pages.map((page) => name(page.engine));
+  if (names.every((value) => value === names[0])) return names[0] ?? 'Tesseract';
+  return pages.map((page) => `${page.page} ${name(page.engine)}`).join(' ');
+}
+
+function reviewFrom(read: {
+  text: string;
+  confidence: number | null;
+  pages: Array<
+    ReadPage | { page: number; confidence?: number; script: string | null; language: string | null }
+  >;
+  script: string | null;
+  language: string | null;
+}): ReviewState {
+  return {
+    text: read.text,
+    recognized: read.text,
+    confidence: read.confidence,
+    pages: read.pages.map((page) => ({
+      page: page.page,
+      ...('confidence' in page && page.confidence !== undefined
+        ? { confidence: page.confidence }
+        : {}),
+      script: page.script,
+      language: page.language,
+      engine: 'engine' in page && page.engine ? page.engine : 'tesseract',
+    })),
+    script: read.script,
+    language: read.language,
+  };
 }
 
 /** One drop zone, a file picker, and a paste box. Each file shows its own progress. */
@@ -54,6 +96,29 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
   fieldsRef.current = fields;
   const [jobs, setJobs] = useState<Job[]>([]);
   const [paste, setPaste] = useState('');
+  const [stored, setStored] = useState(false);
+  const [consent, setConsent] = useState<{ resolve: (allowed: boolean) => void } | null>(null);
+  const consentRef = useRef(consent);
+  consentRef.current = consent;
+
+  useEffect(() => {
+    void weightsStored().then(setStored);
+  }, []);
+
+  const requestConsent = (bytes: number) =>
+    new Promise<boolean>((resolve) => {
+      if (bytes !== GLM_WEIGHT_BYTES) {
+        resolve(false);
+        return;
+      }
+      setConsent({
+        resolve: (allowed) => {
+          setConsent(null);
+          if (allowed) setStored(true);
+          resolve(allowed);
+        },
+      });
+    });
 
   const patch = (id: string, partial: Partial<Job>) => {
     setJobs((current) => current.map((job) => (job.id === id ? { ...job, ...partial } : job)));
@@ -69,7 +134,7 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
     const extra = review
       ? {
           ocrText: draft,
-          ocrConfidence: String(review.confidence),
+          ...(review.confidence === null ? {} : { ocrConfidence: String(review.confidence) }),
           ocrPages: JSON.stringify(review.pages),
           ocrCorrected: draft === review.recognized.trim() ? '0' : '1',
           ocrLanguage: review.language ?? '',
@@ -93,21 +158,18 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
         isPdfFile(job.file)
       ) {
         try {
-          const recognised = await recogniseDocument(job.file, (ratio) => {
-            patch(job.id, { status: 'Recognising', progress: Math.round(ratio * 80), error: '' });
+          const recognised = await rereadKnowledgeFile(job.file, {
+            signal: job.abort.signal,
+            requestConsent,
+            onPage: (page, total) => patch(job.id, { status: `${page}/${total}` }),
+            onProgress: (ratio) =>
+              patch(job.id, { status: 'Recognising', progress: Math.round(ratio * 80), error: '' }),
           });
           patch(job.id, {
             status: 'Review',
             progress: 80,
             error: '',
-            review: {
-              text: recognised.text,
-              recognized: recognised.text,
-              confidence: recognised.confidence,
-              pages: recognised.pages,
-              script: recognised.script,
-              language: recognised.language,
-            },
+            review: reviewFrom(recognised),
           });
           return;
         } catch (ocrErr) {
@@ -121,22 +183,15 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
 
   const run = async (job: Job) => {
     try {
-      const prepared = await prepareKnowledgeFile(job.file, (ratio) => {
-        patch(job.id, { status: 'Recognising', progress: Math.round(ratio * 80) });
+      const prepared = await readKnowledgeFile(job.file, {
+        signal: job.abort.signal,
+        requestConsent,
+        onPage: (page, total) => patch(job.id, { status: `${page}/${total}` }),
+        onProgress: (ratio) =>
+          patch(job.id, { status: 'Recognising', progress: Math.round(ratio * 80) }),
       });
       if (prepared.kind === 'review') {
-        patch(job.id, {
-          status: 'Review',
-          progress: 80,
-          review: {
-            text: prepared.text,
-            recognized: prepared.text,
-            confidence: prepared.confidence,
-            pages: prepared.pages,
-            script: prepared.script,
-            language: prepared.language,
-          },
-        });
+        patch(job.id, { status: 'Review', progress: 80, review: reviewFrom(prepared) });
         return;
       }
       await send(job, null);
@@ -154,6 +209,7 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
       status: 'Reading',
       error: '',
       review: null,
+      abort: new AbortController(),
     }));
     setJobs((current) => [...current, ...next]);
     for (const job of next) void run(job);
@@ -167,6 +223,39 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
 
   return (
     <div className="grid min-w-0 gap-4">
+      {stored ? (
+        <div>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              void removeWeights().then(() => setStored(false));
+            }}
+          >
+            Remove
+          </Button>
+        </div>
+      ) : null}
+      <Dialog
+        open={consent !== null}
+        onOpenChange={(open) => {
+          if (!open) consentRef.current?.resolve(false);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{GLM_WEIGHT_MB} MB</DialogTitle>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => consent?.resolve(false)}>
+              Not now
+            </Button>
+            <Button type="button" onClick={() => consent?.resolve(true)}>
+              Allow
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <div
         {...getRootProps({
           tabIndex: -1,
@@ -243,6 +332,13 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
                   value={job.progress}
                   aria-label={job.name}
                 />
+                {job.status === 'Recognising' || job.status.includes('/') ? (
+                  <div className="mt-3">
+                    <Button type="button" variant="ghost" onClick={() => job.abort.abort()}>
+                      Cancel
+                    </Button>
+                  </div>
+                ) : null}
                 {job.review ? (
                   <div className="mt-4 grid min-w-0 gap-3">
                     <div className="min-w-0">
@@ -259,7 +355,10 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
                         }}
                       />
                     </div>
-                    <p>Confidence {job.review.confidence}</p>
+                    <p>{engineLine(job.review.pages)}</p>
+                    {job.review.confidence !== null ? (
+                      <p>Confidence {job.review.confidence}</p>
+                    ) : null}
                     {job.review.language === null ? <p>Language not detected</p> : null}
                     {job.review.script ? <p>{job.review.script}</p> : null}
                     {low.length > 0 ? <p>{lowPageSentence(low)}</p> : null}

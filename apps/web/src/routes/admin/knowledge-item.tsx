@@ -1,4 +1,4 @@
-import { LOW_OCR_CONFIDENCE } from '@vision/core';
+import { pageNeedsReview } from '@vision/core';
 import { lowPageSentence } from '@/lib/knowledge';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -29,7 +29,7 @@ export default function KnowledgeItemPage() {
   const item = query.data?.data;
 
   const ocr = item?.provenance.locator.ocr;
-  const low = ocr?.pages.filter((page) => page.confidence < LOW_OCR_CONFIDENCE) ?? [];
+  const low = ocr?.pages.filter((page) => pageNeedsReview(page)) ?? [];
 
   return (
     <>
@@ -74,7 +74,17 @@ export default function KnowledgeItemPage() {
             <Row label="Retrieved" value={formatDateTimeWithZone(item.provenance.retrievedAt)} />
             <Row label="Hash" value={item.provenance.contentSha256} />
             {ocr ? <Row label="Text" value="OCR" /> : null}
-            {ocr ? <Row label="Confidence" value={String(ocr.confidence)} /> : null}
+            {ocr && ocr.confidence !== null ? (
+              <Row label="Confidence" value={String(ocr.confidence)} />
+            ) : null}
+            {ocr?.pages.some((page) => page.engine) ? (
+              <Row
+                label="Reader"
+                value={ocr.pages
+                  .map((page) => `${page.page} ${page.engine === 'glm' ? 'GLM' : 'Tesseract'}`)
+                  .join(', ')}
+              />
+            ) : null}
             {ocr?.language ? (
               <Row
                 label="Language"

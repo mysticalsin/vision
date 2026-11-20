@@ -1,4 +1,5 @@
 import { deflateSync } from 'node:zlib';
+import { GLM_WEIGHT_MB } from '@vision/core';
 import type { Page } from '@playwright/test';
 import { ADMIN_STATE, expect, test } from './fixtures';
 
@@ -247,4 +248,39 @@ test('a Cyrillic scan and a Greek scan keep their script and a known word', asyn
   });
   await expect(page.getByLabel('Text').nth(1)).toHaveValue(/Αθήνα/, { timeout: 120_000 });
   await expect(page.getByText('Greek')).toBeVisible();
+});
+
+test('the download size is stated before any weight request', async ({ page }) => {
+  const urls: string[] = [];
+  page.on('request', (request) => urls.push(request.url()));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'deviceMemory', { configurable: true, get: () => 8 });
+    Object.defineProperty(navigator, 'gpu', {
+      configurable: true,
+      get: () => ({
+        requestAdapter: async () => ({
+          features: { has: (name: string) => name === 'shader-f16' },
+        }),
+      }),
+    });
+    (globalThis as unknown as { __visionGlmStub?: { text: string } }).__visionGlmStub = {
+      text: 'Northwind keeps the regional proposal stub',
+    };
+  });
+  await page.goto('/knowledge');
+  await page.locator('#knowledge-file').setInputFiles({
+    name: 'stub.png',
+    mimeType: 'image/png',
+    buffer: png(12, 34, 56),
+  });
+  await expect(page.getByText(`${GLM_WEIGHT_MB} MB`)).toBeVisible();
+  expect(urls.some((url) => url.includes('huggingface.co') || url.includes('cdn.hf.co'))).toBe(
+    false,
+  );
+  await page.getByRole('button', { name: 'Allow' }).click();
+  await expect(page.getByText('GLM', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Text')).toHaveValue('Northwind keeps the regional proposal stub');
+  expect(urls.some((url) => url.includes('huggingface.co') || url.includes('cdn.hf.co'))).toBe(
+    false,
+  );
 });

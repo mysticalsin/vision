@@ -22,7 +22,13 @@ describe('glm quality', () => {
     expect(pageNeedsReview({ page: 1, confidence: 79, engine: 'tesseract' })).toBe(true);
     expect(pageNeedsReview({ page: 1, confidence: 80, engine: 'tesseract' })).toBe(false);
     expect(
-      pageNeedsReview({ page: 1, engine: 'glm', repeatLoops: 0, invented: false, meanLogprob: null }),
+      pageNeedsReview({
+        page: 1,
+        engine: 'glm',
+        repeatLoops: 0,
+        invented: false,
+        meanLogprob: null,
+      }),
     ).toBe(false);
     const facts = ocrFacts(
       null,

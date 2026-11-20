@@ -12,16 +12,20 @@ export interface KnowledgeProvenance {
     byteSize?: number;
     ocr?: {
       derived: true;
-      confidence: number;
+      confidence: number | null;
       corrected: boolean;
       low: boolean;
       language: string | null;
       script: string | null;
       pages: {
         page: number;
-        confidence: number;
+        confidence?: number;
+        engine?: 'tesseract' | 'glm';
         language?: string | null;
         script?: string | null;
+        repeatLoops?: number;
+        invented?: boolean;
+        meanLogprob?: number | null;
       }[];
     };
   };

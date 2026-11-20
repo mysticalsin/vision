@@ -128,18 +128,52 @@ function pagesOf(value: string | undefined): OcrPageFact[] | null {
   for (const entry of parsed) {
     if (typeof entry !== 'object' || entry === null) return null;
     const page = (entry as { page?: unknown }).page;
-    const confidence = (entry as { confidence?: unknown }).confidence;
     if (typeof page !== 'number' || !Number.isInteger(page) || page < 1 || page > 200) return null;
-    if (
-      typeof confidence !== 'number' ||
-      !Number.isInteger(confidence) ||
-      confidence < 0 ||
-      confidence > 100
-    ) {
-      return null;
+    const engine = (entry as { engine?: unknown }).engine;
+    if (engine !== undefined && engine !== 'tesseract' && engine !== 'glm') return null;
+    const record = entry as {
+      confidence?: unknown;
+      script?: unknown;
+      language?: unknown;
+      repeatLoops?: unknown;
+      invented?: unknown;
+      meanLogprob?: unknown;
+    };
+    const pageFact: OcrPageFact = { page };
+    if (engine === 'glm') {
+      if (record.confidence !== undefined) return null;
+      if (
+        typeof record.repeatLoops !== 'number' ||
+        !Number.isInteger(record.repeatLoops) ||
+        record.repeatLoops < 0 ||
+        typeof record.invented !== 'boolean'
+      ) {
+        return null;
+      }
+      if (
+        record.meanLogprob !== undefined &&
+        record.meanLogprob !== null &&
+        typeof record.meanLogprob !== 'number'
+      ) {
+        return null;
+      }
+      pageFact.engine = 'glm';
+      pageFact.repeatLoops = record.repeatLoops;
+      pageFact.invented = record.invented;
+      pageFact.meanLogprob = typeof record.meanLogprob === 'number' ? record.meanLogprob : null;
+    } else {
+      const confidence = record.confidence;
+      if (
+        typeof confidence !== 'number' ||
+        !Number.isInteger(confidence) ||
+        confidence < 0 ||
+        confidence > 100
+      ) {
+        return null;
+      }
+      pageFact.confidence = confidence;
+      if (engine === 'tesseract') pageFact.engine = engine;
     }
-    const pageFact: OcrPageFact = { page, confidence };
-    const record = entry as { script?: unknown; language?: unknown };
     if (typeof record.script === 'string' && record.script.trim() !== '') {
       pageFact.script = record.script.trim();
     }
@@ -213,11 +247,12 @@ export async function readUpload(
   let ocr: ReturnType<typeof ocrFacts> | undefined;
   if (needsReviewed) {
     const provided = optional(meta.ocrText);
-    const confidence = confidenceOf(meta.ocrConfidence);
-    if (provided === null || confidence === null)
-      throw new AppError('validation', 'That file needs text');
     const pages = pagesOf(meta.ocrPages);
     if (pages === null) throw new AppError('validation', 'That file could not be read');
+    const glmOnly = pages.length > 0 && pages.every((page) => page.engine === 'glm');
+    const confidence = confidenceOf(meta.ocrConfidence);
+    if (provided === null || (confidence === null && !glmOnly))
+      throw new AppError('validation', 'That file needs text');
     text = provided;
     const language = optional(meta.ocrLanguage);
     const script = optional(meta.ocrScript);

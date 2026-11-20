@@ -6,7 +6,7 @@
 import { DATA_SOURCES, type DataSource } from '../connections/permissions.js';
 import { AppError } from '../errors.js';
 import { OCR_LANGUAGE_SET } from './ocr-languages.js';
-import { ocrFacts, type OcrFacts, type OcrPageFact } from './ocr.js';
+import { ocrFacts, type OcrEngineId, type OcrFacts, type OcrPageFact } from './ocr.js';
 import { RIGHTS_AUDIENCES, RIGHTS_CHANNELS, RIGHTS_STATUSES, type RightsFacts } from '../rooms.js';
 import type {
   Confidentiality,
@@ -64,36 +64,85 @@ function isConfidence(value: unknown): value is number {
 /** Absent OCR is fine. A present but unusable OCR block rejects the whole locator. */
 function readOcr(value: unknown): OcrFacts | null | undefined {
   if (value === undefined) return undefined;
-  if (!isRecord(value) || value.derived !== true || !isConfidence(value.confidence)) return null;
+  if (!isRecord(value) || value.derived !== true) return null;
+  if (value.confidence !== null && !isConfidence(value.confidence)) return null;
   if (typeof value.corrected !== 'boolean') return null;
   if (!Array.isArray(value.pages) || value.pages.length > 200) return null;
   const pages: OcrPageFact[] = [];
   for (const entry of value.pages) {
-    if (!isRecord(entry) || !isConfidence(entry.confidence)) return null;
-    if (
-      typeof entry.page !== 'number' ||
-      !Number.isInteger(entry.page) ||
-      entry.page < 1 ||
-      entry.page > 200
-    ) {
-      return null;
-    }
-    const page: OcrPageFact = { page: entry.page, confidence: entry.confidence };
-    const script = readOptionalName(entry.script, 40);
-    const language = readOptionalLanguage(entry.language);
-    if (script === undefined || language === undefined) return null;
-    if (script !== null) page.script = script;
-    if (language !== null) page.language = language;
+    const page = readOcrPage(entry);
+    if (!page) return null;
     pages.push(page);
   }
   const script = readOptionalName(value.script, 40);
   const language = readOptionalLanguage(value.language);
   if (script === undefined || language === undefined) return null;
-  return ocrFacts(value.confidence, pages, value.corrected, {
+  const glmOnly = pages.length > 0 && pages.every((page) => page.engine === 'glm');
+  const confidence = value.confidence === null && glmOnly ? null : value.confidence;
+  if (confidence !== null && !isConfidence(confidence)) return null;
+  if (!glmOnly && !isConfidence(confidence)) return null;
+  return ocrFacts(confidence, pages, value.corrected, {
     language,
     script,
     undetected: value.detected === false,
   });
+}
+
+function readEngine(value: unknown): OcrEngineId | null | undefined {
+  if (value === undefined) return null;
+  if (value === 'tesseract' || value === 'glm') return value;
+  return undefined;
+}
+
+function readOcrPage(entry: unknown): OcrPageFact | null {
+  if (!isRecord(entry)) return null;
+  if (
+    typeof entry.page !== 'number' ||
+    !Number.isInteger(entry.page) ||
+    entry.page < 1 ||
+    entry.page > 200
+  ) {
+    return null;
+  }
+  const engine = readEngine(entry.engine);
+  if (engine === undefined) return null;
+  const script = readOptionalName(entry.script, 40);
+  const language = readOptionalLanguage(entry.language);
+  if (script === undefined || language === undefined) return null;
+  if (engine === 'glm') {
+    if (entry.confidence !== undefined) return null;
+    if (
+      typeof entry.repeatLoops !== 'number' ||
+      !Number.isInteger(entry.repeatLoops) ||
+      entry.repeatLoops < 0
+    ) {
+      return null;
+    }
+    if (typeof entry.invented !== 'boolean') return null;
+    if (
+      entry.meanLogprob !== undefined &&
+      entry.meanLogprob !== null &&
+      typeof entry.meanLogprob !== 'number'
+    ) {
+      return null;
+    }
+    const page: OcrPageFact = {
+      page: entry.page,
+      engine: 'glm',
+      repeatLoops: entry.repeatLoops,
+      invented: entry.invented,
+      meanLogprob: typeof entry.meanLogprob === 'number' ? entry.meanLogprob : null,
+    };
+    if (script !== null) page.script = script;
+    if (language !== null) page.language = language;
+    return page;
+  }
+  if (!isConfidence(entry.confidence)) return null;
+  const page: OcrPageFact = { page: entry.page, confidence: entry.confidence };
+  if (engine === 'tesseract') page.engine = 'tesseract';
+  if (script !== null) page.script = script;
+  if (language !== null) page.language = language;
+  return page;
 }
 
 /** Null when absent or blank. Undefined when the value is not a usable name. */

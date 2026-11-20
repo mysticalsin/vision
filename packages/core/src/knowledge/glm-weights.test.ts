@@ -9,9 +9,11 @@ import {
 describe('glm weights', () => {
   it('allows only the two hosts the resolve used', () => {
     expect([...GLM_CONNECT_HOSTS]).toEqual(['huggingface.co', 'us.aws.cdn.hf.co']);
-    expect(weightHostAllowed('https://huggingface.co/onnx-community/GLM-OCR-ONNX/resolve/main/config.json')).toBe(
-      true,
-    );
+    expect(
+      weightHostAllowed(
+        'https://huggingface.co/onnx-community/GLM-OCR-ONNX/resolve/main/config.json',
+      ),
+    ).toBe(true);
     expect(weightHostAllowed('https://us.aws.cdn.hf.co/xet-bridge-us/file')).toBe(true);
     expect(weightHostAllowed('https://cdn-lfs.huggingface.co/file')).toBe(false);
     expect(weightHostAllowed('https://example.com/config.json')).toBe(false);

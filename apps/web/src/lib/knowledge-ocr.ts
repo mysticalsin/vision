@@ -300,6 +300,19 @@ async function pdfText(file: File): Promise<string | null> {
   }
 }
 
+/**
+ * Blobs that need recognition. Null when the file is not a scan: a text layer,
+ * an unreadable PDF, or a type this reader does not rasterise.
+ * The Tesseract path itself is unchanged.
+ */
+export async function scanBlobs(file: File): Promise<Blob[] | null> {
+  if (isImageFile(file)) return [file];
+  if (!isPdfFile(file)) return null;
+  const text = await pdfText(file);
+  if (text === null || textLayerUsable(text)) return null;
+  return pageImages(file);
+}
+
 /** Text layer first. Images, and PDF pages without one, come back for review. */
 export async function prepareKnowledgeFile(
   file: File,

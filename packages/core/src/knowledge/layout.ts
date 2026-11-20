@@ -1,0 +1,108 @@
+/**
+ * PP-DocLayout-V3 boxes. The official graph emits 300 rows of
+ * [label, score, x1, y1, x2, y2, order] in the 800×800 input.
+ * draw_threshold 0.5 is the value in the official inference.yml.
+ */
+
+export const LAYOUT_SIDE = 800;
+/** From PaddlePaddle/PP-DocLayoutV3_onnx inference.yml. */
+export const LAYOUT_DRAW_THRESHOLD = 0.5;
+
+export const LAYOUT_LABELS = [
+  'abstract',
+  'algorithm',
+  'aside_text',
+  'chart',
+  'content',
+  'display_formula',
+  'doc_title',
+  'figure_title',
+  'footer',
+  'footer_image',
+  'footnote',
+  'formula_number',
+  'header',
+  'header_image',
+  'image',
+  'inline_formula',
+  'number',
+  'paragraph_title',
+  'reference',
+  'reference_content',
+  'seal',
+  'table',
+  'text',
+  'vertical_text',
+  'vision_footnote',
+] as const;
+
+const SKIPPED = new Set(['image', 'header_image', 'footer_image', 'chart']);
+
+export interface LayoutRegion {
+  label: string;
+  score: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  order: number;
+  prompt: 'Text Recognition:' | 'Table Recognition:';
+}
+
+export function layoutPrompt(label: string): 'Text Recognition:' | 'Table Recognition:' | null {
+  if (SKIPPED.has(label)) return null;
+  return label === 'table' ? 'Table Recognition:' : 'Text Recognition:';
+}
+
+/** RGB or RGBA pixels, HWC, scaled by 1/255 into CHW for the 800×800 input. */
+export function layoutTensor(
+  pixels: ArrayLike<number>,
+  width: number,
+  height: number,
+  channels: number,
+): Float32Array {
+  const out = new Float32Array(3 * width * height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const pixel = (y * width + x) * channels;
+      for (let channel = 0; channel < 3; channel += 1) {
+        out[channel * width * height + y * width + x] = (pixels[pixel + channel] ?? 0) / 255;
+      }
+    }
+  }
+  return out;
+}
+
+/** Maps rows above the official threshold back onto the original page. */
+export function layoutRegions(
+  rows: ArrayLike<number>,
+  pageWidth: number,
+  pageHeight: number,
+): LayoutRegion[] {
+  const regions: LayoutRegion[] = [];
+  for (let index = 0; index + 6 < rows.length; index += 7) {
+    const score = rows[index + 1] ?? 0;
+    if (score < LAYOUT_DRAW_THRESHOLD) continue;
+    const label = LAYOUT_LABELS[rows[index] ?? -1] ?? 'text';
+    const prompt = layoutPrompt(label);
+    if (!prompt) continue;
+    const x1 = ((rows[index + 2] ?? 0) / LAYOUT_SIDE) * pageWidth;
+    const y1 = ((rows[index + 3] ?? 0) / LAYOUT_SIDE) * pageHeight;
+    const x2 = ((rows[index + 4] ?? 0) / LAYOUT_SIDE) * pageWidth;
+    const y2 = ((rows[index + 5] ?? 0) / LAYOUT_SIDE) * pageHeight;
+    const width = Math.max(1, x2 - x1);
+    const height = Math.max(1, y2 - y1);
+    regions.push({
+      label,
+      score,
+      x: x1,
+      y: y1,
+      width,
+      height,
+      order: rows[index + 6] ?? index,
+      prompt,
+    });
+  }
+  regions.sort((a, b) => a.order - b.order || a.y - b.y || a.x - b.x);
+  return regions;
+}

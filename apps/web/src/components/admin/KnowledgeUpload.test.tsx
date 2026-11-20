@@ -7,8 +7,6 @@ import { KnowledgeUpload } from './KnowledgeUpload';
 const prepare = vi.hoisted(() => vi.fn());
 
 vi.mock('@/lib/knowledge-ocr', () => ({
-  prepareKnowledgeFile: prepare,
-  recogniseDocument: vi.fn(),
   isPdfFile: () => false,
   PrepareError: class PrepareError extends Error {
     constructor(message: string) {
@@ -16,6 +14,14 @@ vi.mock('@/lib/knowledge-ocr', () => ({
       this.name = 'PrepareError';
     }
   },
+}));
+
+vi.mock('@/lib/glm/read', () => ({
+  readKnowledgeFile: prepare,
+  rereadKnowledgeFile: vi.fn(),
+  weightsStored: async () => false,
+  removeWeights: async () => undefined,
+  GLM_WEIGHT_BYTES: 1,
 }));
 
 const fields = {
