@@ -28,8 +28,8 @@
 
 ### Tests
 
-- [ ] T004 [US1] Add `apps/api/test/segment-revoke.test.ts`. Synthetic shares, viewers, and videos only. Each denial test asserts 403, the body `{ "error": { "code": "forbidden", "message": "Invalid or expired playback grant" } }`, and `Cache-Control: no-store`, for the segment and both manifests, while `verifyGrant` still accepts the token. Include the passing controls: live cache headers, the other viewer, admin preview after archive, and (once green) the invite exception.
-- [ ] T005 [US1] Run T004 and commit it red. Save the verbatim vitest output, with the failed and passed counts, as `specs/006-segment-revoke/red-failure.txt`.
+- [x] T004 [US1] Add `apps/api/test/segment-revoke.test.ts`. Synthetic shares, viewers, and videos only. Each denial test asserts 403, the body `{ "error": { "code": "forbidden", "message": "Invalid or expired playback grant" } }`, and `Cache-Control: no-store`, for the segment and both manifests, while `verifyGrant` still accepts the token. Include the passing controls: live cache headers, the other viewer, admin preview after archive, and (once green) the invite exception.
+- [x] T005 [US1] Run T004 and commit it red. Save the verbatim vitest output, with the failed and passed counts, as `specs/006-segment-revoke/red-failure.txt`. Result: Test Files 1 failed (1). Tests 10 failed | 2 passed (12). Nine cases received segment 200 with master and rendition already 403. The domain-lock case received 200 for the segment, the master, and the rendition.
 
 ### Implementation
 
