@@ -136,11 +136,14 @@ export function meter(fields: readonly { status: 'filled' | 'empty' }[]) {
  * Hard delete. One `bid.deleted` audit row and the bid commit together.
  * Field and share rows go with the bid through ON DELETE CASCADE.
  * A bid in another tenant is left in place, and no audit row is written for it.
+ * Returns false when this call did not remove a row, including a second delete.
  */
-export async function deleteBid(db: Db, existing: BidRow, audit: AuditEntry): Promise<void> {
+export async function deleteBid(db: Db, existing: BidRow, audit: AuditEntry): Promise<boolean> {
   const local = sql`exists (select 1 from bids where id = ${existing.id} and tenant_id = ${TENANT})`;
-  await db.batch([
+  const [, removed] = await db.batch([
     auditInsertIf(db, audit, local),
     db.delete(bids).where(and(eq(bids.id, existing.id), eq(bids.tenantId, TENANT))),
   ]);
+  const changes = (removed as { meta?: { changes?: number } } | undefined)?.meta?.changes ?? 0;
+  return changes > 0;
 }

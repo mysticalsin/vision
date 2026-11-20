@@ -53,6 +53,7 @@ describe('bid delete screen', () => {
     await user.click(await screen.findByRole('button', { name: 'Delete' }));
     expect(screen.getByRole('dialog', { name: 'Delete this bid?' })).toBeInTheDocument();
     expect(screen.getByText("This can't be undone.")).toBeInTheDocument();
+    expect(screen.getByText(/stays in Knowledge/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'TEST harbour bid' })).toBeInTheDocument();

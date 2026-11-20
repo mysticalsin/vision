@@ -275,10 +275,14 @@ export function mountBidDraftRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
   });
 
   app.delete('/api/bids/:id{[0-9A-HJKMNP-TV-Z]{26}}', async (c) => {
+    const user = currentUser(c);
     const existing = await bidsRepo.findBid(deps.db, idParam(c, 'id'));
     if (!existing) throw new AppError('not_found', 'Not found');
+    const fields = await bidsRepo.fieldsFor(deps.db, existing.id);
+    const allowed = fields.every((field) => canActForSection(user.sections, field.ownerSection));
+    if (!allowed) throw new AppError('forbidden', 'Forbidden');
     const at = deps.clock.now();
-    await bidsRepo.deleteBid(
+    const removed = await bidsRepo.deleteBid(
       deps.db,
       existing,
       auditFor(deps, c, {
@@ -289,6 +293,7 @@ export function mountBidDraftRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
         at,
       }),
     );
+    if (!removed) throw new AppError('not_found', 'Not found');
     return c.body(null, 204);
   });
 

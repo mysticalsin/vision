@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:test';
+import { ROLE_IDS } from '@vision/core';
 import { bidsRepo, createDb, schema } from '@vision/db';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -138,6 +139,69 @@ describe('bid delete', () => {
       .first<{ tenant_id: string }>();
     expect(kept?.tenant_id).toBe('other');
     expect(await counts(OTHER)).toEqual({ bid: 1, fields: 1 });
+  });
+
+  it('refuses a bid holder who lacks an owner section and lets the owner delete', async () => {
+    const deps = testDeps();
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+    const id = await createBid(app, admin.cookie);
+    const reviewer = await signedIn(deps, 'member');
+    await env.DB.prepare('DELETE FROM user_roles WHERE user_id = ?').bind(reviewer.user.id).run();
+    await env.DB.prepare(
+      'INSERT INTO user_roles (user_id, role_id, granted_by, granted_at) VALUES (?, ?, NULL, ?)',
+    )
+      .bind(reviewer.user.id, ROLE_IDS.reviewer, NOW)
+      .run();
+
+    const refused = await call(app, 'DELETE', `/api/bids/${id}`, { cookie: reviewer.cookie });
+    expect(refused.status).toBe(403);
+    expect((await counts(id)).bid).toBe(1);
+    const none = await env.DB.prepare(
+      `SELECT count(*) AS n FROM audit_log WHERE action = 'bid.deleted' AND target_id = ?`,
+    )
+      .bind(id)
+      .first<{ n: number }>();
+    expect(none?.n).toBe(0);
+
+    const removed = await call(app, 'DELETE', `/api/bids/${id}`, { cookie: admin.cookie });
+    expect(removed.status).toBe(204);
+    expect((await counts(id)).bid).toBe(0);
+    const audits = await env.DB.prepare(
+      `SELECT count(*) AS n FROM audit_log WHERE action = 'bid.deleted' AND target_id = ?`,
+    )
+      .bind(id)
+      .first<{ n: number }>();
+    expect(audits?.n).toBe(1);
+  });
+
+  it('a second delete of a row that is already gone is not a success', async () => {
+    const deps = testDeps();
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+    const id = await createBid(app, admin.cookie);
+    const row = await bidsRepo.findBid(deps.db, id);
+    expect(row).not.toBeNull();
+    const first = await call(app, 'DELETE', `/api/bids/${id}`, { cookie: admin.cookie });
+    expect(first.status).toBe(204);
+    const again = await bidsRepo.deleteBid(deps.db, row!, {
+      actorType: 'user',
+      actorId: admin.user.id,
+      action: 'bid.deleted',
+      targetType: 'bid',
+      targetId: id,
+      metadata: { tenantId: 'local' },
+      at: NOW,
+    });
+    expect(again).toBe(false);
+    const second = await call(app, 'DELETE', `/api/bids/${id}`, { cookie: admin.cookie });
+    expect(second.status).toBe(404);
+    const audits = await env.DB.prepare(
+      `SELECT count(*) AS n FROM audit_log WHERE action = 'bid.deleted' AND target_id = ?`,
+    )
+      .bind(id)
+      .first<{ n: number }>();
+    expect(audits?.n).toBe(1);
   });
 
   it('answers 404 without bid, the same as a missing route', async () => {

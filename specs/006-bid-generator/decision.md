@@ -60,7 +60,11 @@ Full suite: `CI=1 npm run e2e:ci`. Exit 0. 531 passed, 74 skipped, Chromium and 
 
 Decided by Tony, 19 Nov 2026, 14:15 BRT: "Keep company facts and bids until deleted, same as Knowledge."
 
-Bids stay until someone deletes them. The daily retention job does not delete them. There is no new period. Delete is explicit, permanent, and audited. It removes the bid, and the field and share rows go with it. A missing id or another tenant answers 404. The screen asks first.
+Bids stay until someone deletes them. The daily retention job does not delete them. There is no new period. Delete is explicit, permanent, and audited. It removes the bid, and the field and share rows go with it. The caller must be able to act for every field owner section, the same check a fact uses. Someone who holds Bid Pipeline but not those sections is refused and the bid stays. A missing id, another tenant, or a bid that is already gone answers 404. The screen asks first.
+
+## Known limits
+
+The uploaded RFP stays in Knowledge after the bid is deleted. Delete does not remove that file.
 
 ## Share
 

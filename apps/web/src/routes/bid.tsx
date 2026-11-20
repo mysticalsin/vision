@@ -259,7 +259,12 @@ export default function BidPage() {
             if (!open) setDeleteError('');
           }}
           title="Delete this bid?"
-          description="This can't be undone."
+          description={
+            <>
+              <span>This can't be undone.</span>
+              <span>The uploaded file stays in Knowledge.</span>
+            </>
+          }
           confirmLabel="Delete this bid"
           danger
           pending={remove.isPending}
