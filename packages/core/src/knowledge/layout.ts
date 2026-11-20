@@ -60,6 +60,8 @@ export interface LayoutBox {
   y: number;
   width: number;
   height: number;
+  /** `body` hides stamp ink. `stamp` hides body ink. */
+  keep?: 'body' | 'stamp';
 }
 
 /** A region plus the page-space rectangles to paint white before it is read. */
@@ -164,21 +166,33 @@ function oneTablePerGrid(regions: readonly LayoutRegion[]): LayoutRegion[] {
   return regions.filter((region) => !dropped.has(region));
 }
 
+function overlapMasks(
+  region: LayoutBox,
+  others: readonly LayoutBox[],
+  keep: 'body' | 'stamp',
+): LayoutBox[] {
+  return others.flatMap((other) => {
+    const hit = boxIntersection(region, other);
+    return hit ? [{ ...hit, keep }] : [];
+  });
+}
+
 /**
- * The text box is read whole. Where it overlaps a seal, the seal read skips body
- * ink that was already covered and keeps red stamp ink.
+ * Where a text box overlaps a seal, the text read hides red stamp ink and the
+ * seal read hides body ink. Each is read once. The seal box is not clipped.
  * Two table boxes on the same grid are reduced to the higher score.
  */
 export function readingRegions(regions: readonly LayoutRegion[]): ReadingRegion[] {
   const kept = oneTablePerGrid(regions);
+  const seals = kept.filter((region) => region.label === 'seal');
   const covered = kept.filter((region) => region.label !== 'seal');
-  return kept.map((region) => {
-    if (region.label !== 'seal') return { ...region, masks: [] };
-    const masks = covered
-      .map((other) => boxIntersection(region, other))
-      .filter((box): box is LayoutBox => box !== null);
-    return { ...region, masks };
-  });
+  return kept.map((region) => ({
+    ...region,
+    masks:
+      region.label === 'seal'
+        ? overlapMasks(region, covered, 'stamp')
+        : overlapMasks(region, seals, 'body'),
+  }));
 }
 
 function isStampInk(red: number, green: number, blue: number): boolean {
@@ -209,7 +223,10 @@ export function blankMasks(
         const red = pixels[pixel] ?? 0;
         const green = channels > 1 ? (pixels[pixel + 1] ?? 0) : red;
         const blue = channels > 2 ? (pixels[pixel + 2] ?? 0) : red;
-        if (isStampInk(red, green, blue) || (red + green + blue) / 3 >= 245) continue;
+        const stamp = isStampInk(red, green, blue);
+        const keep = mask.keep ?? 'stamp';
+        const hide = keep === 'body' ? stamp : !stamp && (red + green + blue) / 3 < 245;
+        if (!hide) continue;
         const painted = Math.min(channels, 3);
         for (let channel = 0; channel < painted; channel += 1) {
           pixels[pixel + channel] = 255;
