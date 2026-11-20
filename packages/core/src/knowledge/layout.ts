@@ -49,6 +49,18 @@ export interface LayoutRegion {
   prompt: 'Text Recognition:' | 'Table Recognition:';
 }
 
+export interface LayoutBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** A region plus the page-space rectangles to paint white before it is read. */
+export interface ReadingRegion extends LayoutRegion {
+  masks: LayoutBox[];
+}
+
 export function layoutPrompt(label: string): 'Text Recognition:' | 'Table Recognition:' | null {
   if (SKIPPED.has(label)) return null;
   return label === 'table' ? 'Table Recognition:' : 'Text Recognition:';
@@ -105,4 +117,55 @@ export function layoutRegions(
   }
   regions.sort((a, b) => a.order - b.order || a.y - b.y || a.x - b.x);
   return regions;
+}
+
+function boxIntersection(a: LayoutBox, b: LayoutBox): LayoutBox | null {
+  const x1 = Math.max(a.x, b.x);
+  const y1 = Math.max(a.y, b.y);
+  const x2 = Math.min(a.x + a.width, b.x + b.width);
+  const y2 = Math.min(a.y + a.height, b.y + b.height);
+  if (x2 - x1 < 1 || y2 - y1 < 1) return null;
+  return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
+}
+
+/**
+ * A seal that overlaps a text box is read once, as the seal.
+ * The text box is kept, with the overlap marked to be painted white.
+ * The seal box is never clipped and never masked.
+ */
+export function readingRegions(regions: readonly LayoutRegion[]): ReadingRegion[] {
+  const seals = regions.filter((region) => region.label === 'seal');
+  return regions.flatMap((region) => {
+    if (region.label === 'seal') return [{ ...region, masks: [] }];
+    const masks = seals
+      .map((seal) => boxIntersection(region, seal))
+      .filter((box): box is LayoutBox => box !== null);
+    return [{ ...region, masks }];
+  });
+}
+
+/** Paints mask rectangles white. Coordinates are page space; origin is the crop's top left. */
+export function blankMasks(
+  pixels: { [index: number]: number; length: number },
+  width: number,
+  height: number,
+  channels: number,
+  masks: readonly LayoutBox[],
+  originX = 0,
+  originY = 0,
+): void {
+  for (const mask of masks) {
+    const x0 = Math.max(0, Math.floor(mask.x - originX));
+    const y0 = Math.max(0, Math.floor(mask.y - originY));
+    const x1 = Math.min(width, Math.ceil(mask.x + mask.width - originX));
+    const y1 = Math.min(height, Math.ceil(mask.y + mask.height - originY));
+    for (let y = y0; y < y1; y += 1) {
+      for (let x = x0; x < x1; x += 1) {
+        const pixel = (y * width + x) * channels;
+        for (let channel = 0; channel < channels; channel += 1) {
+          pixels[pixel + channel] = 255;
+        }
+      }
+    }
+  }
 }

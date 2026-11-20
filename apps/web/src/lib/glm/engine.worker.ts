@@ -7,8 +7,10 @@ import {
   GLM_WEIGHT_FILES,
   LAYOUT_SIDE,
   glmInvented,
+  blankMasks,
   layoutRegions,
   layoutTensor,
+  readingRegions,
   repeatLoopCount,
   weightMatches,
   weightUrl,
@@ -71,11 +73,17 @@ async function installSplitWasm(ort: { env: { wasm: Record<string, unknown> } })
   const manifest = (await response.json()) as {
     files: { name: string; parts: string[] }[];
   };
-  const wasm = manifest.files.find((file) => file.name.includes('jsep') && file.name.endsWith('.wasm'));
-  const factory = manifest.files.find((file) => file.name.includes('jsep') && file.name.endsWith('.mjs'));
+  const wasm = manifest.files.find(
+    (file) => file.name.includes('jsep') && file.name.endsWith('.wasm'),
+  );
+  const factory = manifest.files.find(
+    (file) => file.name.includes('jsep') && file.name.endsWith('.mjs'),
+  );
   if (!wasm) return;
   const chunks = await Promise.all(
-    wasm.parts.map(async (part) => new Uint8Array(await (await fetch(`/assets/${part}`)).arrayBuffer())),
+    wasm.parts.map(
+      async (part) => new Uint8Array(await (await fetch(`/assets/${part}`)).arrayBuffer()),
+    ),
   );
   const binary = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0));
   let offset = 0;
@@ -134,7 +142,7 @@ async function recognise(buffer: ArrayBuffer): Promise<string> {
   };
   const output = await loaded.layout.run(feeds);
   const rows = output['fetch_name_0']?.data ?? new Float32Array();
-  let regions = layoutRegions(rows, image.width, image.height);
+  let regions = readingRegions(layoutRegions(rows, image.width, image.height));
   if (regions.length === 0) {
     regions = [
       {
@@ -146,17 +154,21 @@ async function recognise(buffer: ArrayBuffer): Promise<string> {
         height: image.height,
         order: 0,
         prompt: 'Text Recognition:',
+        masks: [],
       },
     ];
   }
   const parts: string[] = [];
   for (const region of regions) {
+    const x0 = Math.max(0, Math.floor(region.x));
+    const y0 = Math.max(0, Math.floor(region.y));
     const crop = await image.crop([
-      Math.max(0, Math.floor(region.x)),
-      Math.max(0, Math.floor(region.y)),
+      x0,
+      y0,
       Math.min(image.width, Math.ceil(region.x + region.width)),
       Math.min(image.height, Math.ceil(region.y + region.height)),
     ]);
+    blankMasks(crop.data, crop.width, crop.height, crop.channels, region.masks, x0, y0);
     const messages = [
       { role: 'user', content: [{ type: 'image' }, { type: 'text', text: region.prompt }] },
     ];

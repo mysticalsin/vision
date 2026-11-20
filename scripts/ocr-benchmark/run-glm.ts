@@ -23,8 +23,10 @@ import {
   LAYOUT_SIDE,
   characterErrorRate,
   evaluateThresholds,
+  blankMasks,
   layoutRegions,
   layoutTensor,
+  readingRegions,
   repeatLoopCount,
   scorePages,
   type PageRead,
@@ -94,7 +96,7 @@ async function readImage(
   });
   const rows = output['fetch_name_0'];
   const data = rows && 'data' in rows ? (rows.data as Float32Array) : new Float32Array();
-  let regions = layoutRegions(data, image.width, image.height);
+  let regions = readingRegions(layoutRegions(data, image.width, image.height));
   if (regions.length === 0) {
     regions = [
       {
@@ -106,18 +108,22 @@ async function readImage(
         height: image.height,
         order: 0,
         prompt: 'Text Recognition:',
+        masks: [],
       },
     ];
   }
   const parts: string[] = [];
   let tableHtml: string | null = null;
   for (const region of regions) {
+    const x0 = Math.max(0, Math.floor(region.x));
+    const y0 = Math.max(0, Math.floor(region.y));
     const crop = await image.crop([
-      Math.max(0, Math.floor(region.x)),
-      Math.max(0, Math.floor(region.y)),
+      x0,
+      y0,
       Math.min(image.width, Math.ceil(region.x + region.width)),
       Math.min(image.height, Math.ceil(region.y + region.height)),
     ]);
+    blankMasks(crop.data, crop.width, crop.height, crop.channels, region.masks, x0, y0);
     const messages = [
       { role: 'user', content: [{ type: 'image' }, { type: 'text', text: region.prompt }] },
     ];
