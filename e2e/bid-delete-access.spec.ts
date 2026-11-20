@@ -1,6 +1,5 @@
 // Negative path for bid delete. Runs on the Chromium project and the same steps run on WebKit.
 // There are no WebKit-only steps. Synthetic names only.
-import type { APIRequestContext } from '@playwright/test';
 import { ADMIN_STATE, expect, readCode, test, uniqueEmail } from './fixtures';
 
 test.use({ storageState: ADMIN_STATE });
