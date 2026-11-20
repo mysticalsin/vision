@@ -469,6 +469,27 @@ describe('segment access is re-checked while the grant is unexpired', () => {
     await expectRefused(ctx, crossed);
   });
 
+  it('refuses a malformed segment path with the same denial after access is withdrawn', async () => {
+    const ctx = await setup();
+    const v = await seedVideo(ctx);
+    const share = await seedShare(ctx, [v.videoId], { recipients: ['ada@buyer.test'] });
+    const { grant } = await openViewer(ctx, share.token, v.videoId, 'ada@buyer.test');
+    const malformed = `/api/play/${grant}/nope/not-a-segment`;
+    const before = await play(ctx, malformed);
+    expect(before.status).toBe(400);
+    await env.DB.prepare('UPDATE shares SET revoked_at = ? WHERE id = ?')
+      .bind(START, share.id)
+      .run();
+    const after = await play(ctx, malformed);
+    expect(after.status).toBe(403);
+    expect(await after.json()).toEqual(DENIED);
+    expect(after.headers.get('cache-control')).toBe('no-store');
+    const valid = await play(ctx, seg(grant));
+    expect(valid.status).toBe(403);
+    expect(await valid.json()).toEqual(DENIED);
+    expect(valid.headers.get('cache-control')).toBe('no-store');
+  });
+
   it('refuses an admin preview after that admin is disabled', async () => {
     const ctx = await setup();
     const admin = await signedIn(ctx.deps, 'admin');
