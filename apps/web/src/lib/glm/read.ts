@@ -200,14 +200,16 @@ export async function readKnowledgeFile(
   const stub = installedStub();
   const ready = stub ? true : await glmDeviceReady();
   if (!ready) return tesseractFile(file, hooks.onProgress);
-  const stored = await weightsStored();
-  if (!stored && !stub) {
+  const stored = stub ? false : await weightsStored();
+  if (!stored) {
     const allowed = await hooks.requestConsent(GLM_WEIGHT_BYTES);
     if (!allowed) return tesseractFile(file, hooks.onProgress);
-    try {
-      await downloadWeights(fetch, await browserWeightCache());
-    } catch {
-      return tesseractFile(file, hooks.onProgress);
+    if (!stub) {
+      try {
+        await downloadWeights(fetch, await browserWeightCache());
+      } catch {
+        return tesseractFile(file, hooks.onProgress);
+      }
     }
   }
   try {

@@ -254,15 +254,6 @@ test('the download size is stated before any weight request', async ({ page }) =
   const urls: string[] = [];
   page.on('request', (request) => urls.push(request.url()));
   await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'deviceMemory', { configurable: true, get: () => 8 });
-    Object.defineProperty(navigator, 'gpu', {
-      configurable: true,
-      get: () => ({
-        requestAdapter: async () => ({
-          features: { has: (name: string) => name === 'shader-f16' },
-        }),
-      }),
-    });
     (globalThis as unknown as { __visionGlmStub?: { text: string } }).__visionGlmStub = {
       text: 'Northwind keeps the regional proposal stub',
     };
