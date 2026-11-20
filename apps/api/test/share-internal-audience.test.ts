@@ -510,6 +510,40 @@ describe('existing buyer links and an internal audience', () => {
     expect(named.items.map((item) => item.title)).toEqual([KEPT, HIDDEN]);
   }, 20_000);
 
+  it('matches an all-internal landing to a link with no videos', async () => {
+    const ctx = await setup();
+    const hidden = await seedVideo(ctx, HIDDEN, { poster: POSTER, segment: SEGMENT });
+    const gone = await seedVideo(ctx, 'Removed from the link LX1', {
+      poster: 'POSTER-LX1-GONE',
+      segment: 'SEG-LX1-GONE',
+    });
+    expect((await putRights(ctx, hidden.videoId, 'external')).status).toBe(200);
+    expect((await putRights(ctx, gone.videoId, 'external')).status).toBe(200);
+    const internalShare = await createShare(ctx, [hidden.videoId]);
+    const emptyShare = await createShare(ctx, [gone.videoId]);
+    expect(internalShare.res.status).toBe(201);
+    expect(emptyShare.res.status).toBe(201);
+    expect((await putRights(ctx, hidden.videoId, 'internal')).status).toBe(200);
+    await env.DB.prepare('DELETE FROM share_items WHERE share_id = ?')
+      .bind(emptyShare.body.id)
+      .run();
+
+    const internalRes = await pub(ctx, 'GET', internalShare.token, '');
+    const emptyRes = await pub(ctx, 'GET', emptyShare.token, '');
+    expect(internalRes.status).toBe(emptyRes.status);
+    expect(internalRes.status).toBe(200);
+    expect(internalRes.headers.get('cache-control')).toBe(emptyRes.headers.get('cache-control'));
+    const internalBody = await internalRes.json();
+    const emptyBody = await emptyRes.json();
+    expect(internalBody).toEqual(emptyBody);
+    expect(internalBody).toMatchObject({ state: 'active', itemCount: 0 });
+    const text = JSON.stringify(internalBody);
+    expect(text).not.toContain(HIDDEN);
+    expect(text).not.toContain('Removed from the link LX1');
+    expect(text).not.toContain(hidden.videoId);
+    expect(text).not.toContain('0 videos');
+  });
+
   it('still refuses a new share of an internal-only video', async () => {
     const ctx = await setup();
     const video = await seedVideo(ctx, HIDDEN, { poster: POSTER, segment: SEGMENT });

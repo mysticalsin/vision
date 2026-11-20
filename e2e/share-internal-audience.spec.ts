@@ -32,10 +32,16 @@ const rights = (audience: 'internal' | 'external') => ({
   ownerRole: null,
 });
 
-async function setAudience(audience: 'internal' | 'external') {
-  const res = await admin.put(`/api/admin/videos/${hiddenId}/rights`, { data: rights(audience) });
+async function setVideoAudience(videoId: string, audience: 'internal' | 'external') {
+  const res = await admin.put(`/api/admin/videos/${videoId}/rights`, { data: rights(audience) });
   expect(res.ok(), await res.text()).toBe(true);
 }
+
+async function setAudience(audience: 'internal' | 'external') {
+  await setVideoAudience(hiddenId, audience);
+}
+
+test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async ({ browser, playwright }) => {
   test.setTimeout(300_000);
@@ -134,4 +140,35 @@ test('the share page hides an internal-only video and shows it again when it is 
 
   await context.close();
   await landing.close();
+});
+
+test('an all-internal link shows the room empty state and no email form', async ({ browser }) => {
+  await setVideoAudience(hiddenId, 'internal');
+  await setVideoAudience(keptId, 'internal');
+  try {
+    const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
+    const page = await context.newPage();
+    await page.goto(`/s/${token}`);
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'These videos are no longer available' }),
+    ).toBeVisible();
+    await expect(page.getByText(/0 videos/)).toHaveCount(0);
+    await expect(page.getByText(HIDDEN)).toHaveCount(0);
+    await expect(page.getByText(KEPT)).toHaveCount(0);
+    await expect(page.getByLabel('Email address')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Send code' })).toHaveCount(0);
+
+    // A token that was never a link stays on the ended page. That page and the room already differ.
+    await page.goto('/s/not-a-real-token');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'This screening has ended' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'These videos are no longer available' }),
+    ).toHaveCount(0);
+    await context.close();
+  } finally {
+    await setVideoAudience(hiddenId, 'external');
+    await setVideoAudience(keptId, 'external');
+  }
 });
