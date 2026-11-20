@@ -1,5 +1,6 @@
 import {
   AppError,
+  domainLockAllows,
   rewriteManifest,
   verifyGrant,
   readObjectBytes,
@@ -22,13 +23,19 @@ const hlsBase = (claims: GrantClaims) =>
 
 /**
  * HLS playback through the Worker. Authentication is the grant in the URL alone (no cookie), so staff and the
- * external viewers of Screenings use the same routes. Manifests re-check the database on every fetch (they are
- * fetched once per grant refresh, so revoking access takes effect within one grant lifetime); segments, the hot
- * path, check only the signature and expiry.
+ * external viewers of Screenings use the same routes. Every manifest and every segment re-reads the live access
+ * row after the signature and expiry succeed. A grant that has not reached `exp` is not enough.
  */
 export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const { db, clock, config, storage } = deps;
+
+  /**
+   * One body for every access refusal on these routes: a bad signature, an expired grant, a removed viewer,
+   * a closed or expired screening, a domain lock, a disabled user, an archived video, a deleted video. The
+   * body does not say which. `securityHeaders` adds `no-store` because this error sets no cache policy.
+   */
+  const denied = () => new AppError('forbidden', 'Invalid or expired playback grant');
 
   async function grantOf(c: Context<AppEnv>): Promise<GrantClaims> {
     const claims = await verifyGrant(
@@ -36,22 +43,22 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
       config.secrets.playbackSecret,
       clock.now(),
     );
-    if (!claims) throw new AppError('forbidden', 'Invalid or expired playback grant');
+    if (!claims) throw denied();
     return claims;
   }
 
   /**
-   * Who may keep playing. User grants need a user who still exists and is not disabled. Viewer grants need their
-   * Screening to be live (it exists, is not revoked, has not expired) and still to list this video, and the viewer
-   * to belong to it; the published-version check is `authorizeManifest`'s. A viewer grant without a share is
-   * never honoured. Segments are not checked here: after a revoke or expiry, playback already under way ends
-   * when the grant expires (at most `PLAYBACK_GRANT_TTL_SECONDS`, 5 minutes by default; longer for native HLS).
+   * Who may keep playing. User grants need a user who still exists and is not disabled. Viewer grants need
+   * their screening to be live (`shareState`), the viewer to still belong to it, the share to still list this
+   * video (both are the `grantContext` join), and the domain lock to allow the address or an invite. The
+   * published-version check is `authorizeManifest`'s. A viewer grant without a share is never honoured.
    */
   async function authorizeSubject(claims: GrantClaims): Promise<void> {
     const [kind, subjectId] = claims.sub.split(':');
     if (kind === 'user' && subjectId) {
       const user = await users.findById(db, subjectId);
       if (user && user.disabledAt === null) return;
+      throw denied();
     }
     if (kind === 'viewer' && subjectId && claims.shareId) {
       const share = await viewers.grantContext(db, {
@@ -59,9 +66,14 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
         viewerId: subjectId,
         videoId: claims.videoId,
       });
-      if (share && shareState(share, clock.now()) === 'active') return;
+      // Missing row: the viewer was removed, or the share no longer lists this video.
+      if (!share) throw denied();
+      // Room close is `revoked_at`. Expiry is `expiresAt <= now`. `shareState` is that order.
+      if (shareState(share, clock.now()) !== 'active') throw denied();
+      if (!domainLockAllows(share.domainLock, share.email, share.invited)) throw denied();
+      return;
     }
-    throw new AppError('forbidden', 'Playback is no longer available');
+    throw denied();
   }
 
   /**
@@ -82,9 +94,7 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
   async function authorizeAdminPreview(claims: GrantClaims): Promise<void> {
     const [kind, userId] = claims.sub.split(':');
     const user = kind === 'user' && userId ? await users.findById(db, userId) : null;
-    if (!user || user.disabledAt !== null || user.role !== 'admin') {
-      throw new AppError('forbidden', 'Playback is no longer available');
-    }
+    if (!user || user.disabledAt !== null || user.role !== 'admin') throw denied();
     const found = await adminVideos.findVersionWithVideo(db, claims.versionId);
     if (
       !found ||
@@ -92,7 +102,7 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
       found.version.videoId !== claims.videoId ||
       found.version.hlsPrefix !== hlsBase(claims)
     ) {
-      throw new AppError('forbidden', 'Playback is no longer available');
+      throw denied();
     }
   }
 
@@ -144,6 +154,8 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
     if (!RENDITION.test(rendition) || !SEGMENT.test(segment)) {
       throw new AppError('validation', 'Invalid segment path');
     }
+    // Same live check as the manifest, before any byte is read, including a Range.
+    await authorizeManifest(claims);
     const key = `${hlsBase(claims)}${rendition}/${segment}`;
     const headers = {
       'Content-Type': 'video/mp2t',

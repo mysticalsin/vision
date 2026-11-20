@@ -1465,10 +1465,10 @@ async function replay(w: World): Promise<void> {
   check(
     'D3.c',
     'replay',
-    `accepted residual risk: a segment of a grant issued before revoke still plays until the grant expires (${segment.status})`,
-    true,
-    'info',
-    `segment status ${segment.status} (documented: <= grant TTL, 5 min in production)`,
+    'after revoke: a segment of a grant issued before revoke is refused while the grant is unexpired',
+    segment.status === 403,
+    'high',
+    `segment status ${segment.status}`,
   );
 
   // Expiry: a link that runs out behaves like a revoked one.

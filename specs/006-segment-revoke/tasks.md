@@ -33,10 +33,10 @@
 
 ### Implementation
 
-- [ ] T006 [US1] Widen `viewers.grantContext` with `domain_lock`, the viewer email, and the `share_recipients` count. Same joins. No migration.
-- [ ] T007 [US1] In `apps/api/src/routes/playback.ts`, call `authorizeManifest` on the segment route before any R2 read. Apply `shareState` and `domainLockAllows` in `authorizeSubject`. Throw one forbidden error, with no `details`, from `grantOf`, `authorizeSubject`, and `authorizeAdminPreview`.
-- [ ] T008 [US1] Update the two `library.test.ts` cases that expect a segment to keep playing after a disabled user or an archived video. Update attack check D3.c so a revoked grant's segment is 403. Correct the revocation-lag paragraph in `docs/runbook.md` and row 23 in `docs/state-machines.md`.
-- [ ] T009 [US1] Add the median timing of `findPublished` plus `grantContext` (50 samples, local D1, fail at 30 ms) to the new test file. Write the measured median into `plan.md`. Add the CHANGELOG line.
+- [x] T006 [US1] Widen `viewers.grantContext` with `domain_lock`, the viewer email, and the `share_recipients` count. Same joins. No migration.
+- [x] T007 [US1] In `apps/api/src/routes/playback.ts`, call `authorizeManifest` on the segment route before any R2 read. Apply `shareState` and `domainLockAllows` in `authorizeSubject`. Throw one forbidden error, with no `details`, from `grantOf`, `authorizeSubject`, and `authorizeAdminPreview`.
+- [x] T008 [US1] Update the two `library.test.ts` cases that expect a segment to keep playing after a disabled user or an archived video. Update attack check D3.c so a revoked grant's segment is 403. Correct the revocation-lag paragraph in `docs/runbook.md` and row 23 in `docs/state-machines.md`.
+- [x] T009 [US1] Add the median timing of `findPublished` plus `grantContext` (50 samples, local D1, fail at 30 ms) to the new test file. Write the measured median into `plan.md`. Add the CHANGELOG line. Measured median: 3 ms.
 
 **Checkpoint**: The new file passes. A successful segment is still `private, max-age=60`. A successful manifest is still `private, no-store`.
 

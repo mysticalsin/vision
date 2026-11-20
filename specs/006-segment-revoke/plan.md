@@ -84,7 +84,9 @@ A bad path stays 400. A missing object, when access still holds, stays 404. An u
 
 ### Overhead
 
-The segment path gains the reads the manifest path already does, plus the invite count on the same statement as `grantContext`. The green test times `findPublished` and `grantContext` together, 50 times, on the local D1, and records the median. That median is the added database work, not the R2 read the segment already did. The number is filled in after that test runs. A bound in the test fails the run if the median reaches 30 ms, which would mean the lookup stopped being a key read.
+The segment path gains the reads the manifest path already does, plus the invite count on the same statement as `grantContext`. The green test times `findPublished` and `grantContext` together, 50 times, on the local D1, and records the median. That median is the added database work, not the R2 read the segment already did.
+
+Measured on this run: **median 3 ms** over 50 calls (`segment-revoke access lookup median 3.000 ms`). The local timer reported whole milliseconds. The test fails if that median reaches 30 ms. This is not a production latency promise.
 
 ### What this does not change
 
@@ -147,7 +149,7 @@ The green commit makes that file pass, updates the two library tests that pin th
 
 Controls that must keep passing: the other viewer, the invited address after a domain removal, the admin preview of an archived video, a successful segment's `private, max-age=60`, a successful manifest's `private, no-store`, a bad path at 400, a missing segment at 404.
 
-Mutants, after green, are edits that delete one check. Each listed test must fail. The edits are not committed. Counts are written back into this plan.
+Mutants, after green, are edits that delete one check. Each listed test must fail. The edits are not committed. Counts are in the mutant record below, filled in after the green commit is restored.
 
 Proof on the final head, not on a mutant:
 

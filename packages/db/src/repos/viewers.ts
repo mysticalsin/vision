@@ -229,15 +229,26 @@ export async function itemOf(db: Db, shareId: string, videoId: string) {
 }
 
 /**
- * What a viewer's manifest request depends on: the share's expiry state, provided the viewer belongs to the share
- * and the share still lists the video. Null when any of the three links is gone.
+ * What a viewer playback request depends on. One statement: `shares` by primary key, the viewer by primary
+ * key, the share item by its primary key, and a count of `share_recipients` on its primary key for the invite
+ * bit. Null when the viewer is gone or the share no longer lists the video. `domainLock` and `email` are how
+ * the same domain rule that gates a new grant is applied to a grant that already exists.
  */
 export async function grantContext(
   db: Db,
   input: { shareId: string; viewerId: string; videoId: string },
 ) {
   const [row] = await db
-    .select({ expiresAt: shares.expiresAt, revokedAt: shares.revokedAt })
+    .select({
+      expiresAt: shares.expiresAt,
+      revokedAt: shares.revokedAt,
+      domainLock: shares.domainLock,
+      email: viewers.email,
+      invited: sql<number>`(
+        SELECT COUNT(*) FROM share_recipients
+        WHERE share_id = ${shares.id} AND email = ${viewers.email}
+      )`,
+    })
     .from(shares)
     .innerJoin(viewers, and(eq(viewers.id, input.viewerId), eq(viewers.shareId, shares.id)))
     .innerJoin(
@@ -246,7 +257,14 @@ export async function grantContext(
     )
     .where(eq(shares.id, input.shareId))
     .limit(1);
-  return row ?? null;
+  if (!row) return null;
+  return {
+    expiresAt: row.expiresAt,
+    revokedAt: row.revokedAt,
+    domainLock: row.domainLock,
+    email: row.email,
+    invited: Number(row.invited) > 0,
+  };
 }
 
 /** Latest current-policy receipt is allow. Same lookup the counts use; 1 is the stored allow bit. */

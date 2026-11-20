@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { newId, newShareToken, signGrant, verifyGrant } from '@vision/core';
-import { createDb, shares, users, videos } from '@vision/db';
+import { createDb, library, shares, users, videos, viewers } from '@vision/db';
 import { call, csrfHeaders, ORIGIN, signedIn, testApp, testDeps } from './helpers.js';
 
 /**
@@ -378,6 +378,36 @@ describe('segment access is re-checked while the grant is unexpired', () => {
       .bind(START, member.user.id)
       .run();
     await expectRefused(ctx, grant);
+  });
+
+  it('measures the indexed access lookup added to a segment', async () => {
+    const ctx = await setup();
+    const v = await seedVideo(ctx);
+    const share = await seedShare(ctx, [v.videoId], { recipients: ['ada@buyer.test'] });
+    const { grant } = await openViewer(ctx, share.token, v.videoId, 'ada@buyer.test');
+    const claims = await verifyGrant(grant, env.PLAYBACK_SECRET, clock.t);
+    if (!claims?.shareId) throw new Error('viewer grant missing');
+    const viewerId = claims.sub.split(':')[1];
+    if (!viewerId) throw new Error('viewer id missing');
+    const samples: number[] = [];
+    for (let i = 0; i < 50; i++) {
+      const started = performance.now();
+      const published = await library.findPublished(db, claims.videoId);
+      const access = await viewers.grantContext(db, {
+        shareId: claims.shareId,
+        viewerId,
+        videoId: claims.videoId,
+      });
+      samples.push(performance.now() - started);
+      if (!published || !access) throw new Error('lookup missed');
+    }
+    samples.sort((a, b) => a - b);
+    const median = samples[25] ?? Number.POSITIVE_INFINITY;
+    // Local D1. This is the two primary-key reads a segment now pays, not a production latency promise.
+    console.info(
+      `segment-revoke access lookup median ${median.toFixed(3)} ms over 50 calls (findPublished + grantContext)`,
+    );
+    expect(median).toBeLessThan(30);
   });
 
   it('refuses playback after the share no longer lists the video', async () => {
