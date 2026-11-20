@@ -135,14 +135,45 @@ function boxIntersection(a: LayoutBox, b: LayoutBox): LayoutBox | null {
   return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
 }
 
+function coversHalfTheSmaller(a: LayoutBox, b: LayoutBox): boolean {
+  const hit = boxIntersection(a, b);
+  if (!hit) return false;
+  const smaller = Math.min(a.width * a.height, b.width * b.height);
+  return smaller > 0 && (hit.width * hit.height) / smaller >= 0.5;
+}
+
+/** Drops the lower-scoring table when two table boxes cover the same grid. */
+function oneTablePerGrid(regions: readonly LayoutRegion[]): LayoutRegion[] {
+  const dropped = new Set<LayoutRegion>();
+  const tables = regions.filter((region) => region.label === 'table');
+  for (const table of tables) {
+    for (const other of tables) {
+      if (table === other || dropped.has(table) || dropped.has(other)) continue;
+      if (!coversHalfTheSmaller(table, other)) continue;
+      const loser =
+        table.score === other.score
+          ? table.width * table.height >= other.width * other.height
+            ? table
+            : other
+          : table.score < other.score
+            ? table
+            : other;
+      dropped.add(loser);
+    }
+  }
+  return regions.filter((region) => !dropped.has(region));
+}
+
 /**
  * A seal that overlaps a text box is read once, as the seal.
  * The text box is kept, with the overlap marked to be painted white.
  * The seal box is never clipped and never masked.
+ * Two table boxes on the same grid are reduced to the higher score.
  */
 export function readingRegions(regions: readonly LayoutRegion[]): ReadingRegion[] {
-  const seals = regions.filter((region) => region.label === 'seal');
-  return regions.flatMap((region) => {
+  const kept = oneTablePerGrid(regions);
+  const seals = kept.filter((region) => region.label === 'seal');
+  return kept.flatMap((region) => {
     if (region.label === 'seal') return [{ ...region, masks: [] }];
     const masks = seals
       .map((seal) => boxIntersection(region, seal))
