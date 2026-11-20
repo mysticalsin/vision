@@ -436,16 +436,21 @@ export function mountBidDraftRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
     const message = bidMessage(text, loaded.row.title);
     for (const to of parsed.recipients) {
       const metadata = { domain: emailDomain(to), documentHash, outcome: 'pending' as const };
-      const auditId = await recordAuditRow(
-        deps.db,
-        auditFor(deps, c, {
-          action: 'bid.send',
-          targetType: 'bid',
-          targetId: loaded.row.id,
-          metadata,
-          at: deps.clock.now(),
-        }),
-      );
+      let auditId: string;
+      try {
+        auditId = await recordAuditRow(
+          deps.db,
+          auditFor(deps, c, {
+            action: 'bid.send',
+            targetType: 'bid',
+            targetId: loaded.row.id,
+            metadata,
+            at: deps.clock.now(),
+          }),
+        );
+      } catch {
+        throw new AppError('unavailable', 'That message was not sent');
+      }
       try {
         await deps.mailer.send({ to, ...message });
       } catch (err) {

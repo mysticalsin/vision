@@ -307,7 +307,7 @@ describe('bid send', () => {
         confirm: true,
       },
     });
-    expect(result.status).toBe(500);
+    expect(result.status).toBe(503);
     expect(sent).toHaveLength(0);
   });
 
