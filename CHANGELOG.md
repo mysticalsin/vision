@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A buyer poster's cache header is `private, no-cache`, so a reload asks again and cannot keep showing the picture for five minutes after the audience becomes internal. A segment already received may stay in the browser for 60 seconds. The manifest is not stored, so playback cannot start from that copy.
 - A buyer share stops showing a video once its audience is internal. The check runs when the link is viewed, including a link created earlier, and covers the page, the room, playback, pictures and questions. The same link shows the video again if the audience is no longer internal. A new share of an internal-only video stays refused. Inside the app, a signed-in member still sees that video.
 - A new staff user who is not the bootstrap admin gets the Manager role. Sign-in stores member, and that maps to Manager. A published video whose rights audience is internal stays in the Library for every signed-in member, including when that rights row is still unreviewed. A published video with no rights row stays listed too. The Library does not filter by audience. Both defaults were confirmed on 2026-11-19. Tests pin them. Nothing in the product changed.
 - The deploy page names every migration through 0011, and there is no 0009. Production `style-src` stays `'self'`. Vite's dev server injects inline styles, and that does not change the production policy.

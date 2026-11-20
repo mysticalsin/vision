@@ -474,7 +474,9 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
       headers: {
         'Content-Type': 'image/jpeg',
         'Content-Length': String(poster.size),
-        'Cache-Control': 'private, max-age=300',
+        // Revalidate before every use. A max-age would keep showing this picture after the audience
+        // becomes internal, without asking the server again.
+        'Cache-Control': 'private, no-cache',
       },
     });
   });

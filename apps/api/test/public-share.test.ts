@@ -922,7 +922,7 @@ describe('GET /videos/:videoId/poster', () => {
     const ok = await req(ctx, 'GET', share.token, path, { cookie });
     expect(ok.status).toBe(200);
     expect(ok.headers.get('content-type')).toBe('image/jpeg');
-    expect(ok.headers.get('cache-control')).toBe('private, max-age=300');
+    expect(ok.headers.get('cache-control')).toBe('private, no-cache');
     expect(new TextDecoder().decode(await ok.arrayBuffer())).toBe(`POSTER-${v.videoId}`);
     const foreign = await seedVideo(ctx);
     expect(
