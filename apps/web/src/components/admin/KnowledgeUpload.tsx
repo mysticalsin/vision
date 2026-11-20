@@ -59,10 +59,15 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
     setJobs((current) => current.map((job) => (job.id === id ? { ...job, ...partial } : job)));
   };
 
+  /** A refusal keeps the server's sentence and drops the bar. A filled bar reads as success. */
+  const refuse = (id: string, message: string, partial: Partial<Job> = {}) => {
+    patch(id, { status: message, error: message, progress: 0, ...partial });
+  };
+
   const send = async (job: Job, review: ReviewState | null) => {
     const draft = review?.text.trim() ?? '';
     if (review && draft === '') {
-      patch(job.id, { error: 'That file needs text' });
+      patch(job.id, { error: 'That file needs text', progress: 0 });
       return;
     }
     patch(job.id, { status: 'Uploading', progress: 90, error: '' });
@@ -111,11 +116,11 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
           });
           return;
         } catch (ocrErr) {
-          patch(job.id, { status: 'Review', error: messageOf(ocrErr) });
+          refuse(job.id, messageOf(ocrErr), { status: 'Review' });
           return;
         }
       }
-      patch(job.id, { status: messageOf(err), error: messageOf(err) });
+      refuse(job.id, messageOf(err));
     }
   };
 
@@ -141,7 +146,7 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
       }
       await send(job, null);
     } catch (err) {
-      patch(job.id, { status: messageOf(err), error: messageOf(err) });
+      refuse(job.id, messageOf(err));
     }
   };
 
