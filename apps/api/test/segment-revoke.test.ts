@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { newId, newShareToken, signGrant, verifyGrant } from '@vision/core';
-import { createDb, library, shares, users, videos, viewers } from '@vision/db';
+import { createDb, library, privacy, shares, users, videos, viewers } from '@vision/db';
 import { call, csrfHeaders, ORIGIN, signedIn, testApp, testDeps } from './helpers.js';
 
 /**
@@ -467,6 +467,23 @@ describe('segment access is re-checked while the grant is unexpired', () => {
       }),
     ).toBeNull();
     await expectRefused(ctx, crossed);
+  });
+
+  it('refuses a segment after the viewer is erased, with no domain lock', async () => {
+    const ctx = await setup();
+    const v = await seedVideo(ctx);
+    const share = await seedShare(ctx, [v.videoId], { recipients: ['ada@buyer.test'] });
+    const { grant } = await openViewer(ctx, share.token, v.videoId, 'ada@buyer.test');
+    expect((await play(ctx, seg(grant))).status).toBe(200);
+    const erased = await privacy.erase(db, 'ada@buyer.test', {
+      actorType: 'user',
+      actorId: ctx.creator.id,
+      action: 'privacy.erase',
+      at: clock.t,
+      metadata: { viewers: 1 },
+    });
+    expect(erased).toBe(1);
+    await expectRefused(ctx, grant);
   });
 
   it('refuses a malformed segment path with the same denial after access is withdrawn', async () => {
