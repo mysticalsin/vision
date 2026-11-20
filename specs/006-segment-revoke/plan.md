@@ -181,6 +181,18 @@ Proof on the final head, not on a mutant:
 
 Anything not run is NOT RUN, named in the pull request.
 
+### Proof record
+
+Run on `c2d8d16591c90eb866ab89311afb175426890692`. The commit after it only writes this record. Product code is unchanged.
+
+- `npm run typecheck`: pass.
+- `npm run lint`: pass.
+- `npm test` twice. Each run: api 936, web 407, cf 117, core 622, db 111, root checks 31. All passed.
+- `apps/api/test/segment-revoke.test.ts` fifty times: 50 pass, 0 fail.
+- `e2e/player.spec.ts`, `e2e/share.spec.ts`, `e2e/viewer.spec.ts` on Chromium and WebKit: 97 passed, 2 skipped. The skips are `player.spec.ts` screenshots. `e2e/a11y.spec.ts` was not run, so the theme-settle flake at line 259 was not seen.
+
+`packages/core/src/rate-limit.ts` sha256 `71980382d6cde149ed31ba208a8ddbcd2308d4357c5dbf9932148a1e31b7edf8`. `packages/db/src/rate-limiter.ts` sha256 `ed53a16caf9f511d81787a45eb94e29166cfa7297536e1fd7f556d21c2e12d40`. Both match the base. The attack script was not executed against a live server. NOT RUN.
+
 ## Project Structure
 
 ### Documentation (this feature)
