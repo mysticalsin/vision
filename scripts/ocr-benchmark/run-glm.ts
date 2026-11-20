@@ -68,7 +68,7 @@ async function load(): Promise<Loaded> {
 }
 
 /** The uncapped page was killed at about 47 GB. This cap keeps the CPU session inside the machine. */
-const LONGEST_EDGE = 768;
+const LONGEST_EDGE = Number(process.env['OCR_EDGE'] ?? '768');
 
 async function fit(image: RawImage): Promise<RawImage> {
   const longest = Math.max(image.width, image.height);
@@ -152,7 +152,12 @@ export async function runGlmBenchmark(): Promise<ThresholdVerdict & { reportPath
   const detail: { id: string; seconds: number; hypothesis: string; characterErrorRate: number }[] =
     [];
   const only = process.env['OCR_PAGE'];
-  const selected = only ? pages.filter((page) => page.id === only) : pages;
+  const listed = process.env['OCR_PAGES']?.split(',').filter((id) => id !== '');
+  const selected = listed
+    ? pages.filter((page) => listed.includes(page.id))
+    : only
+      ? pages.filter((page) => page.id === only)
+      : pages;
   for (const page of selected) {
     const started = performance.now();
     const found = await readImage(loaded, join(OUT, 'pages', `${page.id}.jpg`));
@@ -168,9 +173,10 @@ export async function runGlmBenchmark(): Promise<ThresholdVerdict & { reportPath
       `${page.id} ${seconds.toFixed(1)}s loops ${repeatLoopCount(found.text)}\n`,
     );
   }
+  const subset = listed !== undefined || only !== undefined;
   const first = selected[0];
   let identical = false;
-  if (first && !only) {
+  if (first && !subset) {
     const again: string[] = [];
     for (let run = 0; run < IDENTICAL_RUNS; run += 1) {
       const found = await readImage(loaded, join(OUT, 'pages', `${first.id}.jpg`));
@@ -179,19 +185,26 @@ export async function runGlmBenchmark(): Promise<ThresholdVerdict & { reportPath
     }
     identical = again.every((text) => text === again[0]);
   }
-  const report = scorePages(pages, reads);
+  const report = scorePages(subset ? selected : pages, reads);
   const verdict = evaluateThresholds(baseline.report, report, identical);
+  const peak = /VmHWM:\s+(\d+)/.exec(
+    await (await import('node:fs/promises')).readFile('/proc/self/status', 'utf8'),
+  );
   const body = {
     engine: 'glm',
     setup: SUBSTITUTION,
     substitution: SUBSTITUTION,
+    longestEdge: LONGEST_EDGE,
+    peakRssKb: peak ? Number(peak[1]) : null,
     report,
     pages: detail,
     verdict,
   };
-  const reportPath = join(OUT, 'glm-report.json');
+  const reportPath = process.env['OCR_OUT'] ?? join(OUT, 'glm-report.json');
   await writeFile(reportPath, `${JSON.stringify(body, null, 2)}\n`);
-  process.stdout.write(`${verdict.pass ? 'pass' : 'fail'}\n${verdict.reasons.join('\n')}\n`);
+  process.stdout.write(
+    `${verdict.pass ? 'pass' : 'fail'} edge=${LONGEST_EDGE} peakRssKb=${body.peakRssKb ?? 'n/a'}\n${verdict.reasons.join('\n')}\n`,
+  );
   return { ...verdict, reportPath };
 }
 

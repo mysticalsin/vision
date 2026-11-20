@@ -89,15 +89,10 @@ describe('table plain text, not a gate', () => {
     };
     const html =
       '<table border="1"><tr><td>Lot</td><td>City</td></tr><tr><td>1847</td><td>Ribeira</td></tr></table>';
-    const report = scorePages(
-      [page],
-      [{ id: 'p28', text: html, tableHtml: html, seconds: 1 }],
-    );
+    const report = scorePages([page], [{ id: 'p28', text: html, tableHtml: html, seconds: 1 }]);
     expect(report.characterErrorRate).toBeGreaterThan(0.5);
     expect(report.tablePlainTextCharacterErrorRate).toBe(0);
-    expect(report.tableTedsByCategory).toEqual([
-      { name: 'table-simple', pages: 1, tableTeds: 1 },
-    ]);
+    expect(report.tableTedsByCategory).toEqual([{ name: 'table-simple', pages: 1, tableTeds: 1 }]);
     const verdict = evaluateThresholds(report, report, true);
     expect(verdict.pass).toBe(false);
     expect(verdict.reasons.join(' ')).toMatch(/character error rate/i);

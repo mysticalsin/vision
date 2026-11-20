@@ -79,6 +79,13 @@ export interface EngineReport {
   exactCellMatch: number | null;
   /** Stamps found over stamp pages. Null when the corpus has no stamp. */
   stampRecall: number | null;
+  /**
+   * Table pages only. HTML is reduced to cell text in the same order the ground truth
+   * serializes cells, then scored with {@link characterErrorRate}. Not a gate.
+   */
+  tablePlainTextCharacterErrorRate: number | null;
+  /** Mean TEDS inside each table category. Not a gate. The gate stays the single mean. */
+  tableTedsByCategory: { name: string; pages: number; tableTeds: number }[];
   hallucinatedCharacterRate: number;
   repeatLoops: number;
   secondsPerPage: number;
@@ -289,6 +296,23 @@ function attribute(tag: string, name: string): number {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
 }
 
+/**
+ * Cell text in document order, one cell a line, with any text that sat before the table.
+ * Tags are not kept. A hypothesis with no table is returned unchanged.
+ */
+export function tableMarkupToPlain(hypothesis: string): string {
+  const start = hypothesis.toLowerCase().indexOf('<table');
+  if (start < 0) return hypothesis;
+  const lead = hypothesis
+    .slice(0, start)
+    .replace(/<[^>]+>/g, '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+  const cells = parseTableHtml(hypothesis.slice(start)) ?? [];
+  return [...lead, ...cells.map((cell) => cell.text.trim())].join('\n');
+}
+
 /** Reads the first HTML table. Returns null when there is no table. */
 export function parseTableHtml(html: string): PlacedCell[] | null {
   const start = html.toLowerCase().indexOf('<table');
@@ -486,10 +510,23 @@ export function scorePages(truth: readonly PageTruth[], reads: readonly PageRead
   let matchedCells = 0;
   let truthCells = 0;
   const tedsValues: number[] = [];
+  const tedsByCategory = new Map<string, number[]>();
+  let plainDistance = 0;
+  let plainRef = 0;
   for (const row of tables) {
     const table = row.truth.table;
     if (!table) continue;
-    tedsValues.push(tableTeds(table, row.read.tableHtml, row.read.text));
+    const teds = tableTeds(table, row.read.tableHtml, row.read.text);
+    tedsValues.push(teds);
+    const bucket = tedsByCategory.get(row.truth.category) ?? [];
+    bucket.push(teds);
+    tedsByCategory.set(row.truth.category, bucket);
+    const plain = alignmentOf(
+      row.truth.text,
+      tableMarkupToPlain(row.read.tableHtml ?? row.read.text),
+    );
+    plainDistance += plain.distance;
+    plainRef += plain.refLength;
     const cells = cellsOf(table);
     truthCells += cells.length;
     matchedCells += exactCellMatch(table, row.read.tableHtml) * cells.length;
@@ -532,6 +569,12 @@ export function scorePages(truth: readonly PageTruth[], reads: readonly PageRead
         : tedsValues.reduce((sum, value) => sum + value, 0) / tedsValues.length,
     exactCellMatch: truthCells === 0 ? null : matchedCells / truthCells,
     stampRecall: stamps.length === 0 ? null : stampsFound / stamps.length,
+    tablePlainTextCharacterErrorRate: plainRef === 0 ? null : plainDistance / plainRef,
+    tableTedsByCategory: [...tedsByCategory.entries()].map(([name, values]) => ({
+      name,
+      pages: values.length,
+      tableTeds: values.reduce((sum, value) => sum + value, 0) / values.length,
+    })),
     hallucinatedCharacterRate: hypLength === 0 ? 0 : insertions / hypLength,
     repeatLoops: rows.reduce((sum, row) => sum + repeatLoopCount(row.read.text), 0),
     secondsPerPage: rows.length === 0 ? 0 : seconds / rows.length,
