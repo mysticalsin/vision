@@ -19,6 +19,7 @@ beforeEach(async () => {
     env.DB.prepare('DELETE FROM company_fact_revisions'),
     env.DB.prepare('DELETE FROM company_facts'),
     env.DB.prepare('DELETE FROM audit_log'),
+    env.DB.prepare('DROP TRIGGER IF EXISTS fail_bid_send'),
     env.DB.prepare('DELETE FROM rate_limits'),
   ]);
 });
@@ -238,5 +239,61 @@ describe('bid send', () => {
     });
     expect(blocked.status).toBe(429);
     expect(sent).toHaveLength(10);
+  });
+
+  it('second send with the same confirmation is refused', async () => {
+    const sent: { to: string; subject: string; text: string; html: string }[] = [];
+    const deps = testDeps({ mailer: mailer(sent) });
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+    const { id } = await readyBid(app, admin.cookie);
+    const preview = await call(app, 'POST', `/api/bids/${id}/send/preview`, {
+      cookie: admin.cookie,
+      json: { recipients: ['buyer@test.invalid'] },
+    });
+    const body = (await preview.json()) as { confirmation?: string; recipients: string[] };
+    expect(typeof body.confirmation).toBe('string');
+    const first = await call(app, 'POST', `/api/bids/${id}/send`, {
+      cookie: admin.cookie,
+      json: { confirmation: body.confirmation, recipients: body.recipients },
+    });
+    expect(first.status).toBe(200);
+    const second = await call(app, 'POST', `/api/bids/${id}/send`, {
+      cookie: admin.cookie,
+      json: { confirmation: body.confirmation, recipients: body.recipients },
+    });
+    expect(second.status).toBe(409);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('does not send when the bid.send audit insert fails', async () => {
+    const sent: { to: string; subject: string; text: string; html: string }[] = [];
+    const deps = testDeps({ mailer: mailer(sent) });
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+    const { id } = await readyBid(app, admin.cookie);
+    const preview = await call(app, 'POST', `/api/bids/${id}/send/preview`, {
+      cookie: admin.cookie,
+      json: { recipients: ['buyer@test.invalid'] },
+    });
+    const body = (await preview.json()) as {
+      confirmation?: string;
+      recipients: string[];
+      documentHash: string;
+    };
+    await env.DB.exec(
+      `CREATE TRIGGER fail_bid_send BEFORE INSERT ON audit_log WHEN NEW.action = 'bid.send' BEGIN SELECT RAISE(ABORT, 'audit down'); END`,
+    );
+    const result = await call(app, 'POST', `/api/bids/${id}/send`, {
+      cookie: admin.cookie,
+      json: {
+        confirmation: body.confirmation ?? body.documentHash,
+        recipients: body.recipients,
+        documentHash: body.documentHash,
+        confirm: true,
+      },
+    });
+    expect(result.status).toBe(500);
+    expect(sent).toHaveLength(0);
   });
 });
