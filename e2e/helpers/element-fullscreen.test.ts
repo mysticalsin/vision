@@ -13,7 +13,11 @@ process.env['PLAYWRIGHT_BROWSERS_PATH'] ??= new URL(
  * the call is missing, throws, rejects, or leaves fullscreen empty.
  */
 async function withNativeFullscreen(kind: 'other' | 'empty' | 'reject') {
-  const browser = await webkit.launch();
+  // These three root checks need Playwright WebKit: `npx playwright install webkit`.
+  const browser = await webkit.launch().catch((err: unknown) => {
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new Error(`WebKit is not installed. Run: npx playwright install webkit\n${detail}`);
+  });
   const page = await browser.newPage();
   await page.addInitScript((mode: string) => {
     Element.prototype.requestFullscreen = function requestFullscreen() {
