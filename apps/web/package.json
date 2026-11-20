@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit -p . && vite build && node ../../scripts/fetch-tessdata.mjs",
+    "build": "tsc --noEmit -p . && vite build && node ../../scripts/split-large-assets.mjs && node ../../scripts/fetch-tessdata.mjs",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run --passWithNoTests"
   },

@@ -1,13 +1,6 @@
 /// <reference lib="webworker" />
 
-import {
-  AutoModelForImageTextToText,
-  AutoProcessor,
-  RawImage,
-  env,
-  type PreTrainedModel,
-  type Processor,
-} from '@huggingface/transformers';
+import type { PreTrainedModel, Processor } from '@huggingface/transformers';
 import {
   GLM_CACHE_NAME,
   GLM_OCR_REVISION,
@@ -43,8 +36,6 @@ interface FallbackMessage {
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 
-env.cacheKey = GLM_CACHE_NAME;
-
 interface Loaded {
   processor: Processor;
   model: PreTrainedModel;
@@ -74,23 +65,55 @@ async function verified(url: string): Promise<Uint8Array> {
   return bytes;
 }
 
+async function installSplitWasm(ort: { env: { wasm: Record<string, unknown> } }): Promise<void> {
+  const response = await fetch('/assets/bundle-parts.json');
+  if (!response.ok) return;
+  const manifest = (await response.json()) as {
+    files: { name: string; parts: string[] }[];
+  };
+  const wasm = manifest.files.find((file) => file.name.includes('jsep') && file.name.endsWith('.wasm'));
+  const factory = manifest.files.find((file) => file.name.includes('jsep') && file.name.endsWith('.mjs'));
+  if (!wasm) return;
+  const chunks = await Promise.all(
+    wasm.parts.map(async (part) => new Uint8Array(await (await fetch(`/assets/${part}`)).arrayBuffer())),
+  );
+  const binary = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0));
+  let offset = 0;
+  for (const chunk of chunks) {
+    binary.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const blob = URL.createObjectURL(new Blob([binary], { type: 'application/wasm' }));
+  ort.env.wasm['wasmBinary'] = binary;
+  ort.env.wasm['wasmPaths'] = {
+    wasm: blob,
+    mjs: factory?.parts[0] ? `/assets/${factory.parts[0]}` : blob,
+  };
+}
+
 async function load(): Promise<Loaded> {
   session ??= (async (): Promise<Loaded> => {
     const layoutFile = GLM_WEIGHT_FILES.find((file) => file.path === 'inference.onnx');
     if (!layoutFile) throw new Error('weight missing');
     const layoutBytes = await verified(weightUrl(layoutFile));
     const ort = await import('onnxruntime-web');
+    await installSplitWasm(ort as unknown as { env: { wasm: Record<string, unknown> } });
     const layout = (await ort.InferenceSession.create(layoutBytes, {
       executionProviders: ['webgpu', 'wasm'],
     })) as Loaded['layout'];
-    const processor = await AutoProcessor.from_pretrained('onnx-community/GLM-OCR-ONNX', {
+    const runtime = await import('@huggingface/transformers');
+    runtime.env.cacheKey = GLM_CACHE_NAME;
+    const processor = await runtime.AutoProcessor.from_pretrained('onnx-community/GLM-OCR-ONNX', {
       revision: GLM_OCR_REVISION,
     });
-    const model = await AutoModelForImageTextToText.from_pretrained('onnx-community/GLM-OCR-ONNX', {
-      revision: GLM_OCR_REVISION,
-      device: 'webgpu',
-      dtype: 'q4f16',
-    });
+    const model = await runtime.AutoModelForImageTextToText.from_pretrained(
+      'onnx-community/GLM-OCR-ONNX',
+      {
+        revision: GLM_OCR_REVISION,
+        device: 'webgpu',
+        dtype: 'q4f16',
+      },
+    );
     return { processor, model, layout };
   })();
   if (session === null) throw new Error('weight missing');
@@ -99,7 +122,8 @@ async function load(): Promise<Loaded> {
 
 async function recognise(buffer: ArrayBuffer): Promise<string> {
   const loaded = await load();
-  const image = await RawImage.read(new Blob([buffer]));
+  const runtime = await import('@huggingface/transformers');
+  const image = await runtime.RawImage.read(new Blob([buffer]));
   const resized = await image.resize(LAYOUT_SIDE, LAYOUT_SIDE);
   const tensor = layoutTensor(resized.data, resized.width, resized.height, resized.channels);
   const ort = await import('onnxruntime-web');
