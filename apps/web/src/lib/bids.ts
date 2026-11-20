@@ -164,7 +164,7 @@ export function usePreviewBid(id: string) {
 
 export function useSendBid(id: string) {
   return useMutation({
-    mutationFn: (body: { recipients: string[]; documentHash: string; confirm: true }) =>
+    mutationFn: (body: { confirmation: string; recipients: string[] }) =>
       bidsResource.send(id, body),
   });
 }
