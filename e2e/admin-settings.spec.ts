@@ -551,6 +551,13 @@ for (const scheme of ['light', 'dark'] as const) {
   test.describe(`accessibility (${scheme} theme)`, () => {
     test.use({ colorScheme: scheme });
 
+    // The revoked list is what this block scans. Revoke here so the scan does not depend on the
+    // earlier test having clicked the button, and so repeating this block still has a row.
+    test.beforeAll(async () => {
+      const revoked = await admin.post(`/api/shares/${ctx.screeningId}/revoke`);
+      expect(revoked.ok(), await revoked.text()).toBe(true);
+    });
+
     const pages: [string, () => string, string | RegExp][] = [
       ['settings: service lines', () => '/admin/settings', 'Data & AI'],
       ['settings: offers', () => '/admin/settings?tab=offers', 'New offer'],
