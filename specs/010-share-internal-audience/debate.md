@@ -2,10 +2,10 @@
 
 Risk: high. The change decides what a public buyer link may still show. Software Factory requires a debate. The buyer poster sends `Cache-Control: private, no-cache` so a reload asks the server again. Segments stay `private, max-age=60`.
 
-| Role     | Round 1     | Round 2 |
-| -------- | ----------- | ------- |
-| Devin    | AGREED      |         |
-| Sentinel | conditional |         |
+| Role     | Round 1 | Round 2 |
+| -------- | ------- | ------- |
+| Devin    | AGREED  |         |
+| Sentinel | AGREED  |         |
 
 CONSENSUS: AGREED
 
@@ -181,5 +181,9 @@ Devin: AGREED, conditional: poster cache fixed red-first in #30 as above; segmen
 Sentinel:
 
 CONSENSUS: AGREED (Sentinel, security) at 680c82e74d5834d4323bff6b6d8dec3af92d0bd2 tree a3dd47f6. Every buyer route applies buyerShareVisible at view time: landing count, reel, poster, grant, events, questions, manifests, segments including Range and HEAD, and the problem room. An internal video returns the same 404 with no-store as a video not on the link. LX-1 closed for internal. Conditional on the poster Cache-Control fix in the next head, which I'll check as a delta. Confidence 0.85. Not merge approval. Security Q&A NOT RUN.
+
+CONSENSUS: AGREED (Sentinel, security) at b486868cbc95afba385647754b74074b8a0fc1bb tree a5f5b7e8, unconditional. The poster delta PASS (d306f8a1, 0.9) carries over unchanged because src is byte-identical to 2636ecba. The new test only adds coverage: a 404 rather than 304 for an internal poster, and a 410 before findSession. Confidence 0.9. Not merge approval. Security Q&A NOT RUN. 2026-11-20 02:05 BRT.
+
+Devin: AGREED, unconditional, on b486868cbc95afba385647754b74074b8a0fc1bb (PREMERGE-vision-pr30-b486868c.md, ec5193c4).
 
 CONSENSUS: AGREED
