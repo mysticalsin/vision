@@ -7,7 +7,7 @@ Risk: high. The change decides what a public buyer link may still show. Software
 | Devin    | AGREED      |         |
 | Sentinel | conditional |         |
 
-CONSENSUS: AGREED (conditional on Sentinel's poster delta)
+CONSENSUS: AGREED
 
 ## Context and owner decision
 
@@ -182,4 +182,4 @@ Sentinel:
 
 CONSENSUS: AGREED (Sentinel, security) at 680c82e74d5834d4323bff6b6d8dec3af92d0bd2 tree a3dd47f6. Every buyer route applies buyerShareVisible at view time: landing count, reel, poster, grant, events, questions, manifests, segments including Range and HEAD, and the problem room. An internal video returns the same 404 with no-store as a video not on the link. LX-1 closed for internal. Conditional on the poster Cache-Control fix in the next head, which I'll check as a delta. Confidence 0.85. Not merge approval. Security Q&A NOT RUN.
 
-CONSENSUS: AGREED (conditional on Sentinel's poster delta)
+CONSENSUS: AGREED

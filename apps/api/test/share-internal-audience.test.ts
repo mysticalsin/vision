@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { newId, newShareToken } from '@vision/core';
-import { createDb, videos } from '@vision/db';
+import { createDb, videos, viewers } from '@vision/db';
 import { call, csrfHeaders, ORIGIN, signedIn, testApp, testDeps } from './helpers.js';
 
 /**
@@ -520,6 +520,95 @@ describe('existing buyer links and an internal audience', () => {
       { videoId: video.videoId, reason: 'internal_only' },
     ]);
     expect(await count('SELECT COUNT(*) AS n FROM shares')).toBe(0);
+  });
+
+  /**
+   * A conditional request must not be answered with 304 before the audience check. 304 would reuse a
+   * poster fetched while the video was still visible. The real answer is the same denial as with no
+   * conditional headers, and the response carries no validator a cache could use.
+   */
+  it('does not answer a conditional poster request with 304', async () => {
+    const ctx = await setup();
+    const hidden = await seedVideo(ctx, HIDDEN, { poster: POSTER, segment: SEGMENT });
+    const created = await createShare(ctx, [hidden.videoId]);
+    expect(created.res.status).toBe(201);
+    const cookie = await verifyBuyer(ctx, created.token);
+    expect((await putRights(ctx, hidden.videoId, 'internal')).status).toBe(200);
+
+    const conditionals = [
+      { 'If-None-Match': '"poster-v1"' },
+      { 'If-None-Match': '*' },
+      { 'If-Modified-Since': 'Tue, 15 Nov 1994 12:45:26 GMT' },
+    ];
+    for (const headers of conditionals) {
+      const hiddenPoster = await pub(
+        ctx,
+        'GET',
+        created.token,
+        `/videos/${hidden.videoId}/poster`,
+        {
+          cookie,
+          headers,
+        },
+      );
+      expect(hiddenPoster.status, JSON.stringify(headers)).toBe(404);
+      expect(hiddenPoster.status).not.toBe(304);
+      expect(hiddenPoster.headers.get('cache-control')).toBe('no-store');
+      expect(hiddenPoster.headers.get('etag')).toBeNull();
+      expect(hiddenPoster.headers.get('last-modified')).toBeNull();
+      expect(await textOf(hiddenPoster)).not.toContain(POSTER);
+    }
+
+    await env.DB.prepare('UPDATE shares SET revoked_at = ? WHERE id = ?')
+      .bind(START, created.body.id)
+      .run();
+    const dead = (await newShareToken()).token;
+    for (const token of [created.token, dead]) {
+      for (const headers of conditionals) {
+        const res = await pub(ctx, 'GET', token, `/videos/${hidden.videoId}/poster`, {
+          cookie,
+          headers,
+        });
+        expect(res.status, `${token.slice(0, 6)} ${JSON.stringify(headers)}`).toBe(410);
+        expect(res.status).not.toBe(304);
+        expect(res.headers.get('etag')).toBeNull();
+        expect(res.headers.get('last-modified')).toBeNull();
+      }
+    }
+  });
+
+  it('answers a revoked poster with 410 before any session or video read', async () => {
+    const ctx = await setup();
+    const video = await seedVideo(ctx, HIDDEN, { poster: POSTER, segment: SEGMENT });
+    const created = await createShare(ctx, [video.videoId]);
+    expect(created.res.status).toBe(201);
+    const cookie = await verifyBuyer(ctx, created.token);
+    await env.DB.prepare('UPDATE shares SET revoked_at = ? WHERE id = ?')
+      .bind(START, created.body.id)
+      .run();
+
+    const findSession = vi.spyOn(viewers, 'findSession');
+    const findWithdrawal = vi.spyOn(viewers, 'findSessionForWithdrawal');
+    const itemOf = vi.spyOn(viewers, 'itemOf');
+    const reelOf = vi.spyOn(viewers, 'reelOf');
+    const audienceOf = vi.spyOn(viewers, 'audienceOf');
+    try {
+      const res = await pub(ctx, 'GET', created.token, `/videos/${video.videoId}/poster`, {
+        cookie,
+      });
+      expect(res.status).toBe(410);
+      expect(findSession).not.toHaveBeenCalled();
+      expect(findWithdrawal).not.toHaveBeenCalled();
+      expect(itemOf).not.toHaveBeenCalled();
+      expect(reelOf).not.toHaveBeenCalled();
+      expect(audienceOf).not.toHaveBeenCalled();
+    } finally {
+      findSession.mockRestore();
+      findWithdrawal.mockRestore();
+      itemOf.mockRestore();
+      reelOf.mockRestore();
+      audienceOf.mockRestore();
+    }
   });
 
   it('revalidates a visible buyer poster on every request', async () => {
