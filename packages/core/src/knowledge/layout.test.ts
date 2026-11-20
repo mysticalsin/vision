@@ -114,10 +114,19 @@ describe('seal overlap', () => {
   it('reads the text box whole and skips body text already covered when reading the seal', () => {
     const reads = readingRegions([text, seal]);
     const textRead = reads.find((region) => region.label === 'text');
-    expect(textRead?.masks).toEqual([]);
     const sealRead = reads.find((region) => region.label === 'seal');
     expect(sealRead).toMatchObject({ x: 1005, y: 150, width: 626, height: 292 });
-    expect(sealRead?.masks).toEqual([{ x: 1005, y: 150, width: 625, height: 177 }]);
+    expect(textRead?.masks).toEqual([{ x: 1005, y: 150, width: 625, height: 177, keep: 'body' }]);
+    expect(sealRead?.masks).toEqual([
+      { x: 1005, y: 150, width: 625, height: 177, keep: 'stamp' },
+    ]);
+  });
+
+  it('hides red stamp ink from the text box', () => {
+    const pixels = new Uint8Array([20, 20, 20, 160, 30, 30]);
+    blankMasks(pixels, 2, 1, 3, [{ x: 0, y: 0, width: 2, height: 1, keep: 'body' }]);
+    expect([...pixels.slice(0, 3)]).toEqual([20, 20, 20]);
+    expect([...pixels.slice(3, 6)]).toEqual([255, 255, 255]);
   });
 
   it('blanks dark body text inside the seal and keeps the red stamp', () => {
