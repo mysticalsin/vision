@@ -11,6 +11,7 @@ import {
   enforceQuestionLimit,
   ViewerConsentBody,
   ViewerQuestionBody,
+  buyerShareVisible,
   enforceOtpVerifyLimit,
   enforceViewerEventLimit,
   enforceViewerOtpRequestLimits,
@@ -227,7 +228,7 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
       state: 'active',
       sender: { name: share.senderName },
       title: share.title,
-      itemCount: share.itemCount,
+      itemCount: await viewers.countBuyerVisibleItems(db, share.id),
       expiresAt: share.expiresAt,
       access: { limited: share.domainLock !== null && share.domainLock.length > 0 },
     });
@@ -426,30 +427,38 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
         analytics: currentConsent(receipt),
         policyVersion: CONSENT_POLICY_VERSION,
       },
-      items: items.map((i) => {
+      items: items.flatMap((i) => {
+        // Internal is omitted, not marked unavailable: the page must not say the story was here.
+        if (!buyerShareVisible(rights.get(i.videoId)?.audience ?? null)) return [];
         // Re-checked on every read: the create-time check was not atomic and videos are archived or deleted later.
         const available = i.status === 'published' && i.durationMs !== null;
-        return {
-          videoId: i.videoId,
-          title: i.title,
-          durationMs: available ? i.durationMs : null,
-          posterUrl: available ? `/api/public/s/${token}/videos/${i.videoId}/poster` : null,
-          chapters: available ? (i.chapters ?? []) : [],
-          illustrative: rights.get(i.videoId)?.status === 'illustrative',
-          available,
-        };
+        return [
+          {
+            videoId: i.videoId,
+            title: i.title,
+            durationMs: available ? i.durationMs : null,
+            posterUrl: available ? `/api/public/s/${token}/videos/${i.videoId}/poster` : null,
+            chapters: available ? (i.chapters ?? []) : [],
+            illustrative: rights.get(i.videoId)?.status === 'illustrative',
+            available,
+          },
+        ];
       }),
     });
   });
 
-  /** The share's video with a published version, or a plain 404 (not in the share, or no longer available). */
+  /**
+   * The share's video with a published version a buyer may still see, or a plain 404. An internal audience
+   * uses that same 404: not a 403, and not a different body from a video the link does not contain.
+   */
   async function playableItem(shareId: string, videoId: string) {
     const item = await viewers.itemOf(db, shareId, videoId);
     if (
       !item ||
       item.status !== 'published' ||
       item.versionId === null ||
-      item.durationMs === null
+      item.durationMs === null ||
+      !buyerShareVisible(item.audience)
     ) {
       throw new AppError('not_found', 'Video not available');
     }
@@ -584,15 +593,31 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
   app.get(`${base}/questions`, async (c) => {
     const { share, session } = await viewerContext(c);
     const items = await rooms.questionsOfViewer(db, share.id, session.viewerId);
-    return c.json({ items: items.map(presentQuestion) });
+    const rights = await rooms.rightsFor(
+      db,
+      items.flatMap((q) => (q.videoId ? [q.videoId] : [])),
+    );
+    return c.json({
+      items: items.map((q) => {
+        const shown = presentQuestion(q);
+        // The buyer's own words stay. The story's title does not, once it is internal.
+        if (q.videoId && !buyerShareVisible(rights.get(q.videoId)?.audience ?? null)) {
+          return { ...shown, videoId: null, videoTitle: null };
+        }
+        return shown;
+      }),
+    });
   });
 
   app.post(`${base}/questions`, async (c) => {
     const { share, session } = await viewerContext(c);
     await enforceQuestionLimit(deps.rateLimiter, session.viewerId);
     const body = await parseJson(c, ViewerQuestionBody);
-    if (body.videoId !== undefined && !(await viewers.itemOf(db, share.id, body.videoId))) {
-      throw new AppError('validation', 'That video is not in this screening');
+    if (body.videoId !== undefined) {
+      const item = await viewers.itemOf(db, share.id, body.videoId);
+      if (!item || !buyerShareVisible(item.audience)) {
+        throw new AppError('validation', 'That video is not in this screening');
+      }
     }
     const id = await rooms.askQuestion(db, {
       shareId: share.id,

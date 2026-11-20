@@ -1,5 +1,6 @@
 import {
   AppError,
+  buyerShareVisible,
   rewriteManifest,
   verifyGrant,
   readObjectBytes,
@@ -23,8 +24,9 @@ const hlsBase = (claims: GrantClaims) =>
 /**
  * HLS playback through the Worker. Authentication is the grant in the URL alone (no cookie), so staff and the
  * external viewers of Screenings use the same routes. Manifests re-check the database on every fetch (they are
- * fetched once per grant refresh, so revoking access takes effect within one grant lifetime); segments, the hot
- * path, check only the signature and expiry.
+ * fetched once per grant refresh, so revoking access takes effect within one grant lifetime). Segments, the hot
+ * path, check the signature and expiry, and a buyer grant also re-checks the story's audience. A revoke still
+ * waits for the grant to expire; an internal audience does not.
  */
 export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -41,11 +43,23 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
   }
 
   /**
+   * Buyer grants re-read the audience at view time. One predicate, shared with the share page. A signed-in
+   * member's grant has no viewer subject, so an internal story stays playable in the app.
+   */
+  async function assertBuyerShareAudience(claims: GrantClaims): Promise<void> {
+    if (!claims.sub.startsWith('viewer:')) return;
+    if (!buyerShareVisible(await viewers.audienceOf(db, claims.videoId))) {
+      throw new AppError('not_found', 'Not found');
+    }
+  }
+
+  /**
    * Who may keep playing. User grants need a user who still exists and is not disabled. Viewer grants need their
    * Screening to be live (it exists, is not revoked, has not expired) and still to list this video, and the viewer
    * to belong to it; the published-version check is `authorizeManifest`'s. A viewer grant without a share is
-   * never honoured. Segments are not checked here: after a revoke or expiry, playback already under way ends
-   * when the grant expires (at most `PLAYBACK_GRANT_TTL_SECONDS`, 5 minutes by default; longer for native HLS).
+   * never honoured. Revoke and expiry are not checked on segments: playback already under way ends when the grant
+   * expires (at most `PLAYBACK_GRANT_TTL_SECONDS`, 5 minutes by default; longer for native HLS). A buyer segment
+   * does re-check audience, in `assertBuyerShareAudience`.
    */
   async function authorizeSubject(claims: GrantClaims): Promise<void> {
     const [kind, subjectId] = claims.sub.split(':');
@@ -74,6 +88,7 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
       await authorizeAdminPreview(claims);
       return;
     }
+    await assertBuyerShareAudience(claims);
     await authorizeSubject(claims);
     if (found.version.hlsPrefix !== hlsBase(claims)) throw new AppError('not_found', 'Not found');
   }
@@ -144,6 +159,7 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
     if (!RENDITION.test(rendition) || !SEGMENT.test(segment)) {
       throw new AppError('validation', 'Invalid segment path');
     }
+    await assertBuyerShareAudience(claims);
     const key = `${hlsBase(claims)}${rendition}/${segment}`;
     const headers = {
       'Content-Type': 'video/mp2t',

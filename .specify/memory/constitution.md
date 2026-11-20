@@ -65,6 +65,8 @@ A new staff user who is not the bootstrap admin gets the Manager role. `apps/api
 
 A video whose audience is internal is visible in the Library to every signed-in member. On a video, internal is the field `video_rights.audience` with value `internal`. The Library listing has no audience filter.
 
+Tony, 2026-11-19 22:24 BRT, verbatim: "Yes, existing share links should stop showing a video once it's internal-only". `buyerShareVisible` is that rule. A buyer share reads the audience when the link is viewed. Internal is not served. A missing audience, named-client, and external stay on the link. The share rows are kept, so setting the audience back shows the same link. The Library rule above is unchanged.
+
 ## Delivery
 
 - Gates before a behaviour change is called done: `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test`. UI behaviour also needs an end-to-end check. This spec-only change runs the four commands and does not change product behaviour.
@@ -79,7 +81,7 @@ Buyer questions, calculator entries, calculator-open marks, and champion-brief t
 
 The code is the authority for behaviour that already shipped. A spec that describes that behaviour quotes it. It does not replace it with a rule the tests do not enforce.
 
-**Version**: 1.0.4 | **Ratified**: 2026-11-18 | **Last Amended**: 2026-11-19
+**Version**: 1.0.5 | **Ratified**: 2026-11-18 | **Last Amended**: 2026-11-20
 
 ## Sync Impact Report
 
@@ -88,3 +90,5 @@ Spec Kit v1.4.0 was not previously installed in this repository. This run create
 2026-11-19: Amended for Bid Pipeline. Principles X and XI record deterministic handling before a model, and the rule against inventing an unset fact. The file already held the quality, testing, simplicity, and security rules. The specify CLI was not added.
 
 2026-11-19: Amended to record the access defaults Tony set the same day. A new non-bootstrap staff user is a Manager, and a video with audience `internal` stays in the Library for every signed-in member. Docs and tests only. No product behaviour change.
+
+2026-11-20: Amended to record Tony's decision of 2026-11-19 22:24 BRT. An existing buyer share stops showing a video once its audience is internal. In-app Library access is unchanged.

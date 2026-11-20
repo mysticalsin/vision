@@ -13,7 +13,6 @@ import { call, csrfHeaders, ORIGIN, signedIn, testApp, testDeps } from './helper
  */
 
 const START = 1_700_000_000_000;
-const DAY = 86_400_000;
 const db = createDb(env.DB);
 const clock = { t: START, now: () => clock.t };
 const COOKIE = '__Host-vision_viewer';
@@ -74,7 +73,11 @@ async function setup() {
 }
 type Ctx = Awaited<ReturnType<typeof setup>>;
 
-async function seedVideo(ctx: Ctx, title: string, marker: { poster: string; segment: string }) {
+async function seedVideo(
+  ctx: Ctx,
+  title: string,
+  marker: { poster: string; segment: string; chapter?: string; transcript?: string },
+) {
   const videoId = newId(START);
   const versionId = newId(START);
   const hlsPrefix = `videos/${videoId}/versions/${versionId}/hls/`;
@@ -103,8 +106,10 @@ async function seedVideo(ctx: Ctx, title: string, marker: { poster: string; segm
   )
     .bind(
       versionId,
-      JSON.stringify([{ startMs: 0, endMs: 1000, text: TRANSCRIPT }]),
-      JSON.stringify([{ startMs: 0, title: CHAPTER }]),
+      JSON.stringify([
+        { startMs: 0, endMs: 1000, text: marker.transcript ?? 'Kept transcript line' },
+      ]),
+      JSON.stringify([{ startMs: 0, title: marker.chapter ?? 'Kept chapter' }]),
       'Synthetic summary',
       START,
     )
@@ -220,7 +225,12 @@ const count = async (sql: string, ...binds: unknown[]) =>
 describe('existing buyer links and an internal audience', () => {
   it('stops showing a video that became internal-only after the link was created', async () => {
     const ctx = await setup();
-    const hidden = await seedVideo(ctx, HIDDEN, { poster: POSTER, segment: SEGMENT });
+    const hidden = await seedVideo(ctx, HIDDEN, {
+      poster: POSTER,
+      segment: SEGMENT,
+      chapter: CHAPTER,
+      transcript: TRANSCRIPT,
+    });
     const kept = await seedVideo(ctx, KEPT, { poster: 'POSTER-LX1-KEPT', segment: 'SEG-LX1-KEPT' });
     const absent = await seedVideo(ctx, 'Never shared LX1', {
       poster: 'POSTER-LX1-ABSENT',

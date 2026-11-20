@@ -58,9 +58,23 @@ export interface RightsVerdict {
 }
 
 /**
- * Whether a story may be put on a NEW screening link at `now`. A missing record is `unreviewed`. Revoked, expired,
+ * Whether a buyer share may show a story with this audience.
+ *
+ * Tony, 19 Nov 2026, 22:24 BRT: "Yes, existing share links should stop showing a video once it's internal-only".
+ * This is the one check. It is used when a link is created and again every time a buyer views it. `internal` is
+ * not shown. `named_client`, `external`, and a missing audience are. The share's rows are not deleted, so setting
+ * the audience back shows the same link. Library access for a signed-in member is a different rule.
+ */
+export function buyerShareVisible(audience: RightsAudience | null | undefined): boolean {
+  return audience !== 'internal';
+}
+
+/**
+ * Whether a story may be put on a screening link at `now`. A missing record is `unreviewed`. Revoked, expired,
  * stale, internal-only and link-excluded stories are blocked whatever the gate: those are facts an owner recorded.
- * `unreviewed` is blocked only when the gate is `enforce`. Existing links are not re-judged here.
+ * `unreviewed` is blocked only when the gate is `enforce`.
+ * Internal-only is also refused at view time on a link that already exists (`buyerShareVisible`). The other blocks
+ * are judged when the link is created and are not applied again while that link is open.
  */
 export function rightsVerdict(
   facts: RightsFacts | null,
@@ -77,7 +91,7 @@ export function rightsVerdict(
   if (facts) {
     if (facts.expiresAt !== null && facts.expiresAt <= now) return verdict('expired');
     if (facts.reviewDueAt !== null && facts.reviewDueAt <= now) return verdict('stale');
-    if (facts.audience === 'internal') return verdict('internal_only');
+    if (!buyerShareVisible(facts.audience)) return verdict('internal_only');
     if (facts.channels.length > 0 && !facts.channels.includes('link')) {
       return verdict('channel_not_permitted');
     }

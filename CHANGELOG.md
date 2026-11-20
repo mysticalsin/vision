@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A buyer share stops showing a video once its audience is internal. The check runs when the link is viewed, including a link created earlier, and covers the page, the room, playback, pictures and questions. The same link shows the video again if the audience is no longer internal. A new share of an internal-only video stays refused. Inside the app, a signed-in member still sees that video.
 - A new staff user who is not the bootstrap admin gets the Manager role. Sign-in stores member, and that maps to Manager. A published video whose rights audience is internal stays in the Library for every signed-in member, including when that rights row is still unreviewed. A published video with no rights row stays listed too. The Library does not filter by audience. Both defaults were confirmed on 2026-11-19. Tests pin them. Nothing in the product changed.
 - The deploy page names every migration through 0011, and there is no 0009. Production `style-src` stays `'self'`. Vite's dev server injects inline styles, and that does not change the production policy.
 - A recognised page under 80 is flagged. Knowledge items stay until an administrator deletes them. Recognition hosts all 123 language files from the pinned tessdata set, guesses one from the text, and loads only that file. The files are downloaded when the web app is built, and checked against a manifest. They are not stored in git.

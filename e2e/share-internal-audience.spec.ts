@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { APIRequestContext, BrowserContext } from '@playwright/test';
-import { ADMIN_STATE, expect, readCode, test, uniqueEmail } from './fixtures';
+import { ADMIN_STATE, expect, readCode, signInNewMember, test, uniqueEmail } from './fixtures';
 import { seedPublishedVideo } from './helpers/seed';
 
 // A link created while a story is external stops showing it on the share page once the audience
@@ -37,9 +37,11 @@ async function setAudience(audience: 'internal' | 'external') {
   expect(res.ok(), await res.text()).toBe(true);
 }
 
-test.beforeAll(async ({ browser, playwright, baseURL: base }) => {
+test.beforeAll(async ({ browser, playwright }) => {
   test.setTimeout(300_000);
-  baseURL = base ?? '';
+  // `baseURL` is per test. Reading it here would run this hook before every repeat and create a
+  // share each time, which spends the hourly allowance.
+  baseURL = String(test.info().project.use.baseURL ?? '');
   admin = await playwright.request.newContext({
     baseURL,
     ignoreHTTPSErrors: true,
@@ -52,7 +54,9 @@ test.beforeAll(async ({ browser, playwright, baseURL: base }) => {
   });
   hiddenId = await seedPublishedVideo(admin, { title: HIDDEN, section: 'anonymised' });
   keptId = await seedPublishedVideo(admin, { title: KEPT, section: 'anonymised' });
-  const created = await admin.post('/api/shares', {
+  // A fresh member, not the shared admin: the hourly screening allowance is per person.
+  const owner = await signInNewMember(playwright, baseURL, 'lx1');
+  const created = await owner.context.post('/api/shares', {
     data: {
       videoIds: [hiddenId, keptId],
       recipients: [],
@@ -64,6 +68,7 @@ test.beforeAll(async ({ browser, playwright, baseURL: base }) => {
   });
   expect(created.status(), await created.text()).toBe(201);
   token = ((await created.json()) as { url: string }).url.split('/s/')[1] ?? '';
+  await owner.context.dispose();
 
   viewerEmail = uniqueEmail('buyer');
   const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
@@ -82,7 +87,7 @@ test.beforeAll(async ({ browser, playwright, baseURL: base }) => {
 });
 
 test.afterAll(async () => {
-  await admin.dispose();
+  await admin?.dispose();
 });
 
 test('the share page hides an internal-only video and shows it again when it is external', async ({
