@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { LAYOUT_LABELS, blankMasks, layoutRegions, readingRegions, type LayoutRegion } from './layout.js';
+import {
+  LAYOUT_LABELS,
+  blankMasks,
+  layoutRegions,
+  readingRegions,
+  type LayoutRegion,
+} from './layout.js';
 
 const text: LayoutRegion = {
   label: 'text',
@@ -61,6 +67,46 @@ describe('borderless table', () => {
     expect(regions.map((region) => region.label)).toEqual(['text', 'table']);
     expect(regions[1]?.prompt).toBe('Table Recognition:');
     expect(regions[1]?.score).toBeCloseTo(0.36);
+  });
+});
+
+describe('overlapping tables', () => {
+  it('keeps the higher-scoring table when two boxes cover the same grid', () => {
+    const caption: LayoutRegion = {
+      label: 'text',
+      score: 0.54,
+      x: 273,
+      y: 135,
+      width: 326,
+      height: 74,
+      order: 0,
+      prompt: 'Text Recognition:',
+    };
+    const loose: LayoutRegion = {
+      label: 'table',
+      score: 0.337,
+      x: 4,
+      y: 199,
+      width: 1282,
+      height: 338,
+      order: 1,
+      prompt: 'Table Recognition:',
+    };
+    const tight: LayoutRegion = {
+      label: 'table',
+      score: 0.358,
+      x: 243,
+      y: 230,
+      width: 1046,
+      height: 303,
+      order: 2,
+      prompt: 'Table Recognition:',
+    };
+    const reads = readingRegions([caption, loose, tight]);
+    const tables = reads.filter((region) => region.label === 'table');
+    expect(tables).toHaveLength(1);
+    expect(tables[0]?.score).toBeCloseTo(0.358);
+    expect(reads.some((region) => region.label === 'text')).toBe(true);
   });
 });
 
