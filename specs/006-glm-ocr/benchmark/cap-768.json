@@ -1,0 +1,192 @@
+{
+  "engine": "glm",
+  "setup": "onnxruntime-node CPU through @huggingface/transformers, same pinned q4f16 weights. Not WebGPU.",
+  "substitution": "onnxruntime-node CPU through @huggingface/transformers, same pinned q4f16 weights. Not WebGPU.",
+  "longestEdge": 768,
+  "peakRssKb": 2898256,
+  "report": {
+    "pages": 12,
+    "characterErrorRate": 0.3511400651465798,
+    "byCategory": [
+      {
+        "name": "clean",
+        "pages": 3,
+        "characterErrorRate": 0,
+        "secondsPerPage": 2.8207717646666666
+      },
+      {
+        "name": "poor",
+        "pages": 2,
+        "characterErrorRate": 0,
+        "secondsPerPage": 2.8257477405000007
+      },
+      {
+        "name": "columns",
+        "pages": 1,
+        "characterErrorRate": 0,
+        "secondsPerPage": 9.206222319999997
+      },
+      {
+        "name": "table-simple",
+        "pages": 2,
+        "characterErrorRate": 1.2740384615384615,
+        "secondsPerPage": 4.9363637755
+      },
+      {
+        "name": "table-merged",
+        "pages": 1,
+        "characterErrorRate": 1.4545454545454546,
+        "secondsPerPage": 5.2604942100000045
+      },
+      {
+        "name": "table-borderless",
+        "pages": 1,
+        "characterErrorRate": 0.8198198198198198,
+        "secondsPerPage": 1.0762906669999939
+      },
+      {
+        "name": "stamp",
+        "pages": 1,
+        "characterErrorRate": 0.3503184713375796,
+        "secondsPerPage": 4.948569080999994
+      },
+      {
+        "name": "handwriting",
+        "pages": 1,
+        "characterErrorRate": 0,
+        "secondsPerPage": 1.6524253699999971
+      }
+    ],
+    "byLanguage": [
+      {
+        "name": "pt-BR",
+        "pages": 10,
+        "characterErrorRate": 0.2911032028469751,
+        "secondsPerPage": 3.9233707706999987
+      },
+      {
+        "name": "es",
+        "pages": 1,
+        "characterErrorRate": 1.3978494623655915,
+        "secondsPerPage": 4.459266307999998
+      },
+      {
+        "name": "zh",
+        "pages": 1,
+        "characterErrorRate": 0,
+        "secondsPerPage": 2.4375659589999996
+      }
+    ],
+    "tableTeds": 0.7307692307692308,
+    "exactCellMatch": 0.7058823529411765,
+    "stampRecall": 1,
+    "tablePlainTextCharacterErrorRate": 0.3832923832923833,
+    "tableTedsByCategory": [
+      {
+        "name": "table-simple",
+        "pages": 2,
+        "tableTeds": 0.9615384615384616
+      },
+      {
+        "name": "table-merged",
+        "pages": 1,
+        "tableTeds": 1
+      },
+      {
+        "name": "table-borderless",
+        "pages": 1,
+        "tableTeds": 0
+      }
+    ],
+    "hallucinatedCharacterRate": 0.21945945945945947,
+    "repeatLoops": 0,
+    "secondsPerPage": 3.844211664499999
+  },
+  "pages": [
+    {
+      "id": "p00",
+      "seconds": 2.8182087989999998,
+      "hypothesis": "A Nota Norte registra o lote 1800 do armazém de Ribeira Nova. O prazo combinado é 2 de janeiro de 2021. Nenhuma carga sai sem o selo de conferência.",
+      "characterErrorRate": 0
+    },
+    {
+      "id": "p05",
+      "seconds": 2.4375659589999996,
+      "hypothesis": "北港记录第1805批货。地点是里贝拉。日期是三月十二日。未经核对不得出库。",
+      "characterErrorRate": 0
+    },
+    {
+      "id": "p06",
+      "seconds": 3.2065405360000003,
+      "hypothesis": "A Nota Norte registra o lote 1806 do armazém de Baía Funda. O prazo combinado é\n8 de julho de 2023. Nenhuma carga sai sem o selo de conferência.",
+      "characterErrorRate": 0
+    },
+    {
+      "id": "p15",
+      "seconds": 2.6594091619999998,
+      "hypothesis": "A Nota Norte registra o lote 1815 do armazém de Vale Nulo. O prazo combinado é\n17 de abril de 2024. Nenhuma carga sai sem o selo de conferência.",
+      "characterErrorRate": 0
+    },
+    {
+      "id": "p16",
+      "seconds": 2.992086319000002,
+      "hypothesis": "A Nota Norte registra o lote 1816 do armazém de Ribeira Nova. O prazo combinado é 18 de maio de 2021. Nenhuma carga sai sem o selo de conferência.",
+      "characterErrorRate": 0
+    },
+    {
+      "id": "p23",
+      "seconds": 9.206222319999997,
+      "hypothesis": "Entrada\nA Nota Norte registra o lote 1823 do armazém de Vale Nulo. O prazo combinado é 25 de dezembro de 2024. Nenhuma carga sai sem o selo de conferência.\nSaída\nA Nota Norte registra o lote 1863 do armazém de Ribeira Nova. O prazo combinado é 25 de dezembro de 2024.\nNenhuma carga sai sem o selo de conferência.",
+      "characterErrorRate": 0
+    },
+    {
+      "id": "p28",
+      "seconds": 4.459266307999998,
+      "hypothesis": "<table border=\"1\"><tr><td>Lote</td><td>Lugar</td><td>Fecha</td></tr><tr><td>1828</td><td>Isla Seca</td><td>3 mayo 2021</td></tr><tr><td>1839</td><td>Valle Nulo</td><td>3 mayo 2021</td></tr></table>",
+      "characterErrorRate": 1.3978494623655915
+    },
+    {
+      "id": "p32",
+      "seconds": 5.413461243000001,
+      "hypothesis": "Quadro do lote 1832.\n<table border=\"1\"><tr><td>Lote</td><td>Paça</td><td>Data</td></tr><tr><td>1832</td><td>Ribeira Nova</td><td>7 de setembro de 2021</td></tr><tr><td>1843</td><td>Campo Leste</td><td>7 de setembro de 2021</td></tr></table>",
+      "characterErrorRate": 1.173913043478261
+    },
+    {
+      "id": "p34",
+      "seconds": 5.2604942100000045,
+      "hypothesis": "Quadro do lote 1834.\n<table border=\"1\"><tr><td colspan=\"3\">Lote e praça</td></tr><tr><td>Lote</td><td>Praça</td><td>Data</td></tr><tr><td>1834</td><td>Serra Baixa</td><td>9 de novembro de 2023</td></tr></table>",
+      "characterErrorRate": 1.4545454545454546
+    },
+    {
+      "id": "p41",
+      "seconds": 1.0762906669999939,
+      "hypothesis": "Quadro do lote 1841.",
+      "characterErrorRate": 0.8198198198198198
+    },
+    {
+      "id": "p50",
+      "seconds": 4.948569080999994,
+      "hypothesis": "A Nota Norte registra o lote 1850 do armazém de Serra Baixa. O prazo combinado é\n25 de março de 2023. Nenhuma carga sai sem o selo de conferência\nde Serra Baixa. O prazo combinado é\nselo de conferência\nVISTO 1850",
+      "characterErrorRate": 0.3503184713375796
+    },
+    {
+      "id": "p58",
+      "seconds": 1.6524253699999971,
+      "hypothesis": "Lote 1858, Serra Baixa. Conferir amanhã.",
+      "characterErrorRate": 0
+    }
+  ],
+  "verdict": {
+    "pass": false,
+    "reasons": [
+      "character error rate 0.3511400651465798 is above 0.14318046456223943 (0.5 times Tesseract 0.28636092912447886)",
+      "language en character error rate missing is more than 0.5 points above Tesseract 0.22255639097744362",
+      "language fr character error rate missing is more than 0.5 points above Tesseract 0.35772913816689467",
+      "language es character error rate 1.3978494623655915 is more than 0.5 points above Tesseract 0.18553459119496854",
+      "language de character error rate missing is more than 0.5 points above Tesseract 0.3141564318034906",
+      "table TEDS 0.7307692307692308 is below 0.85",
+      "hallucinated-character rate 0.21945945945945947 is above 0.01",
+      "output was not identical across 50 runs"
+    ]
+  }
+}
