@@ -521,4 +521,21 @@ describe('existing buyer links and an internal audience', () => {
     ]);
     expect(await count('SELECT COUNT(*) AS n FROM shares')).toBe(0);
   });
+
+  it('revalidates a visible buyer poster on every request', async () => {
+    // `private, no-cache` stores the picture only as a copy that must be checked again before it is
+    // shown. `private, max-age=300` would keep showing it for five minutes after the audience becomes
+    // internal, without asking the server. `no-store` would also revalidate, and would forbid keeping
+    // the copy at all. Revalidation is the requirement.
+    const ctx = await setup();
+    const video = await seedVideo(ctx, KEPT, { poster: 'POSTER-LX1-KEPT', segment: 'SEG-LX1-KEPT' });
+    const created = await createShare(ctx, [video.videoId]);
+    expect(created.res.status).toBe(201);
+    const cookie = await verifyBuyer(ctx, created.token);
+    const poster = await pub(ctx, 'GET', created.token, `/videos/${video.videoId}/poster`, {
+      cookie,
+    });
+    expect(poster.status).toBe(200);
+    expect(poster.headers.get('cache-control')).toBe('private, no-cache');
+  });
 });
