@@ -17,8 +17,9 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { useQueryClient } from '@tanstack/react-query';
 import { GripVertical, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
-import { useState, type CSSProperties, type FormEvent } from 'react';
+import { useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
+import { ROW_DELETE_ATTR, useRowDeleteFocus } from '@/components/admin/list-focus';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -57,7 +58,7 @@ function TermRow({
   term: Term;
   onRename: (name: string) => Promise<unknown>;
   onToggle: (active: boolean) => void;
-  onRemove: () => void;
+  onRemove: (trigger: HTMLElement) => void;
   busy: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -174,8 +175,9 @@ function TermRow({
             variant="ghost"
             size="icon"
             aria-label={`Remove ${term.name}`}
-            onClick={onRemove}
             className="text-danger"
+            {...{ [ROW_DELETE_ATTR]: '' }}
+            onClick={(event) => onRemove(event.currentTarget)}
           >
             <Trash2 aria-hidden="true" />
           </Button>
@@ -194,6 +196,10 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
   const [addError, setAddError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Term | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const rowFocus = useRowDeleteFocus();
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -253,7 +259,7 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
   return (
     <section aria-labelledby={`${kind}-title`} className="grid gap-6">
       <div>
-        <h2 id={`${kind}-title`} className="text-xl">
+        <h2 ref={headingRef} id={`${kind}-title`} className="text-xl">
           {plural.charAt(0).toUpperCase() + plural.slice(1)}
         </h2>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{intro}</p>
@@ -277,6 +283,7 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
           ) : null}
         </div>
         <Button
+          ref={addRef}
           type="submit"
           className="mt-[1.85rem]"
           loading={actions.create.isPending}
@@ -306,6 +313,7 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext items={items.map((t) => t.id)} strategy={verticalListSortingStrategy}>
             <ul
+              ref={listRef}
               aria-label={plural.charAt(0).toUpperCase() + plural.slice(1)}
               className="overflow-hidden rounded-3xl border border-border bg-card"
             >
@@ -327,7 +335,8 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
                       },
                     )
                   }
-                  onRemove={() => {
+                  onRemove={(trigger) => {
+                    rowFocus.remember(trigger);
                     setRemoveError(null);
                     setRemoving(term);
                   }}
@@ -354,10 +363,14 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
         danger
         pending={actions.remove.isPending}
         error={removeError}
+        onCloseAutoFocus={rowFocus.onCloseAutoFocus}
         onConfirm={() => {
           if (!removing) return;
           actions.remove.mutate(removing.id, {
             onSuccess: (result) => {
+              if (!result.deactivated) {
+                rowFocus.arm(listRef.current, [addRef.current, headingRef.current]);
+              }
               toast.success({
                 title: result.deactivated
                   ? `${removing.name} made inactive`

@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { canTakeFocus } from '@/components/admin/list-focus';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -22,6 +23,11 @@ export interface ConfirmDialogProps {
   /** A server refusal, shown verbatim above the buttons. */
   error?: string | null;
   onConfirm: () => void;
+  /**
+   * Runs as the dialog closes. Call `preventDefault` to choose focus yourself.
+   * Otherwise focus returns to the control that was active when the dialog opened.
+   */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 /** One question, one consequence, two buttons. The dialog stays open while the request runs and when it fails. */
@@ -36,10 +42,28 @@ export function ConfirmDialog({
   pending = false,
   error,
   onConfirm,
+  onCloseAutoFocus,
 }: ConfirmDialogProps) {
+  const opener = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const current = document.activeElement;
+    if (current instanceof HTMLElement && current !== document.body) opener.current = current;
+  }, [open]);
+
   return (
     <Dialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
-      <DialogContent>
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          if (event.defaultPrevented) return;
+          const target = opener.current;
+          opener.current = null;
+          if (!canTakeFocus(target)) return;
+          event.preventDefault();
+          target.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription asChild>

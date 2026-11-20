@@ -1,6 +1,7 @@
 import { Building2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import { useDeferredValue, useState, type FormEvent } from 'react';
+import { useDeferredValue, useRef, useState, type FormEvent } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
+import { ROW_DELETE_ATTR, useRowDeleteFocus } from '@/components/admin/list-focus';
 import { AliasEditor } from '@/components/admin/settings/AliasEditor';
 import { Button } from '@/components/ui/button';
 import {
@@ -107,6 +108,10 @@ export function CustomersTab() {
   const [editing, setEditing] = useState<AdminCustomer | 'new' | null>(null);
   const [removing, setRemoving] = useState<AdminCustomer | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const rowFocus = useRowDeleteFocus();
 
   const all = customers.data ?? [];
   const matches = all.filter((c) => matchesCustomer(c, query));
@@ -115,7 +120,7 @@ export function CustomersTab() {
     <section aria-labelledby="customers-title" className="grid gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 id="customers-title" className="text-xl">
+          <h2 ref={headingRef} id="customers-title" className="text-xl">
             Customers
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
@@ -123,7 +128,7 @@ export function CustomersTab() {
             pipeline recognise other spellings.
           </p>
         </div>
-        <Button onClick={() => setEditing('new')}>
+        <Button ref={addRef} onClick={() => setEditing('new')}>
           <Plus aria-hidden="true" />
           Add customer
         </Button>
@@ -169,6 +174,7 @@ export function CustomersTab() {
       ) : (
         <>
           <ul
+            ref={listRef}
             aria-label="Customers"
             className="overflow-hidden rounded-3xl border border-border bg-card"
           >
@@ -215,7 +221,9 @@ export function CustomersTab() {
                     size="icon"
                     aria-label={`Delete ${c.name}`}
                     className="text-danger"
-                    onClick={() => {
+                    {...{ [ROW_DELETE_ATTR]: '' }}
+                    onClick={(event) => {
+                      rowFocus.remember(event.currentTarget);
                       setRemoveError(null);
                       setRemoving(c);
                     }}
@@ -269,10 +277,12 @@ export function CustomersTab() {
         danger
         pending={actions.remove.isPending}
         error={removeError}
+        onCloseAutoFocus={rowFocus.onCloseAutoFocus}
         onConfirm={() => {
           if (!removing) return;
           actions.remove.mutate(removing.id, {
             onSuccess: () => {
+              rowFocus.arm(listRef.current, [addRef.current, headingRef.current]);
               toast.success({ title: `${removing.name} deleted` });
               setRemoving(null);
             },
