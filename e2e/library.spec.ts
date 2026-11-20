@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { ADMIN_STATE, expect, signInThroughUi, test, uniqueEmail } from './fixtures';
 import { DATA_AI_SERVICE_LINE, seedPublishedVideo } from './helpers/seed';
-import { expectNoSeriousViolations } from './helpers/a11y';
+import { expectNoSeriousViolations, expectTheme } from './helpers/a11y';
 
 // Four published videos (two sections, two languages) and one that is still in review. The fake AI gives every
 // video the same transcript, "This demo shows how ACME Logistics automated invoice matching.", and a 10 s clip.
@@ -512,6 +512,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await expect(page.getByRole('main')).toBeVisible();
         // Let posters, rails and the player settle before the scan.
         await page.waitForLoadState('networkidle');
+        await expectTheme(page, scheme);
         await expectNoSeriousViolations(page);
       });
     }
@@ -521,6 +522,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.goto(`/customers/${customers[0]?.id}`);
       await expect(page.getByRole('article').filter({ hasText: TITLES.dataAi })).toBeVisible();
       await page.waitForLoadState('networkidle');
+      await expectTheme(page, scheme);
       await expectNoSeriousViolations(page);
     });
   });

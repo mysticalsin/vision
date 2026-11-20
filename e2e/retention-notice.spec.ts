@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { ADMIN_STATE, expect, test } from './fixtures';
+import { expectTheme } from './helpers/a11y';
 
 test.use({ storageState: ADMIN_STATE });
 
@@ -22,6 +23,7 @@ test('the retention tab states the daily purge and an empty run', async ({ page 
     await page.emulateMedia({ colorScheme: mode });
     await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
     await page.reload();
+    await expectTheme(page, mode);
     const recorded = page.getByText('No retention run recorded yet.');
     await expect(recorded).toBeVisible();
     await recorded.scrollIntoViewIfNeeded();

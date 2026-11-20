@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { ADMIN_STATE, expect, readCode, signInNewMember, test } from './fixtures';
-import { expectNoSeriousViolations } from './helpers/a11y';
+import { expectNoSeriousViolations, expectTheme } from './helpers/a11y';
 import { seedPublishedVideo } from './helpers/seed';
 
 // Screening rooms end to end, with synthetic people and stories only (`.example` domains): the rights check in
@@ -323,6 +323,7 @@ test.describe('the locked room', () => {
       await staff.page.emulateMedia({ colorScheme: mode });
       await staff.page.setViewportSize({ width, height });
       await staff.page.reload();
+      await expectTheme(staff.page, mode);
       await expect(label).toBeVisible();
       await label.scrollIntoViewIfNeeded();
       if (process.env['QA_SHOTS'] === '1') {

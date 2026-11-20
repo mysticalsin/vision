@@ -7,7 +7,7 @@ import {
   toastText,
   uniqueEmail,
 } from './fixtures';
-import { expectNoSeriousViolations } from './helpers/a11y';
+import { expectNoSeriousViolations, expectTheme } from './helpers/a11y';
 
 for (const scheme of ['light', 'dark'] as const) {
   test.describe(`sign-in (${scheme} theme)`, () => {
@@ -39,17 +39,20 @@ for (const scheme of ['light', 'dark'] as const) {
     test('sign-in has no serious accessibility violations on either step', async ({ page }) => {
       await page.goto('/sign-in');
       await expect(page.getByRole('heading', { name: 'Sign in to Vision' })).toBeVisible();
+      await expectTheme(page, scheme);
       await expectNoSeriousViolations(page);
 
       await page.getByLabel('Work email').fill(uniqueEmail());
       await page.getByRole('button', { name: 'Send code' }).click();
       await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+      await expectTheme(page, scheme);
       await expectNoSeriousViolations(page);
     });
 
     test('the signed-in shell has no serious accessibility violations', async ({ page }) => {
       await signInThroughUi(page, uniqueEmail());
       await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible();
+      await expectTheme(page, scheme);
       await expectNoSeriousViolations(page);
     });
   });
@@ -294,13 +297,13 @@ test('sign-in applies the theme without an inline style the CSP would block', as
   const report = await page.evaluate(() => ({
     csp: (window as unknown as { __csp: string[] }).__csp,
     style: document.documentElement.getAttribute('style') ?? '',
-    scheme: getComputedStyle(document.documentElement).colorScheme,
   }));
   expect(report.csp).toEqual([]);
   expect(report.style).not.toMatch(/color-scheme/i);
-  await expect
-    .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), {
-      timeout: 5_000,
-    })
-    .toMatch(/^(light|dark)$/);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', /^(light|dark)$/);
+  const applied = await page.evaluate(() => ({
+    theme: document.documentElement.getAttribute('data-theme'),
+    scheme: getComputedStyle(document.documentElement).colorScheme,
+  }));
+  expect(applied.scheme).toBe(applied.theme);
 });

@@ -29,12 +29,22 @@ async function seriousViolations(page: Page): Promise<string[]> {
 }
 
 /**
+ * The head script sets `data-theme` to `light` or `dark` before first paint. That attribute is the
+ * applied theme. `color-scheme` stays `normal` until a stylesheet sets it, so polling the computed
+ * value times out on a busy machine while the dark class is already there.
+ */
+function expectThemeAttribute(page: Page, scheme?: 'light' | 'dark') {
+  return expect(page.locator('html')).toHaveAttribute('data-theme', scheme ?? /^(light|dark)$/);
+}
+
+/**
  * Zero serious or critical violations; the failure message names each rule, the nodes and what to change.
  * On a machine busy with other browsers a colour is sometimes read from a frame that is not painted yet (light text
  * on the default white), which axe reports as a contrast failure. A real violation is there every time, so a
  * failure is looked at again after the page has settled and only counts when it persists.
  */
 export async function expectNoSeriousViolations(page: Page): Promise<void> {
+  await expectThemeAttribute(page);
   let found = await seriousViolations(page);
   const first = found;
   for (const wait of SETTLE_MS) {
@@ -51,14 +61,9 @@ export async function expectNoSeriousViolations(page: Page): Promise<void> {
   expect(found).toEqual([]);
 }
 
-/** The theme the test asked for is the one on screen: the `dark` class and color-scheme agree. */
+/** The theme the test asked for is the one on the document: `data-theme` and the `dark` class. */
 export async function expectTheme(page: Page, scheme: 'light' | 'dark'): Promise<void> {
+  await expectThemeAttribute(page, scheme);
   const dark = scheme === 'dark';
   await expect(page.locator('html')).toHaveClass(dark ? /(^|\s)dark(\s|$)/ : /^(?!.*\bdark\b).*$/);
-  // color-scheme can lag the class on a busy machine. Read it again until it matches.
-  await expect
-    .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), {
-      timeout: 5_000,
-    })
-    .toBe(scheme);
 }

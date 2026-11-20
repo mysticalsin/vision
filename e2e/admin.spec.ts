@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { ADMIN_STATE, expect, readCode, test, toastText, uniqueEmail } from './fixtures';
 import { seedPublishedVideo } from './helpers/seed';
-import { expectNoSeriousViolations } from './helpers/a11y';
+import { expectNoSeriousViolations, expectTheme } from './helpers/a11y';
 
 // The fake AI gives every video the same on-screen text: the fixture OCR contains "ACME Logistics", which the
 // pipeline turns into one pending detection with an evidence frame.
@@ -324,6 +324,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await expect(page.getByText(ready).first()).toBeVisible();
         await expect(page.getByRole('main')).toBeVisible();
         await page.waitForLoadState('networkidle');
+        await expectTheme(page, scheme);
         await expectNoSeriousViolations(page);
       });
     }

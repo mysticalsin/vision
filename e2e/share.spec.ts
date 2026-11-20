@@ -3,7 +3,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { ADMIN_STATE, expect, readMail, test, uniqueEmail } from './fixtures';
 import { seedPublishedVideo } from './helpers/seed';
 import { viewing, watchThroughApi } from './helpers/viewer';
-import { expectNoSeriousViolations } from './helpers/a11y';
+import { expectNoSeriousViolations, expectTheme } from './helpers/a11y';
 
 // The fake AI gives every video the same transcript and a confirmed customer is attached at seed time, so every
 // "customers" video names a customer and sharing it must go through the acknowledgement.
@@ -345,6 +345,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.getByLabel('Add recipients').fill('bad');
       await page.getByLabel('Add recipients').press('Enter');
       await page.waitForLoadState('networkidle');
+      await expectTheme(page, scheme);
       await expectNoSeriousViolations(page);
     });
 
@@ -352,6 +353,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.goto('/screenings?status=all');
       await expect(page.getByRole('row').filter({ hasText: TITLES.named })).toBeVisible();
       await page.waitForLoadState('networkidle');
+      await expectTheme(page, scheme);
       await expectNoSeriousViolations(page);
     });
 
@@ -359,6 +361,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.goto(`/screenings/${created.id}`);
       await expect(page.getByRole('table', { name: 'Viewers' })).toBeVisible();
       await page.waitForLoadState('networkidle');
+      await expectTheme(page, scheme);
       await expectNoSeriousViolations(page);
     });
   });

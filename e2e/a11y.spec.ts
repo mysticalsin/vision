@@ -296,6 +296,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await expect(page.getByRole('heading', { name: 'Enter your code' })).toBeVisible();
         const code = await readCode(page.request, ctx.invited, since);
         await page.waitForLoadState('networkidle');
+        await expectTheme(page, scheme);
         await expectNoSeriousViolations(page);
 
         await page.getByLabel('Digit 1 of 6').click();
@@ -303,6 +304,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await expect(page.getByRole('heading', { level: 1, name: TITLES.customers })).toBeVisible();
         await expect(player(page)).toBeVisible({ timeout: 20_000 });
         await page.waitForLoadState('networkidle');
+        await expectTheme(page, scheme);
         await expectNoSeriousViolations(page);
       });
 
@@ -312,11 +314,13 @@ for (const scheme of ['light', 'dark'] as const) {
           page.getByRole('heading', { level: 1, name: 'This screening has ended' }),
         ).toBeVisible();
         await page.waitForLoadState('networkidle');
+        await expectTheme(page, scheme);
         await expectNoSeriousViolations(page);
 
         await page.goto(`/s/${ctx.token}/privacy`);
         await expect(page.getByRole('heading', { level: 1, name: 'Privacy notice' })).toBeVisible();
         await page.waitForLoadState('networkidle');
+        await expectTheme(page, scheme);
         await expectNoSeriousViolations(page);
       });
     });

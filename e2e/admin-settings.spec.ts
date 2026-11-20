@@ -14,7 +14,7 @@ import {
 import { withRetentionLock } from './helpers/retention-lock';
 import { seedPublishedVideo } from './helpers/seed';
 import { viewing, watchThroughApi } from './helpers/viewer';
-import { expectNoSeriousViolations } from './helpers/a11y';
+import { expectNoSeriousViolations, expectTheme } from './helpers/a11y';
 
 // The admin portal's second half: settings, users, all screenings, analytics, audit and privacy, plus the
 // notifications panel. One screening with real viewers (one invited, one forwarded) drives the screening,
@@ -572,6 +572,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await expect(page.getByText(ready).first()).toBeVisible();
         await expect(page.getByRole('main')).toBeVisible();
         await page.waitForLoadState('networkidle');
+        await expectTheme(page, scheme);
         await expectNoSeriousViolations(page);
       });
     }
@@ -581,6 +582,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.getByLabel('Email address').fill('viewer@client.com');
       await page.getByRole('button', { name: 'Erase data' }).click();
       await expect(page.getByRole('dialog')).toBeVisible();
+      await expectTheme(page, scheme);
       await expectNoSeriousViolations(page);
     });
 
@@ -589,6 +591,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: /^Notifications/ }).click();
       await expect(page.getByRole('dialog', { name: 'Notifications' })).toBeVisible();
       await page.waitForLoadState('networkidle');
+      await expectTheme(page, scheme);
       await expectNoSeriousViolations(page);
     });
   });

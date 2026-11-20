@@ -1,6 +1,7 @@
 import { deflateSync } from 'node:zlib';
 import type { Page } from '@playwright/test';
 import { ADMIN_STATE, expect, test } from './fixtures';
+import { expectTheme } from './helpers/a11y';
 
 test.use({ storageState: ADMIN_STATE });
 
@@ -154,6 +155,7 @@ test('the page fits at 375, 768 and 1440 in light and dark', async ({ page }) =>
       await page.goto('/knowledge');
       await page.evaluate((value) => localStorage.setItem('vision-theme', value), theme);
       await page.reload();
+      await expectTheme(page, theme);
       await page.getByLabel('Paste').fill('Northwind keeps the regional proposal');
       const region = page.getByTestId('knowledge-page');
       const overflow = await region.evaluate((el) => el.scrollWidth - el.clientWidth);
