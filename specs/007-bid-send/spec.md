@@ -50,9 +50,9 @@ Each message writes one audit row. The next message past the limit is refused an
 - **FR-001**: Send requires `bid`. Anyone else receives 404.
 - **FR-002**: Send and the review both return 409 while any field is empty.
 - **FR-003**: The person types recipients. The page offers no address book and no suggestions.
-- **FR-004**: Review shows the recipients and the exact text that will be sent. Send requires that text's hash and an explicit confirmation.
+- **FR-004**: Review shows the recipients and the exact text that will be sent. Preview stores one confirmation for 15 minutes, bound to the bid, the document hash, the normalized recipient list, and the person. Send consumes that confirmation once. Reuse, expiry, a different person, a different recipient list, or a changed document is refused and nothing is sent.
 - **FR-005**: The message is that text, plus an HTML rendering of the same words. No attachment, no Knowledge item, and no internal id.
-- **FR-006**: One append-only audit row per message sent: actor, time, recipient domain, document hash.
+- **FR-006**: One audit row per message is written before the send, with outcome `pending`. The outcome is then recorded as `sent` or `failed`. The row holds the actor, the time, the recipient domain, and the document hash. If that insert fails, nothing is sent.
 - **FR-007**: At most 10 messages per person per hour. Over the limit, nothing in that request is sent.
 - **FR-008**: No schedule, no queue, and no retry. A failed send stops.
 - **FR-009**: Tests and QA use `.invalid` recipients only. They do not deliver mail.
@@ -62,3 +62,9 @@ Each message writes one audit row. The next message past the limit is refused an
 - **SC-001**: A confirmed send to `buyer@test.invalid` stores that message in the dev outbox and does not leave the machine.
 - **SC-002**: Export's 409 still applies, and send uses it too.
 - **SC-003**: The audit row can be read back with the domain and the hash, and without the local part.
+
+## Known limits
+
+- The audit row keeps the recipient domain and the document hash. It does not keep the local part.
+- The retention job deletes old audit rows, including `bid.send` and `bid.deleted`, on the same clock as the rest of the audit log.
+- Any person who holds `bid` can send a finished bid. This slice does not narrow that.

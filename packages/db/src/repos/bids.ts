@@ -1,4 +1,5 @@
 import {
+  BID_SEND_CONFIRM_TTL_MS,
   coverage,
   newId,
   PROPOSAL_TEMPLATE_ID,
@@ -8,9 +9,9 @@ import {
   type FactCompany,
   type FilledField,
 } from '@vision/core';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
-import { bidFields, bids, bidShares } from '../schema.js';
+import { bidFields, bids, bidSendConfirmations, bidShares } from '../schema.js';
 import { auditInsert, auditInsertIf, type AuditEntry } from './audit.js';
 
 const TENANT = UPLOAD_TENANT_ID;
@@ -146,4 +147,61 @@ export async function deleteBid(db: Db, existing: BidRow, audit: AuditEntry): Pr
   ]);
   const changes = (removed as { meta?: { changes?: number } } | undefined)?.meta?.changes ?? 0;
   return changes > 0;
+}
+
+/** Stores one review. The id is the confirmation the send route consumes. */
+export async function insertSendConfirmation(
+  db: Db,
+  input: {
+    bidId: string;
+    userId: string;
+    documentHash: string;
+    recipients: string;
+    at: number;
+  },
+): Promise<string> {
+  const id = newId(input.at);
+  await db.insert(bidSendConfirmations).values({
+    id,
+    bidId: input.bidId,
+    userId: input.userId,
+    documentHash: input.documentHash,
+    recipients: input.recipients,
+    expiresAt: input.at + BID_SEND_CONFIRM_TTL_MS,
+    consumedAt: null,
+  });
+  return id;
+}
+
+/**
+ * Marks one confirmation used. False when it is missing, expired, already used,
+ * or bound to a different bid, person, document, or recipient list.
+ */
+export async function consumeSendConfirmation(
+  db: Db,
+  input: {
+    id: string;
+    bidId: string;
+    userId: string;
+    documentHash: string;
+    recipients: string;
+    at: number;
+  },
+): Promise<boolean> {
+  const result = await db
+    .update(bidSendConfirmations)
+    .set({ consumedAt: input.at })
+    .where(
+      and(
+        eq(bidSendConfirmations.id, input.id),
+        eq(bidSendConfirmations.bidId, input.bidId),
+        eq(bidSendConfirmations.userId, input.userId),
+        eq(bidSendConfirmations.documentHash, input.documentHash),
+        eq(bidSendConfirmations.recipients, input.recipients),
+        isNull(bidSendConfirmations.consumedAt),
+        sql`${bidSendConfirmations.expiresAt} > ${input.at}`,
+      ),
+    );
+  const changes = (result as { meta?: { changes?: number } } | undefined)?.meta?.changes ?? 0;
+  return changes === 1;
 }

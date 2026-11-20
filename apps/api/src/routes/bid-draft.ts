@@ -8,6 +8,7 @@ import {
   bidDocument,
   bidDocumentHash,
   bidMessage,
+  confirmationRecipients,
   enforceBidSendLimit,
   fillProposal,
   ftsMatchQuery,
@@ -36,6 +37,8 @@ import {
   facts,
   knowledge,
   recordAudit,
+  recordAuditRow,
+  setAuditMetadata,
   type BidFieldRow,
   type BidRow,
 } from '@vision/db';
@@ -380,17 +383,28 @@ export function mountBidDraftRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
   });
 
   app.post('/api/bids/:id{[0-9A-HJKMNP-TV-Z]{26}}/send/preview', async (c) => {
+    const user = currentUser(c);
     const loaded = await loadBid(deps, idParam(c, 'id'));
     if (openField(loaded.fields)) throw new AppError('conflict', 'A field is still open');
     const parsed = parseRecipients(await jsonBody(c));
     if (!parsed.ok) throw new AppError('validation', parsed.reason);
     const text = documentText(loaded.row, loaded.fields);
+    const documentHash = await bidDocumentHash(text);
+    const at = deps.clock.now();
+    const confirmation = await bidsRepo.insertSendConfirmation(deps.db, {
+      bidId: loaded.row.id,
+      userId: user.id,
+      documentHash,
+      recipients: confirmationRecipients(parsed.recipients),
+      at,
+    });
     const message = bidMessage(text, loaded.row.title);
     return c.json({
+      confirmation,
       recipients: parsed.recipients,
       subject: message.subject,
       text,
-      documentHash: await bidDocumentHash(text),
+      documentHash,
     });
   });
 
@@ -399,36 +413,47 @@ export function mountBidDraftRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
     const loaded = await loadBid(deps, idParam(c, 'id'));
     if (openField(loaded.fields)) throw new AppError('conflict', 'A field is still open');
     const body = await jsonObject(c);
-    const postedHash = body.documentHash;
-    if (body.confirm !== true || typeof postedHash !== 'string') {
+    if (typeof body.confirmation !== 'string' || body.confirmation === '') {
       throw new AppError('validation', 'Confirm the document');
     }
-    const text = documentText(loaded.row, loaded.fields);
-    const documentHash = await bidDocumentHash(text);
-    if (postedHash !== documentHash) throw new AppError('validation', 'Confirm the document');
     const parsed = parseRecipients(body.recipients);
     if (!parsed.ok) throw new AppError('validation', parsed.reason);
+    const text = documentText(loaded.row, loaded.fields);
+    const documentHash = await bidDocumentHash(text);
     for (let index = 0; index < parsed.recipients.length; index += 1) {
       await enforceBidSendLimit(deps.rateLimiter, user.id);
     }
+    const at = deps.clock.now();
+    const consumed = await bidsRepo.consumeSendConfirmation(deps.db, {
+      id: body.confirmation,
+      bidId: loaded.row.id,
+      userId: user.id,
+      documentHash,
+      recipients: confirmationRecipients(parsed.recipients),
+      at,
+    });
+    if (!consumed) throw new AppError('conflict', 'That confirmation was not accepted');
     const message = bidMessage(text, loaded.row.title);
     for (const to of parsed.recipients) {
-      try {
-        await deps.mailer.send({ to, ...message });
-      } catch (err) {
-        if (err instanceof AppError) throw err;
-        throw new AppError('unavailable', 'That message was not sent');
-      }
-      await recordAudit(
+      const metadata = { domain: emailDomain(to), documentHash, outcome: 'pending' as const };
+      const auditId = await recordAuditRow(
         deps.db,
         auditFor(deps, c, {
           action: 'bid.send',
           targetType: 'bid',
           targetId: loaded.row.id,
-          metadata: { domain: emailDomain(to), documentHash },
+          metadata,
           at: deps.clock.now(),
         }),
       );
+      try {
+        await deps.mailer.send({ to, ...message });
+      } catch (err) {
+        await setAuditMetadata(deps.db, auditId, { ...metadata, outcome: 'failed' });
+        if (err instanceof AppError) throw err;
+        throw new AppError('unavailable', 'That message was not sent');
+      }
+      await setAuditMetadata(deps.db, auditId, { ...metadata, outcome: 'sent' });
     }
     return c.json({ sent: parsed.recipients.map((to) => emailDomain(to)) });
   });

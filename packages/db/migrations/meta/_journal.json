@@ -85,6 +85,13 @@
       "when": 1793502077534,
       "tag": "0016_bids",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1793502077535,
+      "tag": "0017_bid_send_confirmations",
+      "breakpoints": true
     }
   ]
 }

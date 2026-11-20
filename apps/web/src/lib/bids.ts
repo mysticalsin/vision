@@ -80,12 +80,18 @@ export const bidsResource = {
   async preview(
     id: string,
     recipients: string[],
-  ): Promise<{ recipients: string[]; subject: string; text: string; documentHash: string }> {
+  ): Promise<{
+    confirmation: string;
+    recipients: string[];
+    subject: string;
+    text: string;
+    documentHash: string;
+  }> {
     return api(`/api/bids/${id}/send/preview`, { method: 'POST', body: { recipients } });
   },
   async send(
     id: string,
-    body: { recipients: string[]; documentHash: string; confirm: true },
+    body: { confirmation: string; recipients: string[] },
   ): Promise<{ sent: string[] }> {
     return api(`/api/bids/${id}/send`, { method: 'POST', body });
   },

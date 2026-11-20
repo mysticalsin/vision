@@ -1223,3 +1223,22 @@ export const bidShares = sqliteTable(
   },
   (t) => [index('idx_bid_shares_bid').on(t.bidId)],
 );
+
+/** One review of a bid. Preview inserts it. Send consumes it once. */
+export const bidSendConfirmations = sqliteTable(
+  'bid_send_confirmations',
+  {
+    id: id(),
+    bidId: text('bid_id')
+      .notNull()
+      .references(() => bids.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    documentHash: text('document_hash').notNull(),
+    recipients: text('recipients').notNull(),
+    expiresAt: integer('expires_at').notNull(),
+    consumedAt: integer('consumed_at'),
+  },
+  (t) => [index('idx_bid_send_confirmations_bid').on(t.bidId)],
+);

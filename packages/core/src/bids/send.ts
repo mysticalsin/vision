@@ -9,6 +9,14 @@ import { EmailSchema } from '../schemas/common.js';
 
 export const BID_SEND_MAX_RECIPIENTS = 5;
 
+/** A review confirmation lasts 15 minutes, then it cannot be used. */
+export const BID_SEND_CONFIRM_TTL_MS = 15 * 60 * 1000;
+
+/** Stable text for the recipient list stored with a confirmation. */
+export function confirmationRecipients(recipients: readonly string[]): string {
+  return JSON.stringify(recipients);
+}
+
 export function bidDocument(input: {
   title: string;
   company: string;

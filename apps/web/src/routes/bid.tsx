@@ -169,9 +169,8 @@ function SendBid({ id }: { id: string }) {
               setError('');
               send.mutate(
                 {
+                  confirmation: current.confirmation,
                   recipients: current.recipients,
-                  documentHash: current.documentHash,
-                  confirm: true,
                 },
                 {
                   onSuccess: (result) => setSent(result.sent.join(', ')),
