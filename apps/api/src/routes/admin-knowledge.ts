@@ -16,7 +16,8 @@ import {
   type DataSource,
   type KnowledgeKind,
 } from '@vision/core';
-import { access, knowledge, type KnowledgeRow } from '@vision/db';
+import { access, knowledge, schema, type KnowledgeRow } from '@vision/db';
+import { and, eq, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { auditFor } from '../admin-audit.js';
 import type { AppDeps } from '../deps.js';
@@ -111,6 +112,31 @@ async function knowledgeViewer(deps: AppDeps, user: { id: string }) {
     userId: user.id,
     admin: await access.isActualAdmin(deps.db, user.id, deps.config.secrets.bootstrapAdminEmail),
   };
+}
+
+/**
+ * The row this caller may delete. Tenant and visibility are predicates of this query, so a row
+ * in another tenant or owned by someone else is the same miss as an id that was never stored.
+ * An actual Admin may delete any row in the tenant. Anyone else may delete only their own.
+ */
+async function findDeletableKnowledgeItem(
+  db: AppDeps['db'],
+  tenantId: string,
+  id: string,
+  scope: { userId: string; admin: boolean },
+) {
+  const rows = await db
+    .select()
+    .from(schema.sourceItems)
+    .where(
+      and(
+        eq(schema.sourceItems.id, id),
+        eq(schema.sourceItems.tenantId, tenantId),
+        sql`(${scope.admin ? 1 : 0} = 1 OR ${schema.sourceItems.ownerUserId} = ${scope.userId})`,
+      ),
+    )
+    .limit(1);
+  return rows[0] ?? null;
 }
 
 function filterYear(value: string | undefined): number | undefined {
@@ -327,21 +353,17 @@ export function adminKnowledgeRoutes(deps: AppDeps): Hono<AppEnv> {
   });
 
   app.delete('/api/admin/knowledge/items/:id', async (c) => {
-    currentUser(c);
+    const user = currentUser(c);
     const id = idParam(c, 'id');
     const at = deps.clock.now();
-    const user = currentUser(c);
-    const existing = await knowledge.findKnowledgeById(deps.db, UPLOAD_TENANT_ID, id, null);
-    if (!existing) throw new AppError('not_found', 'Knowledge item not found');
     const scope = await knowledgeViewer(deps, user);
-    if (!scope.admin && existing.ownerUserId !== user.id) {
-      throw new AppError('forbidden', 'Admin access required');
-    }
+    const existing = await findDeletableKnowledgeItem(deps.db, UPLOAD_TENANT_ID, id, scope);
+    if (!existing) throw new AppError('not_found', 'Knowledge item not found');
     // Objects first. A failed delete leaves the row, so the same request can be retried.
     await deps.storage.deletePrefix(knowledgeItemPrefix(id));
     const removed = await knowledge.deleteKnowledgeItem(
       deps.db,
-      UPLOAD_TENANT_ID,
+      existing.tenantId,
       id,
       auditFor(deps, c, {
         action: 'knowledge.delete',
@@ -349,7 +371,6 @@ export function adminKnowledgeRoutes(deps: AppDeps): Hono<AppEnv> {
         targetId: id,
         at,
       }),
-      null,
     );
     if (removed !== 'deleted') throw new AppError('not_found', 'Knowledge item not found');
     return c.body(null, 204);

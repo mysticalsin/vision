@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Deleting a knowledge item the caller cannot delete, because it is in another tenant or belongs to another owner, looks the same as deleting an id that was never stored. The status, the body and the headers match, and nothing is removed. The lookup applies the tenant and that caller's visibility in the query. An item the caller can delete still removes the stored files and the rows, and it still writes the same audit entry. The page still asks before it deletes.
 - File names count toward the declared zip size cap. An invalid UTF-8 file name is refused, and a file name longer than 1024 bytes is refused.
 - A Word file is parsed from a zip rebuilt out of the bytes the capped reader already accepted. A later end record in the comment, or bytes between the directory and the end record, cannot make the Word parser read a different document. The separate ZIP64 marker checks were removed: an offset of 0xffffffff is already not the walk end, and a directory of that size already runs past the end record.
 - A Word file whose central directory does not match the local entries already read under the size cap, or that points past those entries, is refused with "That file could not be read". The Word parser is not given that file.
