@@ -111,20 +111,20 @@ describe('overlapping tables', () => {
 });
 
 describe('seal overlap', () => {
-  it('masks text inside a seal and keeps the seal box whole', () => {
+  it('reads the text box whole and skips body text already covered when reading the seal', () => {
     const reads = readingRegions([text, seal]);
-    const sealRead = reads.find((region) => region.label === 'seal');
-    expect(sealRead).toMatchObject({ x: 1005, y: 150, width: 626, height: 292, masks: [] });
     const textRead = reads.find((region) => region.label === 'text');
-    expect(textRead?.masks).toEqual([{ x: 1005, y: 150, width: 625, height: 177 }]);
+    expect(textRead?.masks).toEqual([]);
+    const sealRead = reads.find((region) => region.label === 'seal');
+    expect(sealRead).toMatchObject({ x: 1005, y: 150, width: 626, height: 292 });
+    expect(sealRead?.masks).toEqual([{ x: 1005, y: 150, width: 625, height: 177 }]);
   });
 
-  it('paints the mask white and leaves the pixels outside it', () => {
-    const pixels = new Uint8Array(4 * 4 * 3);
-    blankMasks(pixels, 4, 4, 3, [{ x: 2, y: 1, width: 2, height: 2 }]);
-    expect(pixels[0]).toBe(0);
-    expect(pixels[18]).toBe(255);
-    expect(pixels[19]).toBe(255);
-    expect(pixels[20]).toBe(255);
+  it('blanks dark body text inside the seal and keeps the red stamp', () => {
+    const pixels = new Uint8Array([20, 20, 20, 160, 30, 30, 250, 250, 250]);
+    blankMasks(pixels, 3, 1, 3, [{ x: 0, y: 0, width: 3, height: 1 }]);
+    expect([...pixels.slice(0, 3)]).toEqual([255, 255, 255]);
+    expect([...pixels.slice(3, 6)]).toEqual([160, 30, 30]);
+    expect([...pixels.slice(6, 9)]).toEqual([250, 250, 250]);
   });
 });
