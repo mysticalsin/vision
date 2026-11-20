@@ -1,11 +1,7 @@
+import './playwright-browsers';
 import { webkit } from '@playwright/test';
 import { describe, expect, it } from 'vitest';
 import { elementFullscreenShimInstalled, installElementFullscreenShim } from './element-fullscreen';
-
-process.env['PLAYWRIGHT_BROWSERS_PATH'] ??= new URL(
-  '../../.cache/ms-playwright',
-  import.meta.url,
-).pathname;
 
 /**
  * The stand-in must not replace a fullscreen the browser already granted.

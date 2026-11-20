@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `npm test` installs WebKit into the repository browser cache when that browser is missing, and launches it from there. A clean run no longer looks in the default Playwright cache.
 - The document theme is applied from the head, before the app bundle's stylesheet. `data-theme` is `light` or `dark`, and `color-scheme` is that same value instead of staying `normal`. End-to-end checks wait for that attribute. A dark preference no longer paints the browser's link colour `#9e9eff` on the white canvas while the bundle is still loading.
 - A repeated end-to-end spec creates its screening as a new staff member, so it does not draw down the shared admin's hourly cap of 30. The cap stays per person in production, including when that person uses two addresses. The retention test holds a lock while it changes the one saved value, because every spec shares that setting. The problem-room quiet check counts notifications for that screening only. The access check publishes its own mapping entries and reads that version back while it holds the mapping, because every save shares one row.
 - A new staff user who is not the bootstrap admin gets the Manager role. Sign-in stores member, and that maps to Manager. A published video whose rights audience is internal stays in the Library for every signed-in member, including when that rights row is still unreviewed. A published video with no rights row stays listed too. The Library does not filter by audience. Both defaults were confirmed on 2026-11-19. Tests pin them. Nothing in the product changed.
