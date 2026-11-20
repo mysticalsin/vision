@@ -486,6 +486,40 @@ describe('segment access is re-checked while the grant is unexpired', () => {
     await expectRefused(ctx, grant);
   });
 
+  it('refuses both erased viewers, including erased:<id>, and still serves a third', async () => {
+    const ctx = await setup();
+    const v = await seedVideo(ctx);
+    const share = await seedShare(ctx, [v.videoId], {
+      recipients: ['ada@buyer.test', 'bea@buyer.test', 'cy@buyer.test'],
+    });
+    const ada = await openViewer(ctx, share.token, v.videoId, 'ada@buyer.test');
+    const bea = await openViewer(ctx, share.token, v.videoId, 'bea@buyer.test');
+    const cy = await openViewer(ctx, share.token, v.videoId, 'cy@buyer.test');
+    expect((await play(ctx, seg(ada.grant))).status).toBe(200);
+    expect((await play(ctx, seg(bea.grant))).status).toBe(200);
+    expect((await play(ctx, seg(cy.grant))).status).toBe(200);
+    const audit = {
+      actorType: 'user' as const,
+      actorId: ctx.creator.id,
+      action: 'privacy.erase',
+      at: clock.t,
+      metadata: { viewers: 1 },
+    };
+    expect(await privacy.erase(db, 'ada@buyer.test', audit)).toBe(1);
+    expect(await privacy.erase(db, 'bea@buyer.test', audit)).toBe(1);
+    const { results } = await env.DB.prepare('SELECT email FROM viewers WHERE share_id = ?')
+      .bind(share.id)
+      .all<{ email: string }>();
+    const emails = results.map((row) => row.email);
+    expect(emails.filter((email) => email === 'erased')).toEqual(['erased']);
+    expect(emails.filter((email) => email.startsWith('erased:'))).toHaveLength(1);
+    expect(emails).toContain('cy@buyer.test');
+    await expectRefused(ctx, ada.grant);
+    await expectRefused(ctx, bea.grant);
+    expect((await play(ctx, seg(cy.grant))).status).toBe(200);
+    expect((await play(ctx, master(cy.grant))).status).toBe(200);
+  });
+
   it('refuses a malformed segment path with the same denial after access is withdrawn', async () => {
     const ctx = await setup();
     const v = await seedVideo(ctx);
