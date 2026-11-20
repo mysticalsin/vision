@@ -107,6 +107,35 @@ test('picker, paste, drop and a rejected file', async ({ page }) => {
   await expect(page.getByText('That file type is not supported')).toBeVisible();
 });
 
+test('a refused upload does not leave a filled progress bar', async ({ page }, testInfo) => {
+  const shot = process.env['KNOWLEDGE_SHOT'] ?? 'after';
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/knowledge');
+    await expect(page.getByRole('heading', { name: 'Knowledge' })).toBeVisible();
+    await page.locator('#knowledge-file').setInputFiles({
+      name: 'note.html',
+      mimeType: 'text/html',
+      buffer: Buffer.from('<p>Northwind</p>'),
+    });
+    const message = page.getByText('That file type is not supported');
+    await expect(message).toBeVisible();
+    const row = page.getByRole('listitem').filter({ hasText: 'note.html' });
+    await row.screenshot({
+      path: `/opt/cursor/artifacts/knowledge-reject-${shot}-${testInfo.project.name}-${width}.png`,
+    });
+    await expect(page.getByRole('progressbar', { name: 'note.html' })).toHaveJSProperty('value', 0);
+
+    await page.locator('#knowledge-file').setInputFiles({
+      name: 'empty.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.alloc(0),
+    });
+    await expect(page.getByText('That file is empty')).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: 'empty.txt' })).toHaveJSProperty('value', 0);
+  }
+});
+
 test('a scan is reviewed before it is saved', async ({ page }) => {
   test.setTimeout(180_000);
   const stamp = Date.now().toString(36);
