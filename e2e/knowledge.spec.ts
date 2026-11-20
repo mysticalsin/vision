@@ -109,6 +109,7 @@ test('picker, paste, drop and a rejected file', async ({ page }) => {
 
 test('a refused upload does not leave a filled progress bar', async ({ page }, testInfo) => {
   const shot = process.env['KNOWLEDGE_SHOT'] ?? 'after';
+  const values: number[] = [];
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/knowledge');
@@ -118,13 +119,16 @@ test('a refused upload does not leave a filled progress bar', async ({ page }, t
       mimeType: 'text/html',
       buffer: Buffer.from('<p>Northwind</p>'),
     });
-    const message = page.getByText('That file type is not supported');
-    await expect(message).toBeVisible();
+    await expect(page.getByText('That file type is not supported')).toBeVisible();
     const row = page.getByRole('listitem').filter({ hasText: 'note.html' });
     await row.screenshot({
       path: `/opt/cursor/artifacts/knowledge-reject-${shot}-${testInfo.project.name}-${width}.png`,
     });
-    await expect(page.getByRole('progressbar', { name: 'note.html' })).toHaveJSProperty('value', 0);
+    values.push(
+      await page.getByRole('progressbar', { name: 'note.html' }).evaluate((el) => {
+        return (el as HTMLProgressElement).value;
+      }),
+    );
 
     await page.locator('#knowledge-file').setInputFiles({
       name: 'empty.txt',
@@ -132,8 +136,13 @@ test('a refused upload does not leave a filled progress bar', async ({ page }, t
       buffer: Buffer.alloc(0),
     });
     await expect(page.getByText('That file is empty')).toBeVisible();
-    await expect(page.getByRole('progressbar', { name: 'empty.txt' })).toHaveJSProperty('value', 0);
+    values.push(
+      await page.getByRole('progressbar', { name: 'empty.txt' }).evaluate((el) => {
+        return (el as HTMLProgressElement).value;
+      }),
+    );
   }
+  expect(values).toEqual([0, 0, 0, 0]);
 });
 
 test('a scan is reviewed before it is saved', async ({ page }) => {
