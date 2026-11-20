@@ -83,7 +83,7 @@ describe('proposed thresholds', () => {
     };
     const read = {
       id: 'p00',
-      text: 'A Nota Norte registra o lote 1847.',
+      text: 'A Nota Norte registra o lote 9999.',
       tableHtml: null,
       seconds: 1,
     };

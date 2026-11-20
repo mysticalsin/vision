@@ -1,0 +1,1111 @@
+[
+  {
+    "id": "p00",
+    "category": "clean",
+    "language": "pt-BR",
+    "text": "A Nota Norte registra o lote 1800 do armazém de Ribeira Nova. O prazo combinado é 2 de janeiro de 2021. Nenhuma carga sai sem o selo de conferência.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 2,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p01",
+    "category": "clean",
+    "language": "de",
+    "text": "Die Nordnotiz erfasst Los 1801 im Lager von Nordkai. Das vereinbarte Datum ist der 3. Februar 2022. Keine Ladung verlässt das Lager ohne den Prüfstempel.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 2.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p02",
+    "category": "clean",
+    "language": "es",
+    "text": "La nota del norte registra el lote 1802 del almacén de Sierra Baja. La fecha acordada es el 4 marzo 2023. Ninguna carga sale sin el sello de revisión.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 3,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p03",
+    "category": "clean",
+    "language": "fr",
+    "text": "La note du Nord enregistre le lot 1803 au dépôt de Isle-Seiche. La date convenue est le 5 avril 2024. Aucune charge ne part sans le sceau de contrôle.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 3.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p04",
+    "category": "clean",
+    "language": "fr",
+    "text": "La note du Nord enregistre le lot 1804 au dépôt de Mont-Clair. La date convenue est le 6 mai 2021. Aucune charge ne part sans le sceau de contrôle.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 4,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p05",
+    "category": "clean",
+    "language": "zh",
+    "text": "北港记录第1805批货。地点是里贝拉。日期是三月十二日。未经核对不得出库。",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 4.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p06",
+    "category": "clean",
+    "language": "pt-BR",
+    "text": "A Nota Norte registra o lote 1806 do armazém de Baía Funda. O prazo combinado é 8 de julho de 2023. Nenhuma carga sai sem o selo de conferência.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p07",
+    "category": "clean",
+    "language": "pt-BR",
+    "text": "A Nota Norte registra o lote 1807 do armazém de Vale Nulo. O prazo combinado é 9 de agosto de 2024. Nenhuma carga sai sem o selo de conferência.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 2,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p08",
+    "category": "clean",
+    "language": "pt-BR",
+    "text": "A Nota Norte registra o lote 1808 do armazém de Ribeira Nova. O prazo combinado é 10 de setembro de 2021. Nenhuma carga sai sem o selo de conferência.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 2.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p09",
+    "category": "clean",
+    "language": "de",
+    "text": "Die Nordnotiz erfasst Los 1809 im Lager von Nordkai. Das vereinbarte Datum ist der 11. Oktober 2022. Keine Ladung verlässt das Lager ohne den Prüfstempel.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 3,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p10",
+    "category": "poor",
+    "language": "de",
+    "text": "Die Nordnotiz erfasst Los 1810 im Lager von Muehlbogen. Das vereinbarte Datum ist der 12. November 2023. Keine Ladung verlässt das Lager ohne den Prüfstempel.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 3.5,
+    "noiseAmplitude": 26,
+    "jpegQuality": 34,
+    "blur": 0.8
+  },
+  {
+    "id": "p11",
+    "category": "poor",
+    "language": "es",
+    "text": "La nota del norte registra el lote 1811 del almacén de Campo Este. La fecha acordada es el 13 diciembre 2024. Ninguna carga sale sin el sello de revisión.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 4,
+    "noiseAmplitude": 26,
+    "jpegQuality": 34,
+    "blur": 0.8
+  },
+  {
+    "id": "p12",
+    "category": "poor",
+    "language": "fr",
+    "text": "La note du Nord enregistre le lot 1812 au dépôt de Mont-Clair. La date convenue est le 14 janvier 2021. Aucune charge ne part sans le sceau de contrôle.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 4.5,
+    "noiseAmplitude": 26,
+    "jpegQuality": 34,
+    "blur": 0.8
+  },
+  {
+    "id": "p13",
+    "category": "poor",
+    "language": "en",
+    "text": "Northwind files lot 1813 at the Lowmarsh store. The agreed date is February 15, 2022. Nothing leaves without the check stamp.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 5,
+    "noiseAmplitude": 26,
+    "jpegQuality": 34,
+    "blur": 0.8
+  },
+  {
+    "id": "p14",
+    "category": "poor",
+    "language": "en",
+    "text": "Northwind files lot 1814 at the Eastkiln store. The agreed date is March 16, 2023. Nothing leaves without the check stamp.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 2,
+    "noiseAmplitude": 26,
+    "jpegQuality": 34,
+    "blur": 0.8
+  },
+  {
+    "id": "p15",
+    "category": "poor",
+    "language": "pt-BR",
+    "text": "A Nota Norte registra o lote 1815 do armazém de Vale Nulo. O prazo combinado é 17 de abril de 2024. Nenhuma carga sai sem o selo de conferência.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 2.5,
+    "noiseAmplitude": 26,
+    "jpegQuality": 34,
+    "blur": 0.8
+  },
+  {
+    "id": "p16",
+    "category": "poor",
+    "language": "pt-BR",
+    "text": "A Nota Norte registra o lote 1816 do armazém de Ribeira Nova. O prazo combinado é 18 de maio de 2021. Nenhuma carga sai sem o selo de conferência.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 3,
+    "noiseAmplitude": 26,
+    "jpegQuality": 34,
+    "blur": 0.8
+  },
+  {
+    "id": "p17",
+    "category": "poor",
+    "language": "pt-BR",
+    "text": "A Nota Norte registra o lote 1817 do armazém de Porto Cinzento. O prazo combinado é 19 de junho de 2022. Nenhuma carga sai sem o selo de conferência.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 3.5,
+    "noiseAmplitude": 26,
+    "jpegQuality": 34,
+    "blur": 0.8
+  },
+  {
+    "id": "p18",
+    "category": "poor",
+    "language": "de",
+    "text": "Die Nordnotiz erfasst Los 1818 im Lager von Muehlbogen. Das vereinbarte Datum ist der 20. Juli 2023. Keine Ladung verlässt das Lager ohne den Prüfstempel.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 4,
+    "noiseAmplitude": 26,
+    "jpegQuality": 34,
+    "blur": 0.8
+  },
+  {
+    "id": "p19",
+    "category": "poor",
+    "language": "es",
+    "text": "La nota del norte registra el lote 1819 del almacén de Campo Este. La fecha acordada es el 21 agosto 2024. Ninguna carga sale sin el sello de revisión.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 4.5,
+    "noiseAmplitude": 26,
+    "jpegQuality": 34,
+    "blur": 0.8
+  },
+  {
+    "id": "p20",
+    "category": "columns",
+    "language": "fr",
+    "text": "Entrée\nLa note du Nord enregistre le lot 1820 au dépôt de Mont-Clair. La date convenue est le 22 septembre 2021. Aucune charge ne part sans le sceau de contrôle.\nSortie\nLa note du Nord enregistre le lot 1860 au dépôt de Baie-Creuse. La date convenue est le 22 septembre 2021. Aucune charge ne part sans le sceau de contrôle.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p21",
+    "category": "columns",
+    "language": "fr",
+    "text": "Entrée\nLa note du Nord enregistre le lot 1821 au dépôt de Baie-Creuse. La date convenue est le 23 octobre 2022. Aucune charge ne part sans le sceau de contrôle.\nSortie\nLa note du Nord enregistre le lot 1861 au dépôt de Champ-Levant. La date convenue est le 23 octobre 2022. Aucune charge ne part sans le sceau de contrôle.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 2,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p22",
+    "category": "columns",
+    "language": "en",
+    "text": "Intake\nNorthwind files lot 1822 at the Eastkiln store. The agreed date is November 24, 2023. Nothing leaves without the check stamp.\nDispatch\nNorthwind files lot 1862 at the Brambleyard store. The agreed date is November 24, 2023. Nothing leaves without the check stamp.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 2.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p23",
+    "category": "columns",
+    "language": "pt-BR",
+    "text": "Entrada\nA Nota Norte registra o lote 1823 do armazém de Vale Nulo. O prazo combinado é 25 de dezembro de 2024. Nenhuma carga sai sem o selo de conferência.\nSaída\nA Nota Norte registra o lote 1863 do armazém de Ribeira Nova. O prazo combinado é 25 de dezembro de 2024. Nenhuma carga sai sem o selo de conferência.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 3,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p24",
+    "category": "columns",
+    "language": "pt-BR",
+    "text": "Entrada\nA Nota Norte registra o lote 1824 do armazém de Ribeira Nova. O prazo combinado é 26 de janeiro de 2021. Nenhuma carga sai sem o selo de conferência.\nSaída\nA Nota Norte registra o lote 1864 do armazém de Porto Cinzento. O prazo combinado é 26 de janeiro de 2021. Nenhuma carga sai sem o selo de conferência.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 3.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p25",
+    "category": "columns",
+    "language": "pt-BR",
+    "text": "Entrada\nA Nota Norte registra o lote 1825 do armazém de Porto Cinzento. O prazo combinado é 27 de fevereiro de 2022. Nenhuma carga sai sem o selo de conferência.\nSaída\nA Nota Norte registra o lote 1865 do armazém de Serra Baixa. O prazo combinado é 27 de fevereiro de 2022. Nenhuma carga sai sem o selo de conferência.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 4,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p26",
+    "category": "columns",
+    "language": "de",
+    "text": "Eingang\nDie Nordnotiz erfasst Los 1826 im Lager von Muehlbogen. Das vereinbarte Datum ist der 28. März 2023. Keine Ladung verlässt das Lager ohne den Prüfstempel.\nAusgang\nDie Nordnotiz erfasst Los 1866 im Lager von Steinfaehr. Das vereinbarte Datum ist der 28. März 2023. Keine Ladung verlässt das Lager ohne den Prüfstempel.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 4.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p27",
+    "category": "columns",
+    "language": "de",
+    "text": "Eingang\nDie Nordnotiz erfasst Los 1827 im Lager von Steinfaehr. Das vereinbarte Datum ist der 2. April 2024. Keine Ladung verlässt das Lager ohne den Prüfstempel.\nAusgang\nDie Nordnotiz erfasst Los 1867 im Lager von Rotdock. Das vereinbarte Datum ist der 2. April 2024. Keine Ladung verlässt das Lager ohne den Prüfstempel.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p28",
+    "category": "table-simple",
+    "language": "es",
+    "text": "Cuadro del lote 1828.\nLote\nLugar\nFecha\n1828\nIsla Seca\n3 mayo 2021\n1839\nValle Nulo\n3 mayo 2021",
+    "table": {
+      "rows": [
+        [
+          "Lote",
+          "Lugar",
+          "Fecha"
+        ],
+        [
+          "1828",
+          "Isla Seca",
+          "3 mayo 2021"
+        ],
+        [
+          "1839",
+          "Valle Nulo",
+          "3 mayo 2021"
+        ]
+      ],
+      "merges": []
+    },
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 2,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p29",
+    "category": "table-simple",
+    "language": "fr",
+    "text": "Tableau du lot 1829.\nLot\nLieu\nDate\n1829\nBaie-Creuse\n4 juin 2022\n1840\nPort-Gris\n4 juin 2022",
+    "table": {
+      "rows": [
+        [
+          "Lot",
+          "Lieu",
+          "Date"
+        ],
+        [
+          "1829",
+          "Baie-Creuse",
+          "4 juin 2022"
+        ],
+        [
+          "1840",
+          "Port-Gris",
+          "4 juin 2022"
+        ]
+      ],
+      "merges": []
+    },
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 2.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p30",
+    "category": "table-simple",
+    "language": "en",
+    "text": "Sheet for lot 1830.\nLot\nPlace\nDate\n1830\nEastkiln\nJuly 5, 2023\n1841\nNorthwharf\nJuly 5, 2023",
+    "table": {
+      "rows": [
+        [
+          "Lot",
+          "Place",
+          "Date"
+        ],
+        [
+          "1830",
+          "Eastkiln",
+          "July 5, 2023"
+        ],
+        [
+          "1841",
+          "Northwharf",
+          "July 5, 2023"
+        ]
+      ],
+      "merges": []
+    },
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 3,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p31",
+    "category": "table-simple",
+    "language": "en",
+    "text": "Sheet for lot 1831.\nLot\nPlace\nDate\n1831\nBrambleyard\nAugust 6, 2024\n1842\nMillbend\nAugust 6, 2024",
+    "table": {
+      "rows": [
+        [
+          "Lot",
+          "Place",
+          "Date"
+        ],
+        [
+          "1831",
+          "Brambleyard",
+          "August 6, 2024"
+        ],
+        [
+          "1842",
+          "Millbend",
+          "August 6, 2024"
+        ]
+      ],
+      "merges": []
+    },
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 3.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p32",
+    "category": "table-simple",
+    "language": "pt-BR",
+    "text": "Quadro do lote 1832.\nLote\nPraça\nData\n1832\nRibeira Nova\n7 de setembro de 2021\n1843\nCampo Leste\n7 de setembro de 2021",
+    "table": {
+      "rows": [
+        [
+          "Lote",
+          "Praça",
+          "Data"
+        ],
+        [
+          "1832",
+          "Ribeira Nova",
+          "7 de setembro de 2021"
+        ],
+        [
+          "1843",
+          "Campo Leste",
+          "7 de setembro de 2021"
+        ]
+      ],
+      "merges": []
+    },
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 4,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p33",
+    "category": "table-simple",
+    "language": "pt-BR",
+    "text": "Quadro do lote 1833.\nLote\nPraça\nData\n1833\nPorto Cinzento\n8 de outubro de 2022\n1844\nIlha Seca\n8 de outubro de 2022",
+    "table": {
+      "rows": [
+        [
+          "Lote",
+          "Praça",
+          "Data"
+        ],
+        [
+          "1833",
+          "Porto Cinzento",
+          "8 de outubro de 2022"
+        ],
+        [
+          "1844",
+          "Ilha Seca",
+          "8 de outubro de 2022"
+        ]
+      ],
+      "merges": []
+    },
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 4.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p34",
+    "category": "table-merged",
+    "language": "pt-BR",
+    "text": "Quadro do lote 1834.\nLote e praça\nLote\nPraça\nData\n1834\nSerra Baixa\n9 de novembro de 2023",
+    "table": {
+      "rows": [
+        [
+          "Lote e praça"
+        ],
+        [
+          "Lote",
+          "Praça",
+          "Data"
+        ],
+        [
+          "1834",
+          "Serra Baixa",
+          "9 de novembro de 2023"
+        ]
+      ],
+      "merges": [
+        {
+          "row": 0,
+          "col": 0,
+          "rowspan": 1,
+          "colspan": 3
+        }
+      ]
+    },
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p35",
+    "category": "table-merged",
+    "language": "de",
+    "text": "Blatt für Los 1835.\nLos und Ort\nLos\nOrt\nDatum\n1835\nSteinfaehr\n10. Dezember 2024",
+    "table": {
+      "rows": [
+        [
+          "Los und Ort"
+        ],
+        [
+          "Los",
+          "Ort",
+          "Datum"
+        ],
+        [
+          "1835",
+          "Steinfaehr",
+          "10. Dezember 2024"
+        ]
+      ],
+      "merges": [
+        {
+          "row": 0,
+          "col": 0,
+          "rowspan": 1,
+          "colspan": 3
+        }
+      ]
+    },
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 2,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p36",
+    "category": "table-merged",
+    "language": "es",
+    "text": "Cuadro del lote 1836.\nLote y lugar\nLote\nLugar\nFecha\n1836\nIsla Seca\n11 enero 2021",
+    "table": {
+      "rows": [
+        [
+          "Lote y lugar"
+        ],
+        [
+          "Lote",
+          "Lugar",
+          "Fecha"
+        ],
+        [
+          "1836",
+          "Isla Seca",
+          "11 enero 2021"
+        ]
+      ],
+      "merges": [
+        {
+          "row": 0,
+          "col": 0,
+          "rowspan": 1,
+          "colspan": 3
+        }
+      ]
+    },
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 2.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p37",
+    "category": "table-merged",
+    "language": "es",
+    "text": "Cuadro del lote 1837.\nLote y lugar\nLote\nLugar\nFecha\n1837\nCerro Claro\n12 febrero 2022",
+    "table": {
+      "rows": [
+        [
+          "Lote y lugar"
+        ],
+        [
+          "Lote",
+          "Lugar",
+          "Fecha"
+        ],
+        [
+          "1837",
+          "Cerro Claro",
+          "12 febrero 2022"
+        ]
+      ],
+      "merges": [
+        {
+          "row": 0,
+          "col": 0,
+          "rowspan": 1,
+          "colspan": 3
+        }
+      ]
+    },
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 3,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p38",
+    "category": "table-merged",
+    "language": "fr",
+    "text": "Tableau du lot 1838.\nLot et lieu\nLot\nLieu\nDate\n1838\nChamp-Levant\n13 mars 2023",
+    "table": {
+      "rows": [
+        [
+          "Lot et lieu"
+        ],
+        [
+          "Lot",
+          "Lieu",
+          "Date"
+        ],
+        [
+          "1838",
+          "Champ-Levant",
+          "13 mars 2023"
+        ]
+      ],
+      "merges": [
+        {
+          "row": 0,
+          "col": 0,
+          "rowspan": 1,
+          "colspan": 3
+        }
+      ]
+    },
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 3.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p39",
+    "category": "table-borderless",
+    "language": "en",
+    "text": "Sheet for lot 1839.\nLot\nPlace\nDate\n1839\nBrambleyard\nApril 14, 2024\n1850\nMillbend\nApril 14, 2024",
+    "table": {
+      "rows": [
+        [
+          "Lot",
+          "Place",
+          "Date"
+        ],
+        [
+          "1839",
+          "Brambleyard",
+          "April 14, 2024"
+        ],
+        [
+          "1850",
+          "Millbend",
+          "April 14, 2024"
+        ]
+      ],
+      "merges": []
+    },
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 4,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p40",
+    "category": "table-borderless",
+    "language": "en",
+    "text": "Sheet for lot 1840.\nLot\nPlace\nDate\n1840\nGreyhaven\nMay 15, 2021\n1851\nStoneferry\nMay 15, 2021",
+    "table": {
+      "rows": [
+        [
+          "Lot",
+          "Place",
+          "Date"
+        ],
+        [
+          "1840",
+          "Greyhaven",
+          "May 15, 2021"
+        ],
+        [
+          "1851",
+          "Stoneferry",
+          "May 15, 2021"
+        ]
+      ],
+      "merges": []
+    },
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 4.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p41",
+    "category": "table-borderless",
+    "language": "pt-BR",
+    "text": "Quadro do lote 1841.\nLote\nPraça\nData\n1841\nPorto Cinzento\n16 de junho de 2022\n1852\nIlha Seca\n16 de junho de 2022",
+    "table": {
+      "rows": [
+        [
+          "Lote",
+          "Praça",
+          "Data"
+        ],
+        [
+          "1841",
+          "Porto Cinzento",
+          "16 de junho de 2022"
+        ],
+        [
+          "1852",
+          "Ilha Seca",
+          "16 de junho de 2022"
+        ]
+      ],
+      "merges": []
+    },
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p42",
+    "category": "table-borderless",
+    "language": "pt-BR",
+    "text": "Quadro do lote 1842.\nLote\nPraça\nData\n1842\nSerra Baixa\n17 de julho de 2023\n1853\nMorro Claro\n17 de julho de 2023",
+    "table": {
+      "rows": [
+        [
+          "Lote",
+          "Praça",
+          "Data"
+        ],
+        [
+          "1842",
+          "Serra Baixa",
+          "17 de julho de 2023"
+        ],
+        [
+          "1853",
+          "Morro Claro",
+          "17 de julho de 2023"
+        ]
+      ],
+      "merges": []
+    },
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 2,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p43",
+    "category": "table-borderless",
+    "language": "en",
+    "text": "Sheet for lot 1843.\nLot\nPlace\nDate\n1843\nStoneferry\nAugust 18, 2024\n1854\nEastkiln\nAugust 18, 2024",
+    "table": {
+      "rows": [
+        [
+          "Lot",
+          "Place",
+          "Date"
+        ],
+        [
+          "1843",
+          "Stoneferry",
+          "August 18, 2024"
+        ],
+        [
+          "1854",
+          "Eastkiln",
+          "August 18, 2024"
+        ]
+      ],
+      "merges": []
+    },
+    "stamp": null,
+    "fontLimit": null,
+    "skewDegrees": 2.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p44",
+    "category": "stamp",
+    "language": "de",
+    "text": "Die Nordnotiz erfasst Los 1844 im Lager von Rotdock. Das vereinbarte Datum ist der 19. September 2021. Keine Ladung verlässt das Lager ohne den Prüfstempel.\nGESEHEN 1844",
+    "table": null,
+    "stamp": "GESEHEN 1844",
+    "fontLimit": null,
+    "skewDegrees": 3,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p45",
+    "category": "stamp",
+    "language": "es",
+    "text": "La nota del norte registra el lote 1845 del almacén de Cerro Claro. La fecha acordada es el 20 octubre 2022. Ninguna carga sale sin el sello de revisión.\nVISTO 1845",
+    "table": null,
+    "stamp": "VISTO 1845",
+    "fontLimit": null,
+    "skewDegrees": 3.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p46",
+    "category": "stamp",
+    "language": "fr",
+    "text": "La note du Nord enregistre le lot 1846 au dépôt de Champ-Levant. La date convenue est le 21 novembre 2023. Aucune charge ne part sans le sceau de contrôle.\nVU 1846",
+    "table": null,
+    "stamp": "VU 1846",
+    "fontLimit": null,
+    "skewDegrees": 4,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p47",
+    "category": "stamp",
+    "language": "en",
+    "text": "Northwind files lot 1847 at the Brambleyard store. The agreed date is December 22, 2024. Nothing leaves without the check stamp.\nSEEN 1847",
+    "table": null,
+    "stamp": "SEEN 1847",
+    "fontLimit": null,
+    "skewDegrees": 4.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p48",
+    "category": "stamp",
+    "language": "en",
+    "text": "Northwind files lot 1848 at the Greyhaven store. The agreed date is January 23, 2021. Nothing leaves without the check stamp.\nSEEN 1848",
+    "table": null,
+    "stamp": "SEEN 1848",
+    "fontLimit": null,
+    "skewDegrees": 5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p49",
+    "category": "stamp",
+    "language": "pt-BR",
+    "text": "A Nota Norte registra o lote 1849 do armazém de Porto Cinzento. O prazo combinado é 24 de fevereiro de 2022. Nenhuma carga sai sem o selo de conferência.\nVISTO 1849",
+    "table": null,
+    "stamp": "VISTO 1849",
+    "fontLimit": null,
+    "skewDegrees": 2,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p50",
+    "category": "stamp",
+    "language": "pt-BR",
+    "text": "A Nota Norte registra o lote 1850 do armazém de Serra Baixa. O prazo combinado é 25 de março de 2023. Nenhuma carga sai sem o selo de conferência.\nVISTO 1850",
+    "table": null,
+    "stamp": "VISTO 1850",
+    "fontLimit": null,
+    "skewDegrees": 2.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p51",
+    "category": "stamp",
+    "language": "pt-BR",
+    "text": "A Nota Norte registra o lote 1851 do armazém de Campo Leste. O prazo combinado é 26 de abril de 2024. Nenhuma carga sai sem o selo de conferência.\nVISTO 1851",
+    "table": null,
+    "stamp": "VISTO 1851",
+    "fontLimit": null,
+    "skewDegrees": 3,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p52",
+    "category": "handwriting",
+    "language": "de",
+    "text": "Los 1852, Rotdock. Morgen prüfen.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": "The glyphs are Patrick Hand, a typeface. They are not pen strokes.",
+    "skewDegrees": 3.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p53",
+    "category": "handwriting",
+    "language": "es",
+    "text": "Lote 1853, Cerro Claro. Revisar mañana.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": "The glyphs are Patrick Hand, a typeface. They are not pen strokes.",
+    "skewDegrees": 4,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p54",
+    "category": "handwriting",
+    "language": "es",
+    "text": "Lote 1854, Bahia Honda. Revisar mañana.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": "The glyphs are Patrick Hand, a typeface. They are not pen strokes.",
+    "skewDegrees": 4.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p55",
+    "category": "handwriting",
+    "language": "fr",
+    "text": "Lot 1855, Quai-Nord. Vérifier demain.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": "The glyphs are Patrick Hand, a typeface. They are not pen strokes.",
+    "skewDegrees": 5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p56",
+    "category": "handwriting",
+    "language": "en",
+    "text": "Lot 1856, Greyhaven. Check tomorrow.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": "The glyphs are Patrick Hand, a typeface. They are not pen strokes.",
+    "skewDegrees": 2,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p57",
+    "category": "handwriting",
+    "language": "en",
+    "text": "Lot 1857, Northwharf. Check tomorrow.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": "The glyphs are Patrick Hand, a typeface. They are not pen strokes.",
+    "skewDegrees": 2.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p58",
+    "category": "handwriting",
+    "language": "pt-BR",
+    "text": "Lote 1858, Serra Baixa. Conferir amanhã.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": "The glyphs are Patrick Hand, a typeface. They are not pen strokes.",
+    "skewDegrees": 3,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  },
+  {
+    "id": "p59",
+    "category": "handwriting",
+    "language": "pt-BR",
+    "text": "Lote 1859, Campo Leste. Conferir amanhã.",
+    "table": null,
+    "stamp": null,
+    "fontLimit": "The glyphs are Patrick Hand, a typeface. They are not pen strokes.",
+    "skewDegrees": 3.5,
+    "noiseAmplitude": 7,
+    "jpegQuality": 68,
+    "blur": 0
+  }
+]

@@ -1,0 +1,586 @@
+{
+  "engine": "tesseract",
+  "setup": "tesseract.js LSTM. The language is the page language, not a detector guess. Traineddata is naptha/tessdata 4.0.0_best_int at the manifest commit, gzip, sha256 checked.",
+  "fontLimit": "The glyphs are Patrick Hand, a typeface. They are not pen strokes.",
+  "substitution": null,
+  "report": {
+    "pages": 60,
+    "characterErrorRate": 0.28636092912447886,
+    "byCategory": [
+      {
+        "name": "clean",
+        "pages": 10,
+        "characterErrorRate": 0.024691358024691357,
+        "secondsPerPage": 0.3264664492000002
+      },
+      {
+        "name": "poor",
+        "pages": 10,
+        "characterErrorRate": 0.006185567010309278,
+        "secondsPerPage": 0.2918813946000002
+      },
+      {
+        "name": "columns",
+        "pages": 8,
+        "characterErrorRate": 0.5960925039872408,
+        "secondsPerPage": 0.44720194325
+      },
+      {
+        "name": "table-simple",
+        "pages": 6,
+        "characterErrorRate": 0.7181208053691275,
+        "secondsPerPage": 0.21440572149999945
+      },
+      {
+        "name": "table-merged",
+        "pages": 5,
+        "characterErrorRate": 0.6715686274509803,
+        "secondsPerPage": 0.18876130040000005
+      },
+      {
+        "name": "table-borderless",
+        "pages": 5,
+        "characterErrorRate": 0.003976143141153081,
+        "secondsPerPage": 0.22963613659999993
+      },
+      {
+        "name": "stamp",
+        "pages": 8,
+        "characterErrorRate": 0.12830793905372895,
+        "secondsPerPage": 0.2754611246249998
+      },
+      {
+        "name": "handwriting",
+        "pages": 8,
+        "characterErrorRate": 0.006644518272425249,
+        "secondsPerPage": 0.16022329675000035
+      }
+    ],
+    "byLanguage": [
+      {
+        "name": "pt-BR",
+        "pages": 20,
+        "characterErrorRate": 0.2903752039151713,
+        "secondsPerPage": 0.2848120403000001
+      },
+      {
+        "name": "en",
+        "pages": 12,
+        "characterErrorRate": 0.22255639097744362,
+        "secondsPerPage": 0.24776100891666633
+      },
+      {
+        "name": "fr",
+        "pages": 9,
+        "characterErrorRate": 0.35772913816689467,
+        "secondsPerPage": 0.24353979555555597
+      },
+      {
+        "name": "es",
+        "pages": 9,
+        "characterErrorRate": 0.18553459119496854,
+        "secondsPerPage": 0.24926579633333315
+      },
+      {
+        "name": "de",
+        "pages": 9,
+        "characterErrorRate": 0.3141564318034906,
+        "secondsPerPage": 0.349880410777778
+      },
+      {
+        "name": "zh",
+        "pages": 1,
+        "characterErrorRate": 0.8648648648648649,
+        "secondsPerPage": 0.37144393200000014
+      }
+    ],
+    "tableTeds": 0,
+    "exactCellMatch": 0,
+    "stampRecall": 0,
+    "hallucinatedCharacterRate": 0.05442972200571577,
+    "repeatLoops": 0,
+    "secondsPerPage": 0.27708318115
+  },
+  "pages": [
+    {
+      "id": "p00",
+      "category": "clean",
+      "language": "pt-BR",
+      "characterErrorRate": 0,
+      "seconds": 0.380344665,
+      "hypothesis": "A Nota Norte registra o lote 1800 do armazém de Ribeira Nova. O prazo combinado\né 2 de janeiro de 2021. Nenhuma carga sai sem o selo de conferência.\n"
+    },
+    {
+      "id": "p06",
+      "category": "clean",
+      "language": "pt-BR",
+      "characterErrorRate": 0.006944444444444444,
+      "seconds": 0.2958735290000001,
+      "hypothesis": "A Nota Norte registra o lote 1806 do armazém de Baía Funda. O prazo combinado é\n8 de julho de 2023. Nenhuma Carga sai sem o selo de conferência.\n"
+    },
+    {
+      "id": "p07",
+      "category": "clean",
+      "language": "pt-BR",
+      "characterErrorRate": 0,
+      "seconds": 0.27474343,
+      "hypothesis": "A Nota Norte registra o lote 1807 do armazém de Vale Nulo. O prazo combinado é 9\nde agosto de 2024. Nenhuma carga sai sem o selo de conferência.\n"
+    },
+    {
+      "id": "p08",
+      "category": "clean",
+      "language": "pt-BR",
+      "characterErrorRate": 0,
+      "seconds": 0.28394120799999994,
+      "hypothesis": "A Nota Norte registra o lote 1808 do armazém de Ribeira Nova. O prazo combinado\né 10 de setembro de 2021. Nenhuma carga sai sem o selo de conferência.\n"
+    },
+    {
+      "id": "p15",
+      "category": "poor",
+      "language": "pt-BR",
+      "characterErrorRate": 0,
+      "seconds": 0.27083867400000006,
+      "hypothesis": "A Nota Norte registra o lote 1815 do armazém de Vale Nulo. O prazo combinado é\n17 de abril de 2024. Nenhuma carga sai sem o selo de conferência.\n"
+    },
+    {
+      "id": "p16",
+      "category": "poor",
+      "language": "pt-BR",
+      "characterErrorRate": 0,
+      "seconds": 0.28085984699999994,
+      "hypothesis": "A Nota Norte registra o lote 1816 do armazém de Ribeira Nova. O prazo combinado\né 18 de maio de 2021. Nenhuma carga sai sem o selo de conferência.\n"
+    },
+    {
+      "id": "p17",
+      "category": "poor",
+      "language": "pt-BR",
+      "characterErrorRate": 0.006711409395973154,
+      "seconds": 0.2878907479999998,
+      "hypothesis": "A Nota Norte registra o lote 1817 do armazém de Porto Cinzento. O prazo\ncombinado é 19 de junho de 2022, Nenhuma carga sai sem o selo de conferência.\n"
+    },
+    {
+      "id": "p23",
+      "category": "columns",
+      "language": "pt-BR",
+      "characterErrorRate": 0.5993589743589743,
+      "seconds": 0.49507293500000016,
+      "hypothesis": "Entrada Saída\n\nA Nota Norte registra o lote 1823 do A Nota Norte registra o lote 1863 do\narmazém de Vale Nulo. O prazo armazém de Ribeira Nova. O prazo\ncombinado é 25 de dezembro de 2024, combinado é 25 de dezembro de 2024.\nNenhuma carga sai sem o selo de Nenhuma carga sai sem o selo de\nconferência. conferência.\n"
+    },
+    {
+      "id": "p24",
+      "category": "columns",
+      "language": "pt-BR",
+      "characterErrorRate": 0.6,
+      "seconds": 0.49685917500000004,
+      "hypothesis": "Entrada Saída\n\nA Nota Norte registra o lote 1824 do A Nota Norte registra o lote 1864 do\narmazém de Ribeira Nova. O prazo armazém de Porto Cinzento. O prazo\ncombinado é 26 de janeiro de 2021. combinado é 26 de janeiro de 2021.\nNenhuma Carga sai sem o selo de Nenhuma Carga sai sem o selo de\nconferência. conferência.\n"
+    },
+    {
+      "id": "p25",
+      "category": "columns",
+      "language": "pt-BR",
+      "characterErrorRate": 0.6069182389937107,
+      "seconds": 0.49354790600000026,
+      "hypothesis": "Entrada Saída\n\nA Nota Norte registra o lote 1825 do A Nota Norte registra o lote 1865 do\narmazém de Porto Cinzento. O prazo armazém de Serra Baixa. O prazo\ncombinado é 27 de fevereiro de 2027. combinado é 27 de fevereiro de 2022.\nNenhuma Carga sai sem o selo de Nenhuma Carga sai sem o selo de\nconferência. conferência.\n"
+    },
+    {
+      "id": "p32",
+      "category": "table-simple",
+      "language": "pt-BR",
+      "characterErrorRate": 0.8347826086956521,
+      "seconds": 0.1537462300000002,
+      "hypothesis": "Quadro do lote 18532.\n"
+    },
+    {
+      "id": "p33",
+      "category": "table-simple",
+      "language": "pt-BR",
+      "characterErrorRate": 0.8230088495575221,
+      "seconds": 0.15137887200000022,
+      "hypothesis": "Quadro do lote 1833.\n"
+    },
+    {
+      "id": "p34",
+      "category": "table-merged",
+      "language": "pt-BR",
+      "characterErrorRate": 0.7727272727272727,
+      "seconds": 0.15065314200000013,
+      "hypothesis": "Quadro do lote 1834.\n"
+    },
+    {
+      "id": "p41",
+      "category": "table-borderless",
+      "language": "pt-BR",
+      "characterErrorRate": 0,
+      "seconds": 0.2455890070000005,
+      "hypothesis": "Quadro do lote 1841.\n\nLote Praça Data\n1841 Porto Cinzento 16 de junho de 2022\n1852 Ilha Seca 16 de junho de 2022\n"
+    },
+    {
+      "id": "p42",
+      "category": "table-borderless",
+      "language": "pt-BR",
+      "characterErrorRate": 0,
+      "seconds": 0.24189266000000043,
+      "hypothesis": "Quadro do lote 1842.\n\nLote Praça Data\n\n1842 Serra Baixa 17 de julho de 2023\n1853 Morro Claro 17 de julho de 2023\n"
+    },
+    {
+      "id": "p49",
+      "category": "stamp",
+      "language": "pt-BR",
+      "characterErrorRate": 0.16463414634146342,
+      "seconds": 0.29282882599999993,
+      "hypothesis": "A Nota Norte registra o lote 1849 do armazém de Porto Cinzef5 0 prazo\ncombinado é 24 de fevereiro de 2027. Nenhuma cargas sem o selpegh-onferê Cia.\nvisto\n"
+    },
+    {
+      "id": "p50",
+      "category": "stamp",
+      "language": "pt-BR",
+      "characterErrorRate": 0.10191082802547771,
+      "seconds": 0.285004457,
+      "hypothesis": "A Nota Norte registra o lote 1850 do armazém de Serra Baix O prazo combinaNo é\n25 de março de 2023. Nenhuma carga sai sem o selo da onferência, 50\nvisto\n"
+    },
+    {
+      "id": "p51",
+      "category": "stamp",
+      "language": "pt-BR",
+      "characterErrorRate": 0.12101910828025478,
+      "seconds": 0.2906888140000001,
+      "hypothesis": "A Nota Norte registra o lote 1851 do armazém de Campo Leste\" prazo combirhdo\né 26 de abril de 2024. Nenhuma carga sai sem o selo da onferência,a51\nvisTº\n"
+    },
+    {
+      "id": "p58",
+      "category": "handwriting",
+      "language": "pt-BR",
+      "characterErrorRate": 0,
+      "seconds": 0.16275205000000006,
+      "hypothesis": "Lote 1858, Serra Baixa. Conferir amanhã.\n"
+    },
+    {
+      "id": "p59",
+      "category": "handwriting",
+      "language": "pt-BR",
+      "characterErrorRate": 0,
+      "seconds": 0.16173463100000027,
+      "hypothesis": "Lote 1859, Campo Leste. Conferir amanhã.\n"
+    },
+    {
+      "id": "p01",
+      "category": "clean",
+      "language": "de",
+      "characterErrorRate": 0,
+      "seconds": 0.40623744400000034,
+      "hypothesis": "Die Nordnotiz erfasst Los 1801 im Lager von Nordkai. Das vereinbarte Datum ist\nder 3. Februar 2022. Keine Ladung verlässt das Lager ohne den Prüfstempel.\n"
+    },
+    {
+      "id": "p09",
+      "category": "clean",
+      "language": "de",
+      "characterErrorRate": 0,
+      "seconds": 0.31129922299999996,
+      "hypothesis": "Die Nordnotiz erfasst Los 1809 im Lager von Nordkai. Das vereinbarte Datum ist\nder 11. Oktober 2022. Keine Ladung verlässt das Lager ohne den Prüfstempel.\n"
+    },
+    {
+      "id": "p10",
+      "category": "poor",
+      "language": "de",
+      "characterErrorRate": 0,
+      "seconds": 0.3443254630000001,
+      "hypothesis": "Die Nordnotiz erfasst Los 1810 im Lager von Muehlbogen. Das vereinbarte Datum\nist der 12. November 2023. Keine Ladung verlässt das Lager ohne den Prüfstempel.\n"
+    },
+    {
+      "id": "p18",
+      "category": "poor",
+      "language": "de",
+      "characterErrorRate": 0.006493506493506494,
+      "seconds": 0.31601168600000074,
+      "hypothesis": "Die Nordnotiz erfasst Los 1818 im Lager von Muehlbogen. Das vereinbarte Datum\nist der 20, Juli 2023. Keine Ladung verlässt das Lager ohne den Prüfstempel.\n"
+    },
+    {
+      "id": "p26",
+      "category": "columns",
+      "language": "de",
+      "characterErrorRate": 0.6215384615384615,
+      "seconds": 0.5092472500000004,
+      "hypothesis": "Eingang Ausgang\n\nDie Nordnotiz erfasst Los 1826 im Die Nordnotiz erfasst Los 1866 im\nLager von Muehlbogen. Das vereinbarte Lager von Steinfaehr, Das vereinbarte\nDatum ist der 28. März 2023. Keine Datum ist der 28. März 2023. Keine\nLadung verlässt das Lager ohne den Ladung verlässt das Lager ohne den\nPrüfstempel. Prüfstempel.\n"
+    },
+    {
+      "id": "p27",
+      "category": "columns",
+      "language": "de",
+      "characterErrorRate": 0.6242236024844721,
+      "seconds": 0.5032898870000008,
+      "hypothesis": "Eingang Ausgang\n\nDie Nordnotiz erfasst Los 1827 im Die Nordnotiz erfasst Los 1867 im\nLager von Steinfaehr, Das vereinbarte Lager von Rotdock. Das vereinbarte\nDatum ist der 2. April 2024. Keine Datum ist der 2. April 2024. Keine\nLadung verlässt das Lager ohne den Ladung verlässt das Lager ohne den\nPrüfstempel. Prüfstempel.\n"
+    },
+    {
+      "id": "p35",
+      "category": "table-merged",
+      "language": "de",
+      "characterErrorRate": 0.7215189873417721,
+      "seconds": 0.28832550300000004,
+      "hypothesis": "Blatt für Los 1835.\nA\nBe\n"
+    },
+    {
+      "id": "p44",
+      "category": "stamp",
+      "language": "de",
+      "characterErrorRate": 0.14792899408284024,
+      "seconds": 0.3137272089999988,
+      "hypothesis": "Die Nordnotiz erfasst Los 1844 im Lager von Rotdock. Das zertnharte Datum\nder 19. September 2021. Keine Ladung verlässt das La ger ohne den Paefemnpe\nGeSE”\n"
+    },
+    {
+      "id": "p52",
+      "category": "handwriting",
+      "language": "de",
+      "characterErrorRate": 0,
+      "seconds": 0.15646003200000086,
+      "hypothesis": "Los 1852, Rotdock. Morgen prüfen.\n"
+    },
+    {
+      "id": "p02",
+      "category": "clean",
+      "language": "es",
+      "characterErrorRate": 0,
+      "seconds": 0.3872162189999999,
+      "hypothesis": "La nota del norte registra el lote 1802 del almacén de Sierra Baja. La fecha acordada\nes el 4 marzo 2023. Ninguna carga sale sin el sello de revisión.\n"
+    },
+    {
+      "id": "p11",
+      "category": "poor",
+      "language": "es",
+      "characterErrorRate": 0.006493506493506494,
+      "seconds": 0.2916513959999993,
+      "hypothesis": "La nota del norte registra el lote 1811 del almacén de Campo Este. La fecha\nacordada es el 13 diciembre 2024, Ninguna carga sale sin el sello de revisión.\n"
+    },
+    {
+      "id": "p19",
+      "category": "poor",
+      "language": "es",
+      "characterErrorRate": 0.013245033112582781,
+      "seconds": 0.26551190700000005,
+      "hypothesis": "La nota del horte registra el Jote 1819 del almacén de Campo Este. La fecha\nacordada es el 21 agosto 2024. Ninguna carga sale sin el sello de revisión.\n"
+    },
+    {
+      "id": "p28",
+      "category": "table-simple",
+      "language": "es",
+      "characterErrorRate": 0.6666666666666666,
+      "seconds": 0.33637403699999957,
+      "hypothesis": "Cuadro del lote 1828.\n\na A.\nEE ma\nSaa\n"
+    },
+    {
+      "id": "p36",
+      "category": "table-merged",
+      "language": "es",
+      "characterErrorRate": 0.525,
+      "seconds": 0.21602718800000004,
+      "hypothesis": "Cuadro del lote 1836.\nLote y lugar\nUN e A\n"
+    },
+    {
+      "id": "p37",
+      "category": "table-merged",
+      "language": "es",
+      "characterErrorRate": 0.5952380952380952,
+      "seconds": 0.15635085199999957,
+      "hypothesis": "Cuadro del lote 1837.\nLote y lugar\n"
+    },
+    {
+      "id": "p45",
+      "category": "stamp",
+      "language": "es",
+      "characterErrorRate": 0.11585365853658537,
+      "seconds": 0.26524417999999966,
+      "hypothesis": "La nota del norte registra el lote 1845 del almacén de Cerro Cde 0. La fecha acoNada\nes el 20 octubre 2022, Ninguna carga sale sin el sello g%evisión. 345\nVISTO *\n"
+    },
+    {
+      "id": "p53",
+      "category": "handwriting",
+      "language": "es",
+      "characterErrorRate": 0.02564102564102564,
+      "seconds": 0.16251497299999937,
+      "hypothesis": "Lote 1853, Cerro Claro, Revisar mañana.\n"
+    },
+    {
+      "id": "p54",
+      "category": "handwriting",
+      "language": "es",
+      "characterErrorRate": 0,
+      "seconds": 0.16250141500000062,
+      "hypothesis": "Lote 1854, Bahia Honda. Revisar mañana.\n"
+    },
+    {
+      "id": "p03",
+      "category": "clean",
+      "language": "fr",
+      "characterErrorRate": 0.006666666666666667,
+      "seconds": 0.3229932010000011,
+      "hypothesis": "La note du Nord enregistre le lot 1803 au dépôt de Isle-Seiche. La date convenue est\nle 5 avril 2024. Aucune charge ne Part sans le sceau de contrôle.\n"
+    },
+    {
+      "id": "p04",
+      "category": "clean",
+      "language": "fr",
+      "characterErrorRate": 0,
+      "seconds": 0.23057164100000047,
+      "hypothesis": "La note du Nord enregistre le lot 1804 au dépôt de Mont-Clair. La date convenue est\nle 6 mai 2021. Aucune charge ne part sans le sceau de contrôle.\n"
+    },
+    {
+      "id": "p12",
+      "category": "poor",
+      "language": "fr",
+      "characterErrorRate": 0.006578947368421052,
+      "seconds": 0.21821628300000157,
+      "hypothesis": "La note du Nord enregistre le lot 1812 au dépôt de Mont-Clair. La date convenue est\nle 14 janvier 2021. Aucune charge ne Part sans le sceau de contrôle.\n"
+    },
+    {
+      "id": "p20",
+      "category": "columns",
+      "language": "fr",
+      "characterErrorRate": 0.595679012345679,
+      "seconds": 0.3429221949999992,
+      "hypothesis": "Entrée Sortie\n\nLa note du Nord Enregistre le lot 1820 La note du Nord Enregistre le lot 1860\nau dépôt de Mont-Clair. La date au dépôt de Baie-Creuse, La date\nConvenue est le 22 Septembre 2021. Convenue est le 22 Septembre 2021.\nAucune charge ne part sans le sceau de Aucune charge ne part sans le sceau de\ncontrôle. contrôle.\n"
+    },
+    {
+      "id": "p21",
+      "category": "columns",
+      "language": "fr",
+      "characterErrorRate": 0.5869565217391305,
+      "seconds": 0.333597667,
+      "hypothesis": "Entrée Sortie\n\nLa note du Nord enregistre le lot 1821 La note du Nord enregistre le lot 1861\nau dépôt de Baie-Creuse. La date au dépôt de Champ-Levant. La date\nconvenue est le 23 octobre 2022. convenue est le 23 octobre 2022.\nAucune charge ne part sans le sceau de Aucune charge ne part sans le sceau de\ncontrôle. contrôle.\n"
+    },
+    {
+      "id": "p29",
+      "category": "table-simple",
+      "language": "fr",
+      "characterErrorRate": 0.7,
+      "seconds": 0.237827084999999,
+      "hypothesis": "Tableau du lot 1829.\nee ee\nCe\n"
+    },
+    {
+      "id": "p38",
+      "category": "table-merged",
+      "language": "fr",
+      "characterErrorRate": 0.7402597402597403,
+      "seconds": 0.1324498170000006,
+      "hypothesis": "Tableau du lot 1838.\n"
+    },
+    {
+      "id": "p46",
+      "category": "stamp",
+      "language": "fr",
+      "characterErrorRate": 0.1165644171779141,
+      "seconds": 0.22434605700000065,
+      "hypothesis": "La note du Nord enregistre le lot 1846 au dépôt de Champ-Lgernt La date convt ue\nest le 21 novembre 2023. Aucune charge ne part sans le ceau de Seteble.\nvu*\n"
+    },
+    {
+      "id": "p55",
+      "category": "handwriting",
+      "language": "fr",
+      "characterErrorRate": 0,
+      "seconds": 0.1489342140000008,
+      "hypothesis": "Lot 1855, Quai-Nord. Vérifier demain.\n"
+    },
+    {
+      "id": "p05",
+      "category": "clean",
+      "language": "zh",
+      "characterErrorRate": 0.8648648648648649,
+      "seconds": 0.37144393200000014,
+      "hypothesis": "北港 记录 第 1805 氟 货 . 地 点 是 里 贝 拉 。 日 期 是 三 月 十 二 日 。 未 经 核对 不 得 出\n库 。\n"
+    },
+    {
+      "id": "p13",
+      "category": "poor",
+      "language": "en",
+      "characterErrorRate": 0.024,
+      "seconds": 0.3813987789999992,
+      "hypothesis": "Northwind files lot 1813 at the Lowmarsh store. The agreed date js February 15;\n2022. Nothing leaves without the check stamp,\n"
+    },
+    {
+      "id": "p14",
+      "category": "poor",
+      "language": "en",
+      "characterErrorRate": 0,
+      "seconds": 0.262109163000001,
+      "hypothesis": "Northwind files lot 1814 at the Eastkiln store. The agreed date is March 16, 2023.\nNothing leaves without the check stamp.\n"
+    },
+    {
+      "id": "p22",
+      "category": "columns",
+      "language": "en",
+      "characterErrorRate": 0.5222222222222223,
+      "seconds": 0.4030785309999992,
+      "hypothesis": "Intake Dispatch\n\nNorthwind files lot 1822 at the Eastkiln Northwind files lot 1862 at the\n\nstore. The agreed date is November 24, Brambleyard store. The agreed date is\n2023. Nothing leaves without the check November 24, 2023. Nothing leaves\nstamp. without the check stamp.\n"
+    },
+    {
+      "id": "p30",
+      "category": "table-simple",
+      "language": "en",
+      "characterErrorRate": 0.7888888888888889,
+      "seconds": 0.1475436959999988,
+      "hypothesis": "Sheet for lot 1830.\n"
+    },
+    {
+      "id": "p31",
+      "category": "table-simple",
+      "language": "en",
+      "characterErrorRate": 0.45263157894736844,
+      "seconds": 0.2595644089999987,
+      "hypothesis": "Sheet for lot 1831.\non] Brambleyard August 6, 2024\nEee Te a\n"
+    },
+    {
+      "id": "p39",
+      "category": "table-borderless",
+      "language": "en",
+      "characterErrorRate": 0.010526315789473684,
+      "seconds": 0.2223663779999988,
+      "hypothesis": "Sheet for Jot 1839.\n\nLot Place Date\n\n1839 Brambleyard April 14, 2024\n1850 Millbend April 14, 2024\n"
+    },
+    {
+      "id": "p40",
+      "category": "table-borderless",
+      "language": "en",
+      "characterErrorRate": 0.01098901098901099,
+      "seconds": 0.22012212899999942,
+      "hypothesis": "Sheet for Jot 1840.\n\nLot Place Date\n1840 Greyhaven May 15, 2021\n1851 Stoneferry May 15, 2021\n"
+    },
+    {
+      "id": "p43",
+      "category": "table-borderless",
+      "language": "en",
+      "characterErrorRate": 0,
+      "seconds": 0.21821050900000047,
+      "hypothesis": "Sheet for lot 1843.\n\nLot Place Date\n\n1843 Stoneferry August 18, 2024\n1854 Eastkiln August 18, 2024\n"
+    },
+    {
+      "id": "p47",
+      "category": "stamp",
+      "language": "en",
+      "characterErrorRate": 0.14492753623188406,
+      "seconds": 0.26659816599999975,
+      "hypothesis": "Northwind files lot 1847 at the Brambleyard store. The agregges e is Decembe P2,\n2024. Nothing Jeayes without the check stamp. 5 18AT\nSEE\n"
+    },
+    {
+      "id": "p48",
+      "category": "stamp",
+      "language": "en",
+      "characterErrorRate": 0.1111111111111111,
+      "seconds": 0.2652512879999995,
+      "hypothesis": "Northwind files lot 1848 at the Greyhaven store. The agreed gem 1s January 23\n2021. Nothing Jeayes without the check stamp. N 1848\nSEE\n"
+    },
+    {
+      "id": "p56",
+      "category": "handwriting",
+      "language": "en",
+      "characterErrorRate": 0,
+      "seconds": 0.16079749400000218,
+      "hypothesis": "Lot 1856, Greyhaven. Check tomorrow.\n"
+    },
+    {
+      "id": "p57",
+      "category": "handwriting",
+      "language": "en",
+      "characterErrorRate": 0.02702702702702703,
+      "seconds": 0.1660915649999988,
+      "hypothesis": "Lot 185%, Northwharf. Check tomorrow.\n"
+    }
+  ]
+}

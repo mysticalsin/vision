@@ -12,7 +12,7 @@
     "packages/*"
   ],
   "scripts": {
-    "typecheck": "npm run typecheck --workspaces --if-present && tsc --noEmit -p e2e && tsc --noEmit -p scripts/security && tsc --noEmit -p scripts/showcase",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc --noEmit -p e2e && tsc --noEmit -p scripts/security && tsc --noEmit -p scripts/showcase && tsc --noEmit -p scripts/ocr-benchmark",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

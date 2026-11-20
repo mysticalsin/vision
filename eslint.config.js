@@ -22,6 +22,8 @@ export default tseslint.config(
   js.configs.recommended,
   // Plain scripts: Node tooling, and the one classic script the browser loads (apps/web/public).
   { files: ['scripts/**/*.mjs'], languageOptions: { globals: globals.node } },
+  // Runs inside the page that draws the corpus. Not a Node script.
+  { files: ['scripts/ocr-benchmark/degrade.js'], languageOptions: { globals: globals.browser } },
   { files: ['services/media/qa-odd-upload.mjs'], languageOptions: { globals: globals.node } },
   { files: ['apps/web/public/**/*.js'], languageOptions: { globals: globals.browser } },
   ...tseslint.configs.recommended,
