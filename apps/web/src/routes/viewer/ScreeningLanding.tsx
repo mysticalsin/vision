@@ -23,6 +23,19 @@ export function ScreeningLanding({
   onVerified,
 }: ScreeningLandingProps) {
   const count = landing.itemCount;
+  // Same card the room shows when the playlist is empty. A link with no videos gets this too.
+  if (count === 0) {
+    return (
+      <ViewerShell privacyHref={`/s/${token}/privacy`}>
+        <div className="grid flex-1 place-items-center px-6 pb-24">
+          <div className="grid max-w-xl content-start gap-3 rounded-3xl border border-white/10 bg-white/5 p-8">
+            <h1 className="text-3xl font-bold text-white">These videos are no longer available</h1>
+            <p className="text-white/75">Ask {landing.sender.name} for an updated screening.</p>
+          </div>
+        </div>
+      </ViewerShell>
+    );
+  }
   return (
     <ViewerShell privacyHref={`/s/${token}/privacy`}>
       <div className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 content-center gap-10 px-4 pb-12 sm:px-8 lg:grid-cols-[1.15fr_1fr] lg:items-center lg:gap-16 xl:px-12">
