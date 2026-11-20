@@ -420,4 +420,52 @@ describe('segment access is re-checked while the grant is unexpired', () => {
       .run();
     await expectRefused(ctx, grant);
   });
+
+  it('refuses the removed video while the share still lists another', async () => {
+    const ctx = await setup();
+    const kept = await seedVideo(ctx);
+    const dropped = await seedVideo(ctx);
+    const share = await seedShare(ctx, [kept.videoId, dropped.videoId], {
+      recipients: ['ada@buyer.test'],
+    });
+    const { grant: droppedGrant } = await openViewer(
+      ctx,
+      share.token,
+      dropped.videoId,
+      'ada@buyer.test',
+    );
+    const { grant: keptGrant } = await openViewer(ctx, share.token, kept.videoId, 'ada@buyer.test');
+    expect((await play(ctx, seg(droppedGrant))).status).toBe(200);
+    expect((await play(ctx, seg(keptGrant))).status).toBe(200);
+    await env.DB.prepare('DELETE FROM share_items WHERE share_id = ? AND video_id = ?')
+      .bind(share.id, dropped.videoId)
+      .run();
+    await expectRefused(ctx, droppedGrant);
+    expect((await play(ctx, seg(keptGrant))).status).toBe(200);
+    expect((await play(ctx, master(keptGrant))).status).toBe(200);
+  });
+
+  it('refuses a grant that names a share the viewer does not belong to', async () => {
+    const ctx = await setup();
+    const video = await seedVideo(ctx);
+    const shareA = await seedShare(ctx, [video.videoId], { recipients: ['ada@buyer.test'] });
+    const shareB = await seedShare(ctx, [video.videoId], { recipients: ['bea@buyer.test'] });
+    const { grant } = await openViewer(ctx, shareA.token, video.videoId, 'ada@buyer.test');
+    const claims = await verifyGrant(grant, env.PLAYBACK_SECRET, clock.t);
+    if (!claims?.shareId) throw new Error('viewer grant missing');
+    const viewerId = claims.sub.split(':')[1];
+    if (!viewerId) throw new Error('viewer id missing');
+    const crossed = await signGrant(
+      { ...claims, shareId: shareB.id, exp: START + DAY },
+      env.PLAYBACK_SECRET,
+    );
+    expect(
+      await viewers.grantContext(db, {
+        shareId: shareB.id,
+        viewerId,
+        videoId: video.videoId,
+      }),
+    ).toBeNull();
+    await expectRefused(ctx, crossed);
+  });
 });

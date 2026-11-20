@@ -1,0 +1,13 @@
+
+> @vision/api@0.1.0 test
+> node --import tsx scripts/check-test-output.ts test/segment-revoke.test.ts
+
+
+ RUN  v5.0.5 /agent/repos/vision/apps/api
+
+
+ Test Files  1 passed (1)
+      Tests  15 passed (15)
+   Start at  18:31:18
+   Duration  6.56s (transform 62%, tests 22%, setup 15%)
+
