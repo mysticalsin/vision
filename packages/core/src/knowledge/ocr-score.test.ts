@@ -97,6 +97,45 @@ describe('table plain text, not a gate', () => {
     expect(verdict.pass).toBe(false);
     expect(verdict.reasons.join(' ')).toMatch(/character error rate/i);
   });
+
+  it('adds an informational overall rate that uses plain table text and is not the gate', () => {
+    const table = {
+      id: 'p28',
+      category: 'table-simple' as const,
+      language: 'es' as const,
+      text: 'Lot\nCity\n1847\nRibeira',
+      table: {
+        rows: [
+          ['Lot', 'City'],
+          ['1847', 'Ribeira'],
+        ],
+        merges: [],
+      },
+      stamp: null,
+    };
+    const prose = {
+      id: 'p00',
+      category: 'clean' as const,
+      language: 'pt-BR' as const,
+      text: 'alpha beta',
+      table: null,
+      stamp: null,
+    };
+    const html =
+      '<table border="1"><tr><td>Lot</td><td>City</td></tr><tr><td>1847</td><td>Ribeira</td></tr></table>';
+    const report = scorePages(
+      [table, prose],
+      [
+        { id: 'p28', text: html, tableHtml: html, seconds: 1 },
+        { id: 'p00', text: 'alpha beta', tableHtml: null, seconds: 1 },
+      ],
+    );
+    expect(report.characterErrorRate).toBeGreaterThan(0);
+    expect(report.informationalOverallCharacterErrorRate).toBe(0);
+    const verdict = evaluateThresholds(report, report, true);
+    expect(verdict.pass).toBe(false);
+    expect(verdict.reasons.join(' ')).toMatch(/character error rate/i);
+  });
 });
 
 describe('proposed thresholds', () => {
