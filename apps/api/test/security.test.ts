@@ -60,6 +60,22 @@ describe('production style policy', () => {
   });
 });
 
+describe('weight hosts', () => {
+  it('adds the two Hugging Face hosts on the knowledge page only', async () => {
+    const app = testApp();
+    const knowledge = await app.request(`${ORIGIN}/knowledge`);
+    const home = await app.request(`${ORIGIN}/`);
+    const share = await app.request(`${ORIGIN}/s/abc`);
+    const knowledgeCsp = knowledge.headers.get('content-security-policy') ?? '';
+    expect(knowledgeCsp).toContain('https://huggingface.co');
+    expect(knowledgeCsp).toContain('https://us.aws.cdn.hf.co');
+    expect(knowledgeCsp).not.toContain('https://cdn-lfs.huggingface.co');
+    for (const res of [home, share]) {
+      expect(res.headers.get('content-security-policy')).not.toContain('huggingface');
+    }
+  });
+});
+
 describe('script policy by page', () => {
   it('allows wasm compile on the knowledge shell and not on a public share page', async () => {
     const app = testApp();
