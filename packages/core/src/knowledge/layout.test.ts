@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankMasks, readingRegions, type LayoutRegion } from './layout.js';
+import { LAYOUT_LABELS, blankMasks, layoutRegions, readingRegions, type LayoutRegion } from './layout.js';
 
 const text: LayoutRegion = {
   label: 'text',
@@ -22,6 +22,47 @@ const seal: LayoutRegion = {
   order: 1,
   prompt: 'Text Recognition:',
 };
+
+describe('borderless table', () => {
+  it('keeps a table the model scored under the official 0.5 cutoff', () => {
+    const table = LAYOUT_LABELS.indexOf('table');
+    const text = LAYOUT_LABELS.indexOf('text');
+    const rows = Float32Array.of(
+      text,
+      0.5,
+      100,
+      40,
+      260,
+      70,
+      0,
+      table,
+      0.36,
+      100,
+      80,
+      580,
+      180,
+      1,
+      text,
+      0.36,
+      100,
+      90,
+      400,
+      120,
+      2,
+      table,
+      0.2,
+      10,
+      10,
+      40,
+      40,
+      3,
+    );
+    const regions = layoutRegions(rows, 800, 800);
+    expect(regions.map((region) => region.label)).toEqual(['text', 'table']);
+    expect(regions[1]?.prompt).toBe('Table Recognition:');
+    expect(regions[1]?.score).toBeCloseTo(0.36);
+  });
+});
 
 describe('seal overlap', () => {
   it('masks text inside a seal and keeps the seal box whole', () => {
