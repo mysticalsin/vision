@@ -44,6 +44,8 @@ This repository runs on Cloudflare Workers, D1, and R2. A design that needs a ne
 
 Parsing, deduplication, chunking, search, and field extraction use rules and libraries. A model is for a judgment those rules cannot make, and that use is written down before any call exists.
 
+The owner asked on 2026-11-20 for GLM-OCR to read scans inside the app. That use is written down in `specs/006-glm-ocr` before any call. GLM-OCR may read a page in the browser after the administrator allows the download. Tesseract remains the reader when GLM is refused, unavailable, or fails for that page. Parsing, deduplication, chunking, search, and field extraction still do not call a model.
+
 ### XI. Do not invent
 
 A number, a name, a retention period, or a permission the owner has not set stays an open question. It is not filled in.
@@ -73,13 +75,13 @@ A video whose audience is internal is visible in the Library to every signed-in 
 
 ## Governance
 
-This constitution is the authority for `specs/001-buyer-experience`, `specs/003-mcp-connections`, `specs/004-bid-pipeline-knowledge`, and `specs/005-retention-audit`. Where it and a later plan disagree, the plan must record the violation under Complexity Tracking or change. Amendments are a new constitution version in this file, with the date and the reason.
+This constitution is the authority for `specs/001-buyer-experience`, `specs/003-mcp-connections`, `specs/004-bid-pipeline-knowledge`, `specs/005-retention-audit`, and `specs/006-glm-ocr`. Where it and a later plan disagree, the plan must record the violation under Complexity Tracking or change. Amendments are a new constitution version in this file, with the date and the reason.
 
 Buyer questions, calculator entries, calculator-open marks, and champion-brief text are kept 90 days, then deleted by one function inside the retention job that already runs. Rooms stay synthetic. No new cron, binding, or infrastructure. The retention run stays at most 900 D1 statements, including one audit insert.
 
 The code is the authority for behaviour that already shipped. A spec that describes that behaviour quotes it. It does not replace it with a rule the tests do not enforce.
 
-**Version**: 1.0.4 | **Ratified**: 2026-11-18 | **Last Amended**: 2026-11-19
+**Version**: 1.0.5 | **Ratified**: 2026-11-18 | **Last Amended**: 2026-11-20
 
 ## Sync Impact Report
 
@@ -90,3 +92,5 @@ Spec Kit v1.4.0 was not previously installed in this repository. This run create
 2026-11-19: Amended for the retention-run audit. The daily job writes one audit row. That insert is the statement the cap had left unused, so the worst case is 900 rather than under 900.
 
 2026-11-19: Amended to record the access defaults Tony set the same day. A new non-bootstrap staff user is a Manager, and a video with audience `internal` stays in the Library for every signed-in member. Docs and tests only. No product behaviour change.
+
+2026-11-20: Amended for in-app scan reading. The owner asked for GLM-OCR to read documents in the app. Principle X now records that use, the Allow gate, and the Tesseract fallback. Parsing, search, and field extraction stay on rules.

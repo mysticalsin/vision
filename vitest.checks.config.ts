@@ -7,6 +7,7 @@ export default defineConfig({
       'scripts/security/**/*.test.ts',
       'scripts/fetch-tessdata.test.ts',
       'scripts/deploy-migrations.test.ts',
+      'scripts/ocr-benchmark/**/*.test.ts',
       'e2e/helpers/**/*.test.ts',
     ],
   },
