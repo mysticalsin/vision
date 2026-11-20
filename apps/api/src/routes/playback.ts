@@ -148,14 +148,14 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
 
   app.get('/api/play/:grant/:rendition/:segment', async (c) => {
     const claims = await grantOf(c);
+    // Access before the path shape, so a withdrawn grant is the same 403 for a bad path and a real segment.
+    await authorizeManifest(claims);
     const rendition = c.req.param('rendition');
     const segment = c.req.param('segment');
     // Exact shapes only: whatever the router decoded, nothing but digits, `p`, `seg_`, `.ts` reaches the key.
     if (!RENDITION.test(rendition) || !SEGMENT.test(segment)) {
       throw new AppError('validation', 'Invalid segment path');
     }
-    // Same live check as the manifest, before any byte is read, including a Range.
-    await authorizeManifest(claims);
     const key = `${hlsBase(claims)}${rendition}/${segment}`;
     const headers = {
       'Content-Type': 'video/mp2t',
