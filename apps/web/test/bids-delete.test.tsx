@@ -115,4 +115,23 @@ describe('bid delete screen', () => {
       releaseList?.(json({ bids: [summary(OTHER, 'TEST second bid')] }));
     }
   });
+
+  it('loads the list after delete when that list was never opened', async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubApi({
+      ...signedInAs(owner),
+      '/api/bids': () => json({ bids: [] }),
+      [`/api/bids/${BID}`]: () => json(draft),
+    });
+    const original = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'DELETE') return new Response(null, { status: 204 });
+      const result = original ? await original(input) : undefined;
+      return result ?? json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+    });
+    renderRoutes(createRoutes, [`/bids/${BID}`]);
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    await user.click(screen.getByRole('button', { name: 'Delete this bid' }));
+    expect(await screen.findByText('No bids')).toBeInTheDocument();
+  });
 });

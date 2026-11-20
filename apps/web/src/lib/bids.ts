@@ -143,12 +143,16 @@ export function useDeleteBid(id: string) {
 }
 
 /**
- * Re-bind after a bid leaves. Cancel the list read, then drop `id` from that cache.
- * A payload still in flight cannot put the row back.
+ * Re-bind after a bid leaves. When the list is already cached, cancel that read
+ * and drop `id`, so a payload still in flight cannot put the row back.
+ * When the list was never loaded, leave the read alone. Cancelling it leaves
+ * the page on Loading, because nothing starts another read.
  */
 export function rebindDeletedBidCache(client: QueryClient, id: string): void {
-  void client.cancelQueries({ queryKey: [...KEY, 'list'] });
-  client.setQueryData<{ data: BidSummary[]; total: number }>([...KEY, 'list'], (current) => {
+  const key = [...KEY, 'list'];
+  if (client.getQueryData(key) === undefined) return;
+  void client.cancelQueries({ queryKey: key });
+  client.setQueryData<{ data: BidSummary[]; total: number }>(key, (current) => {
     if (!current) return current;
     const data = current.data.filter((bid) => bid.id !== id);
     if (data.length === current.data.length) return current;
