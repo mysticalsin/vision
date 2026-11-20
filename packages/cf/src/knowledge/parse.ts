@@ -12,8 +12,11 @@ import mammoth from 'mammoth/mammoth.browser.js';
 import { extractText, getDocumentProxy } from 'unpdf';
 
 const MAX_ZIP_ENTRIES = 64;
+// Declared payload sizes and entry name bytes both count toward this cap.
 const MAX_ZIP_UNCOMPRESSED = 8 * 1024 * 1024;
 const MAX_ZIP_RATIO = 100;
+// A package path fits in 1024 bytes, far under the 16-bit length a zip record can store.
+const MAX_ZIP_NAME_BYTES = 1024;
 const MAX_XML_CHARS = 1_000_000;
 const MAX_XML_MATCHES = 5_000;
 const MAX_PDF_PAGES = 200;
@@ -61,7 +64,7 @@ function assertZipSafe(bytes: Uint8Array): void {
     if (compressed > 0 && rawSize / compressed > MAX_ZIP_RATIO) {
       throw new AppError('validation', 'That file is too large');
     }
-    uncompressed += rawSize;
+    uncompressed += rawSize + nameLen;
     if (uncompressed > MAX_ZIP_UNCOMPRESSED)
       throw new AppError('validation', 'That file is too large');
     const next = offset + 30 + nameLen + extraLen + compressed;
@@ -76,11 +79,16 @@ function assertZipSafe(bytes: Uint8Array): void {
 interface ZipEntry {
   name: string;
   method: number;
+  flags: number;
+  compressed: number;
+  uncompressed: number;
+  offset: number;
+  dataEnd: number;
   data: Uint8Array;
 }
 
 /** Local headers name the compressed bytes. Declared uncompressed sizes are not trusted. */
-function zipEntries(bytes: Uint8Array): ZipEntry[] {
+function zipEntries(bytes: Uint8Array): { entries: ZipEntry[]; localEnd: number } {
   if (bytes.byteLength < 30) unreadable();
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const entries: ZipEntry[] = [];
@@ -90,6 +98,7 @@ function zipEntries(bytes: Uint8Array): ZipEntry[] {
     const flags = view.getUint16(offset + 6, true);
     const method = view.getUint16(offset + 8, true);
     const compressed = view.getUint32(offset + 18, true);
+    const uncompressed = view.getUint32(offset + 22, true);
     const nameLen = view.getUint16(offset + 26, true);
     const extraLen = view.getUint16(offset + 28, true);
     if ((flags & 0x08) !== 0 || compressed === 0xffffffff) unreadable();
@@ -97,14 +106,91 @@ function zipEntries(bytes: Uint8Array): ZipEntry[] {
     const dataStart = nameStart + nameLen + extraLen;
     const dataEnd = dataStart + compressed;
     if (dataEnd < dataStart || dataEnd > bytes.byteLength) unreadable();
-    const name = new TextDecoder().decode(bytes.subarray(nameStart, nameStart + nameLen));
-    entries.push({ name, method, data: bytes.subarray(dataStart, dataEnd) });
+    const name = zipName(bytes.subarray(nameStart, nameStart + nameLen));
+    entries.push({
+      name,
+      method,
+      flags,
+      compressed,
+      uncompressed,
+      offset,
+      dataEnd,
+      data: bytes.subarray(dataStart, dataEnd),
+    });
     if (entries.length > MAX_ZIP_ENTRIES)
       throw new AppError('validation', 'That file is too large');
     offset = dataEnd;
   }
   if (entries.length === 0) unreadable();
-  return entries;
+  return { entries, localEnd: offset };
+}
+
+/** The directory at the end of the file. A record that does not finish the file is ignored. */
+function endOfCentralDirectory(bytes: Uint8Array, view: DataView): number {
+  if (bytes.byteLength < 22) unreadable();
+  const start = Math.max(0, bytes.byteLength - 22 - 65535);
+  for (let at = bytes.byteLength - 22; at >= start; at--) {
+    if (view.getUint32(at, true) !== 0x06054b50) continue;
+    const comment = view.getUint16(at + 20, true);
+    if (at + 22 + comment === bytes.byteLength) return at;
+  }
+  unreadable();
+}
+
+/**
+ * The central directory has to name the local entries the capped reader walked, and nothing past them.
+ * A directory that points elsewhere is the same failure as an unreadable file.
+ */
+function assertCentralDirectory(
+  bytes: Uint8Array,
+  entries: readonly ZipEntry[],
+  localEnd: number,
+): void {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const eocd = endOfCentralDirectory(bytes, view);
+  if (view.getUint16(eocd + 4, true) !== 0 || view.getUint16(eocd + 6, true) !== 0) unreadable();
+  const total = view.getUint16(eocd + 10, true);
+  const cdSize = view.getUint32(eocd + 12, true);
+  const cdOffset = view.getUint32(eocd + 16, true);
+  if (view.getUint16(eocd + 8, true) !== total || total !== entries.length) unreadable();
+  // 0xffffffff is already refused here: it is not the walk end, and a directory that
+  // large also runs past the end record. A separate marker check cannot fire on its own.
+  if (cdOffset !== localEnd) unreadable();
+  const cdEnd = cdOffset + cdSize;
+  if (cdEnd < cdOffset || cdEnd > eocd) unreadable();
+  const byOffset = new Map(entries.map((entry) => [entry.offset, entry]));
+  const seen = new Set<number>();
+  let at = cdOffset;
+  for (let index = 0; index < total; index++) {
+    if (at + 46 > cdEnd || view.getUint32(at, true) !== 0x02014b50) unreadable();
+    const flags = view.getUint16(at + 8, true);
+    const method = view.getUint16(at + 10, true);
+    const compressed = view.getUint32(at + 20, true);
+    const uncompressed = view.getUint32(at + 24, true);
+    const nameLen = view.getUint16(at + 28, true);
+    const extraLen = view.getUint16(at + 30, true);
+    const commentLen = view.getUint16(at + 32, true);
+    const offset = view.getUint32(at + 42, true);
+    const nameStart = at + 46;
+    const next = nameStart + nameLen + extraLen + commentLen;
+    if (next < nameStart || next > cdEnd) unreadable();
+    const name = zipName(bytes.subarray(nameStart, nameStart + nameLen));
+    const local = byOffset.get(offset);
+    if (
+      local === undefined ||
+      local.name !== name ||
+      local.method !== method ||
+      local.flags !== flags ||
+      local.compressed !== compressed ||
+      local.uncompressed !== uncompressed ||
+      local.dataEnd > localEnd
+    ) {
+      unreadable();
+    }
+    seen.add(offset);
+    at = next;
+  }
+  if (at !== cdEnd || seen.size !== entries.length) unreadable();
 }
 
 /** Inflates one entry and stops once the output would pass `cap`. */
@@ -162,15 +248,18 @@ async function inflateCapped(
 /** Every entry's real inflated bytes, capped as a total. XML parts are also capped before parsing. */
 async function readZip(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
   assertZipSafe(bytes);
+  const { entries, localEnd } = zipEntries(bytes);
   const files = new Map<string, Uint8Array>();
   let total = 0;
-  for (const entry of zipEntries(bytes)) {
+  for (const entry of entries) {
     if (entry.name.endsWith('/')) continue;
     const inflated = await inflateCapped(entry.method, entry.data, MAX_ZIP_UNCOMPRESSED - total);
     total += inflated.byteLength;
     if (total > MAX_ZIP_UNCOMPRESSED) throw new AppError('validation', 'That file is too large');
     files.set(entry.name, inflated);
   }
+  // Size is decided first. A directory that leaves those entries is refused before any caller reopens the file.
+  assertCentralDirectory(bytes, entries, localEnd);
   return files;
 }
 
@@ -220,14 +309,85 @@ async function extractPdf(bytes: Uint8Array): Promise<string> {
   }
 }
 
+function crc32(bytes: Uint8Array): number {
+  let crc = ~0;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+  }
+  return ~crc >>> 0;
+}
+
+/**
+ * A stored zip of the files the capped reader already accepted.
+ * The Word parser is given this archive, not the upload, so a second end record or a gap
+ * cannot point it at bytes the cap did not inflate.
+ */
+function rebuildStoredZip(files: ReadonlyMap<string, Uint8Array>): Uint8Array {
+  const names = [...files.keys()].sort();
+  const locals: Uint8Array[] = [];
+  const records: Uint8Array[] = [];
+  let offset = 0;
+  for (const name of names) {
+    const data = files.get(name) ?? new Uint8Array();
+    const nameBytes = new TextEncoder().encode(name);
+    // A longer name does not fit in the uint16 length. The leftover bytes would be the next record.
+    if (nameBytes.length > 0xffff) unreadable();
+    const local = new Uint8Array(30 + nameBytes.length + data.length);
+    const localView = new DataView(local.buffer);
+    const sum = crc32(data);
+    localView.setUint32(0, 0x04034b50, true);
+    localView.setUint16(4, 20, true);
+    localView.setUint32(14, sum, true);
+    localView.setUint32(18, data.length, true);
+    localView.setUint32(22, data.length, true);
+    localView.setUint16(26, nameBytes.length, true);
+    local.set(nameBytes, 30);
+    local.set(data, 30 + nameBytes.length);
+    locals.push(local);
+    const record = new Uint8Array(46 + nameBytes.length);
+    const recordView = new DataView(record.buffer);
+    recordView.setUint32(0, 0x02014b50, true);
+    recordView.setUint16(4, 20, true);
+    recordView.setUint16(6, 20, true);
+    recordView.setUint32(16, sum, true);
+    recordView.setUint32(20, data.length, true);
+    recordView.setUint32(24, data.length, true);
+    recordView.setUint16(28, nameBytes.length, true);
+    recordView.setUint32(42, offset, true);
+    record.set(nameBytes, 46);
+    records.push(record);
+    offset += local.length;
+  }
+  const localBytes = locals.reduce((sum, part) => sum + part.length, 0);
+  const recordBytes = records.reduce((sum, part) => sum + part.length, 0);
+  const out = new Uint8Array(localBytes + recordBytes + 22);
+  let at = 0;
+  for (const part of locals) {
+    out.set(part, at);
+    at += part.length;
+  }
+  for (const part of records) {
+    out.set(part, at);
+    at += part.length;
+  }
+  const end = new DataView(out.buffer);
+  end.setUint32(at, 0x06054b50, true);
+  end.setUint16(at + 8, names.length, true);
+  end.setUint16(at + 10, names.length, true);
+  end.setUint32(at + 12, recordBytes, true);
+  end.setUint32(at + 16, localBytes, true);
+  return out;
+}
+
 async function extractDocx(bytes: Uint8Array): Promise<string> {
-  await readZip(bytes);
+  const files = await readZip(bytes);
   // The browser build (what Workers resolve) accepts arrayBuffer and rejects buffer.
-  const copy = copyBytes(bytes);
+  const packed = rebuildStoredZip(files);
   try {
-    const arrayBuffer = copy.buffer.slice(
-      copy.byteOffset,
-      copy.byteOffset + copy.byteLength,
+    const arrayBuffer = packed.buffer.slice(
+      packed.byteOffset,
+      packed.byteOffset + packed.byteLength,
     ) as ArrayBuffer;
     const result = await mammoth.extractRawText({ arrayBuffer });
     return result.value.trim();
@@ -359,6 +519,23 @@ async function extractPptx(bytes: Uint8Array): Promise<string> {
       lines.push(...collectText(xmlText(file), 'a:t'));
     }
     return lines.join('\n').trim();
+  } catch (err) {
+    if (err instanceof AppError) throw err;
+    unreadable();
+  }
+}
+
+/**
+ * Invalid UTF-8 is refused. A replacement character would re-encode to three bytes and can
+ * wrap a 16-bit name length.
+ */
+function zipName(bytes: Uint8Array): string {
+  try {
+    const name = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes);
+    if (bytes.byteLength > MAX_ZIP_NAME_BYTES) {
+      throw new AppError('validation', 'That file is too large');
+    }
+    return name;
   } catch (err) {
     if (err instanceof AppError) throw err;
     unreadable();
