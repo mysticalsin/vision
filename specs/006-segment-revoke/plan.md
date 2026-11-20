@@ -149,7 +149,25 @@ The green commit makes that file pass, updates the two library tests that pin th
 
 Controls that must keep passing: the other viewer, the invited address after a domain removal, the admin preview of an archived video, a successful segment's `private, max-age=60`, a successful manifest's `private, no-store`, a bad path at 400, a missing segment at 404.
 
-Mutants, after green, are edits that delete one check. Each listed test must fail. The edits are not committed. Counts are in the mutant record below, filled in after the green commit is restored.
+Mutants, after green, are edits that delete one check. Each listed test must fail. The edits are not committed.
+
+### Mutant record
+
+Command for each: `npm test -w @vision/api -- test/segment-revoke.test.ts`, then the file was restored. Base file is 13 passed.
+
+| Mutant | Edit | Result |
+| --- | --- | --- |
+| Viewer join | `grantContext` joins any viewer of the share, not the granted viewer id | 1 failed, 12 passed. Killed by "viewer is removed". |
+| Missing row | `if (!share) return` instead of refusing | 2 failed, 11 passed. Killed by "viewer is removed" and "share no longer lists the video". |
+| Share state | Delete the `shareState` call | 2 failed, 11 passed. Killed by "share expires" and "screening room is closed". |
+| Expiry | Keep `revokedAt` only | 1 failed, 12 passed. Killed by "share expires". |
+| Room close | Keep `expiresAt` only | 1 failed, 12 passed. Killed by "screening room is closed". |
+| Domain lock | Delete the `domainLockAllows` call | 1 failed, 12 passed. Killed by "domain lock drops the viewer". |
+| Published gate | A video that is not the published version calls `authorizeSubject` and returns, skipping admin preview | 4 failed, 9 passed. Killed by viewer archive, member archive, viewer delete, and admin delete. Admin preview of an archived video still passed. |
+| Deleted status | Remove `videoStatus === 'deleted'` inside admin preview | 1 failed, 12 passed. Killed by "video is deleted for an admin". Archive tests still passed. |
+| Staff disabled | `if (user) return`, ignoring `disabledAt` | 1 failed, 12 passed. Killed by "staff account is disabled". |
+
+Room close and expiry share `shareState` in the committed code, because that function is the one definition of a share. The two partial mutants show each arm is required. The first published-gate attempt (`if (false)`) also crashed the admin-preview control on a null row (5 failed). That edit was discarded. The row above is the edit that removes the gate and still runs.
 
 Proof on the final head, not on a mutant:
 

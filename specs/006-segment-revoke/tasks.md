@@ -46,7 +46,7 @@
 
 **Purpose**: Show each check is necessary, then prove the head.
 
-- [ ] T010 Delete one check at a time, run the new file (and the library characterization for the disabled-user check), restore the check. Record failed and passed counts per mutant in `plan.md`. Do not commit a mutant.
+- [x] T010 Delete one check at a time, run the new file (and the library characterization for the disabled-user check), restore the check. Record failed and passed counts per mutant in `plan.md`. Do not commit a mutant. The disabled-user kill is the new file's staff test (1 failed, 12 passed). Library characterization was updated in T008 and was not re-run per mutant.
 - [ ] T011 On the restored head, run `npm run typecheck`, `npm run lint`, `npm test` twice, the new file 50 times, and `e2e/player.spec.ts`, `e2e/share.spec.ts`, `e2e/viewer.spec.ts`. If `a11y.spec.ts:259` appears, record it and do not edit that spec.
 - [ ] T012 Confirm `packages/core/src/rate-limit.ts` and `packages/db/src/rate-limiter.ts` are byte-identical to the base. Build the git bundle parts and the manifest under `/opt/cursor/artifacts`. Open the draft pull request.
 
