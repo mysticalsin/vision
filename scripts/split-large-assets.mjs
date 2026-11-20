@@ -46,7 +46,8 @@ for (const path of await filesIn(DIST)) {
 const listed = new Set(files.map((file) => file.name));
 for (const path of await filesIn(DIST)) {
   const name = relative(DIST, path).split('/').pop() ?? '';
-  if (!name.includes('ort-wasm') || listed.has(name) || name.endsWith('.json')) continue;
+  if (!name.includes('ort-wasm') || listed.has(name) || name.endsWith('.json') || name.includes('.part'))
+    continue;
   const bytes = await readFile(path);
   files.push({ name, sha256: sha256(bytes), size: bytes.length, parts: [name] });
   listed.add(name);
