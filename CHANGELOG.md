@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Sending a bid uses a single-use confirmation that preview stores for 15 minutes. It is bound to the bid, the document, the recipient list and the person. The audit row is written before the message is sent. If that insert fails, nothing is sent.
+- Sending a bid uses a single-use confirmation that preview stores for 15 minutes. The stored recipient value is a keyed hash of the sorted list, not the addresses. The row is deleted when the send uses it, and an expired row is deleted on the next write. It is bound to the bid, the document and the person. The audit row is written before the message is sent. If that insert fails, nothing is sent. A rejected confirmation does not spend the hourly limit.
 - A finished bid can be sent to addresses the person types. The page shows those addresses and the exact text, and the send is refused until that text is confirmed. The message is the bid document only. One audit row records the sender, the time, the recipient domain, and the document hash. Ten messages an hour. A failed send is not retried. No new mail provider.
 - Deleting a bid requires every field owner section, the same check as a fact. Someone who holds Bid Pipeline but not those sections is refused and the bid stays. A second delete of a bid that is already gone answers 404. The uploaded file stays in Knowledge. After the delete, the pipeline list loads even when it had not been opened before.
 - Deleting a bid removes that bid and its fields, and one audit row records the bid id, the actor and the time. A missing bid or a bid in another tenant answers 404. The screen asks first. Migration 0016 is unchanged.

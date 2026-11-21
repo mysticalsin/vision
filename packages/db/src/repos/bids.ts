@@ -9,7 +9,7 @@ import {
   type FactCompany,
   type FilledField,
 } from '@vision/core';
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { bidFields, bids, bidSendConfirmations, bidShares } from '../schema.js';
 import { auditInsert, auditInsertIf, type AuditEntry } from './audit.js';
@@ -149,7 +149,30 @@ export async function deleteBid(db: Db, existing: BidRow, audit: AuditEntry): Pr
   return changes > 0;
 }
 
-/** Stores one review. The id is the confirmation the send route consumes. */
+/** Drops confirmations whose time has passed. Called on write, so no separate job is required. */
+async function sweepExpiredConfirmations(db: Db, at: number): Promise<void> {
+  await db.delete(bidSendConfirmations).where(sql`${bidSendConfirmations.expiresAt} <= ${at}`);
+}
+
+function confirmationWhere(input: {
+  id: string;
+  bidId: string;
+  userId: string;
+  documentHash: string;
+  recipients: string;
+  at: number;
+}) {
+  return and(
+    eq(bidSendConfirmations.id, input.id),
+    eq(bidSendConfirmations.bidId, input.bidId),
+    eq(bidSendConfirmations.userId, input.userId),
+    eq(bidSendConfirmations.documentHash, input.documentHash),
+    eq(bidSendConfirmations.recipientsHash, input.recipients),
+    sql`${bidSendConfirmations.expiresAt} > ${input.at}`,
+  );
+}
+
+/** Stores one review. The id is the confirmation the send route consumes. `recipients` is a hash. */
 export async function insertSendConfirmation(
   db: Db,
   input: {
@@ -160,21 +183,41 @@ export async function insertSendConfirmation(
     at: number;
   },
 ): Promise<string> {
+  await sweepExpiredConfirmations(db, input.at);
   const id = newId(input.at);
   await db.insert(bidSendConfirmations).values({
     id,
     bidId: input.bidId,
     userId: input.userId,
     documentHash: input.documentHash,
-    recipients: input.recipients,
+    recipientsHash: input.recipients,
     expiresAt: input.at + BID_SEND_CONFIRM_TTL_MS,
-    consumedAt: null,
   });
   return id;
 }
 
+/** True when this confirmation would be accepted. It does not remove the row. */
+export async function confirmationIsOpen(
+  db: Db,
+  input: {
+    id: string;
+    bidId: string;
+    userId: string;
+    documentHash: string;
+    recipients: string;
+    at: number;
+  },
+): Promise<boolean> {
+  const rows = await db
+    .select({ id: bidSendConfirmations.id })
+    .from(bidSendConfirmations)
+    .where(confirmationWhere(input))
+    .limit(1);
+  return rows.length === 1;
+}
+
 /**
- * Marks one confirmation used. False when it is missing, expired, already used,
+ * Deletes one confirmation. False when it is missing, expired, already removed,
  * or bound to a different bid, person, document, or recipient list.
  */
 export async function consumeSendConfirmation(
@@ -188,20 +231,8 @@ export async function consumeSendConfirmation(
     at: number;
   },
 ): Promise<boolean> {
-  const result = await db
-    .update(bidSendConfirmations)
-    .set({ consumedAt: input.at })
-    .where(
-      and(
-        eq(bidSendConfirmations.id, input.id),
-        eq(bidSendConfirmations.bidId, input.bidId),
-        eq(bidSendConfirmations.userId, input.userId),
-        eq(bidSendConfirmations.documentHash, input.documentHash),
-        eq(bidSendConfirmations.recipients, input.recipients),
-        isNull(bidSendConfirmations.consumedAt),
-        sql`${bidSendConfirmations.expiresAt} > ${input.at}`,
-      ),
-    );
+  await sweepExpiredConfirmations(db, input.at);
+  const result = await db.delete(bidSendConfirmations).where(confirmationWhere(input));
   const changes = (result as { meta?: { changes?: number } } | undefined)?.meta?.changes ?? 0;
   return changes === 1;
 }

@@ -1224,7 +1224,7 @@ export const bidShares = sqliteTable(
   (t) => [index('idx_bid_shares_bid').on(t.bidId)],
 );
 
-/** One review of a bid. Preview inserts it. Send consumes it once. */
+/** One review of a bid. Preview inserts it. Send deletes it. The hash is not an address. */
 export const bidSendConfirmations = sqliteTable(
   'bid_send_confirmations',
   {
@@ -1236,9 +1236,8 @@ export const bidSendConfirmations = sqliteTable(
       .notNull()
       .references(() => users.id),
     documentHash: text('document_hash').notNull(),
-    recipients: text('recipients').notNull(),
+    recipientsHash: text('recipients_hash').notNull(),
     expiresAt: integer('expires_at').notNull(),
-    consumedAt: integer('consumed_at'),
   },
   (t) => [index('idx_bid_send_confirmations_bid').on(t.bidId)],
 );

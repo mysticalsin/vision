@@ -5,9 +5,8 @@ CREATE TABLE `bid_send_confirmations` (
 	`bid_id` text NOT NULL,
 	`user_id` text NOT NULL,
 	`document_hash` text NOT NULL,
-	`recipients` text NOT NULL,
+	`recipients_hash` text NOT NULL,
 	`expires_at` integer NOT NULL,
-	`consumed_at` integer,
 	FOREIGN KEY (`bid_id`) REFERENCES `bids`(`id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE no action
 );

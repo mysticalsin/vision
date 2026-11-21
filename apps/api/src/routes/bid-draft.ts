@@ -395,7 +395,7 @@ export function mountBidDraftRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
       bidId: loaded.row.id,
       userId: user.id,
       documentHash,
-      recipients: confirmationRecipients(parsed.recipients),
+      recipients: await confirmationRecipients(parsed.recipients),
       at,
     });
     const message = bidMessage(text, loaded.row.title);
@@ -420,16 +420,26 @@ export function mountBidDraftRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
     if (!parsed.ok) throw new AppError('validation', parsed.reason);
     const text = documentText(loaded.row, loaded.fields);
     const documentHash = await bidDocumentHash(text);
+    const at = deps.clock.now();
+    const recipients = await confirmationRecipients(parsed.recipients);
+    const open = await bidsRepo.confirmationIsOpen(deps.db, {
+      id: body.confirmation,
+      bidId: loaded.row.id,
+      userId: user.id,
+      documentHash,
+      recipients,
+      at,
+    });
+    if (!open) throw new AppError('conflict', 'That confirmation was not accepted');
     for (let index = 0; index < parsed.recipients.length; index += 1) {
       await enforceBidSendLimit(deps.rateLimiter, user.id);
     }
-    const at = deps.clock.now();
     const consumed = await bidsRepo.consumeSendConfirmation(deps.db, {
       id: body.confirmation,
       bidId: loaded.row.id,
       userId: user.id,
       documentHash,
-      recipients: confirmationRecipients(parsed.recipients),
+      recipients,
       at,
     });
     if (!consumed) throw new AppError('conflict', 'That confirmation was not accepted');

@@ -12,9 +12,16 @@ export const BID_SEND_MAX_RECIPIENTS = 5;
 /** A review confirmation lasts 15 minutes, then it cannot be used. */
 export const BID_SEND_CONFIRM_TTL_MS = 15 * 60 * 1000;
 
-/** Stable text for the recipient list stored with a confirmation. */
-export function confirmationRecipients(recipients: readonly string[]): string {
-  return JSON.stringify(recipients);
+/**
+ * Domain separation for the recipient-list hash. The confirmation stores this hash,
+ * not the addresses. The same list, sorted, always hashes the same way.
+ */
+const RECIPIENT_LIST_KEY = 'vision.bid-send.recipients.v1';
+
+/** Keyed SHA-256 of the normalized recipient list, sorted so order does not matter. */
+export async function confirmationRecipients(recipients: readonly string[]): Promise<string> {
+  const canonical = JSON.stringify([...recipients].sort());
+  return sha256Hex(`${RECIPIENT_LIST_KEY}\n${canonical}`);
 }
 
 export function bidDocument(input: {
