@@ -122,6 +122,8 @@ UPDATE users SET email = 'erased-' || id || '@erased.invalid', name = NULL WHERE
 
 Vision lowercases the address (trim, then lower case) before matching. Free text is matched without regard to case, and only as a whole address, so `ann@x.com` does not match `joann@x.com` or `ann@x.com.au`. Viewer rows, invitations, sign-in codes and rate-limit keys are matched on that lowercased address.
 
+D1 `lower()` folds only the ASCII letters A-Z. The address is lowercased in JavaScript before it is matched. A stored value that differs only by a non-ASCII capital can be missed, because the SQL prefilter uses `lower()` and never hands that row to the JavaScript matcher.
+
 Not scanned:
 
 - `video_analysis.transcript`. A transcript stays with the video on purpose.

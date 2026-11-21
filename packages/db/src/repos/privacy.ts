@@ -742,6 +742,7 @@ function completionWrite(db: Db, id: string, entry: AuditEntry, hash: string) {
  *
  * `email` is trimmed and lowercased before any match. Free text is matched without regard to case, and only
  * as a whole address. Viewer, invitation, sign-in code and outbox rows are matched on that lowercased address.
+ * D1 `lower()` folds only A-Z, so a stored value that differs only by a non-ASCII capital can be missed.
  *
  * Viewer rows stay (same ids) with the address and domain replaced, so `view_stats` and every share total are
  * unchanged. Video transcripts (`video_analysis.transcript`) are left as they are: they belong to the video,
