@@ -638,17 +638,19 @@ async function seedPlainItem(
   ownerId: string,
   retrievedBy: string,
   sha: string,
+  tenant = 'local',
 ) {
   await run(
     `INSERT INTO source_items (
        id, tenant_id, source_id, adapter, kind, label, confidentiality, client, locator, title, author,
        retrieved_at, retrieved_by, owner_user_id, content_sha256, rights, created_at, updated_at
      ) VALUES (
-       ?, 'local', 'upload', 'upload', 'proposal', 'sales_knowledge', 'internal', 'Acme',
+       ?, ?, 'upload', 'upload', 'proposal', 'sales_knowledge', 'internal', 'Acme',
        '{"adapter":"upload","filename":"note.txt","mediaType":"text/plain","byteSize":12}',
        'Account notes', 'Pat Example', ?, ?, ?, ?, ?, ?, ?
      )`,
     id,
+    tenant,
     NOW,
     retrievedBy,
     ownerId,
@@ -659,8 +661,9 @@ async function seedPlainItem(
   );
   await run(
     `INSERT INTO item_versions (id, tenant_id, item_id, content_sha256, byte_size, media_type, created_at, retrieved_at, retrieved_by)
-     VALUES (?, 'local', ?, ?, 12, 'text/plain', ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, 12, 'text/plain', ?, ?, ?)`,
     `ver-${id}`,
+    tenant,
     id,
     sha,
     NOW,
@@ -669,8 +672,9 @@ async function seedPlainItem(
   );
   await run(
     `INSERT INTO knowledge_chunks (id, tenant_id, item_id, version_id, ordinal, heading, text, token_count)
-     VALUES (?, 'local', ?, ?, 0, 'Notes', 'Quarterly figures for the account.', 8)`,
+     VALUES (?, ?, ?, ?, 0, 'Notes', 'Quarterly figures for the account.', 8)`,
     `chunk-${id}`,
+    tenant,
     id,
     `ver-${id}`,
   );
@@ -734,6 +738,59 @@ describe('knowledge objects follow the owner and the uploader', () => {
       expect(bucket.objects.has(knowledgeTextKey(id))).toBe(true);
     }
     expect(bucket.objects.has(video)).toBe(true);
+  });
+
+  it('erases only what the subject owns in the requested tenant', async () => {
+    await seedStaff('user-ada', EMAIL);
+    await seedStaff('user-other', 'other.person@example.test');
+    await run(
+      `INSERT INTO knowledge_sources (id, tenant_id, adapter, name, created_at, created_by)
+       VALUES ('upload', 'local', 'upload', 'Upload', ?, 'user-other')`,
+      NOW,
+    );
+    await seedPlainItem(
+      'item-other-owned',
+      'user-ada',
+      'user-other',
+      '1111111111111111111111111111111111111111111111111111111111111111',
+      'other',
+    );
+    await seedPlainItem(
+      'item-other-uploaded',
+      'user-other',
+      'user-ada',
+      '2222222222222222222222222222222222222222222222222222222222222222',
+      'other',
+    );
+    await seedPlainItem(
+      'item-local',
+      'user-other',
+      'user-other',
+      '3333333333333333333333333333333333333333333333333333333333333333',
+    );
+    await run(
+      `UPDATE knowledge_chunks SET text = ? WHERE id = 'chunk-item-local'`,
+      `Quoted ${EMAIL} in local`,
+    );
+
+    const owned = knowledgeOriginalKey('item-other-owned');
+    const uploaded = knowledgeOriginalKey('item-other-uploaded');
+    const local = knowledgeOriginalKey('item-local');
+    const bucket = new FakeBucket([owned, uploaded, local]);
+    await privacy.erase(db, EMAIL, auditEntry(), { ...eraseScope(), tenantId: 'other', objects: bucket });
+
+    expect(bucket.objects.has(owned)).toBe(false);
+    expect(bucket.objects.has(uploaded)).toBe(true);
+    expect(bucket.objects.has(local)).toBe(true);
+    expect(
+      await one<{ text: string }>('SELECT text FROM knowledge_chunks WHERE id = ?', 'chunk-item-local'),
+    ).toEqual({ text: `Quoted ${EMAIL} in local` });
+    expect(
+      await one<{ text: string }>(
+        'SELECT text FROM knowledge_chunks WHERE id = ?',
+        'chunk-item-other-owned',
+      ),
+    ).toEqual({ text: 'Quarterly figures for the account.' });
   });
 });
 
