@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit -p . && vite build && node ../../scripts/fetch-tessdata.mjs",
+    "build": "node ../../scripts/check-ocr-bench-build.mjs && tsc --noEmit -p . && vite build && node ../../scripts/fetch-tessdata.mjs",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run --passWithNoTests"
   },
