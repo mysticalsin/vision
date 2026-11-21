@@ -267,7 +267,7 @@ export function decodeCustomerCursor(raw: string): CustomerCursor | null {
     if (!Array.isArray(parsed) || parsed.length !== 2) return null;
     const [name, id] = parsed;
     if (typeof name !== 'string' || typeof id !== 'string') return null;
-    if (name.length < 1 || name.length > 120 || !ULID.test(id)) return null;
+    if (name.length < 1 || name.length > 240 || !ULID.test(id)) return null;
     return { name, id };
   } catch {
     return null;
