@@ -46,7 +46,7 @@ import { useTaxonomy } from '@/lib/library';
 
 const COMMON_LANGUAGES = ['en', 'fr', 'de', 'es', 'it', 'pt', 'nl', 'ar'];
 
-const schema = z.object({
+export const videoDetailsSchema = z.object({
   title: z.string().trim().min(1, 'Enter a title.').max(200, 'Use 200 characters or fewer.'),
   description: z.string().max(5000, 'Use 5,000 characters or fewer.'),
   serviceLineId: z.string().nullable(),
@@ -55,7 +55,7 @@ const schema = z.object({
   language: z.string().nullable(),
   ownerUserId: z.string().nullable(),
 });
-type Values = z.infer<typeof schema>;
+type Values = z.infer<typeof videoDetailsSchema>;
 
 function Section({
   id,
@@ -105,7 +105,7 @@ function DetailsForm({ detail }: { detail: AdminVideoDetail }) {
     handleSubmit,
     reset,
     formState: { errors, dirtyFields, isDirty },
-  } = useForm<Values>({ resolver: zodResolver(schema), values: initial });
+  } = useForm<Values>({ resolver: zodResolver(videoDetailsSchema), values: initial });
   const save = useAdminMutation(
     (body: Record<string, unknown>) =>
       api(`/api/admin/videos/${video.id}`, { method: 'PATCH', body }),

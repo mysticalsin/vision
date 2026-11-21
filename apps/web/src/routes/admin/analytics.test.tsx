@@ -235,4 +235,46 @@ describe('admin analytics states', () => {
     expect(await screen.findByTestId('analytics-range')).toHaveTextContent('30 × 24 hours, UTC.');
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('replaces an unknown days query so the address matches the 30 day window it requests', async () => {
+    const urls: string[] = [];
+    installAnalytics((url) => {
+      urls.push(url);
+      return json(payload);
+    });
+    const { router } = renderRoutes(
+      [{ path: '/admin/analytics', element: <AnalyticsPage /> }],
+      ['/admin/analytics?days=7&from=mail'],
+    );
+
+    const range = await screen.findByTestId('analytics-range');
+    expect(range).toHaveAttribute('id', 'analytics-range');
+    expect(range).toHaveTextContent('30 × 24 hours, UTC.');
+    await waitFor(() => expect(router.state.location.search).not.toContain('days=7'));
+    expect(router.state.location.search).toContain('from=mail');
+    expect(router.state.location.search).not.toContain('days=');
+    expect(urls.some((url) => url.includes('days=30'))).toBe(true);
+    expect(urls.some((url) => url.includes('days=7'))).toBe(false);
+    expect(screen.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('group', { name: 'Period' })).toHaveAttribute(
+      'aria-describedby',
+      'analytics-range',
+    );
+  });
+
+  it('keeps a known period in the address and requests that window', async () => {
+    const urls: string[] = [];
+    installAnalytics((url) => {
+      urls.push(url);
+      return json({ ...payload, days: 90 });
+    });
+    const { router } = renderRoutes(
+      [{ path: '/admin/analytics', element: <AnalyticsPage /> }],
+      ['/admin/analytics?days=90'],
+    );
+    await screen.findByTestId('analytics-range');
+    expect(router.state.location.search).toContain('days=90');
+    expect(urls.some((url) => url.includes('days=90'))).toBe(true);
+    expect(screen.getByRole('button', { name: '90 days' })).toHaveAttribute('aria-pressed', 'true');
+  });
 });

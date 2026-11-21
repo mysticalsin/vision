@@ -119,6 +119,19 @@ describe('ExpiryPicker', () => {
     expect(describeExpiry({ kind: 'never' }, NOW)).toBe('Never expires');
     expect(describeExpiry({ kind: 'days', days: 7 }, NOW)).toBe('Expires 11 Nov 2026');
   });
+
+  it('shows the resolved UTC expiry and refuses a day that would roll into the next month', () => {
+    expect(expiryProblem({ kind: 'date', value: '2026-11-31' }, NOW)).not.toBeNull();
+    expect(describeExpiry({ kind: 'date', value: '2026-11-31' }, NOW)).toBe(
+      'Choose an expiry date',
+    );
+    expect(describeExpiry({ kind: 'date', value: '2026-02-31' }, NOW)).toBe(
+      'Choose an expiry date',
+    );
+    expect(describeExpiry({ kind: 'date', value: '2026-12-01' }, NOW)).toBe(
+      'Expires 1 Dec 2026, 23:59:59 UTC',
+    );
+  });
 });
 
 describe('NamedCustomerAlert', () => {

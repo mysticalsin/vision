@@ -8,6 +8,7 @@ import {
   domainOf,
   extendOptions,
   endOfDay,
+  toDateInput,
   isDateWithin,
   namedCustomersOf,
   parseLockDomains,
@@ -69,10 +70,25 @@ describe('custom expiry dates', () => {
     expect(isDateWithin('2031-11-04', '2026-11-05', '2031-11-03')).toBe(false);
   });
 
-  it('ends the chosen day at 23:59:59 local time', () => {
-    expect(endOfDay('2026-12-01')).toBe(new Date(2026, 11, 1, 23, 59, 59).getTime());
+  it('ends a real day at 23:59:59 UTC and rejects a day that is not on the calendar', () => {
+    expect(endOfDay('2026-12-01')).toBe(Date.UTC(2026, 11, 1, 23, 59, 59));
+    expect(endOfDay('2024-02-29')).toBe(Date.UTC(2024, 1, 29, 23, 59, 59));
+    expect(endOfDay('2026-02-29')).toBeNull();
+    expect(endOfDay('2026-02-31')).toBeNull();
+    expect(endOfDay('2026-11-31')).toBeNull();
+    expect(endOfDay('1900-02-29')).toBeNull();
     expect(endOfDay('')).toBeNull();
     expect(endOfDay('01/12/2026')).toBeNull();
+    // February 31 must not roll into March and then count as inside the window.
+    expect(isDateWithin('2026-02-31', '2026-02-01', '2026-03-31')).toBe(false);
+    expect(isDateWithin('2026-11-31', '2026-11-05', '2031-11-03')).toBe(false);
+    expect(isDateWithin('2026-12-01', '2026-11-05', '2031-11-03')).toBe(true);
+  });
+
+  it('bounds custom dates on the UTC calendar', () => {
+    const now = Date.UTC(2026, 10, 4, 23, 30);
+    expect(customDateBounds(now)).toEqual({ min: '2026-11-05', max: '2031-11-03' });
+    expect(toDateInput(new Date(now))).toBe('2026-11-04');
   });
 });
 

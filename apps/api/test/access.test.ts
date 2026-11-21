@@ -546,3 +546,126 @@ describe('who may grant a section', () => {
     ).toBe(403);
   });
 });
+
+describe('region map save', () => {
+  it('rejects an empty map and leaves the previous rows and audit where they were', async () => {
+    const deps = testDeps();
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+    const saved = await call(app, 'PUT', '/api/admin/access/mapping', {
+      cookie: admin.cookie,
+      json: mappingBody,
+    });
+    expect(saved.status).toBe(200);
+    const before = (await saved.json()) as { version: number; directorGroup: string };
+    const auditsBefore = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM audit_log WHERE action = 'access.mapping_update'`,
+    ).first<{ n: number }>();
+
+    const empty = await call(app, 'PUT', '/api/admin/access/mapping', {
+      cookie: admin.cookie,
+      json: { directorGroup: '   ', reason: 'Clear the map', entries: [] },
+    });
+    expect(empty.status).toBe(400);
+    const emptyBody = (await empty.json()) as { error: { message: string } };
+    expect(emptyBody.error.message).toMatch(/region map/i);
+
+    const collapsed = await call(app, 'PUT', '/api/admin/access/mapping', {
+      cookie: admin.cookie,
+      json: {
+        directorGroup: '',
+        reason: 'Only a director sentinel',
+        entries: [{ kind: 'team', value: 'directors', region: 'all' }],
+      },
+    });
+    expect(collapsed.status).toBe(400);
+
+    const current = await call(app, 'GET', '/api/admin/access/mapping', { cookie: admin.cookie });
+    expect(await current.json()).toMatchObject({
+      version: before.version,
+      directorGroup: 'directors',
+    });
+    const invented = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM access_region_map WHERE mapping_version = ?`,
+    )
+      .bind(before.version + 1)
+      .first<{ n: number }>();
+    expect(invented?.n).toBe(0);
+    const auditsAfter = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM audit_log WHERE action = 'access.mapping_update'`,
+    ).first<{ n: number }>();
+    expect(auditsAfter?.n).toBe(auditsBefore?.n);
+
+    const directorOnly = await call(app, 'PUT', '/api/admin/access/mapping', {
+      cookie: admin.cookie,
+      json: { directorGroup: 'directors', reason: 'Keep the group', entries: [] },
+    });
+    expect(directorOnly.status).toBe(200);
+    expect(await directorOnly.json()).toMatchObject({
+      version: before.version + 1,
+      directorGroup: 'directors',
+    });
+  });
+});
+
+describe('admin section paths', () => {
+  async function withSection(deps: ReturnType<typeof testDeps>, roleId: string, section: string) {
+    const actor = await signedIn(deps, 'member');
+    await setRoles(actor.user.id, []);
+    await env.DB.prepare(
+      `INSERT INTO roles (id, name, system, created_at, updated_at) VALUES (?, ?, 0, ?, ?)`,
+    )
+      .bind(roleId, roleId, START, START)
+      .run();
+    await env.DB.prepare(`INSERT INTO role_sections (role_id, section) VALUES (?, ?)`)
+      .bind(roleId, section)
+      .run();
+    await env.DB.prepare(`INSERT INTO user_roles (user_id, role_id, granted_at) VALUES (?, ?, ?)`)
+      .bind(actor.user.id, roleId, START)
+      .run();
+    return actor;
+  }
+
+  it('matches /api/admin/access as a path segment and not as a prefix of accessibility', async () => {
+    const deps = testDeps();
+    const app = testApp(deps);
+    const accessOnly = await withSection(deps, 'role_access_path', 'access.admin');
+    const platformOnly = await withSection(deps, 'role_platform_path', 'platform.admin');
+    const knowledgeOnly = await withSection(deps, 'role_knowledge_path', 'knowledge');
+
+    expect(
+      (await call(app, 'GET', '/api/admin/access/mapping', { cookie: accessOnly.cookie })).status,
+    ).toBe(200);
+    expect(
+      (await call(app, 'GET', '/api/admin/access', { cookie: accessOnly.cookie })).status,
+    ).toBe(404);
+    expect(
+      (await call(app, 'GET', '/api/admin/accessibility', { cookie: accessOnly.cookie })).status,
+    ).toBe(403);
+    expect(
+      (await call(app, 'GET', '/api/admin/accessories', { cookie: accessOnly.cookie })).status,
+    ).toBe(403);
+    expect(
+      (
+        await call(app, 'GET', '/api/admin/accessibility?section=access', {
+          cookie: accessOnly.cookie,
+        })
+      ).status,
+    ).toBe(403);
+
+    expect(
+      (await call(app, 'GET', '/api/admin/accessibility', { cookie: platformOnly.cookie })).status,
+    ).toBe(404);
+    expect(
+      (await call(app, 'GET', '/api/admin/access/mapping', { cookie: platformOnly.cookie })).status,
+    ).toBe(403);
+
+    expect(
+      (await call(app, 'GET', '/api/admin/knowledge/items', { cookie: knowledgeOnly.cookie }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await call(app, 'GET', '/api/admin/knowledgeable', { cookie: knowledgeOnly.cookie })).status,
+    ).toBe(403);
+  });
+});
