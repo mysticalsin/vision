@@ -378,7 +378,9 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
         danger
         pending={actions.remove.isPending}
         error={removeError}
-        onCloseAutoFocus={restoreRemoveFocus ? deleteSuccessor.onCloseAutoFocus : undefined}
+        {...(restoreRemoveFocus
+          ? { onCloseAutoFocus: deleteSuccessor.onCloseAutoFocus }
+          : {})}
         onConfirm={() => {
           if (!removing) return;
           actions.remove.mutate(removing.id, {
