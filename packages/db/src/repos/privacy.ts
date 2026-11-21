@@ -1,3 +1,4 @@
+import { knowledgeOriginalKey, knowledgeTextKey, UPLOAD_TENANT_ID } from '@vision/core';
 import { eq, inArray, or, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import {
@@ -7,11 +8,14 @@ import {
   calculatorOpens,
   championBriefs,
   devOutbox,
+  knowledgeChunks,
   notifications,
   otpChallenges,
   rateLimits,
   shareQuestions,
   shareRecipients,
+  shares,
+  sourceItems,
   viewEvents,
   viewerConsents,
   viewerSessions,
@@ -103,8 +107,11 @@ async function deleteByIds(
   }
 }
 
-/** Rows read per round trip, and rows rewritten or deleted per batch. */
+/** Rows read per round trip. */
 const PAGE = 200;
+
+/** Redaction updates per batch. A batch stays small; it does not grow with the whole table. */
+const BATCH = 15;
 
 /** Notifications and audit rows that really mention the address, keyset-paged by id. */
 async function* hits<T extends { id: string; json: string | null }>(
@@ -143,6 +150,125 @@ async function collect<T>(gen: AsyncGenerator<T[]>): Promise<T[]> {
   return all;
 }
 
+async function collectPages<T extends { id: string }>(
+  page: (after: string) => Promise<T[]>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  let after = '';
+  for (;;) {
+    const pageRows = await page(after);
+    rows.push(...pageRows);
+    const last = pageRows[pageRows.length - 1];
+    if (pageRows.length < PAGE || !last) return rows;
+    after = last.id;
+  }
+}
+
+/** The replacement text when `value` quotes the address, or undefined when it does not. */
+function replaced(value: string | null, email: string): string | undefined {
+  const next = redactStored(value, email);
+  return next === null ? undefined : next;
+}
+
+async function commit(db: Db, statements: Parameters<Db['batch']>[0][number][]): Promise<void> {
+  for (let i = 0; i < statements.length; i += BATCH) {
+    const page = statements.slice(i, i + BATCH);
+    const [first, ...rest] = page;
+    if (first) await db.batch([first, ...rest]);
+  }
+}
+
+type ShareText = { id: string; title: string | null; message: string | null };
+
+async function shareTexts(db: Db, email: string): Promise<ShareText[]> {
+  const rows = await collectPages((after) =>
+    db.all<ShareText>(sql`
+      SELECT id, title, message FROM shares
+      WHERE id > ${after}
+        AND (instr(lower(coalesce(title, '')), ${email}) > 0
+          OR instr(lower(coalesce(message, '')), ${email}) > 0)
+      ORDER BY id LIMIT ${PAGE}
+    `),
+  );
+  return rows.filter(
+    (row) => replaced(row.title, email) !== undefined || replaced(row.message, email) !== undefined,
+  );
+}
+
+type ChunkText = {
+  id: string;
+  itemId: string;
+  heading: string | null;
+  text: string;
+  adapter: string;
+  tenantId: string;
+};
+
+async function chunkTexts(db: Db, email: string): Promise<ChunkText[]> {
+  const rows = await collectPages((after) =>
+    db.all<ChunkText>(sql`
+      SELECT c.id AS id, c.item_id AS itemId, c.heading AS heading, c.text AS text,
+             i.adapter AS adapter, i.tenant_id AS tenantId
+      FROM knowledge_chunks c
+      JOIN source_items i ON i.id = c.item_id
+      WHERE c.id > ${after}
+        AND (instr(lower(c.text), ${email}) > 0
+          OR instr(lower(coalesce(c.heading, '')), ${email}) > 0)
+      ORDER BY c.id LIMIT ${PAGE}
+    `),
+  );
+  return rows.filter(
+    (row) => replaced(row.heading, email) !== undefined || replaced(row.text, email) !== undefined,
+  );
+}
+
+type SourceFields = {
+  id: string;
+  tenantId: string;
+  adapter: string;
+  author: string | null;
+  client: string | null;
+  title: string;
+};
+
+async function sourceFields(db: Db, email: string): Promise<SourceFields[]> {
+  const rows = await collectPages((after) =>
+    db.all<SourceFields>(sql`
+      SELECT id, tenant_id AS tenantId, adapter, author, client, title
+      FROM source_items
+      WHERE id > ${after}
+        AND (instr(lower(coalesce(author, '')), ${email}) > 0
+          OR instr(lower(coalesce(client, '')), ${email}) > 0
+          OR instr(lower(title), ${email}) > 0)
+      ORDER BY id LIMIT ${PAGE}
+    `),
+  );
+  return rows.filter(
+    (row) =>
+      replaced(row.author, email) !== undefined ||
+      replaced(row.client, email) !== undefined ||
+      replaced(row.title, email) !== undefined,
+  );
+}
+
+/** R2 keys for an uploaded item whose extracted text or source fields quote the address. */
+function knowledgeObjects(
+  chunks: ChunkText[],
+  sources: SourceFields[],
+): { itemId: string; keys: string[] }[] {
+  const byId = new Map<string, { itemId: string; keys: string[] }>();
+  const add = (itemId: string, adapter: string, tenantId: string) => {
+    if (adapter !== 'upload' || tenantId !== UPLOAD_TENANT_ID || byId.has(itemId)) return;
+    byId.set(itemId, {
+      itemId,
+      keys: [knowledgeOriginalKey(itemId), knowledgeTextKey(itemId)],
+    });
+  };
+  for (const chunk of chunks) add(chunk.itemId, chunk.adapter, chunk.tenantId);
+  for (const source of sources) add(source.id, source.adapter, source.tenantId);
+  return [...byId.values()].sort((a, b) => a.itemId.localeCompare(b.itemId));
+}
+
 /** Everything held about one external email address. Never includes OTP code hashes or other people's data. */
 export async function exportFor(db: Db, email: string) {
   const [
@@ -156,6 +282,12 @@ export async function exportFor(db: Db, email: string) {
     auditMentions,
     questions,
     consents,
+    assumptionEntries,
+    championBriefs,
+    calculatorOpens,
+    shareTextRows,
+    chunkRows,
+    sourceRows,
   ] = await Promise.all([
     db.all<{
       id: string;
@@ -227,6 +359,38 @@ export async function exportFor(db: Db, email: string) {
       sql`SELECT viewer_id AS viewerId, analytics, policy_version AS policyVersion, decided_at AS decidedAt
             FROM viewer_consents WHERE viewer_id IN ${viewerIds(email)} ORDER BY decided_at, id`,
     ),
+    db.all<{
+      id: string;
+      shareId: string;
+      viewerId: string;
+      assumptionId: string;
+      value: number;
+      unit: string;
+      firstStoredAt: number;
+    }>(sql`SELECT id, share_id AS shareId, viewer_id AS viewerId, assumption_id AS assumptionId,
+                  value, unit, first_stored_at AS firstStoredAt
+           FROM assumption_entries WHERE viewer_id IN ${viewerIds(email)}
+           ORDER BY first_stored_at, id`),
+    db.all<{
+      id: string;
+      shareId: string;
+      viewerId: string;
+      status: string;
+      body: string;
+      firstStoredAt: number;
+      releasedAt: number | null;
+    }>(sql`SELECT id, share_id AS shareId, viewer_id AS viewerId, status, body,
+                  first_stored_at AS firstStoredAt, released_at AS releasedAt
+           FROM champion_briefs WHERE viewer_id IN ${viewerIds(email)}
+           ORDER BY first_stored_at, id`),
+    db.all<{ shareId: string; viewerId: string; firstStoredAt: number }>(
+      sql`SELECT share_id AS shareId, viewer_id AS viewerId, first_stored_at AS firstStoredAt
+          FROM calculator_opens WHERE viewer_id IN ${viewerIds(email)}
+          ORDER BY first_stored_at, share_id, viewer_id`,
+    ),
+    shareTexts(db, email),
+    chunkTexts(db, email),
+    sourceFields(db, email),
   ]);
   return {
     viewers,
@@ -239,26 +403,52 @@ export async function exportFor(db: Db, email: string) {
     auditMentions: auditMentions.map(({ id, action }) => ({ id, action })),
     questions,
     consents: consents.map((c) => ({ ...c, analytics: c.analytics === 1 })),
+    assumptionEntries,
+    championBriefs,
+    calculatorOpens,
+    shareTexts: shareTextRows.map(({ id, title, message }) => ({ id, title, message })),
+    knowledgeChunks: chunkRows.map(({ id, itemId, heading, text }) => ({
+      id,
+      itemId,
+      heading,
+      text,
+    })),
+    sourceFields: sourceRows.map(({ id, author, client, title }) => ({
+      id,
+      author,
+      client,
+      title,
+    })),
+    knowledgeObjects: knowledgeObjects(chunkRows, sourceRows),
   };
 }
 
 /**
- * Erases everything held about `email`, in one atomic batch together with `audit` (which must not contain the
- * address). Returns how many viewer rows it anonymised.
+ * Erases everything held about `email`. Returns how many viewer rows it anonymised.
+ *
+ * The `privacy.erase` audit row (which must not contain the address) is written first, on its own. If that
+ * insert fails, nothing else runs. Notification deletes, audit rewrites, the outbox clear and the free-text
+ * redactions are paged, and the viewer anonymisation is its own batch: one batch cannot grow with the number
+ * of rows. A failure after the audit row is a partial erase that the audit already records. Retrying is safe.
  *
  * Viewer rows stay (same ids) with the address and domain replaced, so `view_stats` and every share total are
- * unchanged. Their `view_events` are deleted: the timeline of who watched what and when is personal data, the
- * totals are not. Their questions (with the answers given) and consent receipts are deleted too. Notifications that
- * quote the address are deleted; audit metadata that quotes it is rewritten in place.
+ * unchanged. Video transcripts are left as they are: they belong to the video, not the viewer. Their
+ * `view_events` are deleted: the timeline of who watched what and when is personal data, the totals are not.
+ * Their questions (with the answers given), assumption entries, calculator opens, champion briefs and consent
+ * receipts are deleted too. Notifications that quote the address are deleted; audit metadata that quotes it is
+ * rewritten in place. A screening title or message, knowledge chunk text and heading, and a source item's
+ * author, client and title are rewritten the same way when they quote the address. R2 knowledge objects are
+ * not reachable from here (no bucket); the export lists their keys.
  * Idempotent: a second run finds nothing to change.
  */
 export async function erase(db: Db, email: string, audit: AuditEntry): Promise<number> {
   const [row] = await db.all<{ n: number }>(
     sql`SELECT COUNT(*) AS n FROM viewers WHERE email = ${email}`,
   );
+  await db.batch([auditInsert(db, audit)]);
   // Audit rows are kept (the log is a record) and rewritten in pages: one statement per row, at most PAGE rows
   // per batch, so a run costs about one query per matching row (such rows are rare: nothing writes addresses
-  // into audit metadata today). Idempotent, so it runs ahead of the atomic batch below.
+  // into audit metadata today).
   for await (const rows of auditHits(db, email)) {
     const updates = rows.flatMap(({ id, json }) => {
       const metadata = redactStored(json, email);
@@ -274,8 +464,8 @@ export async function erase(db: Db, email: string, audit: AuditEntry): Promise<n
     const [first, ...rest] = updates;
     if (first) await db.batch([first, ...rest]);
   }
-  // Notifications that quote the address (a forward alert names the viewer) are deleted page by page, before
-  // the atomic batch (idempotent), so no batch grows with the number of rows.
+  // Notifications that quote the address (a forward alert names the viewer) are deleted page by page, so no
+  // batch grows with the number of rows.
   for await (const rows of notificationHits(db, email)) {
     await deleteByIds(
       db,
@@ -309,6 +499,59 @@ export async function erase(db: Db, email: string, audit: AuditEntry): Promise<n
       )
       .map((m) => m.id),
   );
+  await commit(
+    db,
+    (await shareTexts(db, email)).flatMap((row) => {
+      const title = replaced(row.title, email);
+      const message = replaced(row.message, email);
+      if (title === undefined && message === undefined) return [];
+      return [
+        db
+          .update(shares)
+          .set({
+            ...(title !== undefined ? { title } : {}),
+            ...(message !== undefined ? { message } : {}),
+          })
+          .where(eq(shares.id, row.id)),
+      ];
+    }),
+  );
+  await commit(
+    db,
+    (await chunkTexts(db, email)).flatMap((row) => {
+      const heading = replaced(row.heading, email);
+      const text = replaced(row.text, email);
+      if (heading === undefined && text === undefined) return [];
+      return [
+        db
+          .update(knowledgeChunks)
+          .set({
+            ...(heading !== undefined ? { heading } : {}),
+            ...(text !== undefined ? { text } : {}),
+          })
+          .where(eq(knowledgeChunks.id, row.id)),
+      ];
+    }),
+  );
+  await commit(
+    db,
+    (await sourceFields(db, email)).flatMap((row) => {
+      const author = replaced(row.author, email);
+      const client = replaced(row.client, email);
+      const title = replaced(row.title, email);
+      if (author === undefined && client === undefined && title === undefined) return [];
+      return [
+        db
+          .update(sourceItems)
+          .set({
+            ...(author !== undefined ? { author } : {}),
+            ...(client !== undefined ? { client } : {}),
+            ...(title !== undefined ? { title } : {}),
+          })
+          .where(eq(sourceItems.id, row.id)),
+      ];
+    }),
+  );
 
   await db.batch([
     // Clocks first, while the content rows still name the keys. Then the content.
@@ -338,7 +581,6 @@ export async function erase(db: Db, email: string, audit: AuditEntry): Promise<n
     db.delete(shareRecipients).where(eq(shareRecipients.email, email)),
     db.delete(otpChallenges).where(eq(otpChallenges.email, email)),
     db.delete(rateLimits).where(rateKeyMatches(email)),
-    auditInsert(db, audit),
   ]);
   return row?.n ?? 0;
 }

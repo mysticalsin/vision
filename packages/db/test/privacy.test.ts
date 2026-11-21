@@ -483,8 +483,8 @@ describe('DSAR procedure', () => {
     const sql = fence!.replaceAll("'<user id>'", `'${STAFF_ID}'`);
     for (const statement of sql
       .split(';')
-      .map((part) => part.trim())
-      .filter((part) => part !== '')) {
+      .map((part: string) => part.trim())
+      .filter((part: string) => part !== '')) {
       await env.DB.prepare(statement).run();
     }
 

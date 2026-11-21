@@ -24,37 +24,49 @@ You need an admin account. Every export and erase is written to the audit log wi
    - `otpChallenges`: when codes were requested (hashes are not exported).
    - `rateLimitKeys`: a count of rate-limit counters naming the address.
    - `notifications` and `auditMentions`: ids and kinds of staff notifications and audit entries that quote the address.
+   - `assumptionEntries`: numbers the viewer entered, with the unit and when they were first stored.
+   - `championBriefs`: brief text and status, and when it was first stored.
+   - `calculatorOpens`: that they opened the calculator, and when.
+   - `shareTexts`: screening title and message that quote the address.
+   - `knowledgeChunks`: chunk heading and text that quote the address.
+   - `sourceFields`: knowledge item author, client and title that quote the address.
+   - `knowledgeObjects`: R2 keys for an uploaded item whose chunk or source fields quote the address. The erase does not delete these objects. See below.
 4. Send it to the requester by a secure channel, to the verified address. Do not attach it to a ticket others can read.
 5. Add the sender-side context if asked: who shared the screening (shown in the staff **All screenings** page), and the privacy notice ([privacy-notice.md](privacy-notice.md)).
 6. Record the date you replied.
 
-The export holds viewing data. It does not include the video files or other people's viewing activity.
+The export holds that address's rows and any stored text that quotes it. It does not include video files, the R2 bytes behind `knowledgeObjects`, or other people's data.
 
 ## Viewers: erase (right to erasure, objection)
 
-1. Export first if the requester also asked for access. Erasure is permanent.
+1. Export first. Erasure is permanent, and `knowledgeObjects` is the list of R2 objects that quote the address. Delete those knowledge items before you erase. If the requester also asked for access, keep a copy of the export to send.
 2. In **Privacy**, type the address, select **Erase data**.
 3. Read the dialog. It states what will happen. Retype the address to confirm, then confirm.
 4. The result reports how many viewer records were anonymised.
 
 What the erase does (`packages/db/src/repos/privacy.ts`):
 
+- Writes the `privacy.erase` audit row first. If that insert fails, nothing else changes. If a later step fails, the audit row is already there: retry the erase.
 - Replaces the address and domain in every screening they watched with `erased`.
 - Deletes their viewing timeline (`view_events`), sessions, sign-in codes, invitations and rate-limit counters naming them.
+- Deletes assumption entries, calculator opens and champion briefs for that viewer.
 - Deletes staff notifications that quote the address (for example a forward alert). Staff lose those entries.
 - Rewrites audit entries that quote the address. The audit rows stay: they are a record.
-- Keeps screening totals (opens, plays, watch time) with no name attached.
+- Rewrites a screening title or message (`shares.title`, `shares.message`) that quotes the address, and leaves the screening.
+- Rewrites knowledge chunk text and heading, and a knowledge item's author, client and title, the same way.
+- Keeps screening totals (`view_stats`: opens, plays, watch time) with no name attached. A video transcript is left unchanged on purpose: it belongs to the video, not to the viewer.
 - Is safe to run twice. A second run finds nothing to change.
 
 Things it does not do:
 
+- It does not delete R2 knowledge objects (`knowledge/local/<itemId>/original` and `knowledge/local/<itemId>/text.md`). The erase runs only against the database and has no bucket binding, so those objects stay until someone deletes the knowledge item. The export lists them as `knowledgeObjects`. Delete those items in Knowledge before you erase: deleting the item removes the R2 objects.
 - It does not erase what Cloudflare Access keeps about the address (sign-in logs, user record). See [Cloudflare Access logs](#cloudflare-access-logs) below and do that step as well.
 - It refuses an address that belongs to a staff account ("Staff accounts are managed in Users"). Use the staff procedure below.
 - It does not remove the person from a video's content (faces, voice, name in a video). That is a separate request about the video: ask the library admin to review it, and re-process or delete the video if justified.
 - It does not touch backups. D1 Time Travel keeps 30 days. If you restore the database, run the erase again for any request completed since the restore point. Keep a list of completed erasures with dates for that purpose.
 - Past period analytics can go down afterwards. That is expected.
 
-After the erase: export once more for the same address. It should return no viewer, event or recipient rows. Reply to the requester, record the date.
+After the erase: export once more for the same address. It should return no viewer, event, recipient, assumption entry, champion brief or calculator open, and no text that still quotes the address. Reply to the requester, record the date.
 
 ## Cloudflare Access logs
 
@@ -90,11 +102,14 @@ Send the result by a secure channel.
 ```sql
 DELETE FROM sessions WHERE user_id = '<user id>';
 DELETE FROM notifications WHERE user_id = '<user id>';
+DELETE FROM access_scopes WHERE user_id = '<user id>';
+DELETE FROM scope_decisions WHERE user_id = '<user id>';
+DELETE FROM scope_reviews WHERE user_id = '<user id>';
 DELETE FROM otp_challenges WHERE email = (SELECT email FROM users WHERE id = '<user id>');
 UPDATE users SET email = 'erased-' || id || '@erased.invalid', name = NULL WHERE id = '<user id>';
 ```
 
-   Run them in this order: the last statement removes the address the third one looks up. Save the SQL and the date in the request log. Do not write the person's address into the log.
+   Run them in this order: the last statement removes the address the sign-in-code statement looks up. `access_scopes`, `scope_decisions` and `scope_reviews` are that person's access record and go with the account. Save the SQL and the date in the request log. Do not write the person's address into the log.
 4. Check the screenings the person created. A personal message can name people (`shares.message`). Edit or revoke if needed.
 5. Audit rows keep the opaque user id and shortened IP until they age out at the retention limit. Explain that to the requester.
 
