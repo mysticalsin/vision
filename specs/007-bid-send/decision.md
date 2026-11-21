@@ -10,11 +10,12 @@ The written answers are what was built. Recorded in `debate.md`.
 | Pessimist | OBJECT until Devin or Sentinel signs.            |
 | Realist   | Build the answers. That is not their acceptance. |
 
-Devin or Sentinel sign-off: NOT RUN. Sentinel's debate on `776fac94` is CONSENSUS NOT AGREED.
+Devin or Sentinel sign-off: NOT RUN. Sentinel's debate on `776fac94` is CONSENSUS NOT AGREED. Sentinel's debate on `5dfb327c` is CONSENSUS NOT AGREED. S26-6 is answered here: the confirmation does not store an address.
 
 ## Known limits
 
 - The audit row keeps the recipient domain and the document hash. It does not keep the local part.
+- The confirmation row keeps a keyed SHA-256 of the sorted recipient list. It does not keep an address, and it does not keep the local part. The row is deleted when the send uses it. An expired row is deleted on the next write. Migration `0017` was amended before any remote apply.
 - The retention job deletes old audit rows, including `bid.send` and `bid.deleted`, on the same clock as the rest of the audit log.
 - Any person who holds `bid` can send a finished bid. This slice does not narrow that.
 
@@ -24,6 +25,8 @@ The pessimist section names ten points. Each has an answer in `debate.md`. This 
 
 - Red: `87031445b77acd48df5e8a0f3dad7a8a7322734d` — failing tests and the spec set.
 - Implementation: `82b29af0032b36c2624cd33b83695e9391d28042` — preview, confirm, send, audit.
+- Red: `f5463f50ac291f6907ff42193d7a421a32fc6586` — a stored confirmation still contained the address.
+- Implementation: `8ac0e6afaf7e50f21cee60c4c7b78977cfc05c16` — keyed hash, delete on use, sweep expired rows.
 - This record also moves the browser test to `e2e/send-bid.spec.ts` so it does not run before the empty Bid Pipeline and Company facts checks.
 
 ## Test command
