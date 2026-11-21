@@ -586,9 +586,16 @@ describe('GET /api/library/customers', () => {
     const ctx = await setup();
     const names = ['A'.repeat(120), 'B'.repeat(121), 'C'];
     const ids = names.map((_, i) => newId(START + i));
-    await db.insert(schema.customers).values(
-      names.map((name, i) => ({ id: ids[i] ?? '', name, aliases: [] as string[], createdAt: START })),
-    );
+    await db
+      .insert(schema.customers)
+      .values(
+        names.map((name, i) => ({
+          id: ids[i] ?? '',
+          name,
+          aliases: [] as string[],
+          createdAt: START,
+        })),
+      );
     await seedVideo(ctx, { customerIds: ids });
     const seen: string[] = [];
     let cursor: string | null = null;
@@ -667,7 +674,10 @@ describe('GET /api/library/customers', () => {
       const foundJose = await json(
         await get(ctx, `/api/library/customers?q=${encodeURIComponent(q)}`),
       );
-      expect(foundJose.items.map((item: { name: string }) => item.name), q).toEqual(['QA José']);
+      expect(
+        foundJose.items.map((item: { name: string }) => item.name),
+        q,
+      ).toEqual(['QA José']);
     }
     const underscore = await json(
       await get(ctx, `/api/library/customers?q=${encodeURIComponent('_')}`),

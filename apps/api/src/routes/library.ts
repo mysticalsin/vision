@@ -93,13 +93,19 @@ export function libraryRoutes(deps: AppDeps): Hono<AppEnv> {
   });
 
   app.get('/api/library/customers', async (c) => {
-    // Personal to the signed-in videos section. Do not let a shared cache store it.
+    // Customers have no tenant id. A reader in the videos section sees names on published
+    // videos only. Personal to that reader: do not let a shared cache store it.
     c.header('Cache-Control', 'private, no-store');
     const q = parseQuery(c, CustomersQuery);
     const cursor = q.cursor ? library.decodeCustomerCursor(q.cursor) : undefined;
     if (q.cursor && !cursor) {
       throw new AppError('validation', 'Invalid query', {
         issues: [{ path: 'cursor', message: 'Invalid cursor' }],
+      });
+    }
+    if (cursor && cursor.q !== (q.q ?? '')) {
+      throw new AppError('validation', 'Invalid query', {
+        issues: [{ path: 'cursor', message: 'Cursor does not match this search' }],
       });
     }
     const page = await library.customersWithCounts(db, {

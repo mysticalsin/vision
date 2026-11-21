@@ -147,10 +147,11 @@ export interface CustomerCount {
   videoCount: number;
 }
 
-/** The last row of the previous page. Order is the name, case-insensitive, then id. */
+/** The last row of the previous page. Order is the name, case-insensitive, then id. `q` is the search that minted it. */
 export interface CustomerCursor {
   name: string;
   id: string;
+  q: string;
 }
 
 export interface CustomerPageQuery {
@@ -247,7 +248,7 @@ const pageLimit = (limit: number | undefined) =>
 
 /** Opaque page mark. Null when `raw` is not one this module encoded. */
 export function encodeCustomerCursor(cursor: CustomerCursor): string {
-  const bytes = new TextEncoder().encode(JSON.stringify([cursor.name, cursor.id]));
+  const bytes = new TextEncoder().encode(JSON.stringify([cursor.name, cursor.id, cursor.q]));
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/g, '');
@@ -264,11 +265,14 @@ export function decodeCustomerCursor(raw: string): CustomerCursor | null {
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     const parsed = JSON.parse(new TextDecoder().decode(bytes)) as unknown;
-    if (!Array.isArray(parsed) || parsed.length !== 2) return null;
-    const [name, id] = parsed;
+    if (!Array.isArray(parsed) || (parsed.length !== 2 && parsed.length !== 3)) return null;
+    const [name, id, query] = parsed;
     if (typeof name !== 'string' || typeof id !== 'string') return null;
+    if (parsed.length === 3 && typeof query !== 'string') return null;
     if (name.length < 1 || name.length > 240 || !ULID.test(id)) return null;
-    return { name, id };
+    const q = typeof query === 'string' ? query : '';
+    if (q.length > 120) return null;
+    return { name, id, q };
   } catch {
     return null;
   }
@@ -324,7 +328,8 @@ export async function customersWithCounts(
       name: row.name,
       videoCount: Number(row.videoCount),
     })),
-    nextCursor: rows.length > limit && last ? { name: last.name, id: last.id } : null,
+    nextCursor:
+      rows.length > limit && last ? { name: last.name, id: last.id, q: needle ?? '' } : null,
     total: Number(counted[0]?.total ?? 0),
   };
 }
