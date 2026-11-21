@@ -1,6 +1,6 @@
 /**
  * The document shape a parser returns. The stored text for today's formats stays the
- * extractor string. `toMarkdown` is a separate renderer and escapes HTML.
+ * extractor string. `toMarkdown` is a separate renderer: it escapes HTML and markdown.
  */
 import type { SupportedMediaType } from './registry.js';
 
