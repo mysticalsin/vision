@@ -72,7 +72,7 @@ describe('knowledge port', () => {
     }
   });
 
-  it('keeps OCR facts and marks a low page even when the caller does not', () => {
+  it('keeps a user-supplied reading and does not flag it from the page score', () => {
     const source = uploadKnowledgeSource();
     const provenance = valid();
     provenance.locator = {
@@ -82,6 +82,7 @@ describe('knowledge port', () => {
       byteSize: 69,
       ocr: {
         derived: true,
+        source: 'user',
         confidence: 90,
         corrected: false,
         low: false,
@@ -94,12 +95,13 @@ describe('knowledge port', () => {
     if (accepted.provenance.locator.adapter !== 'upload') throw new Error('locator');
     expect(accepted.provenance.locator.ocr).toEqual({
       derived: true,
-      confidence: 90,
+      source: 'user',
+      confidence: 0.9,
       corrected: false,
-      low: true,
+      low: false,
       language: null,
       script: null,
-      pages: [{ page: 1, confidence: 40 }],
+      pages: [{ page: 1, confidence: 0.4 }],
     });
   });
 });

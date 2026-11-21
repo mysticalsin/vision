@@ -25,6 +25,12 @@ The insert is committed before either put. The `catch` deletes the row only when
 - Run that hit before the knowledge body-limit middleware and before `formData()`. The body-limit middleware is what buffers a chunked body, so it has to move to after the hit.
 - Store the original and the text, then insert the row. On a thrown failure at either put or at the insert, delete the prefix. Readers only see a row, so they never see an item whose objects were not stored. No new column and no migration.
 
+## VIS-04 and VIS-06
+
+VIS-04. Delete of an id the caller may not touch answered 403, and an unknown id answered 404. Both now answer 404 with the same body. The row and its objects stay. An id that is not a ULID is still the shorter "Not found" from `idParam`.
+
+VIS-06. OCR text and confidence are supplied by the browser. The server does not run recognition. Stored facts carry `source: 'user'`. Confidence is a fraction in [0, 1]: a number above 1 is the existing 0-100 score divided by 100, then clamped. That number does not set `low`. `low` stays the undetected-language mark. OCR text longer than `OCR_TEXT_MAX_CHARS` (100000 characters) is refused. The review screen still uses 80 out of 100 on its own.
+
 ## Known limits
 
 - A process kill after both puts and before the insert can leave objects with no row. Readers do not list them. The daily retention job does not delete knowledge objects. A pending row that retention purges would close that window and needs a status column plus a migration. This change does not add one.

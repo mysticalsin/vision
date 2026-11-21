@@ -367,10 +367,10 @@ export function adminKnowledgeRoutes(deps: AppDeps): Hono<AppEnv> {
     const at = deps.clock.now();
     const user = currentUser(c);
     const existing = await knowledge.findKnowledgeById(deps.db, UPLOAD_TENANT_ID, id, null);
-    if (!existing) throw new AppError('not_found', 'Knowledge item not found');
     const scope = await knowledgeViewer(deps, user);
-    if (!scope.admin && existing.ownerUserId !== user.id) {
-      throw new AppError('forbidden', 'Admin access required');
+    // Same body as an unknown id. A 403 would show that this id is a real row.
+    if (!existing || (!scope.admin && existing.ownerUserId !== user.id)) {
+      throw new AppError('not_found', 'Knowledge item not found');
     }
     // Objects first. A failed delete leaves the row, so the same request can be retried.
     await deps.storage.deletePrefix(knowledgeItemPrefix(id));
