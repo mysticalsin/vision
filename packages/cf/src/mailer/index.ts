@@ -20,6 +20,36 @@ export interface MailerDeps {
   email?: { binding: EmailSendBinding; from: EmailAddress } | undefined;
 }
 
+/** Worker `env` pieces used to wire the Cloudflare mailer (`send_email` → `EMAIL`). */
+export interface MailerBindingEnv {
+  EMAIL?: EmailSendBinding;
+  EMAIL_FROM?: string;
+}
+
+const CLOUDFLARE_FROM_NAME = 'Mantu Vision';
+
+/** Fills `email` for `MAILER=cloudflare` from bindings; other kinds pass through. */
+export function mailerDepsForEnv(
+  kind: MailerKind,
+  base: Pick<MailerDeps, 'db' | 'clock'>,
+  bindings: MailerBindingEnv,
+): MailerDeps {
+  if (kind !== 'cloudflare') return base;
+  const missing: string[] = [];
+  if (!bindings.EMAIL) missing.push('EMAIL (send_email binding)');
+  if (!bindings.EMAIL_FROM) missing.push('EMAIL_FROM');
+  if (missing.length > 0) {
+    throw new Error(`Invalid configuration: MAILER=cloudflare needs ${missing.join(' and ')}`);
+  }
+  return {
+    ...base,
+    email: {
+      binding: bindings.EMAIL!,
+      from: { email: bindings.EMAIL_FROM!, name: CLOUDFLARE_FROM_NAME },
+    },
+  };
+}
+
 export function createMailer(kind: MailerKind, deps: MailerDeps): Mailer {
   switch (kind) {
     case 'dev-outbox':

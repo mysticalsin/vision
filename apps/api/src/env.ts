@@ -1,4 +1,4 @@
-import type { ProcessVideoParams, VisionMedia } from '@vision/cf';
+import type { EmailSendBinding, ProcessVideoParams, VisionMedia } from '@vision/cf';
 
 /** Cloudflare bindings, vars and secrets the Worker receives. Bindings that exist only in production are optional. */
 export interface Env {
@@ -12,6 +12,10 @@ export interface Env {
   AI?: Ai;
   /** The media container's Durable Object namespace; absent in the `dev` and `e2e` environments (MEDIA_PROVIDER=fake). */
   MEDIA?: DurableObjectNamespace<VisionMedia>;
+  /** Cloudflare Email Service `send_email` binding; required when `MAILER=cloudflare`. */
+  EMAIL?: EmailSendBinding;
+  /** Verified sender address for `MAILER=cloudflare`; paired with `EMAIL`. */
+  EMAIL_FROM?: string;
 
   ENVIRONMENT: string;
   APP_ORIGIN: string;
