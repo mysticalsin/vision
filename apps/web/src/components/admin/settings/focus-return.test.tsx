@@ -78,9 +78,23 @@ describe('add customer dialog focus', () => {
     const opener = await screen.findByRole('button', { name: 'Add customer' });
     await user.click(opener);
     const dialog = await screen.findByRole('dialog', { name: 'Add a customer' });
-    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
     await user.keyboard('{Escape}');
     await expectFocus(() => opener);
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('returns focus to the button that opened the dialog, not the last focused field', async () => {
+    const user = userEvent.setup();
+    installCustomers([]);
+    renderWithProviders(<CustomersTab />);
+    const search = await screen.findByLabelText('Search customers');
+    await user.click(search);
+    const opener = screen.getByRole('button', { name: 'Add customer' });
+    await user.click(opener);
+    await user.keyboard('{Escape}');
+    await expectFocus(() => opener);
+    expect(document.activeElement).not.toBe(search);
   });
 
   it('returns focus to Add customer on Cancel', async () => {
@@ -97,11 +111,16 @@ describe('add customer dialog focus', () => {
     const user = userEvent.setup();
     installCustomers([]);
     renderWithProviders(<CustomersTab />);
+    const behind = await screen.findByLabelText('Search customers');
     await user.click(await screen.findByRole('button', { name: 'Add customer' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add a customer' });
-    for (let step = 0; step < 12; step += 1) {
+  const focusable = dialog.querySelectorAll<HTMLElement>(
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+  ).length;
+    for (let step = 0; step < focusable + 4; step += 1) {
       await user.tab();
       expect(dialog.contains(document.activeElement)).toBe(true);
+      expect(document.activeElement).not.toBe(behind);
     }
   });
 });
@@ -148,5 +167,18 @@ describe('use case delete focus', () => {
     await screen.findByRole('dialog');
     await user.keyboard('{Escape}');
     await expectFocus(() => trigger);
+  });
+
+  it('skips a disabled neighbour after a confirmed remove', async () => {
+    const user = userEvent.setup();
+    render([NORTH, WEST, EAST]);
+    const west = await screen.findByRole('button', { name: `Remove ${WEST}` });
+    const east = await screen.findByRole('button', { name: `Remove ${EAST}` });
+    east.disabled = true;
+    await user.click(west);
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove use case' }),
+    );
+    await expectFocus(() => screen.getByRole('button', { name: `Remove ${NORTH}` }));
   });
 });
