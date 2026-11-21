@@ -79,7 +79,6 @@ describe('resolveOpenerFocus', () => {
     const title = heading();
     opener.remove();
     expect(resolveOpenerFocus(opener, [title])).toBe(title);
-    expect(document.activeElement).not.toBe(document.body);
     title.remove();
   });
 

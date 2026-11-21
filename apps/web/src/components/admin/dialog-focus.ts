@@ -22,6 +22,15 @@ function firstFocusable(candidates: readonly (HTMLElement | null)[]) {
   return candidates.find((el): el is HTMLElement => canTakeFocus(el)) ?? null;
 }
 
+/** The opener when it is still focusable, otherwise the first stable fallback (heading or container). */
+export function resolveOpenerFocus(
+  opener: HTMLElement | null,
+  fallback: readonly (HTMLElement | null)[],
+): HTMLElement | null {
+  if (canTakeFocus(opener)) return opener;
+  return firstFocusable(fallback);
+}
+
 function nearestFocusable(live: readonly HTMLElement[], start: number): HTMLElement | null {
   for (let i = Math.max(0, start); i < live.length; i += 1) {
     const candidate = live[i];
@@ -63,7 +72,7 @@ export function focusAfterRowRemove(
 }
 
 /** Remembers the opener when a dialog opens and restores it on close unless a successor was chosen. */
-export function useDialogOpener() {
+export function useDialogOpener(getFallback?: () => readonly (HTMLElement | null)[]) {
   const opener = useRef<HTMLElement | null>(null);
 
   const capture = (trigger?: HTMLElement | null) => {
@@ -75,9 +84,10 @@ export function useDialogOpener() {
     if (event.defaultPrevented) return;
     const target = opener.current;
     opener.current = null;
-    if (!canTakeFocus(target)) return;
+    const restore = resolveOpenerFocus(target, getFallback?.() ?? []);
+    if (!restore) return;
     event.preventDefault();
-    placeFocus(target);
+    placeFocus(restore);
   };
 
   return { capture, onCloseAutoFocus };

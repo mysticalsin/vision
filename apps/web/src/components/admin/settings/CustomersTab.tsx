@@ -1,5 +1,5 @@
 import { Building2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import { useDeferredValue, useState, type FormEvent } from 'react';
+import { useDeferredValue, useRef, useState, type FormEvent } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { useDialogOpener } from '@/components/admin/dialog-focus';
 import { AliasEditor } from '@/components/admin/settings/AliasEditor';
@@ -110,7 +110,8 @@ export function CustomersTab() {
   const [editing, setEditing] = useState<AdminCustomer | 'new' | null>(null);
   const [removing, setRemoving] = useState<AdminCustomer | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
-  const customerDialog = useDialogOpener();
+  const customersTitleRef = useRef<HTMLHeadingElement>(null);
+  const customerDialog = useDialogOpener(() => [customersTitleRef.current]);
 
   const all = customers.data ?? [];
   const matches = all.filter((c) => matchesCustomer(c, query));
@@ -119,7 +120,7 @@ export function CustomersTab() {
     <section aria-labelledby="customers-title" className="grid gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 id="customers-title" className="text-xl">
+          <h2 ref={customersTitleRef} id="customers-title" className="text-xl">
             Customers
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
