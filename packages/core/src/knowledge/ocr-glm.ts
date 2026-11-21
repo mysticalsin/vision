@@ -2,6 +2,7 @@
  * The in-browser reader as a parser, and the flag that keeps Tesseract in front
  * until a benchmark shows GLM ahead on both error rates.
  */
+import { toMarkdown } from './blocks.js';
 import { LOW_OCR_CONFIDENCE } from './ocr.js';
 import { guardOcrPages } from './ocr-guards.js';
 import {
@@ -108,7 +109,6 @@ export function toOcrDocument(input: {
   const warnings: { code: ParseWarningCode; page?: number }[] = [];
   const pages: ParsedPage[] = [];
   const blocks: ParsedDocument['blocks'] = [];
-  const texts: string[] = [];
   for (let index = 0; index < input.pages.length; index += 1) {
     const source = input.pages[index];
     const kept = guarded.pages[index];
@@ -134,9 +134,8 @@ export function toOcrDocument(input: {
       text,
       confidence,
     });
-    if (text !== '') texts.push(text);
   }
-  return {
+  const document = {
     schema: PARSED_SCHEMA_VERSION,
     parser: { id: input.id, version: input.version, engine: input.engine },
     mediaType: input.mediaType,
@@ -145,9 +144,9 @@ export function toOcrDocument(input: {
     pages,
     blocks,
     images: [],
-    markdown: texts.join('\n\n'),
     warnings,
   };
+  return { ...document, markdown: toMarkdown(document) };
 }
 
 function readerParser(
