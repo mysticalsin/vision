@@ -232,8 +232,8 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST "$ORIGIN/api/auth/signout"   # 
 curl -s -o /dev/null -w "%{http_code}\n" -X POST "$ORIGIN/api/auth/signout" \
   -H "Origin: $ORIGIN" -H "X-Vision-Request: 1"                       # expect 200
 
-# A dead share link looks like every other dead link
-curl -s "$ORIGIN/api/public/s/not-a-real-token"                       # expect {"state":"ended"}
+# Before a session, an unknown token answers the same as every other token
+curl -s "$ORIGIN/api/public/s/not-a-real-token"                       # expect {"state":"verify"}
 ```
 
 Then in the browser, signed in as admin:
