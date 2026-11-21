@@ -1,0 +1,514 @@
+import { env } from 'cloudflare:test';
+import { knowledgeOriginalKey, knowledgeTextKey } from '@vision/core';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createDb, privacy, type AuditEntry } from '../src/index.js';
+
+// Vite inlines the procedure. tsc has no loader for the query suffix.
+// @ts-expect-error raw markdown import
+import dsarDoc from '../../../docs/gdpr/dsar-procedure.md?raw';
+
+const db = createDb(env.DB);
+const NOW = 1_700_000_000_000;
+const EMAIL = 'ada.viewer@example.test';
+const LOOKALIKE = 'joada.viewer@example.test';
+const STAFF_ID = 'staff-erase-1';
+const OTHER_STAFF = 'staff-keep-1';
+
+const auditEntry = (): AuditEntry => ({
+  actorType: 'user',
+  actorId: 'user-staff',
+  action: 'privacy.erase',
+  targetType: 'privacy',
+  targetId: 'erase',
+  metadata: { emailSha256: 'synthetic-hash' },
+  at: NOW,
+});
+
+const run = (sql: string, ...binds: unknown[]) =>
+  env.DB.prepare(sql)
+    .bind(...binds)
+    .run();
+
+const all = async <T>(sql: string, ...binds: unknown[]) =>
+  (
+    await env.DB.prepare(sql)
+      .bind(...binds)
+      .all<T>()
+  ).results;
+
+const one = async <T>(sql: string, ...binds: unknown[]) =>
+  env.DB.prepare(sql)
+    .bind(...binds)
+    .first<T>();
+
+beforeEach(async () => {
+  await env.DB.exec('DROP TRIGGER IF EXISTS fail_privacy_audit');
+  await env.DB.exec('DROP TRIGGER IF EXISTS fail_privacy_viewer');
+  await env.DB.prepare(
+    'UPDATE videos SET current_version_id = NULL, published_version_id = NULL',
+  ).run();
+  await env.DB.batch(
+    [
+      'knowledge_chunks',
+      'item_versions',
+      'source_items',
+      'knowledge_sources',
+      'assumption_entries',
+      'calculator_opens',
+      'champion_briefs',
+      'buyer_content_clock',
+      'view_events',
+      'view_stats',
+      'viewer_sessions',
+      'viewer_consents',
+      'share_questions',
+      'notifications',
+      'audit_log',
+      'dev_outbox',
+      'otp_challenges',
+      'rate_limits',
+      'viewers',
+      'share_recipients',
+      'share_items',
+      'shares',
+      'video_analysis',
+      'video_versions',
+      'videos',
+      'access_scopes',
+      'scope_decisions',
+      'scope_reviews',
+      'sessions',
+      'users',
+    ].map((table) => env.DB.prepare(`DELETE FROM ${table}`)),
+  );
+});
+
+async function seedStaff(id: string, email: string) {
+  await run(
+    `INSERT INTO users (id, email, name, role, created_at) VALUES (?, ?, 'Synthetic Person', 'member', ?)`,
+    id,
+    email,
+    NOW,
+  );
+}
+
+async function seedShare(id: string, ownerId: string, title: string, message: string) {
+  await run(
+    `INSERT INTO shares (id, token_hash, created_by, title, message, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+    id,
+    `hash-${id}`,
+    ownerId,
+    title,
+    message,
+    NOW,
+  );
+}
+
+async function seedViewer(id: string, shareId: string, email: string) {
+  await run(
+    `INSERT INTO viewers (id, share_id, email, domain, origin, first_verified_at, last_seen_at)
+     VALUES (?, ?, ?, 'example.test', 'invited', ?, ?)`,
+    id,
+    shareId,
+    email,
+    NOW,
+    NOW,
+  );
+}
+
+/** A viewer, a notification, an audit mention and an outbox row, all naming EMAIL. */
+async function seedQuoted() {
+  await seedStaff('user-staff', 'staff@example.test');
+  await seedShare('S1', 'user-staff', 'Screening', 'A note');
+  await seedViewer('VW1', 'S1', EMAIL);
+  await run(
+    `INSERT INTO notifications (id, user_id, kind, payload, created_at) VALUES ('N1', 'user-staff', 'share_forwarded', ?, ?)`,
+    JSON.stringify({ email: EMAIL }),
+    NOW,
+  );
+  await run(
+    `INSERT INTO audit_log (id, actor_type, action, metadata, created_at) VALUES ('A1', 'user', 'share.create', ?, ?)`,
+    JSON.stringify({ note: `to ${EMAIL}` }),
+    NOW,
+  );
+  await run(
+    `INSERT INTO dev_outbox (id, to_email, subject, html, text, created_at) VALUES ('M1', ?, 'Hello', '<p>x</p>', ?, ?)`,
+    EMAIL,
+    `Hello ${EMAIL}`,
+    NOW,
+  );
+}
+
+describe('erase commits the privacy.erase audit before any other write', () => {
+  it('writes nothing when that audit row cannot be stored', async () => {
+    await seedQuoted();
+    await env.DB.exec(
+      `CREATE TRIGGER fail_privacy_audit BEFORE INSERT ON audit_log WHEN NEW.action = 'privacy.erase' BEGIN SELECT RAISE(ABORT, 'audit down'); END`,
+    );
+    await expect(privacy.erase(db, EMAIL, auditEntry())).rejects.toThrow(/audit down/);
+
+    expect(await one<{ email: string }>('SELECT email FROM viewers WHERE id = ?', 'VW1')).toEqual({
+      email: EMAIL,
+    });
+    expect(
+      await one<{ payload: string }>('SELECT payload FROM notifications WHERE id = ?', 'N1'),
+    ).toEqual({
+      payload: JSON.stringify({ email: EMAIL }),
+    });
+    expect(
+      await one<{ metadata: string }>('SELECT metadata FROM audit_log WHERE id = ?', 'A1'),
+    ).toEqual({
+      metadata: JSON.stringify({ note: `to ${EMAIL}` }),
+    });
+    expect(await one<{ id: string }>('SELECT id FROM dev_outbox WHERE id = ?', 'M1')).toEqual({
+      id: 'M1',
+    });
+    expect(
+      await all<{ id: string }>(`SELECT id FROM audit_log WHERE action = 'privacy.erase'`),
+    ).toEqual([]);
+  });
+
+  it('keeps the privacy.erase audit when anonymising the viewer then fails', async () => {
+    await seedQuoted();
+    await env.DB.exec(
+      `CREATE TRIGGER fail_privacy_viewer BEFORE UPDATE ON viewers BEGIN SELECT RAISE(ABORT, 'viewer down'); END`,
+    );
+    await expect(privacy.erase(db, EMAIL, auditEntry())).rejects.toThrow(/viewer down/);
+
+    expect(await one<{ email: string }>('SELECT email FROM viewers WHERE id = ?', 'VW1')).toEqual({
+      email: EMAIL,
+    });
+    const rows = await all<{ metadata: string }>(
+      `SELECT metadata FROM audit_log WHERE action = 'privacy.erase'`,
+    );
+    expect(rows).toHaveLength(1);
+    expect(JSON.parse(rows[0]!.metadata)).toEqual({ emailSha256: 'synthetic-hash' });
+    expect(rows[0]!.metadata).not.toContain(EMAIL);
+  });
+});
+
+describe('export includes the buyer rows erase deletes', () => {
+  it('returns assumption entries, champion briefs and calculator opens for that viewer only', async () => {
+    await seedStaff('user-staff', 'staff@example.test');
+    await seedShare('S1', 'user-staff', 'Screening', 'A note');
+    await seedViewer('VW1', 'S1', EMAIL);
+    await seedViewer('VW2', 'S1', LOOKALIKE);
+    await run(
+      `INSERT INTO assumption_entries (id, share_id, viewer_id, assumption_id, value, unit, first_stored_at)
+       VALUES ('AE1', 'S1', 'VW1', 'days', 12, 'days', 50), ('AE2', 'S1', 'VW2', 'days', 3, 'days', 51)`,
+    );
+    await run(
+      `INSERT INTO champion_briefs (id, share_id, viewer_id, status, body, first_stored_at)
+       VALUES ('CB1', 'S1', 'VW1', 'draft', 'Synthetic brief for the buyer.', 60),
+              ('CB2', 'S1', 'VW2', 'draft', 'Someone else.', 61)`,
+    );
+    await run(
+      `INSERT INTO calculator_opens (share_id, viewer_id, first_stored_at) VALUES ('S1', 'VW1', 70), ('S1', 'VW2', 71)`,
+    );
+
+    const data = await privacy.exportFor(db, EMAIL);
+    expect(data.assumptionEntries).toEqual([
+      {
+        id: 'AE1',
+        shareId: 'S1',
+        viewerId: 'VW1',
+        assumptionId: 'days',
+        value: 12,
+        unit: 'days',
+        firstStoredAt: 50,
+      },
+    ]);
+    expect(data.championBriefs).toEqual([
+      {
+        id: 'CB1',
+        shareId: 'S1',
+        viewerId: 'VW1',
+        status: 'draft',
+        body: 'Synthetic brief for the buyer.',
+        firstStoredAt: 60,
+        releasedAt: null,
+      },
+    ]);
+    expect(data.calculatorOpens).toEqual([{ shareId: 'S1', viewerId: 'VW1', firstStoredAt: 70 }]);
+    expect(JSON.stringify(data)).not.toContain(LOOKALIKE);
+    expect(JSON.stringify(data)).not.toContain('Someone else.');
+
+    await privacy.erase(db, EMAIL, auditEntry());
+    expect(await all('SELECT id FROM assumption_entries')).toEqual([{ id: 'AE2' }]);
+    expect(await all('SELECT id FROM champion_briefs')).toEqual([{ id: 'CB2' }]);
+    expect(await all('SELECT viewer_id AS viewerId FROM calculator_opens')).toEqual([
+      { viewerId: 'VW2' },
+    ]);
+  });
+});
+
+const RIGHTS =
+  '{"status":"unreviewed","audience":null,"channels":[],"expiresAt":null,"reviewDueAt":null}';
+const SHA = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+async function seedKnowledge() {
+  await seedStaff('user-staff', 'staff@example.test');
+  await seedShare('S1', 'user-staff', `Notes for ${EMAIL}`, `Please welcome ${EMAIL}.`);
+  await seedShare('S2', 'user-staff', `Notes for ${LOOKALIKE}`, `See ${EMAIL}.au later`);
+  await seedViewer('VW1', 'S1', EMAIL);
+  await run(
+    `INSERT INTO videos (id, title, status, created_at, updated_at) VALUES ('V1', 'Demo', 'published', ?, ?)`,
+    NOW,
+    NOW,
+  );
+  await run(
+    `INSERT INTO video_versions (id, video_id, number, status, created_at) VALUES ('VER1', 'V1', 1, 'ready', ?)`,
+    NOW,
+  );
+  await run(
+    `INSERT INTO video_analysis (version_id, transcript, created_at) VALUES ('VER1', ?, ?)`,
+    JSON.stringify([{ startMs: 0, endMs: 1000, text: `Spoken ${EMAIL}` }]),
+    NOW,
+  );
+  await run(
+    `INSERT INTO view_stats (share_id, viewer_id, video_id, opens, plays, watched_ms, max_position_ms, completed, last_at)
+     VALUES ('S1', 'VW1', 'V1', 4, 2, 5000, 4000, 0, ?)`,
+    NOW,
+  );
+  await run(
+    `INSERT INTO knowledge_sources (id, tenant_id, adapter, name, created_at, created_by)
+     VALUES ('upload', 'local', 'upload', 'Upload', ?, 'user-staff')`,
+    NOW,
+  );
+  await run(
+    `INSERT INTO source_items (
+       id, tenant_id, source_id, adapter, kind, label, confidentiality, client, locator, title, author,
+       retrieved_at, retrieved_by, owner_user_id, content_sha256, rights, created_at, updated_at
+     ) VALUES (
+       'item-ada', 'local', 'upload', 'upload', 'proposal', 'sales_knowledge', 'internal', ?,
+       '{"adapter":"upload","filename":"note.txt","mediaType":"text/plain","byteSize":12}',
+       ?, ?, ?, 'user-staff', 'user-staff', ?, ?, ?, ?
+     )`,
+    `Ada (${EMAIL})`,
+    `Proposal for ${EMAIL}`,
+    EMAIL,
+    NOW,
+    SHA,
+    RIGHTS,
+    NOW,
+    NOW,
+  );
+  await run(
+    `INSERT INTO source_items (
+       id, tenant_id, source_id, adapter, kind, label, confidentiality, client, locator, title, author,
+       retrieved_at, retrieved_by, owner_user_id, content_sha256, rights, created_at, updated_at
+     ) VALUES (
+       'item-other', 'local', 'upload', 'upload', 'proposal', 'sales_knowledge', 'internal', 'Other',
+       '{"adapter":"upload","filename":"other.txt","mediaType":"text/plain","byteSize":12}',
+       'Untouched', ?, ?, 'user-staff', 'user-staff', ?, ?, ?, ?
+     )`,
+    LOOKALIKE,
+    NOW,
+    'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+    RIGHTS,
+    NOW,
+    NOW,
+  );
+  await run(
+    `INSERT INTO item_versions (id, tenant_id, item_id, content_sha256, byte_size, media_type, created_at, retrieved_at, retrieved_by)
+     VALUES ('ver-ada', 'local', 'item-ada', ?, 12, 'text/plain', ?, ?, 'user-staff'),
+            ('ver-other', 'local', 'item-other', ?, 12, 'text/plain', ?, ?, 'user-staff')`,
+    SHA,
+    NOW,
+    NOW,
+    'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+    NOW,
+    NOW,
+  );
+  await run(
+    `INSERT INTO knowledge_chunks (id, tenant_id, item_id, version_id, ordinal, heading, text, token_count)
+     VALUES ('chunk-ada', 'local', 'item-ada', 'ver-ada', 0, ?, ?, 8),
+            ('chunk-other', 'local', 'item-other', 'ver-other', 0, 'Other', ?, 8)`,
+    `From ${EMAIL}`,
+    `Email ${EMAIL} about the rollout.`,
+    `Email ${LOOKALIKE} about something else.`,
+  );
+}
+
+describe('viewer erase covers free text the address can sit in', () => {
+  it('redacts share title and message, chunk text and heading, and source author, client and title', async () => {
+    await seedKnowledge();
+    const exported = await privacy.exportFor(db, EMAIL);
+    expect(exported.shareTexts).toEqual([
+      { id: 'S1', title: `Notes for ${EMAIL}`, message: `Please welcome ${EMAIL}.` },
+    ]);
+    expect(exported.knowledgeChunks).toEqual([
+      {
+        id: 'chunk-ada',
+        itemId: 'item-ada',
+        heading: `From ${EMAIL}`,
+        text: `Email ${EMAIL} about the rollout.`,
+      },
+    ]);
+    expect(exported.sourceFields).toEqual([
+      {
+        id: 'item-ada',
+        author: EMAIL,
+        client: `Ada (${EMAIL})`,
+        title: `Proposal for ${EMAIL}`,
+      },
+    ]);
+    expect(exported.knowledgeObjects).toEqual([
+      {
+        itemId: 'item-ada',
+        keys: [knowledgeOriginalKey('item-ada'), knowledgeTextKey('item-ada')],
+      },
+    ]);
+
+    await privacy.erase(db, EMAIL, auditEntry());
+
+    expect(
+      await all<{ id: string; title: string; message: string }>(
+        'SELECT id, title, message FROM shares ORDER BY id',
+      ),
+    ).toEqual([
+      { id: 'S1', title: 'Notes for erased', message: 'Please welcome erased.' },
+      { id: 'S2', title: `Notes for ${LOOKALIKE}`, message: `See ${EMAIL}.au later` },
+    ]);
+    expect(
+      await all<{ id: string; heading: string; text: string }>(
+        'SELECT id, heading, text FROM knowledge_chunks ORDER BY id',
+      ),
+    ).toEqual([
+      { id: 'chunk-ada', heading: 'From erased', text: 'Email erased about the rollout.' },
+      {
+        id: 'chunk-other',
+        heading: 'Other',
+        text: `Email ${LOOKALIKE} about something else.`,
+      },
+    ]);
+    expect(
+      await all<{ id: string; author: string; client: string; title: string }>(
+        'SELECT id, author, client, title FROM source_items ORDER BY id',
+      ),
+    ).toEqual([
+      { id: 'item-ada', author: 'erased', client: 'Ada (erased)', title: 'Proposal for erased' },
+      { id: 'item-other', author: LOOKALIKE, client: 'Other', title: 'Untouched' },
+    ]);
+    const indexed = await one<{ n: number }>(
+      `SELECT count(*) AS n FROM knowledge_fts WHERE knowledge_fts MATCH ?`,
+      `"${EMAIL}"`,
+    );
+    expect(indexed?.n).toBe(0);
+
+    const stats = await one<{ opens: number; plays: number; watched_ms: number }>(
+      'SELECT opens, plays, watched_ms FROM view_stats WHERE viewer_id = ?',
+      'VW1',
+    );
+    expect(stats).toEqual({ opens: 4, plays: 2, watched_ms: 5000 });
+    expect(
+      await one<{ transcript: string }>(
+        'SELECT transcript FROM video_analysis WHERE version_id = ?',
+        'VER1',
+      ),
+    ).toEqual({
+      transcript: JSON.stringify([{ startMs: 0, endMs: 1000, text: `Spoken ${EMAIL}` }]),
+    });
+
+    await privacy.erase(db, EMAIL, auditEntry());
+    expect(await one<{ title: string }>('SELECT title FROM shares WHERE id = ?', 'S1')).toEqual({
+      title: 'Notes for erased',
+    });
+  });
+});
+
+describe('DSAR procedure', () => {
+  it('says R2 knowledge objects stay because erase has no bucket', () => {
+    expect(dsarDoc).toMatch(/knowledge\/local\/<itemId>\/original/);
+    expect(dsarDoc).toMatch(/knowledge\/local\/<itemId>\/text\.md/);
+    expect(dsarDoc).toMatch(/no bucket/);
+  });
+
+  it('drops access_scopes, scope_decisions and scope_reviews for the staff user and leaves the other person', async () => {
+    await seedStaff(STAFF_ID, 'lea.staff@example.test');
+    await seedStaff(OTHER_STAFF, 'kim.staff@example.test');
+    for (const id of [STAFF_ID, OTHER_STAFF]) {
+      await run(
+        `INSERT INTO sessions (id_hash, user_id, created_at, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?)`,
+        `sess-${id}`,
+        id,
+        NOW,
+        NOW,
+        NOW + 1000,
+      );
+      await run(
+        `INSERT INTO notifications (id, user_id, kind, payload, created_at) VALUES (?, ?, 'video_ready', '{}', ?)`,
+        `note-${id}`,
+        id,
+        NOW,
+      );
+      await run(
+        `INSERT INTO otp_challenges (id, purpose, email, code_hash, expires_at, created_at) VALUES (?, 'staff', ?, 'hash', ?, ?)`,
+        `otp-${id}`,
+        id === STAFF_ID ? 'lea.staff@example.test' : 'kim.staff@example.test',
+        NOW + 1000,
+        NOW,
+      );
+      await run(
+        `INSERT INTO access_scopes (user_id, regions, director, computed_at, expires_at) VALUES (?, '[]', 0, ?, ?)`,
+        id,
+        NOW,
+        NOW + 1000,
+      );
+      await run(
+        `INSERT INTO scope_decisions (id, user_id, inputs, mapping_version, result, reason, computed_at)
+         VALUES (?, ?, '{}', 1, '{}', 'missing:location', ?)`,
+        `decision-${id}`,
+        id,
+        NOW,
+      );
+      await run(
+        `INSERT INTO scope_reviews (id, user_id, reason, status, created_at) VALUES (?, ?, 'missing:location', 'open', ?)`,
+        `review-${id}`,
+        id,
+        NOW,
+      );
+    }
+    await run(
+      `UPDATE scope_reviews SET resolved_by = ?, status = 'resolved', resolved_at = ? WHERE id = ?`,
+      STAFF_ID,
+      NOW,
+      `review-${OTHER_STAFF}`,
+    );
+
+    const fence = [...dsarDoc.matchAll(/```sql\n([\s\S]*?)```/g)]
+      .map((match) => match[1] ?? '')
+      .find((sql) => sql.includes('UPDATE users'));
+    expect(fence).toBeTruthy();
+    const sql = fence!.replaceAll("'<user id>'", `'${STAFF_ID}'`);
+    for (const statement of sql
+      .split(';')
+      .map((part) => part.trim())
+      .filter((part) => part !== '')) {
+      await env.DB.prepare(statement).run();
+    }
+
+    expect(await all('SELECT user_id AS userId FROM access_scopes ORDER BY user_id')).toEqual([
+      { userId: OTHER_STAFF },
+    ]);
+    expect(await all('SELECT id FROM scope_decisions ORDER BY id')).toEqual([
+      { id: `decision-${OTHER_STAFF}` },
+    ]);
+    expect(await all('SELECT id FROM scope_reviews ORDER BY id')).toEqual([
+      { id: `review-${OTHER_STAFF}` },
+    ]);
+    expect(await all('SELECT id_hash AS idHash FROM sessions ORDER BY id_hash')).toEqual([
+      { idHash: `sess-${OTHER_STAFF}` },
+    ]);
+    expect(
+      await one<{ email: string; name: string | null }>(
+        'SELECT email, name FROM users WHERE id = ?',
+        STAFF_ID,
+      ),
+    ).toEqual({ email: `erased-${STAFF_ID}@erased.invalid`, name: null });
+    expect(
+      await one<{ email: string }>('SELECT email FROM users WHERE id = ?', OTHER_STAFF),
+    ).toEqual({ email: 'kim.staff@example.test' });
+    expect(await all('SELECT id FROM otp_challenges')).toEqual([{ id: `otp-${OTHER_STAFF}` }]);
+  });
+});
