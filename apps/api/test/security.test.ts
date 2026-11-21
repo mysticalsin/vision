@@ -544,4 +544,32 @@ describe('Cache-Control on the admin sign-in link page', () => {
     expect(res.headers.get('cache-control')).toBe('public, max-age=0');
     expect(res.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
   });
+
+  it('sends no-referrer and no-store for mixed case, a trailing slash, and an encoded segment', async () => {
+    const app = testApp({}, { assets });
+    const token = 'A'.repeat(43);
+    const paths = [
+      `/Sign-in/link/${token}`,
+      `/sign-in/Link/${token}`,
+      `/SIGN-IN/LINK/${token}/`,
+      `/sign-in/%6Cink/${token}`,
+      `/sign-in/link/${token}/`,
+    ];
+    for (const path of paths) {
+      const res = await app.request(`${ORIGIN}${path}`);
+      expect(res.status, path).toBe(200);
+      expect(res.headers.get('content-type'), path).toContain('text/html');
+      expect(res.headers.get('cache-control'), path).toBe('no-store');
+      expect(res.headers.get('referrer-policy'), path).toBe('no-referrer');
+    }
+  });
+
+  it('does not treat a lookalike spelling as the confirm page', async () => {
+    const app = testApp({}, { assets });
+    for (const path of ['/sign-in/linker', '/Sign-in/linker', '/sign-in/%6Cinker']) {
+      const res = await app.request(`${ORIGIN}${path}`);
+      expect(res.headers.get('cache-control'), path).toBe('public, max-age=0');
+      expect(res.headers.get('referrer-policy'), path).toBe('strict-origin-when-cross-origin');
+    }
+  });
 });

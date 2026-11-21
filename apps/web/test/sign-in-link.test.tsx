@@ -82,6 +82,19 @@ describe('admin sign-in link page', () => {
     expect(assign).toHaveBeenCalledWith('/sign-in?link=expired');
   });
 
+  it.each(['/Sign-in/link', '/sign-in/Link'])(
+    'does not confirm %s because only the canonical path is this page',
+    async (prefix) => {
+      stubLocation();
+      stubFetch();
+      renderRoutes(createRoutes, [`${prefix}/${TOKEN}`]);
+      expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Continue and sign in' }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
   it('does not redeem a malformed token', async () => {
     stubLocation();
     const fetchMock = stubFetch();
