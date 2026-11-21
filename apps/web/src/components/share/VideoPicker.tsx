@@ -5,7 +5,7 @@ import { SectionCapsule } from '@/components/library/SectionCapsule';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useSearch, useVideoList, type VideoCard } from '@/lib/library';
+import { customerLine, useSearch, useVideoList, type VideoCard } from '@/lib/library';
 import { MAX_REEL } from '@/lib/reel';
 
 /** Inline library search for the builder: the newest videos until you type, then search hits. */
@@ -80,7 +80,7 @@ export function VideoPicker({
                       <SectionCapsule section={video.section} />
                       {video.customers.length > 0 ? (
                         <span className="truncate text-xs text-muted-foreground">
-                          {video.customers.map((c) => c.name).join(', ')}
+                          {customerLine(video)}
                         </span>
                       ) : null}
                     </div>

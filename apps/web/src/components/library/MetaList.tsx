@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { formatDate, formatDuration } from '@/lib/format';
 import { languageName } from '@/lib/language';
-import type { VideoDetail } from '@/lib/library';
+import { customerLine, type VideoDetail } from '@/lib/library';
 import { SECTION_LABEL } from './SectionCapsule';
 
 /** The video's facts as a definition list. Rows without a value are left out. */
@@ -11,14 +11,21 @@ export function MetaList({ video }: { video: VideoDetail }) {
   if (video.customers.length > 0) {
     rows.push({
       label: video.customers.length === 1 ? 'Customer' : 'Customers',
-      value: video.customers.map((c, i) => (
-        <span key={c.id}>
-          {i > 0 ? ', ' : ''}
-          <Link to={`/customers/${c.id}`} className="font-medium hover:underline">
-            {c.name}
-          </Link>
-        </span>
-      )),
+      value: (
+        <>
+          {video.customers.map((c, i) => (
+            <span key={c.id}>
+              {i > 0 ? ', ' : ''}
+              <Link to={`/customers/${c.id}`} className="font-medium hover:underline">
+                {c.name}
+              </Link>
+            </span>
+          ))}
+          {(video.customerOverflow ?? 0) > 0 ? (
+            <span>{`, ${customerLine({ customers: [], customerOverflow: video.customerOverflow })}`}</span>
+          ) : null}
+        </>
+      ),
     });
   }
   if (video.section) rows.push({ label: 'Section', value: SECTION_LABEL[video.section] });

@@ -269,6 +269,7 @@ describe('GET /api/library', () => {
       offer: { id: offer, name: 'Audit' },
       language: 'en',
       customers: [{ id: acme, name: 'ACME Logistics' }],
+      customerOverflow: 0,
       ownerName: ctx.admin.user.email,
       publishedAt: START + 5000,
     });
@@ -507,8 +508,8 @@ describe('GET /api/library', () => {
       'Alpha',
       'Beta',
       'Delta',
-      '+2 more',
     ]);
+    expect(card('Long').customerOverflow).toBe(2);
     expect(
       card('Long')
         .customers.slice(0, 3)

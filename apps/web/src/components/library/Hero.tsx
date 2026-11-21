@@ -4,7 +4,7 @@ import { Capsule } from '@/components/ui/capsule';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatDate, formatDuration } from '@/lib/format';
-import { videoPath, useVideo, type VideoCard } from '@/lib/library';
+import { customerLine, videoPath, useVideo, type VideoCard } from '@/lib/library';
 import { Poster } from './Poster';
 import { SECTION_LABEL } from './SectionCapsule';
 
@@ -21,7 +21,7 @@ const excerpt = (text: string) => {
 export function Hero({ video }: { video: VideoCard }) {
   const detail = useVideo(video.id);
   const summary = detail.data?.summary;
-  const customers = video.customers.map((c) => c.name).join(', ');
+  const customers = customerLine(video);
   const facts = [
     video.section ? SECTION_LABEL[video.section] : null,
     video.serviceLine?.name ?? null,

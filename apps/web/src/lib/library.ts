@@ -15,6 +15,8 @@ export interface VideoCard {
   offer: { id: string; name: string } | null;
   language: string | null;
   customers: { id: string; name: string }[];
+  /** Names past the three on a card or the hero. Absent means none. */
+  customerOverflow?: number;
   ownerName: string | null;
   publishedAt: number | null;
 }
@@ -197,6 +199,17 @@ export const useSearch = (q: string) =>
     enabled: q.length > 0,
     placeholderData: keepPreviousData,
   });
+
+/** Names for a card or the hero. Extra names are plain text, never another customer. */
+export function customerLine(video: {
+  customers: readonly { name: string }[];
+  customerOverflow?: number;
+}): string {
+  const names = video.customers.map((customer) => customer.name).join(', ');
+  const extra = video.customerOverflow ?? 0;
+  if (extra <= 0) return names;
+  return names ? `${names}, +${extra} more` : `+${extra} more`;
+}
 
 export const videoPath = (id: string, atMs?: number | null) =>
   atMs ? `/videos/${id}?t=${Math.round(atMs)}` : `/videos/${id}`;

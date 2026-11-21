@@ -23,7 +23,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/cn';
 import { formatDuration } from '@/lib/format';
 import { ApiError } from '@/lib/api';
-import { useVideos, type VideoDetail } from '@/lib/library';
+import { customerLine, useVideos, type VideoDetail } from '@/lib/library';
 
 export interface VideoListProps {
   ids: readonly string[];
@@ -265,7 +265,7 @@ function Row({
               ) : (
                 [
                   video?.durationMs ? formatDuration(video.durationMs / 1000) : null,
-                  video?.customers.map((c) => c.name).join(', ') || null,
+                  video ? customerLine(video) || null : null,
                 ]
                   .filter(Boolean)
                   .join(' · ')

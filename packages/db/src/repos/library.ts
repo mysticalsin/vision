@@ -42,6 +42,8 @@ export interface VideoCard {
   offer: { id: string; name: string } | null;
   language: string | null;
   customers: { id: string; name: string }[];
+  /** Names past the three shown on a card or the hero. Never a fake customer row. */
+  customerOverflow: number;
   ownerName: string | null;
   publishedAt: number | null;
 }
@@ -109,7 +111,7 @@ export async function cardsFor(db: Db, rows: readonly Video[]): Promise<VideoCar
       serviceLine: term(video.serviceLineId),
       offer: term(video.offerId),
       language: video.language,
-      customers: shownCustomers(
+      ...shownCustomers(
         customerRows.filter((c) => c.videoId === video.id).map((c) => ({ id: c.id, name: c.name })),
       ),
       ownerName: owner ? (owner.name ?? owner.email) : null,
@@ -124,10 +126,15 @@ export async function cardsFor(db: Db, rows: readonly Video[]): Promise<VideoCar
  */
 export const CUSTOMER_NAMES_SHOWN = 3;
 
-function shownCustomers(rows: { id: string; name: string }[]): { id: string; name: string }[] {
-  if (rows.length <= CUSTOMER_NAMES_SHOWN) return rows;
-  const extra = rows.length - CUSTOMER_NAMES_SHOWN;
-  return [...rows.slice(0, CUSTOMER_NAMES_SHOWN), { id: 'more', name: `+${extra} more` }];
+function shownCustomers(rows: { id: string; name: string }[]): {
+  customers: { id: string; name: string }[];
+  customerOverflow: number;
+} {
+  if (rows.length <= CUSTOMER_NAMES_SHOWN) return { customers: rows, customerOverflow: 0 };
+  return {
+    customers: rows.slice(0, CUSTOMER_NAMES_SHOWN),
+    customerOverflow: rows.length - CUSTOMER_NAMES_SHOWN,
+  };
 }
 
 /** Default and hard maximum for one page of `customersWithCounts`. */
