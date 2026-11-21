@@ -32,6 +32,12 @@ export function verifyBytes(file, bytes) {
   return true;
 }
 
+export const WRANGLER_VERSION = '4.156.0';
+
+export function wranglerCommand() {
+  return ['npx', '--no-install', `wrangler@${WRANGLER_VERSION}`];
+}
+
 export function wranglerPutArgs({ bucket, key, file }) {
   return [
     'r2',
@@ -85,8 +91,9 @@ async function main() {
       const bytes = await download(file);
       const local = path.join(dir, file.sha256);
       await writeFile(local, bytes);
-      await run('npx', [
-        'wrangler',
+      const [command, ...prefix] = wranglerCommand();
+      await run(command, [
+        ...prefix,
         ...wranglerPutArgs({ bucket, key: objectKey(file), file: local }),
       ]);
     }

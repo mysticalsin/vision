@@ -298,7 +298,12 @@ export async function readBlobsWithEngine(
     },
     recogniseTesseract: async () => {
       const reviewed = await fallback(blobs, onProgress);
-      return reviewed.pages.map((page) => ({ text: reviewed.text, confidence: page.confidence }));
+      const pages =
+        reviewed.pages.length > 0 ? reviewed.pages : [{ confidence: reviewed.confidence }];
+      return pages.map((page, index) => ({
+        text: index === 0 ? reviewed.text : '',
+        confidence: page.confidence,
+      }));
     },
   });
   if (result.status === 'needs-allow') {
