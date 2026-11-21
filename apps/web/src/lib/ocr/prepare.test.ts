@@ -58,6 +58,23 @@ describe('prepareGray', () => {
     expect(Math.abs(out.skewDegrees - 5)).toBeLessThanOrEqual(1);
   });
 
+  it('keeps scaling 8 pt ink until it reaches 14 px, inside the pixel cap', () => {
+    const src = gray(24, 16, (x, y) => (x >= 4 && x < 8 && y >= 4 && y < 7 ? 0 : 255));
+    const out = prepareGray(src);
+    expect(out.image.width * out.image.height).toBeLessThanOrEqual(4_000_000);
+    let minY = out.image.height;
+    let maxY = 0;
+    for (let y = 0; y < out.image.height; y += 1) {
+      for (let x = 0; x < out.image.width; x += 1) {
+        if ((out.image.data[y * out.image.width + x] ?? 255) < 128) {
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    expect(maxY - minY + 1).toBeGreaterThanOrEqual(14);
+  });
+
   it('upsamples a short stroke twice and stops once the stroke is tall enough', () => {
     const src = gray(8, 8, (x, y) => (x >= 2 && x < 6 && y >= 2 && y < 6 ? 0 : 255));
     const out = prepareGray(src);

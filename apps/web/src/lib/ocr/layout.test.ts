@@ -183,6 +183,8 @@ describe('tables and page joins', () => {
   });
 
   it('retries a weak region once, with a different mode and a larger scale', () => {
+    expect(retryPlan({ confidence: Number.NaN, attempt: 0, psm: 3 })).toBeNull();
+    expect(retryPlan({ confidence: -1, attempt: 0, psm: 3 })).toBeNull();
     expect(retryPlan({ confidence: 90, attempt: 0, psm: 3 })).toBeNull();
     expect(retryPlan({ confidence: 40, attempt: 0, psm: 3 })).toEqual({ psm: 6, scale: 2 });
     expect(retryPlan({ confidence: 70, attempt: 0, psm: 6 })).toEqual({ psm: 7, scale: 1.5 });
