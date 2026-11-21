@@ -441,8 +441,9 @@ describe('domain lock', () => {
       recipients: [ADVISOR],
       domainLock: ['buyer.example'],
     });
+    // The public page does not say the link is limited. That would tell a live token from a dead one.
     const landing = await (await pub(ctx, 'GET', share.token, '')).json();
-    expect(landing).toMatchObject({ access: { limited: true } });
+    expect(landing).toEqual({ state: 'verify' });
 
     await verifyAs(ctx, share.token, COLLEAGUE);
     await verifyAs(ctx, share.token, ADVISOR);
