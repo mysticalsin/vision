@@ -62,7 +62,7 @@ What the erase does (`packages/db/src/repos/privacy.ts`):
 
 Things it does not do:
 
-- It deletes only the knowledge objects stored on the erase job (`knowledge/local/<itemId>/original` and `knowledge/local/<itemId>/text.md`). An uploaded item is tied to the address when its chunk or source fields quote the address, or when the owner or the uploader is that address. It does not delete video files, source media, or another person's knowledge objects.
+- It deletes only the knowledge objects stored on the erase job (`knowledge/local/<itemId>/original` and `knowledge/local/<itemId>/text.md`). An uploaded item is tied to the address when its chunk or source fields quote the address, or when the owner or the uploader is that address. A file a staff member uploaded is deleted when the text quotes the address. It does not delete video files or source media. It does not delete a knowledge object that does not quote the address and whose owner and uploader are not that address.
 - It does not erase what Cloudflare Access keeps about the address (sign-in logs, user record). See [Cloudflare Access logs](#cloudflare-access-logs) below and do that step as well.
 - It refuses an address that belongs to a staff account ("Staff accounts are managed in Users"). Use the staff procedure below.
 - It does not remove the person from a video's content (faces, voice, name in a video). That is a separate request about the video: ask the library admin to review it, and re-process or delete the video if justified.

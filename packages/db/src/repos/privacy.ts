@@ -728,9 +728,9 @@ function completionWrite(db: Db, id: string, entry: AuditEntry, hash: string) {
  *
  * When `objects` is passed, those stored keys are deleted before any redaction. Deleting a missing key
  * does nothing, so a retry after a partial delete finishes the same list. A throw from `delete` leaves
- * the job open and leaves the rows unredacted. Only the stored keys are deleted. Video files and another
- * person's objects are not in that list. A job that has keys and no `objects` throws before redaction,
- * so those keys are not thrown away.
+ * the job open and leaves the rows unredacted. Only the stored keys are deleted. Video files and source
+ * media are not in that list. A file a staff member uploaded is deleted when the text quotes the address.
+ * A job that has keys and no `objects` throws before redaction, so those keys are not thrown away.
  *
  * `attempts` on the job goes up by one on every run of an open job, including a run that throws. That
  * counter is not an audit row. The `privacy.erase` audit row is written once, in the same batch that marks
