@@ -587,7 +587,8 @@ export const notifications = sqliteTable(
  * plain SHA-256 of the address and not an HMAC under the raw pepper.
  * `r2_keys` is the object list captured then, so a retry does not have to rediscover it after redaction.
  * `attempts` counts runs; the completion audit is a separate row, written once. A finished row is deleted
- * after 24 hours. An open row stays until the erase completes.
+ * at 24 hours (`completed_at <= now - 24h`). An open row, or a finished row with no completed time, is
+ * deleted at 7 days.
  */
 export const privacyEraseJobs = sqliteTable(
   'privacy_erase_jobs',

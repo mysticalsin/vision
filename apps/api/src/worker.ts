@@ -153,8 +153,12 @@ export default {
     const mode = retentionPurgeMode(env.RETENTION_PURGE);
     const run = (async () => {
       // Finished erase jobs are a list of who was erased. Drop them after their window even when the
-      // retention kill switch is on. Open jobs stay, because a retry still needs the stored keys.
-      await privacy.purgeFinishedEraseJobs(db, clock.now());
+      // retention kill switch is on. A purge failure must not skip retention.
+      try {
+        await privacy.purgeFinishedEraseJobs(db, clock.now());
+      } catch (err) {
+        console.error('privacy.purge_failed', err instanceof Error ? err.name : 'Error');
+      }
       if (mode === 'off') {
         console.log(
           'retention.skipped',

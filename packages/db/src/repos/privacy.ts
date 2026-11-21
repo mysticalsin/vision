@@ -45,9 +45,15 @@ export const PRIVACY_EXCERPT_RADIUS = 32;
 
 /**
  * How long a finished erase job is kept so a repeat of the same address still finds it.
- * Open jobs are not purged: a retry needs the stored keys.
+ * A job whose completed time is exactly this old is deleted (`<=`).
  */
 export const PRIVACY_ERASE_JOB_KEEP_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * How long an open job, or a finished job with no completed time, is kept.
+ * After this the stored R2 keys are gone and a retry cannot replay them.
+ */
+export const PRIVACY_ERASE_OPEN_JOB_MAX_MS = 7 * PRIVACY_ERASE_JOB_KEEP_MS;
 
 /**
  * Public HKDF salt for the erase subkey. It is not secret. The pepper is the IKM.
@@ -100,17 +106,32 @@ export async function eraseJobKey(
   return bytesToHex(new Uint8Array(mac));
 }
 
-/** Deletes finished jobs older than {@link PRIVACY_ERASE_JOB_KEEP_MS}. Open jobs stay. */
+/**
+ * Deletes finished jobs at or older than {@link PRIVACY_ERASE_JOB_KEEP_MS}, and open or
+ * unfinished jobs at or older than {@link PRIVACY_ERASE_OPEN_JOB_MAX_MS}. One tenant per
+ * statement: a failure for one tenant does not roll back or skip the others.
+ */
 export async function purgeFinishedEraseJobs(db: Db, now: number): Promise<void> {
-  const cutoff = now - PRIVACY_ERASE_JOB_KEEP_MS;
-  await db
-    .delete(privacyEraseJobs)
-    .where(
-      and(
-        eq(privacyEraseJobs.status, 'complete'),
-        sql`${privacyEraseJobs.completedAt} < ${cutoff}`,
-      ),
-    );
+  const finishedCutoff = now - PRIVACY_ERASE_JOB_KEEP_MS;
+  const openCutoff = now - PRIVACY_ERASE_OPEN_JOB_MAX_MS;
+  const tenants = await db.all<{ tenantId: string }>(
+    sql`SELECT DISTINCT tenant_id AS tenantId FROM privacy_erase_jobs ORDER BY tenant_id`,
+  );
+  for (const { tenantId } of tenants) {
+    try {
+      await db.delete(privacyEraseJobs).where(
+        and(
+          eq(privacyEraseJobs.tenantId, tenantId),
+          sql`(
+            (${privacyEraseJobs.status} = 'complete' AND ${privacyEraseJobs.completedAt} IS NOT NULL AND ${privacyEraseJobs.completedAt} <= ${finishedCutoff})
+            OR ((${privacyEraseJobs.status} = 'open' OR ${privacyEraseJobs.completedAt} IS NULL) AND ${privacyEraseJobs.startedAt} <= ${openCutoff})
+          )`,
+        ),
+      );
+    } catch {
+      // Keep going. The next tenant is a separate statement.
+    }
+  }
 }
 
 /** The object store the erase deletes from. `delete` of a missing key must do nothing. */
@@ -819,8 +840,11 @@ function completionWrite(db: Db, id: string, entry: AuditEntry, rowid: number) {
  * have been redacted.
  *
  * A finished row is kept for {@link PRIVACY_ERASE_JOB_KEEP_MS} (24 hours) so a repeat still finds it.
- * Older finished rows are deleted at the start of an erase, and by the daily scheduled job. An open row
- * stays until it completes. The completion audit is a separate row and is not deleted here.
+ * A row whose completed time is exactly that old is deleted. Older finished rows are deleted at the start
+ * of an erase, and by the daily scheduled job. An open erase job is kept for 7 days
+ * ({@link PRIVACY_ERASE_OPEN_JOB_MAX_MS}). After that the row is deleted, and so is a finished row whose
+ * completed time is missing. The stored R2 keys go with it. The completion audit is a separate row and is
+ * not deleted here. A delete that fails for one tenant does not stop the purge of the others.
  *
  * When `objects` is passed, those stored keys are deleted before any redaction. Deleting a missing key
  * does nothing, so a retry after a partial delete finishes the same list. A throw from `delete` leaves
