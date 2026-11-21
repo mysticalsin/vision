@@ -56,4 +56,27 @@ describe('buyerShareStillOpen', () => {
     );
     expect(buyerShareStillOpen({ ...facts('external'), channels: [] }, NOW)).toBe(true);
   });
+
+  it('hides a missing row, an unreviewed story, and a null audience when the gate is enforce', () => {
+    expect(buyerShareStillOpen(null, 'enforce', NOW)).toBe(false);
+    expect(
+      buyerShareStillOpen({ ...facts('external'), status: 'unreviewed' }, 'enforce', NOW),
+    ).toBe(false);
+    expect(buyerShareStillOpen({ ...facts(null), status: 'unreviewed' }, 'enforce', NOW)).toBe(
+      false,
+    );
+  });
+
+  it('keeps a missing row, an unreviewed story, and a null audience when the gate is off', () => {
+    expect(buyerShareStillOpen(null, 'off', NOW)).toBe(true);
+    expect(buyerShareStillOpen({ ...facts('external'), status: 'unreviewed' }, 'off', NOW)).toBe(
+      true,
+    );
+    expect(buyerShareStillOpen({ ...facts(null), status: 'unreviewed' }, 'off', NOW)).toBe(true);
+  });
+
+  it('keeps a cleared story with a null audience under either gate', () => {
+    expect(buyerShareStillOpen({ ...facts(null), status: 'cleared' }, 'off', NOW)).toBe(true);
+    expect(buyerShareStillOpen({ ...facts(null), status: 'cleared' }, 'enforce', NOW)).toBe(true);
+  });
 });

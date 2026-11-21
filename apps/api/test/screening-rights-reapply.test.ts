@@ -395,4 +395,110 @@ describe('existing screenings re-check rights', () => {
     );
     expect(memberGrant.status).toBe(200);
   });
+
+  const closedWhenEnforced = [
+    ['missing rights row', null],
+    ['unreviewed', { status: 'unreviewed' as const }],
+    ['null audience', { status: 'unreviewed' as const, audience: null, channels: [] as const }],
+  ] as const;
+
+  it.each(closedWhenEnforced)(
+    'hides a %s on an existing link when the gate is enforce, and shows it when the gate is off',
+    async (_label, over) => {
+      const ctx = await setup();
+      try {
+        expect(
+          (
+            await call(ctx.app, 'PUT', '/api/admin/settings/rooms', {
+              cookie: ctx.admin.cookie,
+              json: { rightsGate: 'off' },
+            })
+          ).status,
+        ).toBe(200);
+        const subject = await seedVideo(ctx, BLOCKED, POSTER);
+        const kept = await seedVideo(ctx, KEPT, 'POSTER-SYNTHETIC-KEPT');
+        const absent = await seedVideo(ctx, 'Synthetic absent story', 'POSTER-SYNTHETIC-ABSENT');
+        expect((await putFacts(ctx, kept.videoId)).status).toBe(200);
+        const created = await createShare(ctx, [kept.videoId, subject.videoId]);
+        expect(created.res.status).toBe(201);
+        const { token } = created;
+        const cookie = await verifyBuyer(ctx, token);
+        if (over) expect((await putFacts(ctx, subject.videoId, over)).status).toBe(200);
+
+        const openLanding = (await (await pub(ctx, 'GET', token, '')).json()) as {
+          itemCount: number;
+        };
+        expect(openLanding.itemCount).toBe(2);
+        const openReel = (await (await pub(ctx, 'GET', token, '/reel', { cookie })).json()) as {
+          items: { videoId: string }[];
+        };
+        expect(openReel.items.map((item) => item.videoId)).toEqual([kept.videoId, subject.videoId]);
+        expect(
+          (
+            await pub(ctx, 'POST', token, `/videos/${subject.videoId}/playback-grant`, {
+              cookie,
+              json: {},
+            })
+          ).status,
+        ).toBe(200);
+
+        expect(
+          (
+            await call(ctx.app, 'PUT', '/api/admin/settings/rooms', {
+              cookie: ctx.admin.cookie,
+              json: { rightsGate: 'enforce' },
+            })
+          ).status,
+        ).toBe(200);
+        const closedLanding = (await (await pub(ctx, 'GET', token, '')).json()) as {
+          itemCount: number;
+        };
+        expect(closedLanding.itemCount).toBe(1);
+        const closedReel = await pub(ctx, 'GET', token, '/reel', { cookie });
+        const closedText = await closedReel.text();
+        const closedBody = JSON.parse(closedText) as { items: { videoId: string }[] };
+        expect(closedBody.items.map((item) => item.videoId)).toEqual([kept.videoId]);
+        expect(closedText).not.toContain(BLOCKED);
+        expect(closedText).not.toContain(subject.videoId);
+        const hiddenGrant = await pub(
+          ctx,
+          'POST',
+          token,
+          `/videos/${subject.videoId}/playback-grant`,
+          { cookie, json: {} },
+        );
+        const absentGrant = await pub(
+          ctx,
+          'POST',
+          token,
+          `/videos/${absent.videoId}/playback-grant`,
+          { cookie, json: {} },
+        );
+        expect(hiddenGrant.status).toBe(404);
+        expect(await snapshot(hiddenGrant)).toEqual(await snapshot(absentGrant));
+        expect(
+          (
+            await pub(ctx, 'POST', token, `/videos/${kept.videoId}/playback-grant`, {
+              cookie,
+              json: {},
+            })
+          ).status,
+        ).toBe(200);
+
+        expect(
+          (
+            await call(ctx.app, 'PUT', '/api/admin/settings/rooms', {
+              cookie: ctx.admin.cookie,
+              json: { rightsGate: 'off' },
+            })
+          ).status,
+        ).toBe(200);
+        const restored = (await (await pub(ctx, 'GET', token, '')).json()) as { itemCount: number };
+        expect(restored.itemCount).toBe(2);
+      } finally {
+        await env.DB.prepare(`DELETE FROM settings WHERE key = 'rightsGate'`).run();
+      }
+    },
+    30_000,
+  );
 });

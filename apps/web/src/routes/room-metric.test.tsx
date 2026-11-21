@@ -26,12 +26,13 @@ describe('problem room metric', () => {
 
   it('keeps 30 days and 90 days apart and shows the as-of time', () => {
     renderWithProviders(<RoomMetric metric={metric()} />);
-    expect(screen.getByText('no rooms in this window')).toBeInTheDocument();
+    expect(screen.getByText('no calculator opens in this window')).toBeInTheDocument();
     expect(screen.getByText('0')).toBeInTheDocument();
-    expect(screen.getByText(/of 4/)).toBeInTheDocument();
+    expect(screen.getByText(/of 4 calculator open/)).toBeInTheDocument();
+    expect(screen.getByText(/Rooms whose calculator never opened/)).toBeInTheDocument();
     expect(screen.getAllByText(/2026/).length).toBeGreaterThan(0);
     const analytics = readFileSync('src/routes/admin/analytics.tsx', 'utf8');
-    expect(analytics).not.toContain('no rooms in this window');
+    expect(analytics).not.toContain('no calculator opens in this window');
   });
 
   it('shows a local date range, the day count, and saves of rooms', () => {

@@ -414,6 +414,90 @@ describe('problem room', () => {
     expect(JSON.stringify(shown.briefs)).not.toContain('left behind after no');
   });
 
+  it('counts repeated calculator opens once for the same buyer', async () => {
+    const { staff, token, shareId } = await seedShare();
+    const buyer = await viewerCookie(shareId);
+    const other = await viewerCookie(shareId, 'other@example.test');
+    await call(app, 'POST', `/api/shares/${shareId}/problem-template`, {
+      cookie: staff.cookie,
+      json: templateBody,
+    });
+    const videoId = await seedVideo(1, 'cleared');
+    await place(shareId, videoId);
+    await call(app, 'POST', `/api/shares/${shareId}/problem-proof`, {
+      cookie: staff.cookie,
+      json: { videoId },
+    });
+    const allow = await call(app, 'POST', `/api/public/s/${token}/consent`, {
+      cookie: buyer.cookie,
+      json: { analytics: true, policyVersion: CONSENT_POLICY_VERSION },
+    });
+    expect(allow.status).toBe(200);
+    const otherAllow = await call(app, 'POST', `/api/public/s/${token}/consent`, {
+      cookie: other.cookie,
+      json: { analytics: true, policyVersion: CONSENT_POLICY_VERSION },
+    });
+    expect(otherAllow.status).toBe(200);
+    const spy = vi.spyOn(problemRoom, 'markOpen');
+    const first = await call(app, 'POST', `/api/public/s/${token}/room/open`, {
+      cookie: buyer.cookie,
+    });
+    const second = await call(app, 'POST', `/api/public/s/${token}/room/open`, {
+      cookie: buyer.cookie,
+    });
+    const third = await call(app, 'POST', `/api/public/s/${token}/room/open`, {
+      cookie: other.cookie,
+    });
+    expect(first.status).toBe(204);
+    expect(second.status).toBe(204);
+    expect(third.status).toBe(204);
+    expect(spy).toHaveBeenCalledTimes(2);
+    spy.mockRestore();
+    const rows = await env.DB.prepare(`SELECT COUNT(*) AS n FROM calculator_opens`).first<{
+      n: number;
+    }>();
+    expect(rows?.n).toBe(2);
+  });
+
+  it('rejects a cross-origin calculator open before it is recorded', async () => {
+    const { staff, token, shareId } = await seedShare();
+    const buyer = await viewerCookie(shareId);
+    await call(app, 'POST', `/api/shares/${shareId}/problem-template`, {
+      cookie: staff.cookie,
+      json: templateBody,
+    });
+    const videoId = await seedVideo(1, 'cleared');
+    await place(shareId, videoId);
+    await call(app, 'POST', `/api/shares/${shareId}/problem-proof`, {
+      cookie: staff.cookie,
+      json: { videoId },
+    });
+    await call(app, 'POST', `/api/public/s/${token}/consent`, {
+      cookie: buyer.cookie,
+      json: { analytics: true, policyVersion: CONSENT_POLICY_VERSION },
+    });
+    const crossed = await app.request(`${ORIGIN}/api/public/s/${token}/room/open`, {
+      method: 'POST',
+      headers: {
+        'X-Vision-Request': '1',
+        Origin: 'https://evil.example',
+        Cookie: buyer.cookie,
+      },
+    });
+    expect(crossed.status).toBe(403);
+    expect(await crossed.json()).toEqual({
+      error: { code: 'forbidden', message: 'Cross-site request rejected' },
+    });
+    const rows = await env.DB.prepare(`SELECT COUNT(*) AS n FROM calculator_opens`).first<{
+      n: number;
+    }>();
+    expect(rows?.n).toBe(0);
+    const same = await call(app, 'POST', `/api/public/s/${token}/room/open`, {
+      cookie: buyer.cookie,
+    });
+    expect(same.status).toBe(204);
+  });
+
   it('returns only the internal code when the room read fails', async () => {
     const { token, shareId } = await seedShare();
     const buyer = await viewerCookie(shareId);
@@ -482,9 +566,13 @@ describe('problem room', () => {
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ error: { code: 'internal' } });
     const logged = errors.join('\n');
-    expect(logged).toContain('CHECK constraint failed: champion_briefs');
+    expect(logged).toMatch(/room failed: query$/m);
+    expect(logged).not.toContain('champion_briefs');
+    expect(logged).not.toContain('CHECK');
+    expect(logged).not.toContain('constraint');
+    expect(logged).not.toContain('insert into');
     expect(logged).not.toContain('buyer@example.test');
-    expect(logged).not.toContain('Failed query:');
+    expect(logged).not.toContain('Failed query');
   });
 
   it('writes the open in the same batch as the assumption', async () => {
