@@ -109,29 +109,144 @@ export async function cardsFor(db: Db, rows: readonly Video[]): Promise<VideoCar
       serviceLine: term(video.serviceLineId),
       offer: term(video.offerId),
       language: video.language,
-      customers: customerRows
-        .filter((c) => c.videoId === video.id)
-        .map((c) => ({ id: c.id, name: c.name })),
+      customers: shownCustomers(
+        customerRows.filter((c) => c.videoId === video.id).map((c) => ({ id: c.id, name: c.name })),
+      ),
       ownerName: owner ? (owner.name ?? owner.email) : null,
       publishedAt: video.publishedAt,
     };
   });
 }
 
-/** Customers with at least one published video, A to Z, with how many. */
-export async function customersWithCounts(db: Db) {
-  const rows = await db
-    .select({
-      id: customers.id,
-      name: customers.name,
-      videoCount: sql<number>`count(*)`,
-    })
-    .from(customers)
-    .innerJoin(videoCustomers, eq(videoCustomers.customerId, customers.id))
-    .innerJoin(videos, and(eq(videos.id, videoCustomers.videoId), eq(videos.status, 'published')))
-    .groupBy(customers.id)
-    .orderBy(sql`${customers.name} COLLATE NOCASE`, asc(customers.id));
-  return rows.map((r) => ({ id: r.id, name: r.name, videoCount: Number(r.videoCount) }));
+/**
+ * Names painted on a card and the hero. Three is enough to name the video; the rest collapse to
+ * `+N more` so a long list cannot stretch the hero past the viewport.
+ */
+export const CUSTOMER_NAMES_SHOWN = 3;
+
+function shownCustomers(rows: { id: string; name: string }[]): { id: string; name: string }[] {
+  if (rows.length <= CUSTOMER_NAMES_SHOWN) return rows;
+  const extra = rows.length - CUSTOMER_NAMES_SHOWN;
+  return [...rows.slice(0, CUSTOMER_NAMES_SHOWN), { id: 'more', name: `+${extra} more` }];
+}
+
+/** Default and hard maximum for one page of `customersWithCounts`. */
+export const CUSTOMER_PAGE_DEFAULT = 50;
+export const CUSTOMER_PAGE_MAX = 100;
+
+export interface CustomerCount {
+  id: string;
+  name: string;
+  videoCount: number;
+}
+
+/** The last row of the previous page. Order is the name, case-insensitive, then id. */
+export interface CustomerCursor {
+  name: string;
+  id: string;
+}
+
+export interface CustomerPageQuery {
+  /** Clamped to {@link CUSTOMER_PAGE_MAX}. Omitted means {@link CUSTOMER_PAGE_DEFAULT}. */
+  limit?: number;
+  cursor?: CustomerCursor;
+  /** Case-insensitive substring of the name. `%` and `_` match themselves. */
+  q?: string;
+}
+
+export interface CustomerPage {
+  items: CustomerCount[];
+  nextCursor: CustomerCursor | null;
+  total: number;
+}
+
+const escapeLike = (value: string) => value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+
+const pageLimit = (limit: number | undefined) =>
+  Math.min(CUSTOMER_PAGE_MAX, Math.max(1, Math.floor(limit ?? CUSTOMER_PAGE_DEFAULT)));
+
+/** Opaque page mark. Null when `raw` is not one this module encoded. */
+export function encodeCustomerCursor(cursor: CustomerCursor): string {
+  const bytes = new TextEncoder().encode(JSON.stringify([cursor.name, cursor.id]));
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/g, '');
+}
+
+const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+
+export function decodeCustomerCursor(raw: string): CustomerCursor | null {
+  if (raw.length < 4 || raw.length > 512) return null;
+  try {
+    const base64 = raw.replaceAll('-', '+').replaceAll('_', '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+    if (!Array.isArray(parsed) || parsed.length !== 2) return null;
+    const [name, id] = parsed;
+    if (typeof name !== 'string' || typeof id !== 'string') return null;
+    if (name.length < 1 || name.length > 120 || !ULID.test(id)) return null;
+    return { name, id };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Customers with at least one published video, A to Z (case-insensitive, id breaks a tie), with how many.
+ * One page. `total` counts every match, including rows this page does not return.
+ */
+export async function customersWithCounts(
+  db: Db,
+  options: CustomerPageQuery = {},
+): Promise<CustomerPage> {
+  const limit = pageLimit(options.limit);
+  const needle = options.q?.trim();
+  const search = needle
+    ? sql`${customers.name} LIKE ${`%${escapeLike(needle)}%`} ESCAPE '\\'`
+    : undefined;
+  const cursor = options.cursor;
+  const after = cursor
+    ? sql`(${customers.name} COLLATE NOCASE > ${cursor.name} COLLATE NOCASE OR (${customers.name} COLLATE NOCASE = ${cursor.name} COLLATE NOCASE AND ${customers.id} > ${cursor.id}))`
+    : undefined;
+  const published = and(eq(videos.id, videoCustomers.videoId), eq(videos.status, 'published'));
+  const linked = eq(videoCustomers.customerId, customers.id);
+
+  const [rows, counted] = await Promise.all([
+    db
+      .select({
+        id: customers.id,
+        name: customers.name,
+        videoCount: sql<number>`count(*)`,
+      })
+      .from(customers)
+      .innerJoin(videoCustomers, linked)
+      .innerJoin(videos, published)
+      .where(and(sql`1 = 1`, search, after))
+      .groupBy(customers.id)
+      .orderBy(sql`${customers.name} COLLATE NOCASE`, asc(customers.id))
+      .limit(limit + 1),
+    db
+      .select({ total: sql<number>`count(distinct ${customers.id})` })
+      .from(customers)
+      .innerJoin(videoCustomers, linked)
+      .innerJoin(videos, published)
+      .where(search ?? sql`1 = 1`),
+  ]);
+
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
+  return {
+    items: page.map((row) => ({
+      id: row.id,
+      name: row.name,
+      videoCount: Number(row.videoCount),
+    })),
+    nextCursor: rows.length > limit && last ? { name: last.name, id: last.id } : null,
+    total: Number(counted[0]?.total ?? 0),
+  };
 }
 
 /**

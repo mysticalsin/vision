@@ -1,41 +1,97 @@
+import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { Building2, Search, TriangleAlert } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { CustomerTile } from '@/components/library/CustomerTile';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useCustomers } from '@/lib/library';
+import { api } from '@/lib/api';
+import { formatNumber } from '@/lib/format';
+import type { CustomerSummary } from '@/lib/library';
 
 const GRID = 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4';
 
-/** Every customer with a published video: a tile each, with how many videos. */
+/** One screen of tiles. The server rejects anything above its hard maximum. */
+const PAGE = 50;
+
+interface CustomerDirectoryPage {
+  items: CustomerSummary[];
+  nextCursor: string | null;
+  total: number;
+}
+
+function directoryPath(q: string, cursor: string | null) {
+  const search = new URLSearchParams({ limit: String(PAGE) });
+  if (q) search.set('q', q);
+  if (cursor) search.set('cursor', cursor);
+  return `/api/library/customers?${search.toString()}`;
+}
+
+function countLabel(loaded: number, total: number) {
+  if (loaded === total) return `${formatNumber(total)} ${total === 1 ? 'customer' : 'customers'}`;
+  return `${formatNumber(loaded)} of ${formatNumber(total)} customers`;
+}
+
+/** A page of customers, then the next page. `q` is applied on the server, across the whole directory. */
+function useCustomerDirectory(q: string) {
+  const query = useInfiniteQuery({
+    queryKey: ['library', 'customers', 'directory', q],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam, signal }) =>
+      api<CustomerDirectoryPage>(directoryPath(q, pageParam), { signal }),
+    getNextPageParam: (last) => last.nextCursor,
+    placeholderData: keepPreviousData,
+  });
+  const items = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const total = query.data?.pages[0]?.total ?? 0;
+  return { query, items, total };
+}
+
+/** Every customer with a published video: one page of tiles, then Load more. Search covers the whole directory. */
 export default function CustomersPage() {
-  const customers = useCustomers();
   const [find, setFind] = useState('');
+  const [q, setQ] = useState('');
+  const [many, setMany] = useState(false);
   const inputId = useId();
-  const needle = find.trim().toLowerCase();
-  const shown = (customers.data ?? []).filter((c) => c.name.toLowerCase().includes(needle));
-  const total = customers.data?.length ?? 0;
+  const listId = useId();
+  const countId = useId();
+  const { query, items, total } = useCustomerDirectory(q);
+  const typed = find.trim();
+  const settling = typed !== q;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQ(typed), 200);
+    return () => window.clearTimeout(timer);
+  }, [typed]);
+
+  if (!many && q === '' && total > 8) setMany(true);
+
+  const showSearch = many || typed !== '';
+  const showSkeleton = query.isPending && items.length === 0;
+  const showError = query.isError && items.length === 0 && !settling;
+  const showEmpty = !showSkeleton && !showError && !settling && typed === '' && total === 0;
+  const showMiss =
+    !showSkeleton && !showError && !settling && !query.isFetching && typed !== '' && total === 0;
 
   return (
     <>
       <PageHeader title="Customers" description="Videos grouped by the customer they feature." />
-      {customers.isPending ? (
+      {showSkeleton ? (
         <div role="status" className={GRID}>
           <span className="sr-only">Loading customers</span>
           {Array.from({ length: 8 }, (_, i) => (
             <Skeleton key={i} className="h-24 rounded-3xl" />
           ))}
         </div>
-      ) : customers.isError ? (
+      ) : showError ? (
         <EmptyState
           icon={TriangleAlert}
           title="Customers could not be loaded"
           description="Check your connection, then try again."
-          action={<Button onClick={() => void customers.refetch()}>Try again</Button>}
+          action={<Button onClick={() => void query.refetch()}>Try again</Button>}
         />
-      ) : total === 0 ? (
+      ) : showEmpty ? (
         <EmptyState
           icon={Building2}
           title="No customers yet"
@@ -43,7 +99,7 @@ export default function CustomersPage() {
         />
       ) : (
         <>
-          {total > 8 ? (
+          {showSearch ? (
             <div className="relative mb-6 max-w-md">
               <label htmlFor={inputId} className="sr-only">
                 Find a customer
@@ -59,22 +115,52 @@ export default function CustomersPage() {
                 onChange={(e) => setFind(e.target.value)}
                 placeholder="Find a customer"
                 autoComplete="off"
+                aria-controls={listId}
                 className="h-11 w-full rounded-full border border-input bg-card pr-4 pl-11 text-sm text-foreground placeholder:text-muted-foreground"
               />
             </div>
           ) : null}
-          {shown.length === 0 ? (
+          {showMiss ? (
             <p role="status" className="py-10 text-center text-muted-foreground">
-              No customer matches “{find.trim()}”.
+              No customer matches “{typed}”.
             </p>
           ) : (
-            <ul className={GRID}>
-              {shown.map((customer) => (
-                <li key={customer.id} className="min-w-0">
-                  <CustomerTile customer={customer} />
-                </li>
-              ))}
-            </ul>
+            <>
+              <p
+                id={countId}
+                role="status"
+                aria-label={countLabel(items.length, total)}
+                className="mb-4 text-sm font-medium text-muted-foreground tabular-nums"
+              >
+                {countLabel(items.length, total)}
+              </p>
+              <ul
+                id={listId}
+                aria-label="Customers"
+                aria-busy={query.isFetching || undefined}
+                className={GRID}
+              >
+                {items.map((customer) => (
+                  <li key={customer.id} className="min-w-0">
+                    <CustomerTile customer={customer} />
+                  </li>
+                ))}
+              </ul>
+              {query.hasNextPage ? (
+                <div className="mt-10 flex justify-center">
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    loading={query.isFetchingNextPage}
+                    aria-describedby={countId}
+                    aria-label="Load more customers"
+                    onClick={() => void query.fetchNextPage()}
+                  >
+                    Load more
+                  </Button>
+                </div>
+              ) : null}
+            </>
           )}
         </>
       )}

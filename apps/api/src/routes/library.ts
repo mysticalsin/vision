@@ -15,6 +15,7 @@ import {
 import { library, videos } from '@vision/db';
 import { Hono } from 'hono';
 import type { MiddlewareHandler } from 'hono';
+import { z } from 'zod';
 import type { AppDeps } from '../deps.js';
 import { currentUser, requireUser } from '../middleware/auth.js';
 import type { AppEnv } from '../types.js';
@@ -22,6 +23,26 @@ import { idParam, parseCursor, parseOptionalJson, parseQuery } from '../validate
 
 /** Candidates each side of the hybrid search contributes before fusion. */
 const CANDIDATES = 50;
+
+/**
+ * One page of the customer directory. `cursor` is the opaque mark from the previous page.
+ * `q` matches the whole directory, not only the page already loaded.
+ */
+const CustomersQuery = z.object({
+  q: z
+    .string()
+    .trim()
+    .max(120)
+    .optional()
+    .transform((value) => (value ? value : undefined)),
+  cursor: z.string().trim().min(1).max(512).optional(),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(library.CUSTOMER_PAGE_MAX)
+    .default(library.CUSTOMER_PAGE_DEFAULT),
+});
 
 /** Published library reads need the videos section. A bid-only person is refused before any row is read. */
 const requirePublished: MiddlewareHandler<AppEnv> = async (c, next) => {
@@ -72,7 +93,23 @@ export function libraryRoutes(deps: AppDeps): Hono<AppEnv> {
   });
 
   app.get('/api/library/customers', async (c) => {
-    return c.json({ items: await library.customersWithCounts(db) });
+    const q = parseQuery(c, CustomersQuery);
+    const cursor = q.cursor ? library.decodeCustomerCursor(q.cursor) : undefined;
+    if (q.cursor && !cursor) {
+      throw new AppError('validation', 'Invalid query', {
+        issues: [{ path: 'cursor', message: 'Invalid cursor' }],
+      });
+    }
+    const page = await library.customersWithCounts(db, {
+      limit: q.limit,
+      ...(q.q ? { q: q.q } : {}),
+      ...(cursor ? { cursor } : {}),
+    });
+    return c.json({
+      items: page.items,
+      nextCursor: page.nextCursor ? library.encodeCustomerCursor(page.nextCursor) : null,
+      total: page.total,
+    });
   });
 
   /** The choices the library filters offer (members cannot read the admin taxonomy lists). */

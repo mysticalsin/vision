@@ -555,8 +555,13 @@ describe('GET /api/library/customers', () => {
       cursor = body.nextCursor;
       if (!cursor) break;
     }
-    // Case-insensitive name, then id. `100% Done` sorts before the letters.
-    expect(seen).toEqual(['100% Done', 'acme', 'Acme', 'Beta']);
+    // Case-insensitive name, then id. `100% Done` sorts before the letters. The two Acmes
+    // share a timestamp, so the tie-break follows whichever id `newId` minted first.
+    const tie = [
+      { id: lower, name: 'acme' },
+      { id: upper, name: 'Acme' },
+    ].sort((a, b) => (a.id < b.id ? -1 : 1));
+    expect(seen).toEqual(['100% Done', tie[0]?.name, tie[1]?.name, 'Beta']);
     expect(cursor).toBeNull();
 
     const found = await json(await get(ctx, '/api/library/customers?q=beta&limit=1'));

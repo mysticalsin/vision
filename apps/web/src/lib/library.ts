@@ -118,11 +118,28 @@ export const useTaxonomy = (enabled = true) =>
     enabled,
   });
 
+/** The customer filter and the customer page need every name. Pages stay at the server's hard maximum. */
+const CUSTOMER_FETCH_LIMIT = 100;
+
 export const useCustomers = () =>
   useQuery({
     queryKey: ['library', 'customers'],
-    queryFn: ({ signal }) =>
-      api<{ items: CustomerSummary[] }>('/api/library/customers', { signal }).then((r) => r.items),
+    queryFn: async ({ signal }) => {
+      const items: CustomerSummary[] = [];
+      const seen = new Set<string>();
+      let cursor: string | undefined;
+      for (let page = 0; page < 200; page++) {
+        const res = await api<{ items: CustomerSummary[]; nextCursor: string | null }>(
+          `/api/library/customers${queryString({ limit: CUSTOMER_FETCH_LIMIT, cursor })}`,
+          { signal },
+        );
+        items.push(...res.items);
+        if (!res.nextCursor || seen.has(res.nextCursor)) break;
+        seen.add(res.nextCursor);
+        cursor = res.nextCursor;
+      }
+      return items;
+    },
   });
 
 /** Never retries a 4xx: an unknown or unpublished video is a plain "not found". */
