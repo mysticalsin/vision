@@ -333,7 +333,12 @@ async function sourceFields(db: Db, email: string): Promise<SourceFields[]> {
 
 type OwnedUpload = { id: string; adapter: string; tenantId: string };
 
-/** Uploaded items whose owner or uploader is this address, even when the extracted text does not quote it. */
+/**
+ * Uploaded items whose owner or uploader is this address, even when the extracted text does not quote it.
+ * Owner and uploader are staff user ids. The portal refuses a staff address before erase runs, so this
+ * match does not run for staff through the portal. It stays because the staff refusal is the admin route, not this function.
+ * A direct call still covers those objects.
+ */
 async function ownedUploads(db: Db, email: string): Promise<OwnedUpload[]> {
   return db.all<OwnedUpload>(sql`
     SELECT i.id AS id, i.adapter AS adapter, i.tenant_id AS tenantId
