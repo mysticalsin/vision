@@ -8,6 +8,8 @@ import { createDb, privacy, type AuditEntry } from '../src/index.js';
 import dsarDoc from '../../../docs/gdpr/dsar-procedure.md?raw';
 // @ts-expect-error raw source import
 import privacySrc from '../src/repos/privacy.ts?raw';
+// @ts-expect-error raw markdown import
+import deployDoc from '../../../docs/deploy-cloudflare.md?raw';
 
 const db = createDb(env.DB);
 const NOW = 1_700_000_000_000;
@@ -973,6 +975,22 @@ describe('erase job key is not a plain hash, and finished jobs age out', () => {
       'SELECT email_sha256 AS emailSha256, status, attempts FROM privacy_erase_jobs',
     );
     expect(rows).toEqual([{ emailSha256: keyed, status: 'complete', attempts: 2 }]);
+  });
+
+  it('derives the job key from an HKDF subkey and compares it in constant time', async () => {
+    await seedQuoted();
+    await privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER);
+    const stored = await one<{ emailSha256: string }>(
+      'SELECT email_sha256 AS emailSha256 FROM privacy_erase_jobs',
+    );
+    const plain = await sha256Hex(EMAIL);
+    const rawPepper = await hmacSha256Hex(ERASE_PEPPER, `privacy.erase:${EMAIL}`);
+    expect(stored?.emailSha256).not.toBe(plain);
+    expect(stored?.emailSha256).not.toBe(rawPepper);
+    expect(stored?.emailSha256).toBe(await privacy.eraseJobKey(ERASE_PEPPER, EMAIL));
+    expect(privacySrc).toContain('constantTimeEqual');
+    expect(privacySrc).not.toMatch(/eq\(privacyEraseJobs\.emailSha256/);
+    expect(deployDoc).toContain('lowercased and normalised before the HMAC');
   });
 
   it('drops finished erase jobs older than 24 hours and keeps newer and open ones', async () => {
