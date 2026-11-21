@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { APIRequestContext } from '@playwright/test';
 import { ADMIN_STATE, expect, readCode, test, uniqueEmail } from './fixtures';
+import { seedPublishedVideo } from './helpers/seed';
 
 test.use({ storageState: ADMIN_STATE });
 
@@ -19,11 +20,12 @@ async function adminApi(
   });
 }
 
-test('a videos-only member opening /screenings directly gets page not found and no shares request', async ({
+test('a videos-only member has no share entry points, and /bids keeps the nav', async ({
   browser,
   playwright,
   baseURL,
 }) => {
+  test.setTimeout(180_000);
   const email = uniqueEmail('videos');
   const context = await browser.newContext({
     storageState: { cookies: [], origins: [] },
@@ -59,10 +61,29 @@ test('a videos-only member opening /screenings directly gets page not found and 
     });
     expect(assigned.ok(), await assigned.text()).toBe(true);
 
+    const title = `Videos only ${tag}`;
+    const videoId = await seedPublishedVideo(api, { title, section: 'anonymised' });
+
     const page = await context.newPage();
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'My screenings' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /^Share\b/ })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Create screening' })).toHaveCount(0);
+
+    await page.goto(`/videos/${videoId}`);
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Share' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Add to reel' }).click();
+    await expect(page.getByText('1 video in reel')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Create screening' })).toHaveCount(0);
+
+    await page.goto('/bids');
+    const denied = page.getByRole('heading', { level: 1, name: 'Page not found' });
+    await expect(denied).toBeVisible();
+    await expect(denied).toBeFocused();
+    await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Library' })).toBeVisible();
 
     page.on('request', (request) => {
       const url = new URL(request.url());
@@ -71,7 +92,7 @@ test('a videos-only member opening /screenings directly gets page not found and 
       }
     });
     await page.goto('/screenings');
-    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
     await expect(
       page.getByText('This page does not exist, or you do not have access to it.'),
     ).toBeVisible();

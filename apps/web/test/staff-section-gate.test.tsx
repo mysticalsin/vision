@@ -1,5 +1,5 @@
 import { SECTIONS, SEEDED_ROLES } from '@vision/core';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import {
   ADMIN_NAV,
@@ -56,7 +56,9 @@ function open(sections: readonly string[], path: string) {
 
 async function expectNotFound(sections: readonly string[], path: string) {
   const { fetchMock, view } = open(sections, path);
-  expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+  expect(
+    await screen.findByRole('heading', { level: 1, name: 'Page not found' }),
+  ).toBeInTheDocument();
   expect(screen.getByText(EMBEDDED_NOT_FOUND)).toBeInTheDocument();
   expect(pageCalls(fetchMock)).toEqual([]);
   view.unmount();
@@ -145,6 +147,18 @@ describe('staff route gates', () => {
     for (const path of ['/admin', '/admin/users', '/knowledge', '/bids']) {
       await expectNotFound(manager?.sections ?? [], path);
     }
+  });
+
+  it('keeps the nav and moves focus to the not-found heading when /bids is denied', async () => {
+    const manager = SEEDED_ROLES.find((role) => role.name === 'Manager');
+    const { view } = open(manager?.sections ?? [], '/');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Library' })).toBeInTheDocument();
+    await view.router.navigate('/bids');
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Page not found' });
+    expect(screen.getByRole('navigation', { name: 'Primary' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Library' })).toBeInTheDocument();
+    await waitFor(() => expect(heading).toHaveFocus());
+    view.unmount();
   });
 
   it('leaves the library home open so someone without videos reaches their first section', async () => {

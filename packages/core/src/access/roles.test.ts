@@ -3,7 +3,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ACTIONS, ACTION_SECTION, can, type Action } from '../authz.js';
-import { SEEDED_ROLES, SECTIONS, sectionLabel } from './roles.js';
+import { hasSection, SEEDED_ROLES, SECTIONS, sectionLabel } from './roles.js';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
 
@@ -134,5 +134,17 @@ describe('seeded roles', () => {
     }
     expect(sectionLabel('bid')).toBe('Bid Pipeline');
     expect(sectionLabel('knowledge')).toBe('Knowledge');
+  });
+});
+
+describe('hasSection', () => {
+  it('denies a name that is not a section even when the list contains it', () => {
+    // `includes` would allow this. hasSection does not: there is no alias and no wildcard.
+    expect(['not-a-section'].includes('not-a-section')).toBe(true);
+    expect(hasSection(['not-a-section'], 'not-a-section')).toBe(false);
+    expect(hasSection(['videos*'], 'videos')).toBe(false);
+    expect(hasSection(['videos'], 'videos')).toBe(true);
+    expect(hasSection(null, 'videos')).toBe(false);
+    expect(hasSection(undefined, 'videos')).toBe(false);
   });
 });
