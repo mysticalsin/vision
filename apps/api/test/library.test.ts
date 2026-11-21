@@ -553,6 +553,16 @@ describe('GET /api/library/customers', () => {
     ]);
   });
 
+  it('marks the customer directory private and uncached', async () => {
+    const ctx = await setup();
+    const ok = await get(ctx, '/api/library/customers');
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('cache-control')).toBe('private, no-store');
+    const bad = await get(ctx, '/api/library/customers?limit=101');
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get('cache-control')).toBe('private, no-store');
+  });
+
   it('pages names of 120 and 121 characters', async () => {
     const ctx = await setup();
     const names = ['A'.repeat(120), 'B'.repeat(121), 'C'];
