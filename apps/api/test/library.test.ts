@@ -468,6 +468,22 @@ describe('GET /api/library', () => {
     expect(ids((await json(res)).items)).toContain(video.videoId);
   });
 
+  it('reports how many customer names did not fit, without a synthetic customer', async () => {
+    const ctx = await setup();
+    const names = ['Alpha', 'Beta', 'Delta', 'Epsilon', 'Gamma'];
+    const ids = new Map<string, string>();
+    for (const name of names) ids.set(name, await seedCustomer(name));
+    await seedVideo(ctx, {
+      title: 'Long',
+      customerIds: names.map((name) => ids.get(name) ?? ''),
+    });
+    const body = await json(await get(ctx, '/api/library'));
+    const card = body.items.find((item: { title: string }) => item.title === 'Long');
+    expect(card.customers.map((c: { name: string }) => c.name)).toEqual(['Alpha', 'Beta', 'Delta']);
+    expect(card.customers.map((c: { id: string }) => c.id)).not.toContain('more');
+    expect(card.customerOverflow).toBe(2);
+  });
+
   it('caps customer names on a card at three, then +N more', async () => {
     const ctx = await setup();
     const few = ['Ada', 'Bea', 'Cara'];
