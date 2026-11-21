@@ -18,13 +18,21 @@ export type BidDecision = 'ok' | 'not_found' | 'forbidden';
  * Without `bid`, the pipeline does not exist (404). With `bid` but not the
  * section the path needs, the call is refused (403).
  */
+function isFactsPath(path: string): boolean {
+  return path === '/api/bids/facts' || path.startsWith('/api/bids/facts/');
+}
+
 export function bidAccess(sections: readonly string[], path: string): BidDecision {
   if (path !== '/api/bids' && !path.startsWith('/api/bids/')) return 'ok';
   if (!hasSection(sections, 'bid')) return 'not_found';
-  const section = BID_PATH_SECTION[path];
-  if (!section) return 'not_found';
-  if (!hasSection(sections, section)) return 'forbidden';
-  return 'ok';
+  // Exact section paths stay exact, so /api/bids/pricing is not a fact id.
+  if (Object.prototype.hasOwnProperty.call(BID_PATH_SECTION, path)) {
+    const section = BID_PATH_SECTION[path] as string;
+    if (!hasSection(sections, section)) return 'forbidden';
+    return 'ok';
+  }
+  if (isFactsPath(path)) return 'ok';
+  return 'not_found';
 }
 
 export const BID_PATHS: readonly string[] = Object.keys(BID_PATH_SECTION);

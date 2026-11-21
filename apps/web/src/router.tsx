@@ -120,10 +120,36 @@ export const createRoutes = (client: QueryClient): RouteObject[] => [
           {
             path: 'bids',
             loader: () => assertSection(client, 'bid'),
-            lazy: async () => {
-              await assertSection(client, 'bid');
-              return { Component: (await import('@/routes/bids')).default };
-            },
+            children: [
+              {
+                index: true,
+                lazy: async () => {
+                  await assertSection(client, 'bid');
+                  return { Component: (await import('@/routes/bids')).default };
+                },
+              },
+              {
+                path: 'facts',
+                lazy: async () => {
+                  await assertSection(client, 'bid');
+                  return { Component: (await import('@/routes/facts')).default };
+                },
+              },
+              {
+                path: 'facts/new',
+                lazy: async () => {
+                  await assertSection(client, 'bid');
+                  return { Component: (await import('@/routes/fact-new')).default };
+                },
+              },
+              {
+                path: 'facts/:id',
+                lazy: async () => {
+                  await assertSection(client, 'bid');
+                  return { Component: (await import('@/routes/fact')).default };
+                },
+              },
+            ],
           },
           {
             path: 'knowledge',

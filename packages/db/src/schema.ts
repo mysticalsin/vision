@@ -17,12 +17,15 @@ import {
   type Confidentiality,
   type ConnectionStatus,
   type DataSource,
+  type FactCompany,
+  type FactKind,
   type KnowledgeAdapter,
   type KnowledgeKind,
   type KnowledgeLocator,
   type RightsChannel,
   type RightsFacts,
   type Role,
+  type Section,
   type ServerType,
   type StoredUse,
 } from '@vision/core';
@@ -1094,4 +1097,64 @@ export const knowledgeChunks = sqliteTable(
     index('idx_knowledge_chunks_item').on(t.itemId),
     index('idx_knowledge_chunks_tenant').on(t.tenantId),
   ],
+);
+
+// ---------------------------------------------------------------- company facts
+// Migration 0015. 0012, 0013 and 0014 are reserved and are not tables here.
+
+export const companyFacts = sqliteTable(
+  'company_facts',
+  {
+    id: id(),
+    tenantId: text('tenant_id').notNull(),
+    company: text('company').$type<FactCompany>().notNull(),
+    kind: text('kind').$type<FactKind>().notNull(),
+    subject: text('subject').notNull(),
+    value: text('value').notNull(),
+    source: text('source').notNull(),
+    ownerSection: text('owner_section').$type<Section>().notNull(),
+    verifiedAt: integer('verified_at'),
+    reviewDueAt: integer('review_due_at').notNull(),
+    createdAt: integer('created_at').notNull(),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id),
+    updatedAt: integer('updated_at').notNull(),
+    updatedBy: text('updated_by')
+      .notNull()
+      .references(() => users.id),
+  },
+  (t) => [
+    uniqueIndex('uq_company_facts_identity').on(
+      t.tenantId,
+      t.company,
+      t.kind,
+      t.subject,
+      t.ownerSection,
+    ),
+    index('idx_company_facts_owner_due').on(t.ownerSection, t.reviewDueAt),
+    index('idx_company_facts_tenant').on(t.tenantId),
+    check('company_facts_company_check', sql`${t.company} IN ('mantu', 'amaris')`),
+    check('company_facts_kind_check', sql`${t.kind} IN ('fact', 'rate_card', 'skill')`),
+    check(
+      'company_facts_owner_section_check',
+      sql`${t.ownerSection} IN ('videos', 'shares', 'bid', 'bid.qualify', 'bid.solution', 'bid.pricing', 'bid.pricing.approve', 'bid.drafting', 'bid.reviews', 'bid.approve', 'winloss', 'knowledge', 'access.admin', 'platform.admin')`,
+    ),
+  ],
+);
+
+export const companyFactRevisions = sqliteTable(
+  'company_fact_revisions',
+  {
+    id: id(),
+    factId: text('fact_id')
+      .notNull()
+      .references(() => companyFacts.id, { onDelete: 'cascade' }),
+    previousValue: text('previous_value').notNull(),
+    changedBy: text('changed_by')
+      .notNull()
+      .references(() => users.id),
+    changedAt: integer('changed_at').notNull(),
+  },
+  (t) => [index('idx_company_fact_revisions_fact').on(t.factId, t.changedAt)],
 );

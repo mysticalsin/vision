@@ -4,6 +4,7 @@ import {
   Building2,
   ChartColumn,
   Clapperboard,
+  FileText,
   Film,
   KeyRound,
   LayoutDashboard,
@@ -40,7 +41,8 @@ export const STAFF_NAV: readonly NavItem[] = [
 ];
 
 export const BID_NAV: readonly NavItem[] = [
-  { to: '/bids', label: sectionLabel('bid'), icon: Briefcase, section: 'bid' },
+  { to: '/bids', label: sectionLabel('bid'), icon: Briefcase, section: 'bid', end: true },
+  { to: '/bids/facts', label: 'Company facts', icon: FileText, section: 'bid' },
 ];
 
 export const KNOWLEDGE_NAV: readonly NavItem[] = [

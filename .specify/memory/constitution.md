@@ -73,7 +73,7 @@ A video whose audience is internal is visible in the Library to every signed-in 
 
 ## Governance
 
-This constitution is the authority for `specs/001-buyer-experience`, `specs/003-mcp-connections`, `specs/004-bid-pipeline-knowledge`, and `specs/005-retention-audit`. Where it and a later plan disagree, the plan must record the violation under Complexity Tracking or change. Amendments are a new constitution version in this file, with the date and the reason.
+This constitution is the authority for `specs/001-buyer-experience`, `specs/003-mcp-connections`, `specs/004-bid-pipeline-knowledge`, `specs/005-retention-audit`, and `specs/009-company-facts`. Where it and a later plan disagree, the plan must record the violation under Complexity Tracking or change. Amendments are a new constitution version in this file, with the date and the reason.
 
 Buyer questions, calculator entries, calculator-open marks, and champion-brief text are kept 90 days, then deleted by one function inside the retention job that already runs. Rooms stay synthetic. No new cron, binding, or infrastructure. The retention run stays at most 900 D1 statements, including one audit insert.
 

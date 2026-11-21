@@ -94,7 +94,7 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): Hono<AppEnv>
   app.route('/', adminTaxonomyRoutes(deps));
   app.route('/', adminUserRoutes(deps));
   app.route('/', adminAccessRoutes(deps));
-  app.route('/', bidRoutes());
+  app.route('/', bidRoutes(deps));
   app.route('/', adminSettingsRoutes(deps));
   app.route('/', adminConnectionRoutes(deps));
   app.route('/', adminKnowledgeRoutes(deps));

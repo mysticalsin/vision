@@ -101,6 +101,14 @@ export const SEEDED_ROLES: readonly SeededRole[] = [
   },
 ];
 
+/**
+ * Platform admin may act for any section. Anyone else must hold that section.
+ * An unknown section is denied.
+ */
+export function canActForSection(sections: readonly string[], section: string): boolean {
+  return hasSection(sections, 'platform.admin') || hasSection(sections, section);
+}
+
 /** True only for a known section the holder actually has. Anything else is denied. */
 export function hasSection(
   sections: readonly string[] | null | undefined,
