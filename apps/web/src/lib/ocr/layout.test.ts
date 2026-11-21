@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_PAGE_WORDS,
   assembleLayout,
   clampBox,
   dehyphenateLines,
@@ -23,6 +24,23 @@ function word(
 ): PlacedWord {
   return { text, x0, y0, x1, y1, confidence };
 }
+
+describe('word cap', () => {
+  it('lays out a page at the cap and falls back above it', () => {
+    const atCap = Array.from({ length: MAX_PAGE_WORDS }, (_, index) =>
+      word('w', 0, index * 12, 8, index * 12 + 8),
+    );
+    const over = [
+      ...atCap,
+      word('w', 0, MAX_PAGE_WORDS * 12, 8, MAX_PAGE_WORDS * 12 + 8),
+    ];
+    expect(groupWords(atCap, 40)).toHaveLength(MAX_PAGE_WORDS);
+    expect(assembleLayout(atCap, 40, MAX_PAGE_WORDS * 12 + 8).capped).toBeUndefined();
+    expect(groupWords(over, 40)).toEqual([]);
+    expect(assembleLayout(over, 40, MAX_PAGE_WORDS * 12 + 20).capped).toBe(true);
+    expect(assembleLayout(over, 40, MAX_PAGE_WORDS * 12 + 20).text).toBe('');
+  });
+});
 
 describe('line repair', () => {
   it('joins a lowercase continuation and keeps a capital hyphen', () => {
