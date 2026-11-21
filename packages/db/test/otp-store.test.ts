@@ -1,6 +1,13 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { issueOtp, verifyOtp, type OtpChallenge, type OtpDeps } from '@vision/core';
+import {
+  OTP_MAX_ATTEMPTS,
+  hmacSha256Hex,
+  issueOtp,
+  verifyOtp,
+  type OtpChallenge,
+  type OtpDeps,
+} from '@vision/core';
 import {
   createDb,
   createOtpStore,
@@ -196,5 +203,109 @@ describe('issueOtp/verifyOtp over D1', () => {
       code_hash: string;
     }>();
     for (const r of stored.results) expect(r.code_hash).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+const slotEmail = 'ada@example.invalid';
+const slot = { purpose: 'staff' as const, email: slotEmail };
+
+function hashFor(code: string): Promise<string> {
+  return hmacSha256Hex(deps.pepper, `staff:${slotEmail}::${code}`);
+}
+
+async function openCount(): Promise<number> {
+  const row = await env.DB.prepare(
+    'SELECT count(*) AS n FROM otp_challenges WHERE consumed_at IS NULL',
+  ).first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+describe('parallel issue and the shared attempt cap over D1', () => {
+  it('lets exactly one code from a parallel issue verify, then none of them', async () => {
+    const burst = 6;
+    const issued = await Promise.all(Array.from({ length: burst }, () => issueOtp(deps, slot)));
+    const open = await openCount();
+    const known = await Promise.all(
+      issued.map(async (item) => ({ code: item.code, hash: await hashFor(item.code) })),
+    );
+    const scope = { ...slot, shareId: null };
+    const signedIn: string[] = [];
+    while (signedIn.length < issued.length) {
+      const latest = await store.findLatestActive(scope);
+      if (!latest) break;
+      const code = known.find((item) => item.hash === latest.codeHash)?.code;
+      if (!code) break;
+      const result = await verifyOtp(deps, { ...slot, code });
+      if (result !== 'ok') break;
+      signedIn.push(code);
+    }
+    expect({ open, signedIn: signedIn.length }).toEqual({ open: 1, signedIn: 1 });
+    const again: string[] = [];
+    for (const item of issued) again.push(await verifyOtp(deps, { ...slot, code: item.code }));
+    expect(again.every((result) => result !== 'ok')).toBe(true);
+  });
+
+  it('does not give a fresh budget to a newer row when an older open row is already locked', async () => {
+    await store.create(
+      challenge({
+        email: slotEmail,
+        codeHash: await hashFor('111111'),
+        attempts: OTP_MAX_ATTEMPTS,
+        createdAt: time.now,
+      }),
+    );
+    await store.create(
+      challenge({
+        email: slotEmail,
+        codeHash: await hashFor('222222'),
+        createdAt: time.now + 1,
+      }),
+    );
+    expect(await verifyOtp(deps, { ...slot, code: '222222' })).toBe('locked');
+    expect(await verifyOtp(deps, { ...slot, code: '111111' })).toBe('locked');
+  });
+
+  it('spends one slot budget when a wrong code hits several open rows', async () => {
+    await store.create(
+      challenge({
+        email: slotEmail,
+        codeHash: await hashFor('333333'),
+        attempts: OTP_MAX_ATTEMPTS - 1,
+        createdAt: time.now,
+      }),
+    );
+    await store.create(
+      challenge({
+        email: slotEmail,
+        codeHash: await hashFor('444444'),
+        createdAt: time.now + 1,
+      }),
+    );
+    expect(await verifyOtp(deps, { ...slot, code: '000000' })).toBe('locked');
+    expect(await verifyOtp(deps, { ...slot, code: '333333' })).toBe('locked');
+    expect(await verifyOtp(deps, { ...slot, code: '444444' })).toBe('locked');
+  });
+
+  it('accepts an older open code on the last attempt and retires the newer row', async () => {
+    await store.create(
+      challenge({
+        email: slotEmail,
+        codeHash: await hashFor('555555'),
+        createdAt: time.now,
+      }),
+    );
+    await store.create(
+      challenge({
+        email: slotEmail,
+        codeHash: await hashFor('666666'),
+        createdAt: time.now + 1,
+      }),
+    );
+    for (let i = 0; i < OTP_MAX_ATTEMPTS - 1; i++) {
+      expect(await verifyOtp(deps, { ...slot, code: '000000' })).toBe('invalid');
+    }
+    expect(await verifyOtp(deps, { ...slot, code: '555555' })).toBe('ok');
+    expect(await verifyOtp(deps, { ...slot, code: '666666' })).not.toBe('ok');
+    expect(await verifyOtp(deps, { ...slot, code: '555555' })).not.toBe('ok');
   });
 });
