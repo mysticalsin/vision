@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { FakeAi } from '../src/ai/fake.js';
 
 const input: AnalyzeInput = {
-  transcript: '[00:00] This demo shows how ACME Logistics automated invoice matching.',
+  transcript: '[00:00] ACME Logistics automated invoice matching.',
   screenText: [
     { ms: 2000, text: 'ACME Logistics Dashboard\nQ3 report' },
     { ms: 9000, text: 'Invoice Matching by ACME Logistics' },
@@ -22,7 +22,7 @@ describe('FakeAi', () => {
         {
           startMs: 10_000,
           endMs: 15_000,
-          text: 'This demo shows how ACME Logistics automated invoice matching.',
+          text: 'ACME Logistics automated invoice matching across the accounts payable queue.',
         },
       ],
     });
@@ -44,7 +44,7 @@ describe('FakeAi', () => {
     const out = await ai.analyze(input);
     expect(out).toEqual(await ai.analyze(input));
     expect(out.title).toBe('ACME Logistics Dashboard');
-    expect(out.summary).toBe('This demo shows how ACME Logistics automated invoice matching.');
+    expect(out.summary).toBe('ACME Logistics automated invoice matching.');
     expect(out.chapters).toEqual([{ startMs: 0, title: 'ACME Logistics Dashboard' }]);
     expect(out.serviceLine).toBe('Data & AI');
     expect(out.language).toBe('en');

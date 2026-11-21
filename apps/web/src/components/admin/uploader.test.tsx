@@ -14,10 +14,10 @@ describe('uploader', () => {
 
   it('offers Synthetic on a new story and not on a new version', () => {
     const { unmount } = renderWithProviders(<Uploader kind="final" />);
-    expect(screen.getByRole('checkbox', { name: 'Synthetic' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Synthetic/ })).toBeInTheDocument();
     expect(screen.queryByText(/test room/i)).not.toBeInTheDocument();
     unmount();
     renderWithProviders(<Uploader kind="final" videoId="v1" />);
-    expect(screen.queryByRole('checkbox', { name: 'Synthetic' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Synthetic/ })).not.toBeInTheDocument();
   });
 });

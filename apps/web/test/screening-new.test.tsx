@@ -52,7 +52,7 @@ describe('new screening copy', () => {
       '/api/shares/delivery': () => json({ mailer: 'disabled' }),
     });
     renderRoutes([{ path: '/screenings/new', element: <NewScreeningPage /> }], ['/screenings/new']);
-    expect(await screen.findByText(/email is off/i)).toBeInTheDocument();
+    expect((await screen.findAllByText(/email is off/i)).length).toBeGreaterThan(0);
     expect(screen.queryByText(/gets the link by email/i)).not.toBeInTheDocument();
   });
 });

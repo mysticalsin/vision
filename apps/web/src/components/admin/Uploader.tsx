@@ -61,13 +61,19 @@ export function Uploader({ kind, videoId, onDone }: UploaderProps) {
   return (
     <div className="grid gap-5">
       {showSynthetic ? (
-        <label className="flex w-fit items-center gap-2 text-sm">
+        <label className="flex w-fit items-start gap-2 text-sm">
           <input
+            className="mt-1"
             type="checkbox"
             checked={synthetic}
             onChange={(event) => setSynthetic(event.target.checked)}
           />
-          Synthetic
+          <span>
+            Synthetic story
+            <span className="mt-0.5 block text-muted-foreground">
+              Marks this video as problem-room proof.
+            </span>
+          </span>
         </label>
       ) : null}
       <div

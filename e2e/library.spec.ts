@@ -5,7 +5,7 @@ import { DATA_AI_SERVICE_LINE, seedPublishedVideo } from './helpers/seed';
 import { expectNoSeriousViolations } from './helpers/a11y';
 
 // Four published videos (two sections, two languages) and one that is still in review. The fake AI gives every
-// video the same transcript, "This demo shows how ACME Logistics automated invoice matching.", and a 10 s clip.
+// video the same transcript, "ACME Logistics automated invoice matching across the accounts payable queue.", and a 10 s clip.
 const tag = randomBytes(3).toString('hex');
 const TITLES = {
   frenchAnon: `Facture anonymisée ${tag}`,

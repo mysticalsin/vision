@@ -122,6 +122,13 @@ export function shareRoutes(deps: AppDeps): Hono<AppEnv> {
 
   // ------------------------------------------------------------ create
 
+  /** Whether invitations are emailed. The new-screening form uses this and must not guess. */
+  app.get('/api/shares/delivery', (c) => {
+    assertCan(currentUser(c), 'share.create');
+    c.header('Cache-Control', 'no-store');
+    return c.json({ mailer: config.mailer });
+  });
+
   /** What the chooser shows before a screening is created: may each video go out, and as what. */
   app.get('/api/shares/preflight', async (c) => {
     assertCan(currentUser(c), 'share.create');

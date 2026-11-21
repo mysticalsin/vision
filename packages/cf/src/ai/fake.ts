@@ -1,7 +1,8 @@
 import type { Ai, Analysis, AnalyzeInput, Transcription } from '@vision/core';
 import { EMBED_DIMENSIONS } from './models.js';
 
-const FAKE_TRANSCRIPT = 'This demo shows how ACME Logistics automated invoice matching.';
+const FAKE_TRANSCRIPT =
+  'ACME Logistics automated invoice matching across the accounts payable queue.';
 // A run of capitalised words on one line that contains "ACME": "Invoice Matching by ACME Logistics" -> "ACME Logistics".
 const ACME_PHRASE = /(?:\b[A-Z][\w&-]*[ \t]+)*\bACME(?:[ \t]+[A-Z][\w&-]*)*/g;
 

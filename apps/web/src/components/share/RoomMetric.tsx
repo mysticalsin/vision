@@ -31,7 +31,7 @@ function WindowLine({ days, asOf, window }: { days: number; asOf: number; window
       </p>
       {window.opens === 0 ? (
         <p>
-          <span>no rooms in this window</span>
+          <span>No rooms opened in this window.</span>
         </p>
       ) : (
         <p>

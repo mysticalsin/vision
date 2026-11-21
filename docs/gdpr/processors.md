@@ -44,8 +44,7 @@ Workers AI has no EU-only processing guarantee. Vectorize holds embeddings, whic
 Rule while `AI_PROVIDER=workers-ai`:
 
 - Process **only non-confidential demo videos**. No customer-confidential footage, no videos naming real customers unless the customer agreed.
-- Admin settings shows a banner while the demo provider is active (`demoAiBanner`).
-- Before confidential content is allowed, switch the `Ai` and `SearchIndex` ports to Azure OpenAI (EU Data Zone) and pgvector or Azure AI Search ([deploy-azure.md](../deploy-azure.md)). Remove the banner then.
+- Before confidential content is allowed, switch the `Ai` and `SearchIndex` ports to Azure OpenAI (EU Data Zone) and pgvector or Azure AI Search ([deploy-azure.md](../deploy-azure.md)).
 
 Cloudflare states that Workers AI does not use customer content to train its models. Confirm the current wording in the Workers AI documentation before relying on it.
 

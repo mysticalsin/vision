@@ -171,13 +171,10 @@ describe('privacy and security page', () => {
   it('states the daily buyer purge and shows the last run or that none is recorded', async () => {
     const api = readFileSync('../../apps/api/src/routes/admin-privacy-security.ts', 'utf8');
     const page = readFileSync('src/routes/admin/privacy-security.tsx', 'utf8');
-    const notice =
-      'Buyer room data older than 90 days is purged by a daily scheduled job at 00:00 BRT (03:00 UTC).';
     expect(api).toContain('BUYER_ROOM_PURGE_NOTICE');
     expect(page).toContain('BUYER_ROOM_PURGE_NOTICE');
-    expect(notice).toBe(
-      'Buyer room data older than 90 days is purged by a daily scheduled job at 00:00 BRT (03:00 UTC).',
-    );
+    expect(BUYER_ROOM_PURGE_NOTICE).toMatch(/do not schedule/i);
+    expect(BUYER_ROOM_PURGE_NOTICE).not.toMatch(/daily scheduled job/);
     expect(api).not.toContain('Not automated yet');
     expect(page).not.toContain('Not automated yet');
 

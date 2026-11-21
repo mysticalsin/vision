@@ -32,7 +32,7 @@ describe('problem room metric', () => {
 
   it('keeps 30 days and 90 days apart and shows the as-of time', () => {
     renderWithProviders(<RoomMetric metric={metric()} />);
-    expect(screen.getByText('no rooms in this window')).toBeInTheDocument();
+    expect(screen.getByText('No rooms opened in this window.')).toBeInTheDocument();
     expect(screen.getByText('0')).toBeInTheDocument();
     expect(screen.getByText(/of 4/)).toBeInTheDocument();
     expect(screen.getAllByText(/2026/).length).toBeGreaterThan(0);

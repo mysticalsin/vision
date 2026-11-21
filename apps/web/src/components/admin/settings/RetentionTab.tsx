@@ -81,7 +81,8 @@ export function RetentionTab() {
         </h2>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
           Viewing events (who opened and watched what, and when) and the audit log are deleted once
-          they are older than this. A clean-up runs every day and removes them in batches.
+          they are older than this. Production runs that clean-up every day and removes them in
+          batches. Development and end-to-end environments do not schedule that purge.
         </p>
       </div>
       <div className="grid max-w-2xl gap-2 rounded-3xl border border-border bg-card p-6 text-sm">

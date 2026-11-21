@@ -8,7 +8,7 @@ test('the retention tab states the daily purge and an empty run', async ({ page 
   await page.goto('/admin/privacy-security?part=retention');
   await expect(
     page.getByText(
-      'Buyer room data older than 90 days is purged by a daily scheduled job at 00:00 BRT (03:00 UTC).',
+      'Buyer room data older than 90 days is purged at 00:00 BRT (03:00 UTC) on the production schedule. Development and end-to-end environments do not schedule that purge.',
     ),
   ).toBeVisible();
   await expect(page.getByText('No retention run recorded yet.')).toBeVisible();

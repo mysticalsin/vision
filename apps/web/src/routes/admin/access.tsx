@@ -25,6 +25,13 @@ import {
 import { errorMessage } from '@/lib/portal';
 import { ApiError } from '@/lib/api';
 
+/** Shown in the role editor. Win and loss stays hidden until a /winloss page exists. */
+const offeredSections = SECTIONS.filter((section) => section !== 'winloss');
+
+function visibleSections(sections: readonly Section[]): Section[] {
+  return sections.filter((section) => section !== 'winloss');
+}
+
 const TABS = [
   { value: 'mapping', label: 'Mapping' },
   { value: 'reviews', label: 'Review queue' },
@@ -415,7 +422,7 @@ function RolesTab() {
                 <div>
                   <p className="font-medium">{role.name}</p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    {role.sections.map(sectionLabel).join(', ')}
+                    {visibleSections(role.sections).map(sectionLabel).join(', ')}
                   </p>
                 </div>
                 <div className="flex gap-2">
@@ -451,8 +458,13 @@ function RolesTab() {
                   className="mt-4 grid gap-3"
                   onSubmit={(event) => {
                     event.preventDefault();
+                    const kept = role.sections.filter((section) => section === 'winloss');
                     update.mutate(
-                      { id: role.id, sections, reason },
+                      {
+                        id: role.id,
+                        sections: [...sections.filter((section) => section !== 'winloss'), ...kept],
+                        reason,
+                      },
                       {
                         onSuccess: () => {
                           setEditing(null);
@@ -471,7 +483,7 @@ function RolesTab() {
                 >
                   <fieldset className="grid gap-2 sm:grid-cols-2">
                     <legend className="sr-only">Sections</legend>
-                    {SECTIONS.map((section) => (
+                    {offeredSections.map((section) => (
                       <label key={section} className="flex items-center gap-2 text-sm">
                         <Checkbox
                           checked={sections.includes(section)}

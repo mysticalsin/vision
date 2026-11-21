@@ -244,6 +244,15 @@ export const RIGHTS_BLOCK_TEXT: Record<RightsBlock, string> = {
   unreviewed: 'Sharing rights have not been reviewed yet',
 };
 
+/** The mailer the invitation form should describe. Members can create screenings, so this is not an admin setting. */
+export function useShareDelivery() {
+  return useQuery({
+    queryKey: [...SHARES_KEY, 'delivery'],
+    queryFn: ({ signal }) => api<{ mailer: string }>('/api/shares/delivery', { signal }),
+    staleTime: 60_000,
+  });
+}
+
 /** Rights verdicts for the chosen videos (published ones only), refreshed when the choice changes. */
 export function usePreflight(videoIds: readonly string[]) {
   const ids = [...videoIds].sort();
