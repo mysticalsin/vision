@@ -9,6 +9,11 @@ export interface EmptyStateProps {
   level?: 1 | 2;
   /** Move focus to the title after it mounts. The title is focusable but stays out of the tab order. */
   focusTitle?: boolean;
+  /**
+   * Changes when the route changes. The same empty state can stay mounted across two denied
+   * pages, and focus has to move on each of them.
+   */
+  focusKey?: string;
   /** Say what happens next: empty states point at the next action. */
   description?: string;
   action?: ReactNode;
@@ -20,6 +25,7 @@ export function EmptyState({
   title,
   level = 2,
   focusTitle = false,
+  focusKey,
   description,
   action,
   className,
@@ -30,7 +36,7 @@ export function EmptyState({
     if (!focusTitle) return;
     const frame = requestAnimationFrame(() => titleRef.current?.focus());
     return () => cancelAnimationFrame(frame);
-  }, [focusTitle]);
+  }, [focusTitle, focusKey]);
   return (
     <div
       className={cn(
@@ -46,7 +52,11 @@ export function EmptyState({
       <Title
         ref={titleRef}
         tabIndex={focusTitle ? -1 : undefined}
-        className={cn('text-lg font-medium text-heading', focusTitle && 'outline-none')}
+        className={cn(
+          'text-lg font-medium text-heading',
+          focusTitle &&
+            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        )}
       >
         {title}
       </Title>
