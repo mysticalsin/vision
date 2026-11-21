@@ -59,3 +59,6 @@ export * from './knowledge/source.js';
 export * from './knowledge/provenance.js';
 export * from './knowledge/chunk.js';
 export * from './knowledge/passage.js';
+export * from './knowledge/parsed.js';
+export * from './knowledge/registry.js';
+export * from './knowledge/blocks.js';

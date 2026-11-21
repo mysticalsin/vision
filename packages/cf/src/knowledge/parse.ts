@@ -7,27 +7,50 @@
  * A library error becomes a fixed validation message: the bytes are not repeated.
  */
 
-import { AppError } from '@vision/core';
+import {
+  AppError,
+  createParserRegistry,
+  sha256HexBytes,
+  type FormatParser,
+  type ParsedDocument,
+  type ParsedPage,
+  type ParserLimits,
+  type Sniffed,
+  type SupportedMediaType,
+} from '@vision/core';
 import mammoth from 'mammoth/mammoth.browser.js';
 import { extractText, getDocumentProxy } from 'unpdf';
 
-const MAX_ZIP_ENTRIES = 64;
-// Declared payload sizes and entry name bytes both count toward this cap.
-const MAX_ZIP_UNCOMPRESSED = 8 * 1024 * 1024;
-const MAX_ZIP_RATIO = 100;
-// A package path fits in 1024 bytes, far under the 16-bit length a zip record can store.
-const MAX_ZIP_NAME_BYTES = 1024;
-const MAX_XML_CHARS = 1_000_000;
-const MAX_XML_MATCHES = 5_000;
-const MAX_PDF_PAGES = 200;
-const PDF_MAX_IMAGE_PIXELS = 4_000_000;
+/** Caps the zip and XML readers already enforce. Name bytes count toward the uncompressed cap. */
+export interface OfficeReadLimits {
+  maxZipEntries: number;
+  maxZipUncompressed: number;
+  maxZipRatio: number;
+  maxZipNameBytes: number;
+  maxXmlChars: number;
+  maxXmlMatches: number;
+  maxPdfPages: number;
+  maxImagePixels: number;
+}
+
+export const OFFICE_READ_LIMITS: OfficeReadLimits = {
+  maxZipEntries: 64,
+  maxZipUncompressed: 8 * 1024 * 1024,
+  maxZipRatio: 100,
+  maxZipNameBytes: 1024,
+  maxXmlChars: 1_000_000,
+  maxXmlMatches: 5_000,
+  maxPdfPages: 200,
+  maxImagePixels: 4_000_000,
+};
+
 const PDF_TIMEOUT_MS = 20_000;
 
 export const MAX_KNOWLEDGE_BYTES = 25 * 1024 * 1024;
 
-const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' as const;
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' as const;
+const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation' as const;
 
 function unreadable(): never {
   throw new AppError('validation', 'That file could not be read');
@@ -43,7 +66,7 @@ function decodeXml(value: string): string {
 }
 
 /** Reads zip local headers only. A data descriptor or an extreme ratio is refused before inflate. */
-function assertZipSafe(bytes: Uint8Array): void {
+function assertZipSafe(bytes: Uint8Array, limits: OfficeReadLimits): void {
   if (bytes.byteLength < 30) throw new AppError('validation', 'That file could not be read');
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let offset = 0;
@@ -57,15 +80,15 @@ function assertZipSafe(bytes: Uint8Array): void {
     const nameLen = view.getUint16(offset + 26, true);
     const extraLen = view.getUint16(offset + 28, true);
     entries += 1;
-    if (entries > MAX_ZIP_ENTRIES) throw new AppError('validation', 'That file is too large');
+    if (entries > limits.maxZipEntries) throw new AppError('validation', 'That file is too large');
     if ((flags & 0x08) !== 0 || compressed === 0xffffffff || rawSize === 0xffffffff) {
       throw new AppError('validation', 'That file could not be read');
     }
-    if (compressed > 0 && rawSize / compressed > MAX_ZIP_RATIO) {
+    if (compressed > 0 && rawSize / compressed > limits.maxZipRatio) {
       throw new AppError('validation', 'That file is too large');
     }
     uncompressed += rawSize + nameLen;
-    if (uncompressed > MAX_ZIP_UNCOMPRESSED)
+    if (uncompressed > limits.maxZipUncompressed)
       throw new AppError('validation', 'That file is too large');
     const next = offset + 30 + nameLen + extraLen + compressed;
     if (next < offset || next > bytes.byteLength) {
@@ -88,7 +111,10 @@ interface ZipEntry {
 }
 
 /** Local headers name the compressed bytes. Declared uncompressed sizes are not trusted. */
-function zipEntries(bytes: Uint8Array): { entries: ZipEntry[]; localEnd: number } {
+function zipEntries(
+  bytes: Uint8Array,
+  limits: OfficeReadLimits,
+): { entries: ZipEntry[]; localEnd: number } {
   if (bytes.byteLength < 30) unreadable();
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const entries: ZipEntry[] = [];
@@ -106,7 +132,7 @@ function zipEntries(bytes: Uint8Array): { entries: ZipEntry[]; localEnd: number 
     const dataStart = nameStart + nameLen + extraLen;
     const dataEnd = dataStart + compressed;
     if (dataEnd < dataStart || dataEnd > bytes.byteLength) unreadable();
-    const name = zipName(bytes.subarray(nameStart, nameStart + nameLen));
+    const name = zipName(bytes.subarray(nameStart, nameStart + nameLen), limits);
     entries.push({
       name,
       method,
@@ -117,7 +143,7 @@ function zipEntries(bytes: Uint8Array): { entries: ZipEntry[]; localEnd: number 
       dataEnd,
       data: bytes.subarray(dataStart, dataEnd),
     });
-    if (entries.length > MAX_ZIP_ENTRIES)
+    if (entries.length > limits.maxZipEntries)
       throw new AppError('validation', 'That file is too large');
     offset = dataEnd;
   }
@@ -145,6 +171,7 @@ function assertCentralDirectory(
   bytes: Uint8Array,
   entries: readonly ZipEntry[],
   localEnd: number,
+  limits: OfficeReadLimits,
 ): void {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const eocd = endOfCentralDirectory(bytes, view);
@@ -174,7 +201,7 @@ function assertCentralDirectory(
     const nameStart = at + 46;
     const next = nameStart + nameLen + extraLen + commentLen;
     if (next < nameStart || next > cdEnd) unreadable();
-    const name = zipName(bytes.subarray(nameStart, nameStart + nameLen));
+    const name = zipName(bytes.subarray(nameStart, nameStart + nameLen), limits);
     const local = byOffset.get(offset);
     if (
       local === undefined ||
@@ -246,26 +273,34 @@ async function inflateCapped(
 }
 
 /** Every entry's real inflated bytes, capped as a total. XML parts are also capped before parsing. */
-async function readZip(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
-  assertZipSafe(bytes);
-  const { entries, localEnd } = zipEntries(bytes);
+async function readZip(
+  bytes: Uint8Array,
+  limits: OfficeReadLimits,
+): Promise<Map<string, Uint8Array>> {
+  assertZipSafe(bytes, limits);
+  const { entries, localEnd } = zipEntries(bytes, limits);
   const files = new Map<string, Uint8Array>();
   let total = 0;
   for (const entry of entries) {
     if (entry.name.endsWith('/')) continue;
-    const inflated = await inflateCapped(entry.method, entry.data, MAX_ZIP_UNCOMPRESSED - total);
+    const inflated = await inflateCapped(
+      entry.method,
+      entry.data,
+      limits.maxZipUncompressed - total,
+    );
     total += inflated.byteLength;
-    if (total > MAX_ZIP_UNCOMPRESSED) throw new AppError('validation', 'That file is too large');
+    if (total > limits.maxZipUncompressed)
+      throw new AppError('validation', 'That file is too large');
     files.set(entry.name, inflated);
   }
   // Size is decided first. A directory that leaves those entries is refused before any caller reopens the file.
-  assertCentralDirectory(bytes, entries, localEnd);
+  assertCentralDirectory(bytes, entries, localEnd, limits);
   return files;
 }
 
-function xmlText(bytes: Uint8Array): string {
+function xmlText(bytes: Uint8Array, limits: OfficeReadLimits): string {
   const xml = new TextDecoder().decode(bytes);
-  if (xml.length > MAX_XML_CHARS) throw new AppError('validation', 'That file is too large');
+  if (xml.length > limits.maxXmlChars) throw new AppError('validation', 'That file is too large');
   return xml;
 }
 
@@ -275,15 +310,22 @@ function copyBytes(bytes: Uint8Array): Uint8Array {
   return copy;
 }
 
-async function extractPdf(bytes: Uint8Array): Promise<string> {
+async function extractPdf(
+  bytes: Uint8Array,
+  limits: OfficeReadLimits,
+): Promise<{ text: string; pageCount: number }> {
   // pdf.js detaches the buffer it is given. The caller still needs its own copy.
   const copy = copyBytes(bytes);
   const read = async () => {
-    const doc = await getDocumentProxy(copy, { maxImageSize: PDF_MAX_IMAGE_PIXELS });
+    const doc = await getDocumentProxy(copy, { maxImageSize: limits.maxImagePixels });
     try {
-      if (doc.numPages > MAX_PDF_PAGES) throw new AppError('validation', 'That file is too large');
+      if (doc.numPages > limits.maxPdfPages)
+        throw new AppError('validation', 'That file is too large');
       const { text } = await extractText(doc, { mergePages: true });
-      return (Array.isArray(text) ? text.join('\n') : text).trim();
+      return {
+        text: (Array.isArray(text) ? text.join('\n') : text).trim(),
+        pageCount: doc.numPages,
+      };
     } finally {
       const closer = doc as { destroy?: () => Promise<void> | void };
       try {
@@ -297,7 +339,7 @@ async function extractPdf(bytes: Uint8Array): Promise<string> {
   try {
     return await Promise.race([
       read(),
-      new Promise<string>((_, reject) => {
+      new Promise<{ text: string; pageCount: number }>((_, reject) => {
         timer = setTimeout(() => reject(new Error('pdf timeout')), PDF_TIMEOUT_MS);
       }),
     ]);
@@ -380,8 +422,8 @@ function rebuildStoredZip(files: ReadonlyMap<string, Uint8Array>): Uint8Array {
   return out;
 }
 
-async function extractDocx(bytes: Uint8Array): Promise<string> {
-  const files = await readZip(bytes);
+async function extractDocx(bytes: Uint8Array, limits: OfficeReadLimits): Promise<string> {
+  const files = await readZip(bytes, limits);
   // The browser build (what Workers resolve) accepts arrayBuffer and rejects buffer.
   const packed = rebuildStoredZip(files);
   try {
@@ -405,7 +447,7 @@ function attr(attrs: string, name: string): string {
   return end === -1 ? '' : attrs.slice(start, end);
 }
 
-function collectText(inner: string, tag: string): string[] {
+function collectText(inner: string, tag: string, limits: OfficeReadLimits): string[] {
   const parts: string[] = [];
   const open = `<${tag}`;
   const close = `</${tag}>`;
@@ -418,14 +460,15 @@ function collectText(inner: string, tag: string): string[] {
     const end = inner.indexOf(close, start);
     if (end === -1) break;
     parts.push(decodeXml(inner.slice(start + 1, end)));
-    if (parts.length > MAX_XML_MATCHES) throw new AppError('validation', 'That file is too large');
+    if (parts.length > limits.maxXmlMatches)
+      throw new AppError('validation', 'That file is too large');
     cursor = end + close.length;
   }
   return parts;
 }
 
-function sharedFromXml(xml: string): string[] {
-  if (xml.length > MAX_XML_CHARS) throw new AppError('validation', 'That file is too large');
+function sharedFromXml(xml: string, limits: OfficeReadLimits): string[] {
+  if (xml.length > limits.maxXmlChars) throw new AppError('validation', 'That file is too large');
   const items: string[] = [];
   let cursor = 0;
   while (cursor < xml.length) {
@@ -435,24 +478,34 @@ function sharedFromXml(xml: string): string[] {
     if (start === -1) break;
     const end = xml.indexOf('</si>', start);
     if (end === -1) break;
-    items.push(collectText(xml.slice(start + 1, end), 't').join(''));
-    if (items.length > MAX_XML_MATCHES) throw new AppError('validation', 'That file is too large');
+    items.push(collectText(xml.slice(start + 1, end), 't', limits).join(''));
+    if (items.length > limits.maxXmlMatches)
+      throw new AppError('validation', 'That file is too large');
     cursor = end + 5;
   }
   return items;
 }
 
-function cellValue(attrs: string, inner: string, shared: readonly string[]): string {
+function cellValue(
+  attrs: string,
+  inner: string,
+  shared: readonly string[],
+  limits: OfficeReadLimits,
+): string {
   const type = attr(attrs, 't');
-  if (type === 'inlineStr') return collectText(inner, 't').join('');
-  const raw = decodeXml(collectText(inner, 'v').join(''));
+  if (type === 'inlineStr') return collectText(inner, 't', limits).join('');
+  const raw = decodeXml(collectText(inner, 'v', limits).join(''));
   if (type === 's') return shared[Number(raw)] ?? '';
   return raw;
 }
 
 /** One forward pass over rows and cells. An unclosed tag ends the scan. */
-function worksheetLines(xml: string, shared: readonly string[]): string[] {
-  if (xml.length > MAX_XML_CHARS) throw new AppError('validation', 'That file is too large');
+function worksheetLines(
+  xml: string,
+  shared: readonly string[],
+  limits: OfficeReadLimits,
+): string[] {
+  if (xml.length > limits.maxXmlChars) throw new AppError('validation', 'That file is too large');
   const lines: string[] = [];
   let cursor = 0;
   while (cursor < xml.length) {
@@ -472,24 +525,28 @@ function worksheetLines(xml: string, shared: readonly string[]): string[] {
       if (start === -1) break;
       const end = row.indexOf('</c>', start);
       if (end === -1) break;
-      const value = cellValue(row.slice(at + 2, start), row.slice(start + 1, end), shared);
+      const value = cellValue(row.slice(at + 2, start), row.slice(start + 1, end), shared, limits);
       if (value !== '') values.push(value);
-      if (values.length > MAX_XML_MATCHES)
+      if (values.length > limits.maxXmlMatches)
         throw new AppError('validation', 'That file is too large');
       cellAt = end + 4;
     }
     if (values.length > 0) lines.push(values.join('\t'));
-    if (lines.length > MAX_XML_MATCHES) throw new AppError('validation', 'That file is too large');
+    if (lines.length > limits.maxXmlMatches)
+      throw new AppError('validation', 'That file is too large');
     cursor = rowEnd + 6;
   }
   return lines;
 }
 
 /** Worksheet text from the package XML: inline strings, shared strings and plain values. */
-async function extractXlsx(bytes: Uint8Array): Promise<string> {
+async function extractXlsx(bytes: Uint8Array, limits: OfficeReadLimits): Promise<string> {
   try {
-    const files = await readZip(bytes);
-    const shared = sharedFromXml(xmlText(files.get('xl/sharedStrings.xml') ?? new Uint8Array()));
+    const files = await readZip(bytes, limits);
+    const shared = sharedFromXml(
+      xmlText(files.get('xl/sharedStrings.xml') ?? new Uint8Array(), limits),
+      limits,
+    );
     const names = [...files.keys()]
       .filter((name) => /^xl\/worksheets\/sheet\d+\.xml$/.test(name))
       .sort();
@@ -497,7 +554,7 @@ async function extractXlsx(bytes: Uint8Array): Promise<string> {
     for (const name of names) {
       const file = files.get(name);
       if (!file) continue;
-      lines.push(...worksheetLines(xmlText(file), shared));
+      lines.push(...worksheetLines(xmlText(file, limits), shared, limits));
     }
     return lines.join('\n').trim();
   } catch (err) {
@@ -506,9 +563,9 @@ async function extractXlsx(bytes: Uint8Array): Promise<string> {
   }
 }
 
-async function extractPptx(bytes: Uint8Array): Promise<string> {
+async function extractPptx(bytes: Uint8Array, limits: OfficeReadLimits): Promise<string> {
   try {
-    const files = await readZip(bytes);
+    const files = await readZip(bytes, limits);
     const names = [...files.keys()]
       .filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
       .sort();
@@ -516,7 +573,7 @@ async function extractPptx(bytes: Uint8Array): Promise<string> {
     for (const name of names) {
       const file = files.get(name);
       if (!file) continue;
-      lines.push(...collectText(xmlText(file), 'a:t'));
+      lines.push(...collectText(xmlText(file, limits), 'a:t', limits));
     }
     return lines.join('\n').trim();
   } catch (err) {
@@ -529,10 +586,10 @@ async function extractPptx(bytes: Uint8Array): Promise<string> {
  * Invalid UTF-8 is refused. A replacement character would re-encode to three bytes and can
  * wrap a 16-bit name length.
  */
-function zipName(bytes: Uint8Array): string {
+function zipName(bytes: Uint8Array, limits: OfficeReadLimits): string {
   try {
     const name = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes);
-    if (bytes.byteLength > MAX_ZIP_NAME_BYTES) {
+    if (bytes.byteLength > limits.maxZipNameBytes) {
       throw new AppError('validation', 'That file is too large');
     }
     return name;
@@ -552,27 +609,264 @@ function decodeUtf8(bytes: Uint8Array): string {
   }
 }
 
+const DOCX_LIMITS: ParserLimits = {
+  maxBytes: MAX_KNOWLEDGE_BYTES,
+  maxBlocks: OFFICE_READ_LIMITS.maxXmlMatches,
+  maxCharsPerPage: OFFICE_READ_LIMITS.maxXmlChars,
+  maxPages: OFFICE_READ_LIMITS.maxPdfPages,
+  maxZipEntries: OFFICE_READ_LIMITS.maxZipEntries,
+  maxZipUncompressed: OFFICE_READ_LIMITS.maxZipUncompressed,
+  maxZipRatio: OFFICE_READ_LIMITS.maxZipRatio,
+  maxZipNameBytes: OFFICE_READ_LIMITS.maxZipNameBytes,
+  maxXmlChars: OFFICE_READ_LIMITS.maxXmlChars,
+  maxImagePixels: OFFICE_READ_LIMITS.maxImagePixels,
+};
+
+function officeOf(limits: ParserLimits): OfficeReadLimits {
+  return {
+    maxZipEntries: limits.maxZipEntries ?? OFFICE_READ_LIMITS.maxZipEntries,
+    maxZipUncompressed: limits.maxZipUncompressed ?? OFFICE_READ_LIMITS.maxZipUncompressed,
+    maxZipRatio: limits.maxZipRatio ?? OFFICE_READ_LIMITS.maxZipRatio,
+    maxZipNameBytes: limits.maxZipNameBytes ?? OFFICE_READ_LIMITS.maxZipNameBytes,
+    maxXmlChars: limits.maxXmlChars ?? OFFICE_READ_LIMITS.maxXmlChars,
+    maxXmlMatches: OFFICE_READ_LIMITS.maxXmlMatches,
+    maxPdfPages: limits.maxPages ?? OFFICE_READ_LIMITS.maxPdfPages,
+    maxImagePixels: limits.maxImagePixels ?? OFFICE_READ_LIMITS.maxImagePixels,
+  };
+}
+
+function legacyDocument(input: {
+  id: ParsedDocument['parser']['id'];
+  version: string;
+  engine?: { name: string; revision: string };
+  mediaType: SupportedMediaType;
+  bytes: Uint8Array;
+  sha256: string;
+  text: string;
+  source: ParsedPage['source'];
+  pageCount?: number;
+}): ParsedDocument {
+  const count = Math.max(1, input.pageCount ?? 1);
+  const blank = input.text.trim() === '';
+  const pages: ParsedPage[] = Array.from({ length: count }, (_, index) => ({
+    n: index + 1,
+    source: input.source,
+    blank,
+    low: false,
+    corrected: false,
+  }));
+  return {
+    schema: 1,
+    parser: input.engine
+      ? { id: input.id, version: input.version, engine: input.engine }
+      : { id: input.id, version: input.version },
+    mediaType: input.mediaType,
+    sha256: input.sha256,
+    bytes: input.bytes.byteLength,
+    pages,
+    blocks: [{ id: 'p1-b1', page: 1, kind: 'text', text: input.text }],
+    images: [],
+    // The extractor string. Running it through toMarkdown would escape `<` and `&`.
+    markdown: input.text,
+    warnings: [],
+  };
+}
+
+function aborted(signal: AbortSignal): void {
+  if (signal.aborted) throw new AppError('validation', 'That file could not be read');
+}
+
+function createTextParser(): FormatParser {
+  return {
+    id: 'text',
+    version: '1',
+    accepts: ['text/plain', 'text/markdown'],
+    runtime: 'worker',
+    limits: {
+      maxBytes: MAX_KNOWLEDGE_BYTES,
+      maxBlocks: OFFICE_READ_LIMITS.maxXmlMatches,
+      maxCharsPerPage: MAX_KNOWLEDGE_BYTES,
+    },
+    async parse(bytes, ctx) {
+      aborted(ctx.signal);
+      return legacyDocument({
+        id: 'text',
+        version: '1',
+        mediaType: 'text/plain',
+        bytes,
+        sha256: ctx.sha256,
+        text: decodeUtf8(bytes),
+        source: 'native',
+      });
+    },
+  };
+}
+
+export function createDocxParser(limits: ParserLimits): FormatParser {
+  const office = officeOf(limits);
+  return {
+    id: 'docx',
+    version: '1.13.0',
+    accepts: [DOCX],
+    runtime: 'worker',
+    limits,
+    async parse(bytes, ctx) {
+      aborted(ctx.signal);
+      const text = await extractDocx(bytes, office);
+      return legacyDocument({
+        id: 'docx',
+        version: '1.13.0',
+        engine: { name: 'mammoth', revision: '1.13.0' },
+        mediaType: DOCX,
+        bytes,
+        sha256: ctx.sha256,
+        text,
+        source: 'native',
+      });
+    },
+  };
+}
+
+function createXlsxParser(limits: ParserLimits): FormatParser {
+  const office = officeOf(limits);
+  return {
+    id: 'xlsx',
+    version: '1',
+    accepts: [XLSX_TYPE],
+    runtime: 'worker',
+    limits,
+    async parse(bytes, ctx) {
+      aborted(ctx.signal);
+      const text = await extractXlsx(bytes, office);
+      return legacyDocument({
+        id: 'xlsx',
+        version: '1',
+        mediaType: XLSX_TYPE,
+        bytes,
+        sha256: ctx.sha256,
+        text,
+        source: 'native',
+      });
+    },
+  };
+}
+
+function createPptxParser(limits: ParserLimits): FormatParser {
+  const office = officeOf(limits);
+  return {
+    id: 'pptx',
+    version: '1',
+    accepts: [PPTX],
+    runtime: 'worker',
+    limits,
+    async parse(bytes, ctx) {
+      aborted(ctx.signal);
+      const text = await extractPptx(bytes, office);
+      return legacyDocument({
+        id: 'pptx',
+        version: '1',
+        mediaType: PPTX,
+        bytes,
+        sha256: ctx.sha256,
+        text,
+        source: 'native',
+      });
+    },
+  };
+}
+
+function createPdfParser(limits: ParserLimits): FormatParser {
+  const office = officeOf(limits);
+  return {
+    id: 'pdf-layer',
+    version: '1.9.1',
+    accepts: ['application/pdf'],
+    runtime: 'worker',
+    limits,
+    async parse(bytes, ctx) {
+      aborted(ctx.signal);
+      const extracted = await extractPdf(bytes, office);
+      return legacyDocument({
+        id: 'pdf-layer',
+        version: '1.9.1',
+        engine: { name: 'unpdf', revision: '1.9.1' },
+        mediaType: 'application/pdf',
+        bytes,
+        sha256: ctx.sha256,
+        text: extracted.text,
+        source: 'layer',
+        pageCount: extracted.pageCount,
+      });
+    },
+  };
+}
+
+export const docxParser = createDocxParser(DOCX_LIMITS);
+
+const workerRegistry = createParserRegistry([
+  createTextParser(),
+  createPdfParser(DOCX_LIMITS),
+  docxParser,
+  createXlsxParser(DOCX_LIMITS),
+  createPptxParser(DOCX_LIMITS),
+]);
+
+const SUPPORTED = new Set<string>([
+  'text/plain',
+  'text/markdown',
+  'application/pdf',
+  DOCX,
+  XLSX_TYPE,
+  PPTX,
+]);
+
+function asSupported(mediaType: string): SupportedMediaType | null {
+  if (mediaType === 'text/x-markdown') return 'text/markdown';
+  if (SUPPORTED.has(mediaType)) return mediaType as SupportedMediaType;
+  return null;
+}
+
+/**
+ * The registry entry for a type the caller already decided. Sniff is not used here:
+ * the upload path still decides the type, and this function keeps that decision.
+ */
+export async function parseKnowledgeDocument(
+  bytes: Uint8Array,
+  mediaType: string,
+): Promise<ParsedDocument> {
+  const supported = asSupported(mediaType);
+  if (!supported) throw new AppError('validation', 'That file type is not supported');
+  const sniffed: Sniffed = {
+    ok: true,
+    mediaType: supported,
+    via: supported === 'text/plain' || supported === 'text/markdown' ? 'utf8' : 'magic',
+  };
+  const resolved = workerRegistry.resolve(sniffed, 'worker');
+  if (!('parse' in resolved)) throw new AppError('validation', resolved.message);
+  // One text parser accepts both plain text and markdown. The stored type is the one the caller named.
+  if (resolved.id === 'text') {
+    return legacyDocument({
+      id: 'text',
+      version: '1',
+      mediaType: supported,
+      bytes,
+      sha256: await sha256HexBytes(bytes),
+      text: decodeUtf8(bytes),
+      source: 'native',
+    });
+  }
+  return resolved.parse(bytes, {
+    signal: new AbortController().signal,
+    sha256: await sha256HexBytes(bytes),
+  });
+}
+
 /**
  * Plain text for a supported media type. Unsupported types and unreadable files throw `validation`.
  * This is the parser later slices call; `extractDocument` is the same function.
  */
 export async function parseDocument(bytes: Uint8Array, mediaType: string): Promise<string> {
-  switch (mediaType) {
-    case 'text/plain':
-    case 'text/markdown':
-    case 'text/x-markdown':
-      return decodeUtf8(bytes);
-    case 'application/pdf':
-      return extractPdf(bytes);
-    case DOCX:
-      return extractDocx(bytes);
-    case XLSX_TYPE:
-      return extractXlsx(bytes);
-    case PPTX:
-      return extractPptx(bytes);
-    default:
-      throw new AppError('validation', 'That file type is not supported');
-  }
+  return (await parseKnowledgeDocument(bytes, mediaType)).markdown;
 }
 
 export const extractDocument = parseDocument;
