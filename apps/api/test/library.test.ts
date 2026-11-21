@@ -469,6 +469,19 @@ describe('GET /api/library', () => {
     expect(ids((await json(res)).items)).toContain(video.videoId);
   });
 
+  it('orders card names case-insensitively and breaks a tie with the id', async () => {
+    const ctx = await setup();
+    const lower = newId(START);
+    const upper = newId(START + 1);
+    await db.insert(schema.customers).values([
+      { id: lower, name: 'beta', aliases: [], createdAt: START },
+      { id: upper, name: 'Beta', aliases: [], createdAt: START + 1 },
+    ]);
+    const video = await seedVideo(ctx, { customerIds: [upper, lower] });
+    const body = await json(await get(ctx, `/api/videos/${video.videoId}`));
+    expect(body.customers.map((c: { id: string }) => c.id)).toEqual([lower, upper]);
+  });
+
   it('reports how many customer names did not fit, without a synthetic customer', async () => {
     const ctx = await setup();
     const names = ['Alpha', 'Beta', 'Delta', 'Epsilon', 'Gamma'];
