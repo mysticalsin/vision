@@ -116,6 +116,47 @@ describe('bid delete screen', () => {
     }
   });
 
+  it('does not keep a bid from a list read that started before the delete', async () => {
+    const user = userEvent.setup();
+    let releaseList: ((response: Response) => void) | undefined;
+    let listReads = 0;
+    const fetchMock = stubApi({
+      ...signedInAs(owner),
+      '/api/bids': () => json({ bids: [] }),
+      [`/api/bids/${BID}`]: () => json(draft),
+    });
+    const original = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input).split('?')[0] ?? '';
+      const method = init?.method ?? 'GET';
+      if (method === 'DELETE') return new Response(null, { status: 204 });
+      if (method === 'GET' && path === '/api/bids') {
+        listReads += 1;
+        if (listReads === 1) {
+          return new Promise((resolve) => {
+            releaseList = resolve;
+          });
+        }
+        return json({ bids: [] });
+      }
+      const result = original ? await original(input) : undefined;
+      return result ?? json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+    });
+    const view = renderRoutes(createRoutes, ['/bids']);
+    await view.router.navigate(`/bids/${BID}`);
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    await user.click(screen.getByRole('button', { name: 'Delete this bid' }));
+    await screen.findByRole('heading', { name: 'Bid Pipeline' });
+    releaseList?.(json({ bids: [summary(BID, 'TEST harbour bid')] }));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(screen.queryByRole('link', { name: 'TEST harbour bid' })).not.toBeInTheDocument();
+    expect(
+      view.client
+        .getQueryData<{ data: { id: string }[] }>(['bids', 'list'])
+        ?.data.map((row) => row.id) ?? [],
+    ).not.toContain(BID);
+  });
+
   it('loads the list after delete when that list was never opened', async () => {
     const user = userEvent.setup();
     const fetchMock = stubApi({
