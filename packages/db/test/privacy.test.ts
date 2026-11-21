@@ -488,6 +488,73 @@ describe('viewer erase covers free text the address can sit in', () => {
   });
 });
 
+/** A bucket double. `delete` of a missing key does nothing. `failAfter` throws once that many deletes have succeeded. */
+class FakeBucket {
+  readonly objects = new Map<string, string>();
+  readonly deleted: string[] = [];
+  failAfter = Number.POSITIVE_INFINITY;
+  private attempts = 0;
+
+  constructor(keys: string[]) {
+    for (const key of keys) this.objects.set(key, 'bytes');
+  }
+
+  async delete(key: string): Promise<void> {
+    this.attempts += 1;
+    if (this.attempts > this.failAfter) throw new Error('bucket down');
+    this.deleted.push(key);
+    this.objects.delete(key);
+  }
+}
+
+describe('erase deletes only the stored knowledge objects', () => {
+  it('finishes a partial delete on retry and leaves other people and shared media', async () => {
+    await seedKnowledge();
+    const adaOriginal = knowledgeOriginalKey('item-ada');
+    const adaText = knowledgeTextKey('item-ada');
+    const otherOriginal = knowledgeOriginalKey('item-other');
+    const otherText = knowledgeTextKey('item-other');
+    const video = 'videos/V1/versions/VER1/source/clip.mp4';
+    const bucket = new FakeBucket([adaOriginal, adaText, otherOriginal, otherText, video]);
+    bucket.failAfter = 1;
+    const eraseWithBucket = privacy.erase as (
+      database: typeof db,
+      email: string,
+      audit: AuditEntry,
+      objects?: { delete(key: string): Promise<void> },
+    ) => Promise<number>;
+
+    await expect(eraseWithBucket(db, EMAIL, auditEntry(), bucket)).rejects.toThrow(/bucket down/);
+    expect(bucket.objects.has(adaOriginal)).toBe(false);
+    expect(bucket.objects.has(adaText)).toBe(true);
+    expect(bucket.objects.has(otherOriginal)).toBe(true);
+    expect(bucket.objects.has(otherText)).toBe(true);
+    expect(bucket.objects.has(video)).toBe(true);
+    expect(await one<{ title: string }>('SELECT title FROM shares WHERE id = ?', 'S1')).toEqual({
+      title: `Notes for ${EMAIL}`,
+    });
+    expect(
+      await all<{ id: string }>(`SELECT id FROM audit_log WHERE action = 'privacy.erase'`),
+    ).toEqual([]);
+
+    bucket.failAfter = Number.POSITIVE_INFINITY;
+    await eraseWithBucket(db, EMAIL, auditEntry(), bucket);
+
+    expect(bucket.objects.has(adaOriginal)).toBe(false);
+    expect(bucket.objects.has(adaText)).toBe(false);
+    expect(bucket.objects.has(otherOriginal)).toBe(true);
+    expect(bucket.objects.has(otherText)).toBe(true);
+    expect(bucket.objects.has(video)).toBe(true);
+    expect(bucket.deleted).toEqual([adaOriginal, adaOriginal, adaText]);
+    expect(await one<{ title: string }>('SELECT title FROM shares WHERE id = ?', 'S1')).toEqual({
+      title: 'Notes for erased',
+    });
+    expect(
+      await all<{ id: string }>(`SELECT id FROM audit_log WHERE action = 'privacy.erase'`),
+    ).toHaveLength(1);
+  });
+});
+
 describe('DSAR procedure', () => {
   it('says R2 knowledge objects stay because erase has no bucket', () => {
     expect(dsarDoc).toMatch(/knowledge\/local\/<itemId>\/original/);
