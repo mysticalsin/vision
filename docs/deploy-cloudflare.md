@@ -247,6 +247,8 @@ curl -s "$ORIGIN/api/public/s/not-a-real-token"                       # expect {
 curl -s "$ORIGIN/api/health"                                            # expect {"ok":true,"db":"ok"}
 ```
 
+`GET /api/health` is **unauthenticated** and carries **no rate limit** in the application (see pre-existing note below). Each call costs **one D1 query** (`SELECT 1`). The JSON carries only `{ ok, db }`; a failure answers `503` with `{"ok":false,"db":"error"}` and `Cache-Control: no-store`, and logs `health.db_failed` with the error class only. An optional **WAF or cache rule** in front of the origin to throttle or block abusive polling is an owner decision. This guide does not add one.
+
 Then in the browser, signed in as admin:
 
 1. Upload a short, non-confidential clip at `/admin/upload`. Watch the status reach `needs_review`.
