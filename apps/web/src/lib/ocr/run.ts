@@ -98,7 +98,9 @@ function composed(
 ): { text: string; table: boolean } {
   const gray = prepared.gray;
   if (!gray || words.length === 0) return { text: raw, table: false };
-  const table = reconstructTable(words, findRulingLines(gray));
+  const rulings = findRulingLines(gray);
+  if (rulings.capped) return { text: raw, table: false };
+  const table = reconstructTable(words, rulings);
   if (table) return { text: table, table: true };
   const layout = assembleLayout(words, gray.width, gray.height);
   if (prepared.passthrough && layout.columns < 2 && !layout.dehyphenated) {

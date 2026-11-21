@@ -240,9 +240,20 @@ export function assembleLayout(
 export interface Rulings {
   readonly horizontal: readonly number[];
   readonly vertical: readonly number[];
+  /** The page had more rules than a table is allowed to keep. Use the plain text. */
+  readonly capped?: true;
 }
 
-function rulingCenters(length: number, dark: (index: number) => boolean): number[] {
+const MAX_HORIZONTAL_RULES = 200;
+const MAX_VERTICAL_RULES = 50;
+const MAX_TABLE_CELLS = 5_000;
+const MAX_TABLE_CHARS = 100_000;
+
+function rulingCenters(
+  length: number,
+  dark: (index: number) => boolean,
+  cap: number,
+): { centers: number[]; capped: boolean } {
   const centers: number[] = [];
   let run = 0;
   let start = 0;
@@ -252,40 +263,53 @@ function rulingCenters(length: number, dark: (index: number) => boolean): number
       run += 1;
     } else if (run > 0) {
       centers.push(Math.round(start + (run - 1) / 2));
+      if (centers.length > cap) return { centers: [], capped: true };
       run = 0;
     }
   }
-  return centers;
+  return { centers, capped: false };
 }
 
 /** Long dark rules. A text row is not dark enough to count. */
 export function findRulingLines(src: { width: number; height: number; data: Uint8Array }): Rulings {
   const { width, height, data } = src;
   const darkAt = (x: number, y: number) => (data[y * width + x] ?? 255) < 80;
-  const horizontal = rulingCenters(height, (y) => {
-    let dark = 0;
-    for (let x = 0; x < width; x += 1) if (darkAt(x, y)) dark += 1;
-    return dark >= width * 0.6;
-  });
-  const vertical = rulingCenters(width, (x) => {
-    let dark = 0;
-    for (let y = 0; y < height; y += 1) if (darkAt(x, y)) dark += 1;
-    return dark >= height * 0.6;
-  });
-  return { horizontal, vertical };
+  const horizontal = rulingCenters(
+    height,
+    (y) => {
+      let dark = 0;
+      for (let x = 0; x < width; x += 1) if (darkAt(x, y)) dark += 1;
+      return dark >= width * 0.6;
+    },
+    MAX_HORIZONTAL_RULES,
+  );
+  if (horizontal.capped) return { horizontal: [], vertical: [], capped: true };
+  const vertical = rulingCenters(
+    width,
+    (x) => {
+      let dark = 0;
+      for (let y = 0; y < height; y += 1) if (darkAt(x, y)) dark += 1;
+      return dark >= height * 0.6;
+    },
+    MAX_VERTICAL_RULES,
+  );
+  if (vertical.capped) return { horizontal: [], vertical: [], capped: true };
+  return { horizontal: horizontal.centers, vertical: vertical.centers };
 }
 
 /** Cell text in row order. Null when the rules do not form a grid. */
 export function reconstructTable(words: readonly PlacedWord[], rulings: Rulings): string | null {
   const horizontal = [...rulings.horizontal].sort((a, b) => a - b);
   const vertical = [...rulings.vertical].sort((a, b) => a - b);
-  if (horizontal.length < 2 || vertical.length < 2) return null;
+  if (rulings.capped || horizontal.length < 2 || vertical.length < 2) return null;
   const rows = horizontal.length - 1;
   const cols = vertical.length - 1;
+  if (rows * cols > MAX_TABLE_CELLS) return null;
   const cells: string[][] = Array.from({ length: rows }, () =>
     Array.from({ length: cols }, () => ''),
   );
   let filled = 0;
+  let written = 0;
   for (const word of words) {
     const cx = (word.x0 + word.x1) / 2;
     const cy = (word.y0 + word.y1) / 2;
@@ -305,11 +329,16 @@ export function reconstructTable(words: readonly PlacedWord[], rulings: Rulings)
     const rowCells = cells[row];
     if (!rowCells) continue;
     const previous = rowCells[col] ?? '';
-    rowCells[col] = previous === '' ? word.text : `${previous} ${word.text}`;
+    const next = previous === '' ? word.text : `${previous} ${word.text}`;
+    written += next.length - previous.length;
+    if (written > MAX_TABLE_CHARS) return null;
+    rowCells[col] = next;
     if (previous === '') filled += 1;
   }
   if (filled < 2) return null;
-  return cells.map((row) => row.join(' | ')).join('\n');
+  const text = cells.map((row) => row.join(' | ')).join('\n');
+  if (text.length > MAX_TABLE_CHARS) return null;
+  return text;
 }
 
 /** Drop up to five leading rows that repeat the previous page's table header. */
