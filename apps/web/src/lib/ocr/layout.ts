@@ -338,7 +338,11 @@ export function reconstructTable(words: readonly PlacedWord[], rulings: Rulings)
     const rowCells = cells[row];
     if (!rowCells) continue;
     const previous = rowCells[col] ?? '';
-    const cell = word.text.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
+    const cell = word.text
+      .replace(/\\/g, '\\\\')
+      .replace(/\|/g, '\\|')
+      .replace(/\n/g, '\\n')
+      .replace(/`/g, '\\`');
     const next = previous === '' ? cell : `${previous} ${cell}`;
     written += next.length - previous.length;
     if (written > MAX_TABLE_CHARS) return null;
