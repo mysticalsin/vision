@@ -2,7 +2,15 @@ import { env } from 'cloudflare:test';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnalysisRecord, NewChunk } from '@vision/core';
-import { createDb, createPipelineStore, schema, users, videos, type Db } from '../src/index.js';
+import {
+  createDb,
+  createPipelineStore,
+  schema,
+  users,
+  versions,
+  videos,
+  type Db,
+} from '../src/index.js';
 
 const db: Db = createDb(env.DB);
 const store = createPipelineStore(db);
@@ -442,4 +450,250 @@ describe('pipeline store: ready and failed', () => {
     });
     expect(await notified('version_failed')).toEqual([]);
   });
+
+  /** Runs `hook` once, immediately before the next `db.batch`, then calls the real batch. */
+  function interruptNextBatch(hook: () => Promise<void>): Db {
+    let pending: (() => Promise<void>) | null = hook;
+    return new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop === 'batch') {
+          return async (statements: unknown[]) => {
+            const run = pending;
+            pending = null;
+            if (run) await run();
+            return (target.batch as (queries: unknown[]) => Promise<unknown>).call(
+              target,
+              statements,
+            );
+          };
+        }
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === 'function'
+          ? (value as (...args: unknown[]) => unknown).bind(target)
+          : value;
+      },
+    });
+  }
+
+  it('does not move the video to needs_review when the version compare-and-set matches nothing', async () => {
+    await seedVideo();
+    await seedAdmins();
+    const racing = createPipelineStore(
+      interruptNextBatch(async () => {
+        await env.DB.prepare(
+          `UPDATE video_versions SET status = 'failed', error = 'lost the race' WHERE id = ?`,
+        )
+          .bind(VERSION)
+          .run();
+      }),
+    );
+
+    await racing.markReady(VERSION, NOW);
+
+    expect(await row('SELECT status, error FROM video_versions')).toEqual({
+      status: 'failed',
+      error: 'lost the race',
+    });
+    expect(await row('SELECT status FROM videos')).toEqual({ status: 'processing' });
+    expect(await notified('version_ready')).toEqual([]);
+  });
+
+  it('does not let a late failure write fail a version whose run id changed', async () => {
+    await seedVideo();
+    await seedAdmins();
+    await env.DB.prepare(`UPDATE video_versions SET workflow_id = 'wf-1' WHERE id = ?`)
+      .bind(VERSION)
+      .run();
+    const racing = createPipelineStore(
+      interruptNextBatch(async () => {
+        await env.DB.prepare(
+          `UPDATE video_versions SET status = 'processing', workflow_id = 'wf-2', error = NULL WHERE id = ?`,
+        )
+          .bind(VERSION)
+          .run();
+      }),
+    );
+
+    await racing.markFailed(VERSION, 'stale failure from wf-1', NOW);
+
+    expect(await row('SELECT status, error, workflow_id FROM video_versions')).toEqual({
+      status: 'processing',
+      error: null,
+      workflow_id: 'wf-2',
+    });
+    expect(await notified('version_failed')).toEqual([]);
+  });
+});
+
+/**
+ * Attempts call the store with the run id they believe they own. The cast keeps this file
+ * typechecking before the store accepts that argument; a run id the store ignores is the bug.
+ */
+type AttemptStore = {
+  markProcessing(versionId: string, runId?: string): Promise<void>;
+  markReady(versionId: string, at: number, runId?: string): Promise<void>;
+  markFailed(versionId: string, error: string, at: number, runId?: string): Promise<void>;
+};
+const attempts = store as unknown as AttemptStore;
+
+const RUN = ['wf-1', 'wf-2'] as const;
+type AttemptOp = { attempt: 0 | 1; kind: 'start' | 'ready' | 'fail' };
+
+type AttemptState = {
+  status: 'processing' | 'needs_review' | 'failed';
+  video: 'processing' | 'needs_review';
+  workflowId: string | null;
+  error: string | null;
+};
+
+/** A run may ready or fail the row when it owns the workflow id, or when no run has claimed it yet. */
+function owns(state: AttemptState, run: string): boolean {
+  return state.workflowId === null || state.workflowId === run;
+}
+
+/**
+ * One attempt starting is mark-processing plus storing its workflow id.
+ * Reprocess clears the previous id first, which is what lets the next run claim the row.
+ * A start does not replace a different run that is still processing.
+ */
+function applyModel(state: AttemptState, op: AttemptOp): AttemptState {
+  const run = RUN[op.attempt];
+  if (op.kind === 'start') {
+    if (state.status !== 'processing' && state.status !== 'failed') return state;
+    if (state.status === 'processing' && state.workflowId !== null && state.workflowId !== run) {
+      return state;
+    }
+    return { ...state, status: 'processing', error: null, workflowId: run };
+  }
+  if (op.kind === 'ready') {
+    if (state.status !== 'processing' && state.status !== 'needs_review') return state;
+    if (!owns(state, run)) return state;
+    // The version row does not change when it is already in review with no error, so the video stays.
+    if (state.status === 'needs_review' && state.error === null) return state;
+    return { ...state, status: 'needs_review', error: null, video: 'needs_review' };
+  }
+  if (state.status !== 'processing' && state.status !== 'failed') return state;
+  if (!owns(state, run)) return state;
+  return { ...state, status: 'failed', error: `failed ${run}` };
+}
+
+function permutations<T>(items: readonly T[]): T[][] {
+  if (items.length === 0) return [[]];
+  return items.flatMap((item, index) =>
+    permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [
+      item,
+      ...rest,
+    ]),
+  );
+}
+
+describe('pipeline store: two attempts', () => {
+  const INITIAL: AttemptState = {
+    status: 'processing',
+    video: 'processing',
+    workflowId: null,
+    error: null,
+  };
+  const OPS: AttemptOp[] = [
+    { attempt: 0, kind: 'start' },
+    { attempt: 0, kind: 'ready' },
+    { attempt: 0, kind: 'fail' },
+    { attempt: 1, kind: 'start' },
+    { attempt: 1, kind: 'ready' },
+    { attempt: 1, kind: 'fail' },
+  ];
+
+  async function resetAttempt() {
+    await env.DB.prepare(
+      `UPDATE video_versions SET status = 'processing', error = NULL, workflow_id = NULL WHERE id = ?`,
+    )
+      .bind(VERSION)
+      .run();
+    await env.DB.prepare(`UPDATE videos SET status = 'processing' WHERE id = ?`).bind(VIDEO).run();
+  }
+
+  /** Begin this attempt: a failed version drops its old run id, then this run claims it if it can. */
+  async function start(run: string) {
+    const current = await row<{ status: string }>(
+      'SELECT status FROM video_versions WHERE id = ?',
+      VERSION,
+    );
+    if (current?.status === 'failed') {
+      await env.DB.prepare(`UPDATE video_versions SET workflow_id = NULL WHERE id = ?`)
+        .bind(VERSION)
+        .run();
+    }
+    await store.markProcessing(VERSION);
+    await versions.setWorkflowId(db, VERSION, run);
+  }
+
+  async function applyActual(op: AttemptOp, at: number) {
+    const run = RUN[op.attempt];
+    if (op.kind === 'start') await start(run);
+    else if (op.kind === 'ready') await attempts.markReady(VERSION, at, run);
+    else await attempts.markFailed(VERSION, `failed ${run}`, at, run);
+  }
+
+  it('keeps a newer attempt processing when the attempt it replaced fails or finishes late', async () => {
+    await seedVideo();
+    await start('wf-1');
+    await attempts.markFailed(VERSION, 'attempt 1 failed', NOW, 'wf-1');
+    await start('wf-2');
+    await attempts.markFailed(VERSION, 'stale', NOW + 1, 'wf-1');
+    await attempts.markReady(VERSION, NOW + 2, 'wf-1');
+
+    expect(await row('SELECT status, error, workflow_id FROM video_versions')).toEqual({
+      status: 'processing',
+      error: null,
+      workflow_id: 'wf-2',
+    });
+    expect(await row('SELECT status FROM videos')).toEqual({ status: 'processing' });
+
+    await attempts.markReady(VERSION, NOW + 3, 'wf-2');
+    expect(await row('SELECT status, error FROM video_versions')).toEqual({
+      status: 'needs_review',
+      error: null,
+    });
+    expect(await row('SELECT status FROM videos')).toEqual({ status: 'needs_review' });
+  });
+
+  it('ends in the attempt-consistent state for every interleaving of start, ready and fail', async () => {
+    await seedVideo();
+    let at = NOW;
+    for (const sequence of permutations(OPS)) {
+      await resetAttempt();
+      let model = INITIAL;
+      for (const op of sequence) {
+        at += 1;
+        model = applyModel(model, op);
+        await applyActual(op, at);
+      }
+      const actual = await row<{
+        status: string;
+        error: string | null;
+        workflow_id: string | null;
+        video_status: string;
+      }>(
+        `SELECT v.status AS status, v.error AS error, v.workflow_id AS workflow_id, d.status AS video_status
+           FROM video_versions v JOIN videos d ON d.id = v.video_id WHERE v.id = ?`,
+        VERSION,
+      );
+      const label = sequence.map((op) => `a${op.attempt + 1}:${op.kind}`).join(' ');
+      if (
+        actual?.status !== model.status ||
+        actual?.error !== model.error ||
+        actual?.workflow_id !== model.workflowId ||
+        actual?.video_status !== model.video
+      ) {
+        throw new Error(
+          `${label}\nactual ${JSON.stringify(actual)}\nmodel ${JSON.stringify({
+            status: model.status,
+            error: model.error,
+            workflow_id: model.workflowId,
+            video_status: model.video,
+          })}`,
+        );
+      }
+    }
+  }, 120_000);
 });
