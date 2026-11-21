@@ -71,12 +71,15 @@ test('the expired-link alert has no rise delay when motion is reduced', async ({
   await page.goto('/sign-in?link=expired');
   const alert = page.getByRole('alert');
   await expect(alert).toContainText('sign-in link has expired');
-  // Playwright emulates prefers-reduced-motion, which is what forces the used delay to 0s.
-  const delay = await alert.evaluate((node) => {
+  // The card keeps animation-delay: 80ms inline. Only the .vx-rise rule in globals.css
+  // sets the used delay to 0s. Playwright emulates prefers-reduced-motion.
+  const timing = await alert.evaluate((node) => {
     const rise = node.closest('.vx-rise');
-    return rise ? getComputedStyle(rise).animationDelay : '';
+    if (!(rise instanceof HTMLElement)) return { inline: '', used: '' };
+    return { inline: rise.style.animationDelay, used: getComputedStyle(rise).animationDelay };
   });
-  expect(delay).toBe('0s');
+  expect(timing.inline).toBe('80ms');
+  expect(timing.used).toBe('0s');
 });
 
 for (const scheme of ['light', 'dark'] as const) {

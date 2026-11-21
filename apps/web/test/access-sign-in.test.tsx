@@ -104,7 +104,7 @@ describe('staff sign-in page', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('cannot use Vision');
   });
 
-  it('shows an expired sign-in link immediately when motion is reduced', async () => {
+  it('keeps the 80ms rise inline when motion is reduced', async () => {
     stubLocation();
     stubApi('otp');
     stubReducedMotion(true);
@@ -113,7 +113,8 @@ describe('staff sign-in page', () => {
     expect(alert).toHaveTextContent('expired or was already used');
     const rise = alert.closest('.vx-rise');
     expect(rise).not.toBeNull();
-    expect((rise as HTMLElement).style.animationDelay).toBe('');
+    // The stylesheet, not this element, clears the used delay. The inline value stays.
+    expect((rise as HTMLElement).style.animationDelay).toBe('80ms');
   });
 
   it('keeps the short rise before the sign-in card when motion is allowed', async () => {

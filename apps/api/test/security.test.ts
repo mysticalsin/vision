@@ -573,3 +573,59 @@ describe('Cache-Control on the admin sign-in link page', () => {
     }
   });
 });
+
+describe('sensitive routes stay sensitive after the path is canonicalised', () => {
+  const token = 'A'.repeat(43);
+  const html = '<!doctype html><html><title>Vision</title></html>';
+  const assets = async () =>
+    new Response(html, {
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'Cache-Control': 'public, max-age=0',
+      },
+    });
+  const routes = [
+    { name: 'share page', path: `/s/${token}`, confirm: false },
+    { name: 'access share', path: `/auth/s/${token}`, confirm: false },
+    { name: 'public api', path: `/api/public/s/${token}`, confirm: false },
+    { name: 'asset', path: '/assets/app.js', confirm: false },
+    { name: 'confirm page', path: `/sign-in/link/${token}`, confirm: true },
+    { name: 'auth link', path: `/api/auth/link/${token}`, confirm: false },
+  ];
+
+  function hidden(path: string): { kind: string; value: string }[] {
+    const rest = path.slice(1);
+    const slash = rest.indexOf('/');
+    const head = slash === -1 ? rest : rest.slice(0, slash);
+    const tail = slash === -1 ? '' : rest.slice(slash + 1);
+    const atSlash = (encoded: string) => (slash === -1 ? `/${head}` : `/${head}${encoded}${tail}`);
+    return [
+      { kind: '%252F', value: atSlash('%252F') },
+      { kind: '%25252F', value: atSlash('%25252F') },
+      { kind: 'mixed case', value: path.replace(/[a-z]/g, (letter) => letter.toUpperCase()) },
+      { kind: '%2f', value: atSlash('%2f') },
+      { kind: '//', value: `//${rest}` },
+      { kind: 'trailing slash', value: `${path}/` },
+    ];
+  }
+
+  const cases = routes.flatMap((route) =>
+    hidden(route.path).map((variant) => ({ ...route, ...variant })),
+  );
+
+  it.each(cases)('$name sends no-referrer for $kind', async ({ value, confirm }) => {
+    const res = await testApp({}, { assets }).request(`${ORIGIN}${value}`);
+    expect(res.headers.get('referrer-policy'), value).toBe('no-referrer');
+    if (confirm) expect(res.headers.get('cache-control'), value).toBe('no-store');
+  });
+
+  it('fails closed on a path that cannot be decoded', async () => {
+    const app = testApp({}, { assets });
+    const over = `/sign-in%2525252Flink/${token}`;
+    for (const path of ['/sign-in/%', '/sign-in/%ZZ', '/library/%ZZ', over]) {
+      const res = await app.request(`${ORIGIN}${path}`);
+      expect(res.headers.get('referrer-policy'), path).toBe('no-referrer');
+      expect(res.headers.get('cache-control'), path).toBe('no-store, private');
+    }
+  });
+});
