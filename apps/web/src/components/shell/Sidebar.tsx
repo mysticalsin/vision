@@ -21,7 +21,7 @@ function NavGroup({
             onClick={onNavigate}
             className={({ isActive }) =>
               cn(
-                'group flex h-10 items-center gap-3 rounded-full px-4 text-sm font-medium transition-colors duration-150',
+                'group flex h-10 items-center gap-3 rounded-full px-4 text-sm font-medium transition-colors duration-150 ease-standard',
                 isActive
                   ? 'bg-primary text-primary-foreground shadow-sm'
                   : 'text-foreground hover:bg-accent hover:text-accent-foreground',

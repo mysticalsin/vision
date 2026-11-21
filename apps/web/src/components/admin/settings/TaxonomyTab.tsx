@@ -146,7 +146,7 @@ function TermRow({
         <>
           <span
             className={cn(
-              'min-w-0 flex-1 truncate text-base font-medium',
+              'min-w-0 basis-full break-words text-base font-medium sm:basis-auto sm:flex-1',
               term.active ? 'text-heading' : 'text-muted-foreground',
             )}
           >

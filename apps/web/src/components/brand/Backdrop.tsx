@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 import { Capsule } from '@/components/ui/capsule';
 import { cn } from '@/lib/cn';
 
@@ -8,6 +8,10 @@ import { cn } from '@/lib/cn';
  * Always dark, whatever the staff theme: the `dark` class scopes the dark tokens to this subtree.
  */
 export function Backdrop({ children, className }: { children: ReactNode; className?: string }) {
+  useLayoutEffect(() => {
+    document.documentElement.classList.add('vx-stand');
+    return () => document.documentElement.classList.remove('vx-stand');
+  }, []);
   return (
     <div
       className={cn(

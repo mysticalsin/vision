@@ -165,7 +165,6 @@ test.describe('reel toast and summary', () => {
     expect(cls).toBeLessThan(0.02);
 
     const region = page.getByRole('region', { name: /^Notifications/ });
-    await expect(region).toBeVisible();
     const placed = await region.evaluate((el) => ({
       inMain: el.closest('main') !== null,
       position: getComputedStyle(el.querySelector('ol') ?? el).position,

@@ -168,35 +168,38 @@
 }
 
 @layer components {
+  .ease-standard {
+    transition-timing-function: var(--ease-standard);
+  }
   .vx-overlay[data-state='open'] {
-    animation: vx-fade-in 200ms var(--ease-out-soft);
+    animation: vx-fade-in 200ms var(--ease-standard);
   }
   .vx-overlay[data-state='closed'] {
-    animation: vx-fade-out 150ms ease-out;
+    animation: vx-fade-out 150ms var(--ease-standard);
   }
   .vx-pop[data-state='open'] {
-    animation: vx-pop-in 160ms var(--ease-out-soft);
+    animation: vx-pop-in 160ms var(--ease-standard);
   }
   .vx-pop[data-state='closed'] {
-    animation: vx-pop-out 120ms ease-out;
+    animation: vx-pop-out 120ms var(--ease-standard);
   }
   .vx-sheet-left[data-state='open'] {
-    animation: vx-slide-left-in 220ms var(--ease-out-soft);
+    animation: vx-slide-left-in 220ms var(--ease-standard);
   }
   .vx-sheet-left[data-state='closed'] {
-    animation: vx-slide-left-out 160ms ease-out;
+    animation: vx-slide-left-out 160ms var(--ease-standard);
   }
   .vx-sheet-right[data-state='open'] {
-    animation: vx-slide-right-in 220ms var(--ease-out-soft);
+    animation: vx-slide-right-in 220ms var(--ease-standard);
   }
   .vx-sheet-right[data-state='closed'] {
-    animation: vx-slide-right-out 160ms ease-out;
+    animation: vx-slide-right-out 160ms var(--ease-standard);
   }
   .vx-toast[data-state='open'] {
-    animation: vx-toast-in 200ms var(--ease-out-soft);
+    animation: vx-toast-in 200ms var(--ease-standard);
   }
   .vx-toast[data-state='closed'] {
-    animation: vx-toast-out 150ms ease-out;
+    animation: vx-toast-out 150ms var(--ease-standard);
   }
   .vx-indeterminate {
     animation: vx-slide 1.4s ease-in-out infinite;
@@ -212,7 +215,7 @@
     animation: vx-shimmer 1.6s linear infinite;
   }
   .vx-rise {
-    animation: vx-rise 420ms var(--ease-out-soft) both;
+    animation: vx-rise 420ms var(--ease-standard) both;
   }
   .vx-shake {
     animation: vx-shake 320ms ease-in-out;
@@ -225,6 +228,11 @@ html {
 }
 html.dark {
   color-scheme: dark;
+}
+
+/* Full-bleed pages paint the same surface into the scrollbar gutter in every theme. */
+html.vx-stand {
+  background: #17121a var(--gradient-hero);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -19,14 +19,16 @@ export function PageHeader({ title, description, actions, level = 1 }: PageHeade
     };
   }, [title]);
   return (
-    <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <header className="mb-8 flex min-w-0 max-w-full flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
         <Title className="text-3xl leading-tight sm:text-4xl">{title}</Title>
         {description ? (
           <p className="mt-2 max-w-2xl text-base text-muted-foreground">{description}</p>
         ) : null}
       </div>
-      {actions ? <div className="flex shrink-0 items-center gap-3">{actions}</div> : null}
+      {actions ? (
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">{actions}</div>
+      ) : null}
     </header>
   );
 }

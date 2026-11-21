@@ -45,6 +45,7 @@
   --overlay: rgb(23 18 26 / 0.55);
   --shadow-card: 0 1px 2px rgb(23 18 26 / 0.05), 0 8px 24px -12px rgb(43 0 88 / 0.18);
   --shadow-pop: 0 12px 40px -8px rgb(43 0 88 / 0.35);
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dark {
@@ -113,5 +114,6 @@
   --shadow-card: var(--shadow-card);
   --shadow-pop: var(--shadow-pop);
 
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }

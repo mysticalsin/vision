@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatUtcDateTime } from '@/lib/format';
+import { formatUtcMinute } from '@/lib/format';
 import { json, renderRoutes, stubApi } from '../../../test/helpers';
 import AnalyticsPage from './analytics';
 
@@ -38,34 +38,34 @@ describe('admin analytics labels', () => {
 
     const range = await screen.findByTestId('analytics-range');
     expect(range).toHaveTextContent(
-      `Rolling window from ${formatUtcDateTime(SINCE)} inclusive, requested at ${formatUtcDateTime(NOW)}. 30 × 24 hours, UTC.`,
+      `From ${formatUtcMinute(SINCE)} through ${formatUtcMinute(NOW)}. The start is included. This is 30 days of 24 hours, in UTC. Figures were read at ${formatUtcMinute(NOW)}.`,
     );
     expect(range.querySelector('time')).toHaveAttribute('dateTime', '2026-10-04T16:44:00.000Z');
 
     const snapshot = screen.getByRole('region', { name: 'Snapshot at request time' });
     expect(snapshot).toHaveTextContent('Published videos');
     expect(snapshot).toHaveTextContent('Active screenings');
-    expect(snapshot).toHaveTextContent(`As of ${formatUtcDateTime(NOW)}`);
+    expect(snapshot).toHaveTextContent(`Count of the library at ${formatUtcMinute(NOW)}.`);
     expect(snapshot).not.toHaveTextContent('First verified');
     expect(snapshot).not.toHaveTextContent('In this window');
 
     const windowTotals = screen.getByRole('region', { name: 'Rolling window' });
     expect(windowTotals).toHaveTextContent('New viewers');
     expect(windowTotals).toHaveTextContent('New forwards');
-    expect(windowTotals).toHaveTextContent('First verified');
+    expect(windowTotals).toHaveTextContent('confirmed their email');
     expect(windowTotals).toHaveTextContent('Opens');
-    expect(windowTotals).toHaveTextContent('In this window');
+    expect(windowTotals).toHaveTextContent('these 30 days');
     expect(windowTotals).not.toHaveTextContent('As of');
     expect(screen.queryByRole('region', { name: /Totals, last/ })).toBeNull();
     expect(screen.getByRole('button', { name: '365 days' })).toBeInTheDocument();
     expect(
-      screen.getByText('No forwarded viewer first verified in this window.'),
+      screen.getByText('No one confirmed a forwarded link for the first time in this period.'),
     ).toBeInTheDocument();
 
     const note = screen.getByTestId('analytics-note');
-    expect(note).toHaveTextContent('first verified');
-    expect(note).toHaveTextContent('viewing events');
-    expect(note).toHaveTextContent('snapshot at the request time');
+    expect(note).toHaveTextContent('confirmed their email');
+    expect(note).toHaveTextContent('time watched');
+    expect(note).toHaveTextContent('snapshot of the library');
   });
 });
 
@@ -103,7 +103,8 @@ describe('admin analytics states', () => {
     renderRoutes([{ path: '/admin/analytics', element: <AnalyticsPage /> }], ['/admin/analytics']);
 
     const range = await screen.findByTestId('analytics-range');
-    expect(range).toHaveTextContent('16:44:00');
+    expect(range).toHaveTextContent('16:44 UTC');
+    expect(range).not.toHaveTextContent('16:44:00');
     const snapshot = screen.getByRole('region', { name: 'Snapshot at request time' });
     expect(tileFigure(snapshot, 'Published videos')).toHaveTextContent(/^0$/);
     expect(tileFigure(snapshot, 'Active screenings')).toHaveTextContent(/^0$/);
@@ -116,7 +117,7 @@ describe('admin analytics states', () => {
     expect(screen.getByText('No video has been shared in this window.')).toBeInTheDocument();
     expect(screen.getByText('Nobody has created a screening in this window.')).toBeInTheDocument();
     expect(
-      screen.getByText('No forwarded viewer first verified in this window.'),
+      screen.getByText('No one confirmed a forwarded link for the first time in this period.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByTestId('analytics-pending')).toBeNull();
@@ -157,7 +158,7 @@ describe('admin analytics states', () => {
       fail = false;
       await user.keyboard('{Enter}');
       const range = await screen.findByTestId('analytics-range');
-      expect(range).toHaveTextContent(formatUtcDateTime(NOW));
+      expect(range).toHaveTextContent(formatUtcMinute(NOW));
       expect(screen.queryByRole('alert')).toBeNull();
       expect(rejections).toEqual([]);
     } finally {
@@ -195,17 +196,19 @@ describe('admin analytics states', () => {
     );
     expect(ninety).toHaveAttribute('aria-pressed', 'true');
     const range = screen.getByTestId('analytics-range');
-    expect(range).toHaveTextContent(formatUtcDateTime(NOW));
-    expect(range).toHaveTextContent('30 × 24 hours, UTC.');
-    expect(range).not.toHaveTextContent(formatUtcDateTime(later));
+    expect(range).toHaveTextContent(formatUtcMinute(NOW));
+    expect(range).toHaveTextContent('30 days of 24 hours, in UTC.');
+    expect(range).not.toHaveTextContent(formatUtcMinute(later));
     expect(screen.getByRole('region', { name: 'Rolling window' })).toHaveTextContent('Plays6');
 
     if (!release) throw new Error('missing release');
     release(json(next));
     await waitFor(() =>
-      expect(screen.getByTestId('analytics-range')).toHaveTextContent('90 × 24 hours, UTC.'),
+      expect(screen.getByTestId('analytics-range')).toHaveTextContent(
+        '90 days of 24 hours, in UTC.',
+      ),
     );
-    expect(screen.getByTestId('analytics-range')).toHaveTextContent(formatUtcDateTime(later));
+    expect(screen.getByTestId('analytics-range')).toHaveTextContent(formatUtcMinute(later));
     expect(screen.queryByTestId('analytics-pending')).toBeNull();
     expect(screen.getByRole('region', { name: 'Rolling window' })).toHaveTextContent('Plays40');
     expect(screen.queryByRole('alert')).toBeNull();
@@ -232,7 +235,9 @@ describe('admin analytics states', () => {
     );
 
     await user.click(screen.getByRole('button', { name: '30 days' }));
-    expect(await screen.findByTestId('analytics-range')).toHaveTextContent('30 × 24 hours, UTC.');
+    expect(await screen.findByTestId('analytics-range')).toHaveTextContent(
+      '30 days of 24 hours, in UTC.',
+    );
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });

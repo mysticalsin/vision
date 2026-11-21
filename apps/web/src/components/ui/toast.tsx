@@ -2,6 +2,7 @@
 import * as ToastPrimitive from '@radix-ui/react-toast';
 import { CircleAlert, CircleCheck, X } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { cn } from '@/lib/cn';
 
 type Tone = 'default' | 'success' | 'error';
@@ -49,8 +50,12 @@ export const toast = Object.assign((input: ToastInput) => push('default', input)
 const ICONS = { default: null, success: CircleCheck, error: CircleAlert } as const;
 
 export function Toaster() {
-  const current = useSyncExternalStore(subscribe, () => items);
-  return (
+  const current = useSyncExternalStore(
+    subscribe,
+    () => items,
+    () => items,
+  );
+  const ui = (
     <ToastPrimitive.Provider swipeDirection="right" duration={5000} label="Notifications">
       {current.map((t) => {
         const Icon = ICONS[t.tone];
@@ -89,16 +94,17 @@ export function Toaster() {
           </ToastPrimitive.Root>
         );
       })}
-      {/* In the page flow, under the top bar and above the outlet. A fixed bottom
-          corner painted over the viewers table and the totals once that screening
-          stayed on screen. F8 focuses this list, so it keeps the global focus ring
-          while it holds toasts; empty, it has no height and a ring is a stray line. */}
+      {/* Fixed overlay, portaled to the body, so a toast never pushes the page. */}
       <ToastPrimitive.Viewport
+        aria-live="polite"
         className={cn(
-          'ml-auto flex w-full max-w-sm list-none flex-col gap-3',
-          current.length > 0 ? 'mb-6' : 'outline-none',
+          'fixed top-20 right-4 z-[70] m-0 flex w-[min(24rem,calc(100vw-2rem))] list-none flex-col gap-3',
+          // Empty, the list has no box. A focus ring on it is a stray line. With a toast, F8 needs the ring.
+          current.length === 0 && 'pointer-events-none outline-none',
         )}
       />
     </ToastPrimitive.Provider>
   );
+  if (typeof document === 'undefined') return ui;
+  return createPortal(ui, document.body);
 }

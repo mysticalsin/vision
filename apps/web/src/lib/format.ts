@@ -41,6 +41,20 @@ const UTC_DATE_TIME = new Intl.DateTimeFormat('en-GB', {
 /** `3 Nov 2026, 16:44:00 UTC`. The analytics window is epoch arithmetic, so the zone is UTC. */
 export const formatUtcDateTime = (ms: number): string => UTC_DATE_TIME.format(new Date(ms));
 
+const UTC_MINUTE = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+  timeZone: 'UTC',
+  timeZoneName: 'short',
+});
+
+/** `3 Nov 2026, 16:44 UTC`. Minute precision for a person reading a report. */
+export const formatUtcMinute = (ms: number): string => UTC_MINUTE.format(new Date(ms));
+
 export const formatNumber = (n: number): string => NUMBER.format(n);
 
 /** `75` -> `1:15`; `3725` -> `1:02:05`. */

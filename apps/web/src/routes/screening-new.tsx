@@ -363,7 +363,7 @@ export default function NewScreeningPage() {
           aria-label="Summary"
           className="relative overflow-hidden rounded-3xl bg-(image:--gradient-impact) p-6 text-white shadow-pop lg:sticky lg:top-24"
         >
-          <h2 className="text-xl font-medium text-white">Summary</h2>
+          <h2 className="scroll-mb-32 text-xl font-medium text-white">Summary</h2>
           <dl className="mt-5 grid gap-4 text-sm">
             <SummaryRow label="Videos">{ids.length}</SummaryRow>
             <SummaryRow label="Recipients">

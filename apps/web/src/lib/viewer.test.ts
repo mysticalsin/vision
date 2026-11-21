@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/lib/api';
-import { formatLongDate, formatUtcDateTime } from '@/lib/format';
+import { formatLongDate, formatUtcDateTime, formatUtcMinute } from '@/lib/format';
 import {
   firstAvailable,
   formatWait,
@@ -73,5 +73,11 @@ describe('formatUtcDateTime', () => {
   it('writes the instant in UTC, including seconds and the zone name', () => {
     expect(formatUtcDateTime(Date.UTC(2026, 10, 3, 16, 44, 0))).toBe('3 Nov 2026, 16:44:00 UTC');
     expect(formatUtcDateTime(1_700_000_000_000)).toBe('14 Nov 2023, 22:13:20 UTC');
+  });
+});
+
+describe('formatUtcMinute', () => {
+  it('writes the instant in UTC to the minute', () => {
+    expect(formatUtcMinute(Date.UTC(2026, 10, 3, 16, 44, 9))).toBe('3 Nov 2026, 16:44 UTC');
   });
 });

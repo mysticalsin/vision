@@ -323,7 +323,7 @@ describe('screening detail states', () => {
 });
 
 describe('expiry toast placement', () => {
-  it('places the expiry notice in the page, above the viewers it must not cover', async () => {
+  it('overlays the expiry notice without sitting on the viewers table', async () => {
     let patched = false;
     vi.stubGlobal(
       'fetch',
@@ -371,14 +371,15 @@ describe('expiry toast placement', () => {
     const title = await screen.findByText('Expiry updated');
     const notice = title.closest('ol');
     if (!(notice instanceof HTMLElement)) throw new Error('toast list missing');
-    // The old viewport was `fixed bottom-0 right-0`, which covered this table.
-    expect(notice.className).not.toMatch(/(?:^|\s)fixed(?:\s|$)/);
+    // A bottom-fixed toast covered this table. The overlay stays at the top and out of the page flow.
+    expect(notice.className).toMatch(/(?:^|\s)fixed(?:\s|$)/);
     expect(notice.className).not.toMatch(/(?:^|\s)bottom-0(?:\s|$)/);
     // F8 focuses this list; `outline-none` hid the global :focus-visible ring.
     expect(notice.className).not.toMatch(/(?:^|\s)outline-none(?:\s|$)/);
+    expect(notice.closest('main')).toBeNull();
     const table = screen.getByRole('table', { name: 'Viewers' });
     expect(table).toHaveTextContent('ada@example.com');
-    expect(notice.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(table.contains(notice)).toBe(false);
     expect(screen.getByRole('alert')).toHaveTextContent('Could not refresh this screening.');
     expect(within(notice).getByRole('button', { name: 'Dismiss' })).toBeEnabled();
   });
