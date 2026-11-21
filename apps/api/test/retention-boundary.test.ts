@@ -7,6 +7,7 @@ import {
   OTP_RETENTION_MS,
   RATE_LIMIT_RETENTION_MS,
   READ_NOTIFICATION_RETENTION_MS,
+  SCOPE_DECISION_RETENTION_MS,
   resolveRetentionMonths,
   retentionCutoff,
   runRetention,
@@ -373,6 +374,7 @@ describe('retention cutoff boundary', () => {
   });
 
   it('keeps a scope decision at 902 days and at 901 days 23 hours, and purges one a second older', async () => {
+    expect(SCOPE_DECISION_RETENTION_MS).toBe(902 * DAY);
     const user = await signedIn(deps, 'admin');
     const young = NOW - (901 * DAY + 23 * HOUR);
     const exact = NOW - 902 * DAY;

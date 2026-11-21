@@ -8,6 +8,7 @@ import {
   resolveRetentionMonths,
   retentionPurgeMode,
   retentionSkipReason,
+  SCOPE_DECISION_RETENTION_DAYS,
 } from '@vision/core';
 import { latestRetentionRun, rooms, settingsRepo } from '@vision/db';
 import { Hono } from 'hono';
@@ -61,6 +62,7 @@ export function adminPrivacySecurityRoutes(deps: AppDeps): Hono<AppEnv> {
           { data: 'buyer questions', period: BUYER_ROOM_PURGE_NOTICE },
           { data: 'calculator entries', period: BUYER_ROOM_PURGE_NOTICE },
           { data: 'champion-brief text', period: BUYER_ROOM_PURGE_NOTICE },
+          { data: 'scope decisions', period: `${SCOPE_DECISION_RETENTION_DAYS} days` },
         ],
         purgeMode: retentionPurgeMode(deps.retentionPurge),
         purgeUnrecognised: retentionSkipReason(deps.retentionPurge) === 'unrecognised_mode',

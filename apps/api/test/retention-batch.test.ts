@@ -1,6 +1,11 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DEV_OUTBOX_RETENTION_MS, RETENTION_BATCH, runRetention } from '@vision/core';
+import {
+  DEV_OUTBOX_RETENTION_MS,
+  RETENTION_BATCH,
+  SCOPE_DECISION_RETENTION_MS,
+  runRetention,
+} from '@vision/core';
 import { createDb, createRetentionStore } from '@vision/db';
 import { signedIn, testDeps } from './helpers.js';
 
@@ -57,7 +62,7 @@ describe('retention batch failure', () => {
 
   it('counts a failed scope-decision batch and does not store the database message', async () => {
     const user = await signedIn(testDeps({ clock: { now: () => NOW } }), 'admin');
-    const old = NOW - 902 * 24 * 60 * 60 * 1000 - 1000;
+    const old = NOW - SCOPE_DECISION_RETENTION_MS - 1000;
     const insert = env.DB.prepare(
       `INSERT INTO scope_decisions (id, user_id, inputs, mapping_version, result, reason, computed_at) VALUES (?, ?, '{}', 1, '{}', NULL, ?)`,
     );

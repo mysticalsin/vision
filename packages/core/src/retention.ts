@@ -25,8 +25,10 @@ export const MONTH_MS = 30.44 * DAY_MS;
  * whose content was never saved, plus one observation), worst case 899.
  * Re-checked against main d5af913: that merge added no retention statements.
  * The purge hard stop stays 899. A live run then writes three audit statements:
- * open the row, checkpoint the counts, and set the outcome. The worst case is 902.
- * recomputeAll then runs in the same invocation and is not part of that 902.
+ * open the row, checkpoint the counts, and set the outcome.
+ * Scope decisions drain after the buyer purge, at most 80 statements more, so the
+ * counted worst case is 982. recomputeAll then runs in the same invocation and is
+ * not part of that 982.
  * D1 allows 1000 queries per invocation on Workers Paid and 50 on Free
  * (https://developers.cloudflare.com/d1/platform/limits/). A db.batch() counts as one query.
  * A bigger backlog drains over the following days. Erasure is a separate request and is not under this cap.
@@ -46,6 +48,14 @@ export const BUYER_OVERDUE_GRACE_MS = DAY_MS;
 export const BUYER_PURGE_START_AFTER = 889;
 /** Do not start a statement that would take the running total past this. */
 export const STATEMENT_HARD_STOP = 899;
+/**
+ * Scope decisions are deleted after this many days. The figure is the documented
+ * retention worst case before this purge (the hard stop plus the three audit
+ * statements), not a second copy of that number. The clock is `computed_at`.
+ * The table has no created column.
+ */
+export const SCOPE_DECISION_RETENTION_DAYS = STATEMENT_HARD_STOP + 3;
+export const SCOPE_DECISION_RETENTION_MS = SCOPE_DECISION_RETENTION_DAYS * DAY_MS;
 
 /**
  * Plain Worker var `RETENTION_PURGE`. Matching trims whitespace and ignores case.
@@ -101,6 +111,7 @@ export const RETENTION_COUNT_KEYS = [
   'opens',
   'briefs',
   'clocks',
+  'scopeDecisions',
 ] as const;
 
 export type RetentionCountKey = (typeof RETENTION_COUNT_KEYS)[number];
@@ -143,6 +154,11 @@ export function retentionRunFromMetadata(metadata: unknown): RetentionRunAudit |
   const counts = {} as RetentionRunCounts;
   for (const key of RETENTION_COUNT_KEYS) {
     const value = raw[key];
+    // Rows written before scope decisions were purged have no such count.
+    if (value === undefined && key === 'scopeDecisions') {
+      counts[key] = 0;
+      continue;
+    }
     if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) return null;
     counts[key] = value;
   }
@@ -237,6 +253,11 @@ export interface RetentionStore {
    * A clock that still has its content is left for that concern's delete.
    */
   purgeUnsavedClocks(before: number, limit: number): Promise<number>;
+  /**
+   * Scope decisions whose `computed_at` is strictly older than `before`.
+   * A row at `before` is kept.
+   */
+  deleteScopeDecisions(before: number, limit: number): Promise<number>;
   /** One statement. Opens the run as `running` before any live delete. */
   beginRetentionRun(audit: RetentionRunAudit): Promise<void>;
   /** One statement. The run's times, outcome, and counts. No row body, address, or id. */
@@ -273,6 +294,7 @@ export interface RetentionResult {
   shareRecipients: number;
   endedShareSessions: number;
   abandonedUploads: number;
+  scopeDecisions: number;
 }
 
 async function drain(
@@ -361,6 +383,7 @@ function zeroCounts(): RetentionRunCounts {
     opens: 0,
     briefs: 0,
     clocks: 0,
+    scopeDecisions: 0,
   };
 }
 
@@ -531,6 +554,7 @@ export async function runRetention(deps: RetentionDeps, now: number): Promise<Re
     shareRecipients: 0,
     endedShareSessions: 0,
     abandonedUploads: 0,
+    scopeDecisions: 0,
   };
   const failed: string[] = [];
   let failureClass: string | null = null;
@@ -579,6 +603,20 @@ export async function runRetention(deps: RetentionDeps, now: number): Promise<Re
     noteFailure(err);
     log?.('retention.failed', { table: 'buyerRoom', error: errorClassOf(err) });
   }
+  // After the buyer reserve, so a full decision backlog does not skip those deletes.
+  // Same batch size and batch cap as the other drains. A throw keeps the committed
+  // count, logs the error class only, and the run fails with the other tables.
+  try {
+    result.scopeDecisions = await drain(
+      (limit) => store.deleteScopeDecisions(now - SCOPE_DECISION_RETENTION_MS, limit),
+      issued,
+    );
+  } catch (err) {
+    if (err instanceof CommittedBatchError) result.scopeDecisions = err.committed;
+    failed.push('scopeDecisions');
+    noteFailure(err);
+    log?.('retention.failed', { table: 'scopeDecisions', error: errorClassOf(err) });
+  }
   const outcome = failed.length > 0 ? (failureClass ?? 'Error') : 'ok';
   const counts = {
     otpChallenges: result.otpChallenges,
@@ -598,6 +636,7 @@ export async function runRetention(deps: RetentionDeps, now: number): Promise<Re
     opens: buyerCounts.opens,
     briefs: buyerCounts.briefs,
     clocks: buyerCounts.clocks,
+    scopeDecisions: result.scopeDecisions,
   };
   const recorded = {
     startedAt: now,

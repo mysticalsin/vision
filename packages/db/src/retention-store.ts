@@ -62,6 +62,8 @@ export function createRetentionStore(db: Db, options?: { dryRun?: boolean }): Re
       deleteLimited('rate_limits', sql`window_start < ${before}`, limit),
     deleteDevOutbox: (before, limit) =>
       deleteLimited('dev_outbox', sql`created_at < ${before}`, limit),
+    deleteScopeDecisions: (before, limit) =>
+      deleteLimited('scope_decisions', sql`computed_at < ${before}`, limit),
     deleteViewEvents: (before, limit) =>
       deleteLimited('view_events', sql`created_at < ${before}`, limit),
     deleteAuditLog: (before, limit) =>
