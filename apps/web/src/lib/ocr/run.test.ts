@@ -52,4 +52,43 @@ describe('recognize timeout', () => {
     },
     1_000,
   );
+
+  it(
+    'stops at 20 seconds and ignores a result that arrives afterwards',
+    async () => {
+      vi.useFakeTimers();
+      let resolveWork: (value: { data: { text: string; confidence: number; blocks: null } }) => void =
+        () => undefined;
+      let terminated = 0;
+      const reader: PageReader = {
+        recognize: () =>
+          new Promise((resolve) => {
+            resolveWork = resolve;
+          }),
+        terminate: async () => {
+          terminated += 1;
+        },
+      };
+      const raw = new ArrayBuffer(1);
+      new Uint8Array(raw)[0] = 1;
+      let settled = '';
+      const pending = readPage(reader, new Blob([raw]), 'baseline');
+      void pending.then(
+        (page) => {
+          settled = page.text;
+        },
+        () => {
+          settled = 'timeout';
+        },
+      );
+      await vi.advanceTimersByTimeAsync(19_999);
+      expect(settled).toBe('');
+      await vi.advanceTimersByTimeAsync(1);
+      resolveWork({ data: { text: 'late', confidence: 99, blocks: null } });
+      await expect(pending).rejects.toThrow('That file took too long');
+      expect(settled).toBe('timeout');
+      expect(terminated).toBe(1);
+    },
+    1_000,
+  );
 });

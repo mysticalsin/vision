@@ -1,21 +1,65 @@
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const webRoot = process.cwd();
 
-describe('production build', () => {
-  it('does not enable the recognition check', () => {
-    const web = JSON.parse(readFileSync(join(webRoot, 'package.json'), 'utf8')) as {
-      scripts: { build: string };
-    };
-    expect(web.scripts.build).toContain('check-ocr-bench-build');
-    const root = JSON.parse(readFileSync(join(webRoot, '../../package.json'), 'utf8')) as {
-      scripts: { build: string; deploy: string };
-    };
-    expect(root.scripts.build).not.toContain('VITE_OCR_BENCH');
-    expect(root.scripts.deploy).not.toContain('VITE_OCR_BENCH');
+function guardStatus(extra: Record<string, string | undefined>): number | null {
+  const env = { ...process.env };
+  delete env.VITE_OCR_BENCH;
+  delete env.E2E_PORT;
+  for (const [key, value] of Object.entries(extra)) {
+    if (value === undefined) delete env[key];
+    else env[key] = value;
+  }
+  const result = spawnSync(process.execPath, [join(webRoot, '../../scripts/check-ocr-bench-build.mjs')], {
+    env,
+    encoding: 'utf8',
   });
+  return result.status;
+}
+
+function javascriptUnder(dir: string): string[] {
+  const files: string[] = [];
+  for (const name of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, name.name);
+    if (name.isDirectory()) files.push(...javascriptUnder(path));
+    else if (name.name.endsWith('.js')) files.push(path);
+  }
+  return files;
+}
+
+describe('production build', () => {
+  it('runs the recognition-check guard and treats an empty port as unset', () => {
+    expect(guardStatus({})).toBe(0);
+    expect(guardStatus({ VITE_OCR_BENCH: '1' })).toBe(1);
+    expect(guardStatus({ VITE_OCR_BENCH: '1', E2E_PORT: '' })).toBe(1);
+    expect(guardStatus({ VITE_OCR_BENCH: '1', E2E_PORT: '8788' })).toBe(0);
+  });
+
+  it('leaves the recognition check out of a production bundle', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vision-bundle-'));
+    const env = { ...process.env };
+    delete env.VITE_OCR_BENCH;
+    delete env.E2E_PORT;
+    const result = spawnSync('npx', ['vite', 'build', '--outDir', dir, '--emptyOutDir'], {
+      cwd: webRoot,
+      env,
+      encoding: 'utf8',
+    });
+    try {
+      expect(result.status, result.stderr).toBe(0);
+      const source = javascriptUnder(dir)
+        .map((file) => readFileSync(file, 'utf8'))
+        .join('\n');
+      expect(source).not.toContain('attachOcrBench');
+      expect(source).not.toContain('__ocrBench');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
 
   it('keeps the upstream MIT licence text', () => {
     const notice = readFileSync(join(webRoot, 'src/lib/ocr/NOTICE'), 'utf8');

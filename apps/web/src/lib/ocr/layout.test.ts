@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_PAGE_WORDS,
   assembleLayout,
   clampBox,
   dehyphenateLines,
@@ -14,6 +13,20 @@ import {
 } from './layout';
 import type { Gray, PlacedWord } from './types';
 
+function ruledGrid(horizontal: number, vertical: number) {
+  const width = vertical * 2 - 1;
+  const height = horizontal * 2 - 1;
+  const data = new Uint8Array(width * height);
+  data.fill(255);
+  for (let y = 0; y < height; y += 2) {
+    for (let x = 0; x < width; x += 1) data[y * width + x] = 0;
+  }
+  for (let x = 0; x < width; x += 2) {
+    for (let y = 0; y < height; y += 1) data[y * width + x] = 0;
+  }
+  return findRulingLines({ width, height, data });
+}
+
 function word(
   text: string,
   x0: number,
@@ -26,19 +39,22 @@ function word(
 }
 
 describe('word cap', () => {
-  it('lays out a page at the cap and falls back above it', () => {
-    const atCap = Array.from({ length: MAX_PAGE_WORDS }, (_, index) =>
-      word('w', 0, index * 12, 8, index * 12 + 8),
-    );
-    const over = [
-      ...atCap,
-      word('w', 0, MAX_PAGE_WORDS * 12, 8, MAX_PAGE_WORDS * 12 + 8),
-    ];
-    expect(groupWords(atCap, 40)).toHaveLength(MAX_PAGE_WORDS);
-    expect(assembleLayout(atCap, 40, MAX_PAGE_WORDS * 12 + 8).capped).toBeUndefined();
+  it('lays out 4000 words and stops at a literal 8000', () => {
+    const atCap = Array.from({ length: 4000 }, (_, index) => word('w', 0, index, 1, index + 1));
+    expect(groupWords(atCap, 40)).toHaveLength(4000);
+    expect(assembleLayout(atCap, 40, 4000).capped).toBeUndefined();
+    const over = Array.from({ length: 8000 }, (_, index) => word('w', 0, index, 1, index + 1));
     expect(groupWords(over, 40)).toEqual([]);
-    expect(assembleLayout(over, 40, MAX_PAGE_WORDS * 12 + 20).capped).toBe(true);
-    expect(assembleLayout(over, 40, MAX_PAGE_WORDS * 12 + 20).text).toBe('');
+    expect(assembleLayout(over, 40, 8000).capped).toBe(true);
+    expect(assembleLayout(over, 40, 8000).text).toBe('');
+  });
+
+  it('keeps Unicode words and an empty list', () => {
+    expect(groupWords([], 40)).toEqual([]);
+    expect(assembleLayout([], 40, 10).capped).toBeUndefined();
+    const lines = groupWords([word('Москва', 0, 0, 40, 8), word('Αθήνα', 44, 0, 80, 8)], 200);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]?.text).toBe('Москва Αθήνα');
   });
 });
 
@@ -140,21 +156,13 @@ describe('tables and page joins', () => {
     ).toBe('Item | Qty\nBolt | 12\n\nNut | 4\n\nAfter');
   });
 
-  it('does not build a table from a fine grid', () => {
-    const width = 120;
-    const height = 450;
-    const data = new Uint8Array(width * height);
-    data.fill(255);
-    for (let y = 0; y < height; y += 2) {
-      for (let x = 0; x < width; x += 1) data[y * width + x] = 0;
-    }
-    for (let x = 0; x < width; x += 2) {
-      for (let y = 0; y < height; y += 1) data[y * width + x] = 0;
-    }
-    const rulings = findRulingLines({ width, height, data });
-    expect(rulings.horizontal.length).toBeLessThanOrEqual(200);
-    expect(rulings.vertical.length).toBeLessThanOrEqual(50);
-    expect(rulings.capped).toBe(true);
+  it('keeps 200 by 50 rules and caps a 220 by 55 grid', () => {
+    const kept = ruledGrid(200, 50);
+    expect(kept.capped).toBeUndefined();
+    expect(kept.horizontal).toHaveLength(200);
+    expect(kept.vertical).toHaveLength(50);
+    const over = ruledGrid(220, 55);
+    expect(over).toEqual({ horizontal: [], vertical: [], capped: true });
     expect(
       reconstructTable(
         [word('A', 1, 1, 3, 3), word('B', 5, 5, 7, 7)],
@@ -173,13 +181,13 @@ describe('tables and page joins', () => {
     ).toBeNull();
   });
 
-  it('escapes a pipe inside a cell', () => {
+  it('escapes a backslash, a pipe, a newline, and a backtick', () => {
     expect(
-      reconstructTable([word('a|b', 1, 1, 4, 4), word('c', 12, 1, 14, 4)], {
+      reconstructTable([word('a\\b|c\nd`e', 1, 1, 4, 4), word('f', 12, 1, 14, 4)], {
         horizontal: [0, 10],
         vertical: [0, 10, 20],
       }),
-    ).toBe('a\\|b | c');
+    ).toBe('a\\\\b\\|c\\nd\\`e | f');
   });
 
   it('retries a weak region once, with a different mode and a larger scale', () => {
