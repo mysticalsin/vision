@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { prepareGray } from './prepare';
 import type { Gray } from './types';
 
-function gray(width: number, height: number, fill: number | ((x: number, y: number) => number)): Gray {
+function gray(
+  width: number,
+  height: number,
+  fill: number | ((x: number, y: number) => number),
+): Gray {
   const data = new Uint8Array(width * height);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
@@ -33,11 +37,11 @@ describe('prepareGray', () => {
     expect(out.image.data).toBe(src.data);
   });
 
-  it('stretches a low-contrast page', () => {
+  it('does not stretch or binarize a low-contrast page', () => {
     const src = gray(20, 20, (x) => (x < 10 ? 150 : 170));
     const out = prepareGray(src);
-    expect(out.steps).toContain('contrast');
-    expect(out.passthrough).toBe(false);
+    expect(out.passthrough).toBe(true);
+    expect(out.steps).not.toContain('contrast');
     expect(out.steps).not.toContain('binarize');
   });
 

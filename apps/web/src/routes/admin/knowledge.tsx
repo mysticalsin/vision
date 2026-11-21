@@ -61,6 +61,11 @@ const EMPTY: KnowledgeUploadFields = {
   year: '',
 };
 
+// Loaded only for the recognition check. A normal build leaves this branch out.
+if (import.meta.env.VITE_OCR_BENCH === '1') {
+  void import('@/lib/ocr/bench-hook').then((mod) => mod.attachOcrBench());
+}
+
 /** Upload, list and search. The section is labelled Knowledge. */
 export default function KnowledgePage() {
   const items = useKnowledgeItems();

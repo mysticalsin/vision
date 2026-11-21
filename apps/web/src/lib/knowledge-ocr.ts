@@ -5,6 +5,8 @@
  */
 
 import { languageAfterDetection, textLayerUsable } from '@vision/core';
+import { joinPages, type PageText } from '@/lib/ocr/layout';
+import { readPage, type PageRead, type PageReader } from '@/lib/ocr/run';
 
 export class PrepareError extends Error {
   constructor(message: string) {
@@ -35,8 +37,7 @@ export interface DirectFile {
 
 export type PreparedFile = ReviewedText | DirectFile;
 
-interface OcrEngine {
-  recognize(image: Blob): Promise<{ data: { text: string; confidence: number } }>;
+interface OcrEngine extends PageReader {
   detect(image: Blob): Promise<{ data: { script: string | null } }>;
   reinitialize(langs: string): Promise<unknown>;
   terminate(): Promise<unknown>;
@@ -83,11 +84,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function asset(path: string): string {
   return new URL(path, window.location.origin).href;
-}
-
-function clampConfidence(value: number): number {
-  if (!Number.isFinite(value)) return 0;
-  return Math.max(0, Math.min(100, Math.round(value)));
 }
 
 function workerOptions(
@@ -202,11 +198,8 @@ async function recogniseBlobs(
   }
   try {
     const pages: OcrPage[] = [];
-    const parts: string[] = [];
-    const read = async (blob: Blob) => {
-      const result = await worker.recognize(blob);
-      return { text: result.data.text.trim(), confidence: clampConfidence(result.data.confidence) };
-    };
+    const pageTexts: PageText[] = [];
+    const read = (blob: Blob) => readPage(worker, blob, 'upgraded');
     let language = decision.language;
     let start = 0;
     if (first) {
@@ -235,7 +228,7 @@ async function recogniseBlobs(
           script: decision.script,
           language,
         });
-        if (sample.text !== '') parts.push(sample.text);
+        pageTexts.push({ text: sample.text, table: sample.table });
         start = 1;
       }
     }
@@ -249,14 +242,14 @@ async function recogniseBlobs(
         script: decision.script,
         language,
       });
-      if (result.text !== '') parts.push(result.text);
+      pageTexts.push({ text: result.text, table: result.table });
       onProgress((index + 1) / blobs.length);
     }
     const confidence =
       pages.length === 0 ? 0 : pages.reduce((min, page) => Math.min(min, page.confidence), 100);
     return {
       kind: 'review',
-      text: parts.join('\n\n'),
+      text: joinPages(pageTexts),
       confidence,
       pages,
       script: decision.script,
@@ -318,6 +311,30 @@ export async function prepareKnowledgeFile(
   if (text !== null && textLayerUsable(text)) return { kind: 'direct' };
   if (text === null) return { kind: 'direct' };
   return recogniseDocument(file, onProgress);
+}
+
+/** English worker for the recognition check. Same assets and cache policy as a scan. */
+export async function openEnglishWorker(): Promise<OcrEngine> {
+  const createWorker = await loadCreateWorker();
+  return createWorker(
+    'eng',
+    1,
+    workerOptions(() => undefined, 'read'),
+  );
+}
+
+/** One image, either the previous full-page read or the page pipeline. */
+export function recogniseBenchBlob(
+  blob: Blob,
+  mode: 'baseline' | 'upgraded',
+  worker: OcrEngine,
+): Promise<PageRead> {
+  return readPage(worker, blob, mode);
+}
+
+/** Raster pages of a textless PDF, at the same width a scan uses. */
+export function renderPdfPages(file: File): Promise<Blob[]> {
+  return pageImages(file);
 }
 
 /** Used when the server finds no text layer after the browser thought the file was ready. */

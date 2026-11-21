@@ -1,0 +1,14 @@
+Vision's browser recognition does not include source from baidu/Unlimited-OCR
+or from mysticalsin/Unlimited-OCR. Those repositories are MIT-licensed copies
+of Baidu's Unlimited-OCR model. The model needs a GPU and is not shipped.
+
+The page pipeline in this directory reimplements, in original TypeScript, the
+ideas that still apply on a CPU in the browser: a 300 DPI target for small
+pages, layout regions, reading order, table cells, and dropping at most five
+repeated header rows when a table continues onto the next page. Boxes use the
+same 0..1000 page as the parser blocks.
+
+Copyright (c) 2026 Baidu, Inc. All Rights Reserved.
+The upstream licence is MIT. No upstream file is reproduced here.
+
+OmniParse is GPL. None of its source is used.

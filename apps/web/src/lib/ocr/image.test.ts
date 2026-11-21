@@ -15,7 +15,11 @@ import {
 } from './image';
 import type { Gray } from './types';
 
-function gray(width: number, height: number, fill: number | ((x: number, y: number) => number)): Gray {
+function gray(
+  width: number,
+  height: number,
+  fill: number | ((x: number, y: number) => number),
+): Gray {
   const data = new Uint8Array(width * height);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {

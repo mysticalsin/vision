@@ -31,6 +31,8 @@ export const ADMIN_EMAIL = 'admin@mantu.com';
 
 const env = {
   ...process.env,
+  // The recognition check is a separate entry on the Knowledge page. A normal build leaves it out.
+  VITE_OCR_BENCH: '1',
   npm_config_cache: join(cache, 'npm'),
   WRANGLER_LOG_PATH: join(cache, 'wrangler'),
   XDG_CONFIG_HOME: join(cache, 'xdg'),

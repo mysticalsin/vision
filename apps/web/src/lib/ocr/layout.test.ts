@@ -64,7 +64,11 @@ describe('reading order', () => {
   });
 
   it('marks a repaired hyphen and clamps a box onto 0..1000', () => {
-    const page = assembleLayout([word('pro-', 10, 40, 40, 52), word('posal', 10, 70, 50, 82)], 200, 200);
+    const page = assembleLayout(
+      [word('pro-', 10, 40, 40, 52), word('posal', 10, 70, 50, 82)],
+      200,
+      200,
+    );
     expect(page.text).toBe('proposal');
     expect(page.dehyphenated).toBe(true);
     expect(clampBox([-5, 10, 1200, 1000])).toEqual([0, 10, 1000, 1000]);
@@ -94,11 +98,7 @@ describe('tables and page joins', () => {
     expect(rulings.horizontal).toEqual([5, 20]);
     expect(rulings.vertical).toEqual([5, 20]);
     const text = reconstructTable(
-      [
-        word('A', 6, 6, 10, 10),
-        word('B', 21, 6, 26, 10),
-        word('C', 6, 21, 10, 26),
-      ],
+      [word('A', 6, 6, 10, 10), word('B', 21, 6, 26, 10), word('C', 6, 21, 10, 26)],
       { horizontal: [0, 15, 30], vertical: [0, 15, 30] },
     );
     expect(text).toBe('A | B\nC | ');
