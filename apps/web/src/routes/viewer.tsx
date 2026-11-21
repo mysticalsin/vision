@@ -43,8 +43,8 @@ function LoadError({ retry, busy }: { retry: () => void; busy: boolean }) {
 }
 
 /**
- * `/s/:token`, the one page a customer opens: landing and email code for a new viewer, the room for a verified
- * one (a session that still resolves skips straight to it), and the ended page for any link that is dead.
+ * `/s/:token`, the one page a customer opens. Before a session every token shows the email step. A session that
+ * still resolves opens the room. A session told the screening has ended sees the ended page.
  */
 export default function ViewerPage() {
   const { token = '' } = useParams();
@@ -67,7 +67,7 @@ export default function ViewerPage() {
     setLost(null);
   }, [refetch]);
 
-  // Ended whatever the reason: the server answers identically for revoked, expired and unknown links.
+  // Ended once a session is told so. A visit with no session stays on the email step for every token.
   const ended =
     lost === 'ended' ||
     isStatus(reel.error, 410) ||
@@ -91,7 +91,7 @@ export default function ViewerPage() {
       />
     );
   }
-  if (landing.data?.state === 'active') {
+  if (landing.data?.state === 'active' || landing.data?.state === 'verify') {
     return (
       <ScreeningLanding
         token={token}

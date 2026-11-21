@@ -1436,11 +1436,11 @@ async function replay(w: World): Promise<void> {
   check(
     'D3.a',
     'replay',
-    'after revoke: reel, landing, new grants, events and manifests are all refused',
+    'after revoke: a session loses the reel, grants and events; an anonymous landing stays on verify',
     before === 200 &&
       revoke.status === 200 &&
       reel.status === 410 &&
-      (landing.json as { state: string }).state === 'ended' &&
+      (landing.json as { state: string }).state === 'verify' &&
       newGrant.status === 410 &&
       events.status === 410 &&
       manifest.status === 403 &&

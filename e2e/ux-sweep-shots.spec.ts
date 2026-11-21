@@ -149,10 +149,12 @@ test('problem room empty approve', async ({ page }) => {
 test('unknown withdraw link', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/s/not-a-real-token');
-  await expect(page.getByRole('heading', { name: 'This screening has ended' })).toBeVisible();
-  await page.getByRole('button', { name: 'Withdraw' }).click();
-  await expect(page.getByRole('alert')).toHaveText('This screening has ended');
+  await expect(
+    page.getByRole('heading', { name: 'Verify your email to open this screening' }),
+  ).toBeVisible();
+  await expect(page.getByLabel('Email address')).toBeVisible();
   await expect(page.getByText('This link was not found.')).toHaveCount(0);
+  await expect(page.getByText('This screening has ended')).toHaveCount(0);
   await page.screenshot({ path: shot('withdraw') });
 });
 

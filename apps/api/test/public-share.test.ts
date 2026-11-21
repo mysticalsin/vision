@@ -257,22 +257,16 @@ describe('GET /api/public/meta', () => {
 });
 
 describe('GET /api/public/s/:token', () => {
-  it('shows an active screening to anyone with the link (sender name only)', async () => {
+  it('does not name the sender or the title before a session', async () => {
     const { ctx, share } = await standard();
     const res = await req(ctx, 'GET', share.token, '');
     expect(res.status).toBe(200);
     expect(res.headers.get('referrer-policy')).toBe('no-referrer');
     expect(res.headers.get('cache-control')).toBe('no-store');
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body).toEqual({
-      state: 'active',
-      sender: { name: 'Sender Name' },
-      title: 'Q4 demo',
-      itemCount: 1,
-      expiresAt: START + 30 * DAY,
-      access: { limited: false },
-    });
-    expect(body).not.toHaveProperty('message');
+    expect(body).toEqual({ state: 'verify' });
+    expect(JSON.stringify(body)).not.toContain('Sender Name');
+    expect(JSON.stringify(body)).not.toContain('Q4 demo');
     expect(JSON.stringify(body)).not.toContain('Have a look');
   });
 
@@ -318,21 +312,19 @@ describe('GET /api/public/s/:token', () => {
       expect(res.headers.get('referrer-policy')).toBe('no-referrer');
       bodies.push(await res.text());
     }
-    expect(new Set(bodies)).toEqual(new Set([JSON.stringify({ state: 'ended' })]));
-    // The live one is still live (expiry 30 days out).
-    expect(
-      ((await (await req(ctx, 'GET', share.token, '')).json()) as { state: string }).state,
-    ).toBe('active');
+    expect(new Set(bodies)).toEqual(new Set([JSON.stringify({ state: 'verify' })]));
+    expect(await (await req(ctx, 'GET', share.token, '')).json()).toEqual({ state: 'verify' });
   });
 
-  it('ends exactly at the expiry instant', async () => {
+  it('keeps the public page the same at the expiry instant, and closes the reel for a session', async () => {
     const { ctx, share } = await standard({ expiresAt: START + DAY });
+    const { cookie } = await verifyAs(ctx, share.token, 'jane@client.com');
     clock.t = START + DAY - 1;
-    expect(
-      ((await (await req(ctx, 'GET', share.token, '')).json()) as { state: string }).state,
-    ).toBe('active');
+    expect(await (await req(ctx, 'GET', share.token, '')).json()).toEqual({ state: 'verify' });
+    expect((await req(ctx, 'GET', share.token, '/reel', { cookie })).status).toBe(200);
     clock.t = START + DAY;
-    expect(await (await req(ctx, 'GET', share.token, '')).json()).toEqual({ state: 'ended' });
+    expect(await (await req(ctx, 'GET', share.token, '')).json()).toEqual({ state: 'verify' });
+    expect((await req(ctx, 'GET', share.token, '/reel', { cookie })).status).toBe(410);
   });
 });
 
@@ -921,9 +913,9 @@ describe('GET /reel', () => {
     ).toBe(403);
   });
 
-  it('is 410 for an unknown token, like a revoked one', async () => {
+  it('is 401 for an unknown token with no session, like a revoked one', async () => {
     const { ctx } = await standard();
-    expect((await req(ctx, 'GET', (await newShareToken()).token, '/reel')).status).toBe(410);
+    expect((await req(ctx, 'GET', (await newShareToken()).token, '/reel')).status).toBe(401);
   });
 
   it('answers unknown, revoked and expired tokens with the same status, body, headers and database work', async () => {

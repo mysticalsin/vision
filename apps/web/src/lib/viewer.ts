@@ -4,8 +4,13 @@ import type { Chapter } from '@/components/player/Chapters';
 import type { PlayerEvent } from '@/components/player/events';
 import { api, ApiError } from './api';
 
-/** The screening link's landing state: `ended` for every dead link, whatever the reason (the server never says which). */
+/**
+ * The screening link's landing state. `verify` is the only answer before a session, for a live link and a dead one.
+ * `ended` is kept for a playback of a session that has already been told the screening is over.
+ * `active` is the older shape, still rendered if a test supplies it.
+ */
 export type Landing =
+  | { state: 'verify' }
   | { state: 'ended' }
   | {
       state: 'active';
