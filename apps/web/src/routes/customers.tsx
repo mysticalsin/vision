@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { Building2, Search, TriangleAlert } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { CustomerTile } from '@/components/library/CustomerTile';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -56,6 +56,9 @@ export default function CustomersPage() {
   const inputId = useId();
   const listId = useId();
   const countId = useId();
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const rows = useRef(new Map<string, HTMLLIElement>());
+  const pendingNewIndex = useRef<number | null>(null);
   const { query, items, total } = useCustomerDirectory(q);
   const typed = find.trim();
   const settling = typed !== q;
@@ -66,6 +69,29 @@ export default function CustomersPage() {
   }, [typed]);
 
   if (!many && q === '' && total > 8) setMany(true);
+
+  const nextFailed = query.isFetchNextPageError;
+  useEffect(() => {
+    if (pendingNewIndex.current === null) return;
+    if (query.isFetchingNextPage) {
+      moreRef.current?.focus();
+      return;
+    }
+    const index = pendingNewIndex.current;
+    pendingNewIndex.current = null;
+    if (nextFailed) {
+      moreRef.current?.focus();
+      return;
+    }
+    if (query.hasNextPage) {
+      moreRef.current?.focus();
+      return;
+    }
+    const id = items[index]?.id;
+    const link = id ? rows.current.get(id)?.querySelector('a') : null;
+    if (link instanceof HTMLElement) link.focus();
+    else document.getElementById(countId)?.focus();
+  }, [query.isFetchingNextPage, query.hasNextPage, nextFailed, items, countId]);
 
   const showSearch = many || typed !== '';
   const showSkeleton = query.isPending && items.length === 0;
@@ -129,6 +155,7 @@ export default function CustomersPage() {
               <p
                 id={countId}
                 role="status"
+                tabIndex={-1}
                 aria-label={countLabel(items.length, total)}
                 className="mb-4 text-sm font-medium text-muted-foreground tabular-nums"
               >
@@ -141,7 +168,14 @@ export default function CustomersPage() {
                 className={GRID}
               >
                 {items.map((customer) => (
-                  <li key={customer.id} className="min-w-0">
+                  <li
+                    key={customer.id}
+                    ref={(node) => {
+                      if (node) rows.current.set(customer.id, node);
+                      else rows.current.delete(customer.id);
+                    }}
+                    className="min-w-0"
+                  >
                     <CustomerTile customer={customer} />
                   </li>
                 ))}
@@ -149,12 +183,17 @@ export default function CustomersPage() {
               {query.hasNextPage ? (
                 <div className="mt-10 flex justify-center">
                   <Button
+                    ref={moreRef}
                     variant="secondary"
                     size="lg"
-                    loading={query.isFetchingNextPage}
+                    aria-busy={query.isFetchingNextPage || undefined}
                     aria-describedby={countId}
                     aria-label="Load more customers"
-                    onClick={() => void query.fetchNextPage()}
+                    onClick={() => {
+                      if (query.isFetchingNextPage) return;
+                      pendingNewIndex.current = items.length;
+                      void query.fetchNextPage();
+                    }}
                   >
                     Load more
                   </Button>
