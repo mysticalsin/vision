@@ -33,7 +33,12 @@ const ERASE_TENANT = 'local';
 const ERASE_ACTOR = 'user-staff';
 
 function eraseScope(objects?: { delete(key: string): Promise<void> }) {
-  return { tenantId: ERASE_TENANT, actorId: ERASE_ACTOR, pepper: ERASE_PEPPER, objects };
+  return {
+    tenantId: ERASE_TENANT,
+    actorId: ERASE_ACTOR,
+    pepper: ERASE_PEPPER,
+    ...(objects ? { objects } : {}),
+  };
 }
 
 const run = (sql: string, ...binds: unknown[]) =>

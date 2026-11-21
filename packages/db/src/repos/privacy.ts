@@ -1250,7 +1250,7 @@ export async function erase(
       await context.search.deleteByIds(job.vectorIds);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'vector delete failed';
-      throw new Error(`privacy erase vector delete failed: ${message}`);
+      throw new Error(`privacy erase vector delete failed: ${message}`, { cause: err });
     }
   }
   await db.batch([

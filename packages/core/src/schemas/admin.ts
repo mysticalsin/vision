@@ -2,7 +2,7 @@ import '../zod-jitless.js';
 import { z } from 'zod';
 import { MAX_RETENTION_MONTHS, MIN_RETENTION_MONTHS } from '../audit.js';
 import { foldIdentity } from '../ids.js';
-import { EmailSchema, IdSchema } from './common.js';
+import { IdSchema } from './common.js';
 
 export const MAX_ALIASES = 20;
 const customerName = z.string().trim().min(1).max(120);
@@ -89,7 +89,7 @@ export const ReviewQuery = z.object({ versionId: IdSchema.optional() });
 
 /**
  * An identity Cloudflare Access can store: non-empty, at most 1024 characters, then the privacy fold
- * (trim, NFC, full case fold). This is not {@link EmailSchema}. Sign-in still requires an email.
+ * (trim, NFC, full case fold). Sign-in still uses the email schema.
  */
 export const PrivacyIdentitySchema = z
   .string()
