@@ -2,7 +2,7 @@
  * The in-app reader. The flag stays on Tesseract until a benchmark says otherwise.
  * WebGPU, a bad file, or a failed read uses Tesseract. Allow gates every model fetch.
  */
-import { sha256HexBytes } from '@vision/core';
+import { sha256HexBytes, toMarkdown } from '@vision/core';
 import { describe, expect, it, vi } from 'vitest';
 import { runOcrEngine, toReviewedText, type OcrEngineOptions, type OcrPageInput } from './engine';
 import type { OcrModelFile } from './manifest';
@@ -277,5 +277,29 @@ describe('runOcrEngine', () => {
     expect(result).toEqual({ status: 'cancelled' });
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(infer).not.toHaveBeenCalled();
+  });
+
+  it('escapes links, images, schemes, backticks and headings from the model', async () => {
+    const text = 'click [a](javascript:alert(1))\n![x](data:text/html,hi)\n`code`\n# Heading';
+    const payload = new TextEncoder().encode('weights');
+    const { result } = await run({
+      flag: 'glm',
+      benchmark: PASSED,
+      webgpu: true,
+      allowed: true,
+      files: [await file(payload)],
+      fetchImpl: (async () => new Response(payload)) as unknown as typeof fetch,
+      infer: async () => ({ text, tokens: text.split(/\s+/), confidence: 96 }),
+    });
+    expect(result.status).toBe('done');
+    if (result.status !== 'done') return;
+    const { markdown, ...rest } = result.document;
+    expect(markdown).toBe(toMarkdown(rest));
+    expect(markdown).toContain('javascript\\:');
+    expect(markdown).toContain('\\!\\[x\\]');
+    expect(markdown).toContain('\\`code\\`');
+    expect(markdown).toContain('\\# Heading');
+    expect(markdown).not.toContain('](javascript:');
+    expect(toReviewedText(result.document).text).toBe(markdown);
   });
 });
