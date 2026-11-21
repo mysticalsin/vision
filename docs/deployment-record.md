@@ -25,7 +25,7 @@ Losing `SHARE_LINK_KEY` makes existing screening links unrecoverable. Losing `MC
 Variables live in `apps/api/wrangler.jsonc`: `ENVIRONMENT=production`, `APP_ORIGIN`, `AI_PROVIDER=workers-ai`,
 `MAILER=disabled`, `MEDIA_PROVIDER=container`, `PLAYBACK_GRANT_TTL_SECONDS=300`, `AUTH_PROVIDER=cloudflare-access`,
 `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD_STAFF`, `ACCESS_AUD_VIEWER` (see [deploy-cloudflare.md](deploy-cloudflare.md#email-code-sign-in-with-cloudflare-access)).
-Under Access sign-in `OTP_PEPPER` is required to start. Sign-in does not read it. The viewer-erase job key does.
+Under Access sign-in `OTP_PEPPER` is required to start. Sign-in does not read it. The viewer-erase job key does: the address is lowercased and normalised before the HMAC, under an HKDF-SHA-256 subkey of `OTP_PEPPER` (salt `vision.privacy.erase.salt.v1`, info `vision.privacy.erase.v1`).
 
 ## Emergency sign-in link (always available)
 

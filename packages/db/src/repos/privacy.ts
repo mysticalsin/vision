@@ -1,5 +1,6 @@
 import {
-  hmacSha256Hex,
+  constantTimeEqual,
+  foldIdentity,
   knowledgeOriginalKey,
   knowledgeTextKey,
   normalizeEmail,
@@ -49,11 +50,54 @@ export const PRIVACY_EXCERPT_RADIUS = 32;
 export const PRIVACY_ERASE_JOB_KEEP_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Job key: HMAC-SHA256 under the existing OTP pepper, not a plain SHA-256 of the address.
- * The label keeps it distinct from a sign-in code hash. `email` is already normalised.
+ * Public HKDF salt for the erase subkey. It is not secret. The pepper is the IKM.
+ * Info is exactly `vision.privacy.erase.v1`.
  */
-export function eraseJobKey(pepper: string, email: string): Promise<string> {
-  return hmacSha256Hex(pepper, `privacy.erase:${email}`);
+export const PRIVACY_ERASE_HKDF_SALT = 'vision.privacy.erase.salt.v1';
+export const PRIVACY_ERASE_HKDF_INFO = 'vision.privacy.erase.v1';
+
+const textEncoder = new TextEncoder();
+
+function bytesToHex(bytes: Uint8Array): string {
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** HKDF-SHA-256 subkey of `OTP_PEPPER`. The raw pepper is never the HMAC key. */
+async function eraseSubkey(pepper: string): Promise<CryptoKey> {
+  const ikm = await crypto.subtle.importKey('raw', textEncoder.encode(pepper), 'HKDF', false, [
+    'deriveKey',
+  ]);
+  return crypto.subtle.deriveKey(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: textEncoder.encode(PRIVACY_ERASE_HKDF_SALT),
+      info: textEncoder.encode(PRIVACY_ERASE_HKDF_INFO),
+    },
+    ikm,
+    { name: 'HMAC', hash: 'SHA-256', length: 256 },
+    false,
+    ['sign'],
+  );
+}
+
+/**
+ * Job key: HMAC-SHA256 under {@link eraseSubkey}, not under the raw pepper and not a plain SHA-256.
+ * The address is trimmed, lowercased, and normalised ({@link foldIdentity}) before the HMAC.
+ * The tenant is part of the message so two tenants do not share a key.
+ */
+export async function eraseJobKey(
+  pepper: string,
+  email: string,
+  tenantId: string,
+): Promise<string> {
+  const key = await eraseSubkey(pepper);
+  const mac = await crypto.subtle.sign(
+    'HMAC',
+    key,
+    textEncoder.encode(`privacy.erase:${tenantId}:${foldIdentity(email)}`),
+  );
+  return bytesToHex(new Uint8Array(mac));
 }
 
 /** Deletes finished jobs older than {@link PRIVACY_ERASE_JOB_KEEP_MS}. Open jobs stay. */
@@ -629,7 +673,18 @@ export async function exportFor(db: Db, email: string) {
   };
 }
 
+/** The object store and the vector index an erase may clear. Both are optional until a job needs them. */
+export type PrivacyEraseContext = {
+  tenantId: string;
+  actorId: string;
+  pepper: string;
+  objects?: PrivacyObjectStore;
+  search?: { deleteByIds(ids: string[]): Promise<void> };
+};
+
 type EraseJob = {
+  rowid: number;
+  tenantId: string;
   emailSha256: string;
   status: 'open' | 'complete';
   r2Keys: string[];
@@ -637,19 +692,47 @@ type EraseJob = {
   attempts: number;
 };
 
-async function loadJob(db: Db, hash: string): Promise<EraseJob | null> {
-  const [row] = await db
-    .select({
-      emailSha256: privacyEraseJobs.emailSha256,
-      status: privacyEraseJobs.status,
-      r2Keys: privacyEraseJobs.r2Keys,
-      viewers: privacyEraseJobs.viewers,
-      attempts: privacyEraseJobs.attempts,
-    })
-    .from(privacyEraseJobs)
-    .where(eq(privacyEraseJobs.emailSha256, hash));
-  if (!row) return null;
-  return { ...row, r2Keys: Array.isArray(row.r2Keys) ? row.r2Keys : [] };
+function storedKeys(value: unknown): string[] {
+  if (Array.isArray(value)) return value.filter((key): key is string => typeof key === 'string');
+  if (typeof value !== 'string') return [];
+  try {
+    return storedKeys(JSON.parse(value));
+  } catch {
+    return [];
+  }
+}
+
+/** Every job in one tenant. The key is compared in JS, never by SQL equality. */
+async function jobsInTenant(db: Db, tenantId: string): Promise<EraseJob[]> {
+  const rows = await db.all<{
+    rowid: number;
+    tenantId: string;
+    emailSha256: string;
+    status: 'open' | 'complete';
+    r2Keys: string;
+    viewers: number;
+    attempts: number;
+  }>(sql`
+    SELECT rowid,
+           tenant_id AS tenantId,
+           email_sha256 AS emailSha256,
+           status,
+           r2_keys AS r2Keys,
+           viewers,
+           attempts
+    FROM privacy_erase_jobs
+    WHERE tenant_id = ${tenantId}
+  `);
+  return rows.map((row) => ({ ...row, r2Keys: storedKeys(row.r2Keys) }));
+}
+
+async function loadJob(db: Db, tenantId: string, hash: string): Promise<EraseJob | null> {
+  const rows = await jobsInTenant(db, tenantId);
+  let found: EraseJob | null = null;
+  for (const row of rows) {
+    if (constantTimeEqual(row.emailSha256, hash)) found = row;
+  }
+  return found;
 }
 
 /** Keys of uploaded objects tied to the address. Captured before redaction, including owner and uploader. */
@@ -672,10 +755,10 @@ async function resumeJob(
   db: Db,
   email: string,
   audit: AuditEntry,
-  pepper: string,
+  context: PrivacyEraseContext,
 ): Promise<EraseJob> {
-  const hash = await eraseJobKey(pepper, email);
-  const existing = await loadJob(db, hash);
+  const hash = await eraseJobKey(context.pepper, email, context.tenantId);
+  const existing = await loadJob(db, context.tenantId, hash);
   if (existing?.status === 'complete') return existing;
   if (!existing) {
     const [counted] = await db.all<{ n: number }>(
@@ -684,6 +767,8 @@ async function resumeJob(
     await db
       .insert(privacyEraseJobs)
       .values({
+        tenantId: context.tenantId,
+        actorId: context.actorId,
         emailSha256: hash,
         status: 'open',
         r2Keys: await captureObjectKeys(db, email),
@@ -693,17 +778,20 @@ async function resumeJob(
       })
       .onConflictDoNothing();
   }
+  const open = await loadJob(db, context.tenantId, hash);
+  if (!open) throw new Error('privacy erase job missing');
+  if (open.status === 'complete') return open;
   await db
     .update(privacyEraseJobs)
     .set({ attempts: sql`${privacyEraseJobs.attempts} + 1` })
-    .where(and(eq(privacyEraseJobs.emailSha256, hash), eq(privacyEraseJobs.status, 'open')));
-  const job = await loadJob(db, hash);
+    .where(and(sql`rowid = ${open.rowid}`, eq(privacyEraseJobs.status, 'open')));
+  const job = await loadJob(db, context.tenantId, hash);
   if (!job) throw new Error('privacy erase job missing');
   return job;
 }
 
 /** One completion audit, in the same batch as marking the job complete. The id does not change between runs. */
-function completionWrite(db: Db, id: string, entry: AuditEntry, hash: string) {
+function completionWrite(db: Db, id: string, entry: AuditEntry, rowid: number) {
   return db
     .insert(auditLog)
     .select(
@@ -711,7 +799,7 @@ function completionWrite(db: Db, id: string, entry: AuditEntry, hash: string) {
           ${entry.targetType ?? null}, ${entry.targetId ?? null},
           ${entry.metadata ? JSON.stringify(entry.metadata) : null}, ${entry.ipPrefix ?? null}, ${entry.at}
           WHERE EXISTS (
-            SELECT 1 FROM privacy_erase_jobs WHERE email_sha256 = ${hash} AND status = 'open'
+            SELECT 1 FROM privacy_erase_jobs WHERE rowid = ${rowid} AND status = 'open'
           )`,
     )
     .onConflictDoNothing();
@@ -722,8 +810,11 @@ function completionWrite(db: Db, id: string, entry: AuditEntry, hash: string) {
  * the job was already complete.
  *
  * One `privacy_erase_jobs` row is written before any other change. Its key is HMAC-SHA256 of
- * `privacy.erase:` plus the lowercased address, under `pepper` (the existing `OTP_PEPPER`). It is not a
- * plain SHA-256 of the address. The row stores the R2 keys found at that moment and the viewer count.
+ * `privacy.erase:` plus the tenant plus the address. The address is lowercased and normalised before the
+ * HMAC. The HMAC key is an HKDF-SHA-256 subkey of `pepper` (the existing `OTP_PEPPER`), info
+ * `vision.privacy.erase.v1`, salt `vision.privacy.erase.salt.v1`. It is not a plain SHA-256 of the address
+ * and not an HMAC under the raw pepper. The row stores the tenant, the actor, the R2 keys found at that
+ * moment and the viewer count. Lookup compares the key with `constantTimeEqual` inside the tenant.
  * Later steps are safe to run again: a retry reads that row instead of scanning text that may already
  * have been redacted.
  *
@@ -762,13 +853,13 @@ export async function erase(
   db: Db,
   email: string,
   audit: AuditEntry,
-  objects?: PrivacyObjectStore,
-  pepper?: string,
+  context: PrivacyEraseContext,
 ): Promise<number> {
   email = normalizeEmail(email);
-  if (!pepper) throw new Error('privacy erase needs a pepper');
+  if (!context.pepper) throw new Error('privacy erase needs a pepper');
   await purgeFinishedEraseJobs(db, audit.at);
-  const job = await resumeJob(db, email, audit, pepper);
+  const job = await resumeJob(db, email, audit, context);
+  const objects = context.objects;
   if (job.status === 'complete') return 0;
   if (job.r2Keys.length > 0 && !objects) {
     throw new Error('privacy erase has objects to delete and no bucket');
@@ -935,15 +1026,13 @@ export async function erase(
     db.delete(rateLimits).where(rateKeyMatches(email)),
   ]);
   await db.batch([
-    completionWrite(db, await stableId(`privacy.erase:${job.emailSha256}`), audit, job.emailSha256),
+    completionWrite(db, await stableId(`privacy.erase:${job.emailSha256}`), audit, job.rowid),
     db
       .update(privacyEraseJobs)
       .set({ status: 'complete', completedAt: audit.at })
-      .where(
-        and(eq(privacyEraseJobs.emailSha256, job.emailSha256), eq(privacyEraseJobs.status, 'open')),
-      ),
+      .where(and(sql`rowid = ${job.rowid}`, eq(privacyEraseJobs.status, 'open'))),
   ]);
-  const finished = await loadJob(db, job.emailSha256);
+  const finished = await loadJob(db, job.tenantId, job.emailSha256);
   if (finished?.status !== 'complete') throw new Error('privacy erase did not complete');
   return job.viewers;
 }

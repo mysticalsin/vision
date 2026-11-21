@@ -581,8 +581,10 @@ export const notifications = sqliteTable(
 );
 
 /**
- * One erase per address. Written before any other change. `email_sha256` holds
- * HMAC-SHA256(OTP_PEPPER, "privacy.erase:" + the lowercased address), not a plain SHA-256.
+ * One erase per tenant and address. Written before any other change. `email_sha256` holds
+ * HMAC-SHA256 under an HKDF-SHA-256 subkey of OTP_PEPPER (info `vision.privacy.erase.v1`),
+ * of `privacy.erase:` plus the tenant plus the lowercased, normalised address. It is not a
+ * plain SHA-256 of the address and not an HMAC under the raw pepper.
  * `r2_keys` is the object list captured then, so a retry does not have to rediscover it after redaction.
  * `attempts` counts runs; the completion audit is a separate row, written once. A finished row is deleted
  * after 24 hours. An open row stays until the erase completes.
@@ -590,7 +592,9 @@ export const notifications = sqliteTable(
 export const privacyEraseJobs = sqliteTable(
   'privacy_erase_jobs',
   {
-    emailSha256: text('email_sha256').primaryKey(),
+    tenantId: text('tenant_id').notNull(),
+    actorId: text('actor_id').notNull(),
+    emailSha256: text('email_sha256').notNull(),
     status: text('status', { enum: ['open', 'complete'] }).notNull(),
     r2Keys: text('r2_keys', { mode: 'json' }).$type<string[]>().notNull(),
     viewers: integer('viewers').notNull(),
@@ -598,7 +602,10 @@ export const privacyEraseJobs = sqliteTable(
     startedAt: integer('started_at').notNull(),
     completedAt: integer('completed_at'),
   },
-  (t) => [check('privacy_erase_jobs_status_check', sql`${t.status} IN ('open', 'complete')`)],
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.emailSha256] }),
+    check('privacy_erase_jobs_status_check', sql`${t.status} IN ('open', 'complete')`),
+  ],
 );
 
 export const auditLog = sqliteTable(

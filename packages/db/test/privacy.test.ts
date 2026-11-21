@@ -29,6 +29,13 @@ const auditEntry = (): AuditEntry => ({
   at: NOW,
 });
 
+const ERASE_TENANT = 'local';
+const ERASE_ACTOR = 'user-staff';
+
+function eraseScope(objects?: { delete(key: string): Promise<void> }) {
+  return { tenantId: ERASE_TENANT, actorId: ERASE_ACTOR, pepper: ERASE_PEPPER, objects };
+}
+
 const run = (sql: string, ...binds: unknown[]) =>
   env.DB.prepare(sql)
     .bind(...binds)
@@ -157,7 +164,7 @@ describe('erase writes the completion audit only when the job finishes', () => {
     await env.DB.exec(
       `CREATE TRIGGER fail_privacy_audit BEFORE INSERT ON audit_log WHEN NEW.action = 'privacy.erase' BEGIN SELECT RAISE(ABORT, 'audit down'); END`,
     );
-    await expect(privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER)).rejects.toThrow(/audit down/);
+    await expect(privacy.erase(db, EMAIL, auditEntry(), eraseScope())).rejects.toThrow(/audit down/);
 
     expect(
       await all<{ id: string }>(`SELECT id FROM audit_log WHERE action = 'privacy.erase'`),
@@ -169,7 +176,7 @@ describe('erase writes the completion audit only when the job finishes', () => {
     ).toEqual({ status: 'open', attempts: 1 });
 
     await env.DB.exec('DROP TRIGGER IF EXISTS fail_privacy_audit');
-    await privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER);
+    await privacy.erase(db, EMAIL, auditEntry(), eraseScope());
     const rows = await all<{ metadata: string }>(
       `SELECT metadata FROM audit_log WHERE action = 'privacy.erase'`,
     );
@@ -186,7 +193,7 @@ describe('erase writes the completion audit only when the job finishes', () => {
     await env.DB.exec(
       `CREATE TRIGGER fail_privacy_viewer BEFORE UPDATE ON viewers BEGIN SELECT RAISE(ABORT, 'viewer down'); END`,
     );
-    await expect(privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER)).rejects.toThrow(/viewer down/);
+    await expect(privacy.erase(db, EMAIL, auditEntry(), eraseScope())).rejects.toThrow(/viewer down/);
 
     expect(await one<{ email: string }>('SELECT email FROM viewers WHERE id = ?', 'VW1')).toEqual({
       email: EMAIL,
@@ -202,7 +209,7 @@ describe('erase writes the completion audit only when the job finishes', () => {
       status: 'open',
       attempts: 1,
       viewers: 1,
-      emailSha256: await hmacSha256Hex(ERASE_PEPPER, `privacy.erase:${EMAIL}`),
+      emailSha256: await privacy.eraseJobKey(ERASE_PEPPER, EMAIL, ERASE_TENANT),
     });
   });
 });
@@ -225,7 +232,7 @@ async function eraseEndState() {
 describe('erase resumes after a kill', () => {
   it('a retry after a midway failure matches one clean run, with one completion audit', async () => {
     await seedQuoted();
-    await privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER);
+    await privacy.erase(db, EMAIL, auditEntry(), eraseScope());
     const clean = await eraseEndState();
 
     await clearPrivacyTables();
@@ -233,7 +240,7 @@ describe('erase resumes after a kill', () => {
     await env.DB.exec(
       `CREATE TRIGGER fail_privacy_viewer BEFORE UPDATE ON viewers BEGIN SELECT RAISE(ABORT, 'viewer down'); END`,
     );
-    await expect(privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER)).rejects.toThrow(/viewer down/);
+    await expect(privacy.erase(db, EMAIL, auditEntry(), eraseScope())).rejects.toThrow(/viewer down/);
     expect(
       await one<{ status: string; attempts: number; viewers: number }>(
         'SELECT status, attempts, viewers FROM privacy_erase_jobs',
@@ -241,7 +248,7 @@ describe('erase resumes after a kill', () => {
     ).toEqual({ status: 'open', attempts: 1, viewers: 1 });
 
     await env.DB.exec('DROP TRIGGER IF EXISTS fail_privacy_viewer');
-    await privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER);
+    await privacy.erase(db, EMAIL, auditEntry(), eraseScope());
 
     const retried = await eraseEndState();
     expect(retried).toEqual(clean);
@@ -253,7 +260,7 @@ describe('erase resumes after a kill', () => {
       ),
     ).toEqual({ status: 'complete', attempts: 2 });
 
-    await privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER);
+    await privacy.erase(db, EMAIL, auditEntry(), eraseScope());
     expect((await eraseEndState()).completionAudits).toEqual(clean.completionAudits);
     expect(
       await one<{ status: string; attempts: number }>(
@@ -309,7 +316,7 @@ describe('export includes the buyer rows erase deletes', () => {
     expect(JSON.stringify(data)).not.toContain(LOOKALIKE);
     expect(JSON.stringify(data)).not.toContain('Someone else.');
 
-    await privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER);
+    await privacy.erase(db, EMAIL, auditEntry(), eraseScope());
     expect(await all('SELECT id FROM assumption_entries')).toEqual([{ id: 'AE2' }]);
     expect(await all('SELECT id FROM champion_briefs')).toEqual([{ id: 'CB2' }]);
     expect(await all('SELECT viewer_id AS viewerId FROM calculator_opens')).toEqual([
@@ -436,7 +443,7 @@ describe('viewer erase covers free text the address can sit in', () => {
       },
     ]);
 
-    await privacy.erase(db, EMAIL, auditEntry(), new FakeBucket([]), ERASE_PEPPER);
+    await privacy.erase(db, EMAIL, auditEntry(), eraseScope(new FakeBucket([])));
 
     expect(
       await all<{ id: string; title: string; message: string }>(
@@ -486,7 +493,7 @@ describe('viewer erase covers free text the address can sit in', () => {
       transcript: JSON.stringify([{ startMs: 0, endMs: 1000, text: `Spoken ${EMAIL}` }]),
     });
 
-    await privacy.erase(db, EMAIL, auditEntry(), new FakeBucket([]), ERASE_PEPPER);
+    await privacy.erase(db, EMAIL, auditEntry(), eraseScope(new FakeBucket([])));
     expect(await one<{ title: string }>('SELECT title FROM shares WHERE id = ?', 'S1')).toEqual({
       title: 'Notes for erased',
     });
@@ -523,7 +530,7 @@ describe('erase deletes only the stored knowledge objects', () => {
     const bucket = new FakeBucket([adaOriginal, adaText, otherOriginal, otherText, video]);
     bucket.failAfter = 1;
 
-    await expect(privacy.erase(db, EMAIL, auditEntry(), bucket, ERASE_PEPPER)).rejects.toThrow(
+    await expect(privacy.erase(db, EMAIL, auditEntry(), eraseScope(bucket))).rejects.toThrow(
       /bucket down/,
     );
     expect(bucket.objects.has(adaOriginal)).toBe(false);
@@ -539,7 +546,7 @@ describe('erase deletes only the stored knowledge objects', () => {
     ).toEqual([]);
 
     bucket.failAfter = Number.POSITIVE_INFINITY;
-    await privacy.erase(db, EMAIL, auditEntry(), bucket, ERASE_PEPPER);
+    await privacy.erase(db, EMAIL, auditEntry(), eraseScope(bucket));
 
     expect(bucket.objects.has(adaOriginal)).toBe(false);
     expect(bucket.objects.has(adaText)).toBe(false);
@@ -647,7 +654,7 @@ describe('knowledge objects follow the owner and the uploader', () => {
     );
     const video = 'videos/V9/versions/VER9/source/clip.mp4';
     const bucket = new FakeBucket([...keys, video]);
-    await privacy.erase(db, EMAIL, auditEntry(), bucket, ERASE_PEPPER);
+    await privacy.erase(db, EMAIL, auditEntry(), eraseScope(bucket));
     for (const id of ['item-owned', 'item-uploaded']) {
       expect(bucket.objects.has(knowledgeOriginalKey(id))).toBe(false);
       expect(bucket.objects.has(knowledgeTextKey(id))).toBe(false);
@@ -915,7 +922,7 @@ describe('cheap stored names are covered, transcripts are not', () => {
       NOW,
     );
 
-    await privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER);
+    await privacy.erase(db, EMAIL, auditEntry(), eraseScope());
 
     expect(await one<{ filename: string }>('SELECT filename FROM uploads WHERE id = ?', 'U-cheap')).toEqual({
       filename: 'report erased notes',
@@ -958,19 +965,21 @@ describe('erase job key is not a plain hash, and finished jobs age out', () => {
       `CREATE TRIGGER fail_privacy_viewer BEFORE UPDATE ON viewers BEGIN SELECT RAISE(ABORT, 'viewer down'); END`,
     );
     await expect(
-      privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER),
+      privacy.erase(db, EMAIL, auditEntry(), eraseScope()),
     ).rejects.toThrow(/viewer down/);
 
     const stored = await one<{ emailSha256: string }>(
       'SELECT email_sha256 AS emailSha256 FROM privacy_erase_jobs',
     );
     const plain = await sha256Hex(EMAIL);
-    const keyed = await hmacSha256Hex(ERASE_PEPPER, `privacy.erase:${EMAIL}`);
+    const rawPepper = await hmacSha256Hex(ERASE_PEPPER, `privacy.erase:${EMAIL}`);
+    const keyed = await privacy.eraseJobKey(ERASE_PEPPER, EMAIL, ERASE_TENANT);
     expect(stored?.emailSha256).not.toBe(plain);
+    expect(stored?.emailSha256).not.toBe(rawPepper);
     expect(stored?.emailSha256).toBe(keyed);
 
     await env.DB.exec('DROP TRIGGER IF EXISTS fail_privacy_viewer');
-    await privacy.erase(db, 'Ada.Viewer@Example.Test', auditEntry(), undefined, ERASE_PEPPER);
+    await privacy.erase(db, 'Ada.Viewer@Example.Test', auditEntry(), eraseScope());
     const rows = await all<{ emailSha256: string; status: string; attempts: number }>(
       'SELECT email_sha256 AS emailSha256, status, attempts FROM privacy_erase_jobs',
     );
@@ -979,7 +988,7 @@ describe('erase job key is not a plain hash, and finished jobs age out', () => {
 
   it('derives the job key from an HKDF subkey and compares it in constant time', async () => {
     await seedQuoted();
-    await privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER);
+    await privacy.erase(db, EMAIL, auditEntry(), eraseScope());
     const stored = await one<{ emailSha256: string }>(
       'SELECT email_sha256 AS emailSha256 FROM privacy_erase_jobs',
     );
@@ -987,7 +996,7 @@ describe('erase job key is not a plain hash, and finished jobs age out', () => {
     const rawPepper = await hmacSha256Hex(ERASE_PEPPER, `privacy.erase:${EMAIL}`);
     expect(stored?.emailSha256).not.toBe(plain);
     expect(stored?.emailSha256).not.toBe(rawPepper);
-    expect(stored?.emailSha256).toBe(await privacy.eraseJobKey(ERASE_PEPPER, EMAIL));
+    expect(stored?.emailSha256).toBe(await privacy.eraseJobKey(ERASE_PEPPER, EMAIL, ERASE_TENANT));
     expect(privacySrc).toContain('constantTimeEqual');
     expect(privacySrc).not.toMatch(/eq\(privacyEraseJobs\.emailSha256/);
     expect(deployDoc).toContain('lowercased and normalised before the HMAC');
@@ -997,8 +1006,8 @@ describe('erase job key is not a plain hash, and finished jobs age out', () => {
     const now = NOW;
     const insert = (hash: string, status: 'open' | 'complete', completedAt: number | null) =>
       run(
-        `INSERT INTO privacy_erase_jobs (email_sha256, status, r2_keys, viewers, attempts, started_at, completed_at)
-         VALUES (?, ?, '[]', 0, 1, ?, ?)`,
+        `INSERT INTO privacy_erase_jobs (tenant_id, actor_id, email_sha256, status, r2_keys, viewers, attempts, started_at, completed_at)
+         VALUES ('local', 'user-staff', ?, ?, '[]', 0, 1, ?, ?)`,
         hash,
         status,
         now - ERASE_JOB_KEEP_MS - 5_000,

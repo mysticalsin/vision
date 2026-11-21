@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { runRetention, sha256Hex } from '@vision/core';
+import { runRetention, UPLOAD_TENANT_ID } from '@vision/core';
 import { createDb, createRetentionStore, privacy, problemRoom } from '@vision/db';
 import { call, signedIn, testApp, testDeps } from './helpers.js';
 
@@ -17,6 +17,10 @@ const MONTH = 30.44 * DAY;
 const clock = { now: () => NOW };
 const deps = testDeps({ clock });
 const app = testApp({ ...deps });
+
+function jobKey(email: string) {
+  return privacy.eraseJobKey(deps.config.secrets.otpPepper, email, UPLOAD_TENANT_ID);
+}
 const db = createDb(env.DB);
 
 const VICTIM = 'jane.doe@client.com';
@@ -581,7 +585,8 @@ describe('POST /api/admin/privacy/export', () => {
       `SELECT metadata, actor_id FROM audit_log WHERE action = 'privacy.export'`,
     );
     expect(row?.actor_id).toBe(admin.user.id);
-    expect(JSON.parse(row!.metadata)).toEqual({ emailSha256: await sha256Hex(VICTIM) });
+    expect(JSON.parse(row!.metadata)).toEqual({ emailSha256: await jobKey(VICTIM) });
+    expect(JSON.parse(row!.metadata).emailSha256).not.toBe(VICTIM);
     expect(row!.metadata).not.toContain('jane');
   });
 
@@ -662,7 +667,7 @@ describe('POST /api/admin/privacy/erase', () => {
       `SELECT metadata FROM audit_log WHERE action = 'privacy.erase'`,
     );
     expect(rows).toHaveLength(1);
-    expect(JSON.parse(rows[0]!.metadata)).toEqual({ emailSha256: await sha256Hex(VICTIM) });
+    expect(JSON.parse(rows[0]!.metadata)).toEqual({ emailSha256: await jobKey(VICTIM) });
   });
 
   it('is idempotent', async () => {
@@ -1027,7 +1032,11 @@ describe('buyer content purge and erasure', () => {
     await run(`UPDATE calculator_opens SET first_stored_at = ?`, NOW - DAY);
     await run(`UPDATE share_questions SET created_at = ?`, NOW - DAY);
     await run(`UPDATE buyer_content_clock SET first_stored_at = ?`, NOW - DAY);
-    await privacy.erase(db, BUYER, audit, undefined, deps.config.secrets.otpPepper);
+    await privacy.erase(db, BUYER, audit, {
+      tenantId: UPLOAD_TENANT_ID,
+      actorId: 'staff',
+      pepper: deps.config.secrets.otpPepper,
+    });
     expect(await count('assumption_entries')).toBe(0);
     expect(await count('calculator_opens')).toBe(0);
     expect(await count('champion_briefs')).toBe(0);
@@ -1062,7 +1071,11 @@ describe('buyer content purge and erasure', () => {
     });
     expect(saved.firstStoredAt).toBe(NOW);
 
-    await privacy.erase(db, BUYER, audit, undefined, deps.config.secrets.otpPepper);
+    await privacy.erase(db, BUYER, audit, {
+      tenantId: UPLOAD_TENANT_ID,
+      actorId: 'staff',
+      pepper: deps.config.secrets.otpPepper,
+    });
     await expect(
       problemRoom.saveAssumption(db, {
         shareId: 'S1',
