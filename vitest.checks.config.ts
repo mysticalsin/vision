@@ -8,6 +8,7 @@ export default defineConfig({
       'scripts/fetch-tessdata.test.ts',
       'scripts/deploy-migrations.test.ts',
       'scripts/upload-ocr-models.test.ts',
+      'scripts/onnx-pin.test.ts',
       'scripts/ocr-benchmark/**/*.test.ts',
       'e2e/helpers/**/*.test.ts',
     ],
