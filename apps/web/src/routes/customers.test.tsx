@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { json, renderRoutes } from '../../test/helpers';
@@ -33,7 +33,46 @@ function renderCustomers() {
   return renderRoutes([{ path: '/customers', element: <CustomersPage /> }], ['/customers']);
 }
 
+function directoryPage(start: number, total: number) {
+  const slice = Array.from({ length: Math.min(PAGE, total - start) }, (_, i) => {
+    const n = start + i;
+    return { id: `c${n}`, name: `Cust ${String(n).padStart(4, '0')}`, videoCount: 1 };
+  });
+  return {
+    items: slice,
+    nextCursor: start + PAGE < total ? String(start + PAGE) : null,
+    total,
+  };
+}
+
 describe('customers directory', () => {
+  it('keeps Load more focused while the next page loads, then moves to the first new row', async () => {
+    const user = userEvent.setup();
+    let release: (response: Response) => void = () => {};
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input), 'http://localhost');
+        const start = Number(url.searchParams.get('cursor') ?? '0');
+        const body = directoryPage(Number.isFinite(start) ? start : 0, 100);
+        if (start === 0) return json(body);
+        return new Promise<Response>((resolve) => {
+          release = resolve;
+        }).then(() => json(body));
+      }),
+    );
+    renderCustomers();
+    const more = await screen.findByRole('button', { name: /load more/i });
+    more.focus();
+    await user.keyboard('{Enter}');
+    expect(more).toHaveAttribute('aria-busy', 'true');
+    expect(more).not.toBeDisabled();
+    expect(more).toHaveFocus();
+    release(json(directoryPage(50, 100)));
+    await waitFor(() => expect(screen.getByRole('link', { name: /Cust 0050/ })).toHaveFocus());
+    expect(screen.queryByRole('button', { name: /load more/i })).not.toBeInTheDocument();
+  });
+
   it('shows one page, the full count, and a keyboard Load more', async () => {
     const user = userEvent.setup();
     const fetchMock = mockDirectory(1500);
