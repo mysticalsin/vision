@@ -594,7 +594,9 @@ describe('POST /api/admin/privacy/export', () => {
     const empty = (await (await exportFor('nobody@client.com')).json()) as Export;
     expect(empty.viewers).toEqual([]);
     expect(empty.rateLimitKeys).toBe(0);
-    expect((await exportFor('not-an-email')).status).toBe(400);
+    expect((await exportFor('not-an-email')).status).toBe(200);
+    expect((await exportFor('')).status).toBe(400);
+    expect((await exportFor('x'.repeat(1025))).status).toBe(400);
   });
 
   it('does not serve the address in a URL: GET is not an export', async () => {

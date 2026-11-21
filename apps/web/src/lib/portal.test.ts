@@ -119,7 +119,9 @@ describe('barWidths', () => {
 describe('privacy email', () => {
   it('normalises case and spaces, rejects non-addresses', () => {
     expect(normalisedEmail('  Pat@Client.COM ')).toBe('pat@client.com');
-    expect(normalisedEmail('pat')).toBeNull();
+    expect(normalisedEmail('pat')).toBe('pat');
+    expect(normalisedEmail('İ@example.test')).toBe('i\u0307@example.test');
+    expect(normalisedEmail('')).toBeNull();
   });
 
   it('confirms only the same address', () => {

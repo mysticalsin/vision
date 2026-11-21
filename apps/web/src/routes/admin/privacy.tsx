@@ -1,4 +1,4 @@
-import { EmailSchema } from '@vision/core';
+import { PrivacyIdentitySchema } from '@vision/core';
 import { Download, Eraser, ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
@@ -16,9 +16,9 @@ import { Input, Label } from '@/components/ui/input';
 import { toast } from '@/components/ui/toast';
 import { downloadExport, errorMessage, useEraseData, type EraseResult } from '@/lib/portal';
 
-/** The address as the server will read it, or null when it is not a valid email. */
+/** The identity as the server will read it, or null when it is empty or longer than 1024 characters. */
 export function normalisedEmail(text: string): string | null {
-  const parsed = EmailSchema.safeParse(text);
+  const parsed = PrivacyIdentitySchema.safeParse(text);
   return parsed.success ? parsed.data : null;
 }
 
@@ -81,7 +81,7 @@ function EraseDialog({
             <Label htmlFor="erase-confirm">Type the address again to confirm</Label>
             <Input
               id="erase-confirm"
-              type="email"
+              type="text"
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
@@ -159,7 +159,7 @@ export default function PrivacyPage() {
             <Label htmlFor="privacy-email">Email address</Label>
             <Input
               id="privacy-email"
-              type="email"
+              type="text"
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
@@ -181,7 +181,7 @@ export default function PrivacyPage() {
               }
             >
               {invalid
-                ? 'Enter a complete email address.'
+                ? 'Enter the identity. It can be at most 1024 characters.'
                 : 'The person who watched a screening, not a Mantu colleague.'}
             </p>
           </div>

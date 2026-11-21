@@ -47,7 +47,7 @@ export function adminPrivacyRoutes(deps: AppDeps): Hono<AppEnv> {
   app.post('/api/admin/privacy/erase', async (c) => {
     assertCan(currentUser(c), 'privacy.manage');
     const { email } = await parseJson(c, PrivacyEraseBody);
-    if (await users.findByEmail(db, email)) {
+    if (await users.findByFoldedEmail(db, email)) {
       throw new AppError('conflict', 'Staff accounts are managed in Users');
     }
     const emailSha256 = await privacy.eraseJobKey(

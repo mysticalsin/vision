@@ -1,13 +1,13 @@
 import {
+  caseFold,
   constantTimeEqual,
   foldIdentity,
   knowledgeOriginalKey,
   knowledgeTextKey,
-  normalizeEmail,
   stableId,
   UPLOAD_TENANT_ID,
 } from '@vision/core';
-import { and, eq, inArray, or, sql, type AnyColumn, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, sql, type AnyColumn } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import {
   assumptionEntries,
@@ -140,9 +140,26 @@ export type PrivacyObjectStore = {
   delete(key: string): Promise<void>;
 };
 
-/** The viewer rows of one address. Subqueries (not id lists) keep every statement inside D1's 100-parameter limit. */
-const viewerIds = (email: string) =>
-  sql`(SELECT id FROM viewers WHERE lower(email) = ${email})`;
+/** Viewer ids whose folded address equals `identity`. Compared in JavaScript, not with SQLite `lower()`. */
+async function matchingViewerIds(db: Db, identity: string): Promise<string[]> {
+  const rows = await collectPages((after) =>
+    db.all<{ id: string; email: string }>(
+      sql`SELECT id, email FROM viewers WHERE id > ${after} ORDER BY id LIMIT ${PAGE}`,
+    ),
+  );
+  return rows.filter((row) => sameIdentity(row.email, identity)).map((row) => row.id);
+}
+
+/** `IN (...)` for ids already matched in JavaScript. Empty matches nothing. */
+function idSet(ids: string[]) {
+  return ids.length === 0 ? sql`(SELECT NULL WHERE 0)` : sql`(${inList(ids)})`;
+}
+
+function rateKeyMatchesIdentity(key: string, identity: string): boolean {
+  const foldedKey = foldIdentity(key);
+  const folded = foldIdentity(identity);
+  return foldedKey === folded || foldedKey.endsWith(`:${folded}`);
+}
 
 /**
  * Address matching that does not over-match other people (`ann@x.com` must not hit `joann@x.com`, `x.ann@x.com`
@@ -157,20 +174,70 @@ const addressPattern = (email: string) =>
     'gi',
   );
 
-/** SQL prefilter for free text and JSON columns: a superset of the true matches, narrowed in code by `redactStored`. */
-const maybeMentions = (column: SQL | AnyColumn, email: string) =>
-  sql`instr(lower(${column}), ${email}) > 0`;
+function foldMapped(value: string): { source: string; folded: string; toOriginal: number[] } {
+  const source = value.normalize('NFC');
+  let folded = '';
+  const toOriginal: number[] = [];
+  for (let i = 0; i < source.length; ) {
+    const cp = source.codePointAt(i)!;
+    const ch = String.fromCodePoint(cp);
+    const piece = caseFold(ch);
+    for (let k = 0; k < piece.length; k++) toOriginal.push(i);
+    folded += piece;
+    i += ch.length;
+  }
+  return { source, folded, toOriginal };
+}
 
-/** Rate-limit keys end in the address (`otp:email:<email>`, `otp:viewer:<share>:<email>`) or are the address. */
-const rateKeyMatches = (email: string) =>
-  sql`(lower(${rateLimits.key}) = ${email} OR substr(lower(${rateLimits.key}), -(length(${email}) + 1)) = ':' || ${email})`;
+/** Whole-address spans of `identity` in `value`, measured on the NFC form of `value`. */
+function identitySpans(
+  value: string,
+  identity: string,
+): { source: string; ranges: { from: number; to: number }[] } | null {
+  const needle = foldIdentity(identity);
+  if (needle === '') return null;
+  const mapped = foldMapped(value);
+  const ranges: { from: number; to: number }[] = [];
+  for (const match of mapped.folded.matchAll(addressPattern(needle))) {
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    const from = mapped.toOriginal[start] ?? mapped.source.length;
+    const to =
+      end >= mapped.toOriginal.length
+        ? mapped.source.length
+        : (mapped.toOriginal[end] ?? mapped.source.length);
+    const prev = ranges[ranges.length - 1];
+    if (prev && from <= prev.to) prev.to = Math.max(prev.to, to);
+    else ranges.push({ from, to });
+  }
+  return ranges.length === 0 ? null : { source: mapped.source, ranges };
+}
+
+/** The NFC text with each whole-address match replaced, or null when there is no match. */
+function replaceIdentity(value: string, identity: string): string | null {
+  const found = identitySpans(value, identity);
+  if (!found) return null;
+  let out = '';
+  let cursor = 0;
+  for (const { from, to } of found.ranges) {
+    if (from < cursor) continue;
+    out += found.source.slice(cursor, from) + ERASED;
+    cursor = to;
+  }
+  return out + found.source.slice(cursor);
+}
+
+function sameIdentity(stored: string, identity: string): boolean {
+  return foldIdentity(stored) === foldIdentity(identity);
+}
 
 /** The JSON value with every mention of the address replaced, in strings and in object keys; null when none. */
 function redactJson(value: unknown, email: string): unknown {
   let changed = false;
   const sub = (text: string) => {
-    const next = text.replace(addressPattern(email), ERASED);
-    if (next !== text) changed = true;
+    const next = replaceIdentity(text, email);
+    if (next === null) return text;
+    changed = true;
     return next;
   };
   const walk = (v: unknown): unknown => {
@@ -210,21 +277,20 @@ function redactStored(text: string | null, email: string): string | null {
  */
 function excerpt(value: string | null, email: string): string | null {
   if (value === null) return null;
-  const ranges: { from: number; to: number }[] = [];
-  for (const match of value.matchAll(addressPattern(email))) {
-    const start = match.index ?? 0;
-    const end = start + match[0].length;
-    const from = Math.max(0, start - PRIVACY_EXCERPT_RADIUS);
-    const to = Math.min(value.length, end + PRIVACY_EXCERPT_RADIUS);
-    const prev = ranges[ranges.length - 1];
+  const found = identitySpans(value, email);
+  if (!found) return null;
+  const windows: { from: number; to: number }[] = [];
+  for (const range of found.ranges) {
+    const from = Math.max(0, range.from - PRIVACY_EXCERPT_RADIUS);
+    const to = Math.min(found.source.length, range.to + PRIVACY_EXCERPT_RADIUS);
+    const prev = windows[windows.length - 1];
     if (prev && from <= prev.to) prev.to = Math.max(prev.to, to);
-    else ranges.push({ from, to });
+    else windows.push({ from, to });
   }
-  if (ranges.length === 0) return null;
-  return ranges
+  return windows
     .map(
       ({ from, to }) =>
-        `${from > 0 ? '…' : ''}${value.slice(from, to)}${to < value.length ? '…' : ''}`,
+        `${from > 0 ? '…' : ''}${found.source.slice(from, to)}${to < found.source.length ? '…' : ''}`,
     )
     .join(' ');
 }
@@ -259,7 +325,7 @@ function inList(ids: string[]) {
 /** One DELETE per slice, so a statement stays inside the parameter limit. Nothing is committed here. */
 function deleteStatements(
   db: Db,
-  table: typeof notifications | typeof devOutbox,
+  table: typeof notifications | typeof devOutbox | typeof otpChallenges,
   idColumn: AnyColumn,
   ids: string[],
 ): Statement[] {
@@ -285,7 +351,7 @@ const notificationHits = (db: Db, email: string) =>
   hits(
     (after) =>
       db.all<{ id: string; kind: string; json: string | null }>(
-        sql`SELECT id, kind, payload AS json FROM notifications WHERE id > ${after} AND ${maybeMentions(sql.raw('payload'), email)} ORDER BY id LIMIT ${PAGE}`,
+        sql`SELECT id, kind, payload AS json FROM notifications WHERE id > ${after} ORDER BY id LIMIT ${PAGE}`,
       ),
     email,
   );
@@ -293,7 +359,7 @@ const auditHits = (db: Db, email: string) =>
   hits(
     (after) =>
       db.all<{ id: string; action: string; json: string | null }>(
-        sql`SELECT id, action, metadata AS json FROM audit_log WHERE id > ${after} AND ${maybeMentions(sql.raw('metadata'), email)} ORDER BY id LIMIT ${PAGE}`,
+        sql`SELECT id, action, metadata AS json FROM audit_log WHERE id > ${after} ORDER BY id LIMIT ${PAGE}`,
       ),
     email,
   );
@@ -331,8 +397,6 @@ async function shareTexts(db: Db, email: string): Promise<ShareText[]> {
     db.all<ShareText>(sql`
       SELECT id, title, message FROM shares
       WHERE id > ${after}
-        AND (instr(lower(coalesce(title, '')), ${email}) > 0
-          OR instr(lower(coalesce(message, '')), ${email}) > 0)
       ORDER BY id LIMIT ${PAGE}
     `),
   );
@@ -358,8 +422,6 @@ async function chunkTexts(db: Db, email: string): Promise<ChunkText[]> {
       FROM knowledge_chunks c
       JOIN source_items i ON i.id = c.item_id
       WHERE c.id > ${after}
-        AND (instr(lower(c.text), ${email}) > 0
-          OR instr(lower(coalesce(c.heading, '')), ${email}) > 0)
       ORDER BY c.id LIMIT ${PAGE}
     `),
   );
@@ -383,9 +445,6 @@ async function sourceFields(db: Db, email: string): Promise<SourceFields[]> {
       SELECT id, tenant_id AS tenantId, adapter, author, client, title
       FROM source_items
       WHERE id > ${after}
-        AND (instr(lower(coalesce(author, '')), ${email}) > 0
-          OR instr(lower(coalesce(client, '')), ${email}) > 0
-          OR instr(lower(title), ${email}) > 0)
       ORDER BY id LIMIT ${PAGE}
     `),
   );
@@ -461,7 +520,7 @@ const filenameHits = (db: Db, email: string) =>
   columnHits(db, email, (after) =>
     db.all<TextHit>(sql`
       SELECT id, filename AS value FROM uploads
-      WHERE id > ${after} AND instr(lower(filename), ${email}) > 0
+      WHERE id > ${after}
       ORDER BY id LIMIT ${PAGE}
     `),
   );
@@ -469,7 +528,7 @@ const sourceFileNameHits = (db: Db, email: string) =>
   columnHits(db, email, (after) =>
     db.all<TextHit>(sql`
       SELECT id, name AS value FROM source_files
-      WHERE id > ${after} AND instr(lower(name), ${email}) > 0
+      WHERE id > ${after}
       ORDER BY id LIMIT ${PAGE}
     `),
   );
@@ -477,7 +536,7 @@ const videoTitleHits = (db: Db, email: string) =>
   columnHits(db, email, (after) =>
     db.all<TextHit>(sql`
       SELECT id, title AS value FROM videos
-      WHERE id > ${after} AND instr(lower(title), ${email}) > 0
+      WHERE id > ${after}
       ORDER BY id LIMIT ${PAGE}
     `),
   );
@@ -485,7 +544,7 @@ const customerNameHits = (db: Db, email: string) =>
   columnHits(db, email, (after) =>
     db.all<TextHit>(sql`
       SELECT id, name AS value FROM customers
-      WHERE id > ${after} AND instr(lower(name), ${email}) > 0
+      WHERE id > ${after}
       ORDER BY id LIMIT ${PAGE}
     `),
   );
@@ -493,7 +552,7 @@ const versionSourceNameHits = (db: Db, email: string) =>
   columnHits(db, email, (after) =>
     db.all<TextHit>(sql`
       SELECT id, source_name AS value FROM video_versions
-      WHERE id > ${after} AND instr(lower(coalesce(source_name, '')), ${email}) > 0
+      WHERE id > ${after} AND source_name IS NOT NULL
       ORDER BY id LIMIT ${PAGE}
     `),
   );
@@ -511,7 +570,8 @@ function redactionStatements(
  * {@link PRIVACY_EXCERPT_RADIUS} characters on either side of each match. Never includes OTP code hashes.
  */
 export async function exportFor(db: Db, email: string) {
-  email = normalizeEmail(email);
+  email = foldIdentity(email);
+  const viewersIn = idSet(await matchingViewerIds(db, email));
   const [
     viewers,
     viewEvents,
@@ -546,7 +606,7 @@ export async function exportFor(db: Db, email: string) {
     }>(sql`SELECT v.id AS id, v.share_id AS shareId, s.title AS shareTitle, v.origin AS origin,
                     v.first_verified_at AS firstVerifiedAt, v.last_seen_at AS lastSeenAt
              FROM viewers v JOIN shares s ON s.id = v.share_id
-             WHERE lower(v.email) = ${email} ORDER BY v.first_verified_at, v.id`),
+             WHERE v.id IN ${viewersIn} ORDER BY v.first_verified_at, v.id`),
     db.all<{
       id: string;
       shareId: string;
@@ -558,7 +618,7 @@ export async function exportFor(db: Db, email: string) {
       createdAt: number;
     }>(sql`SELECT id, share_id AS shareId, viewer_id AS viewerId, video_id AS videoId, type,
                     position_ms AS positionMs, watched_ms AS watchedMs, created_at AS createdAt
-             FROM view_events WHERE viewer_id IN ${viewerIds(email)} ORDER BY created_at, id`),
+             FROM view_events WHERE viewer_id IN ${viewersIn} ORDER BY created_at, id`),
     db.all<{
       shareId: string;
       viewerId: string;
@@ -571,23 +631,48 @@ export async function exportFor(db: Db, email: string) {
       lastAt: number;
     }>(sql`SELECT share_id AS shareId, viewer_id AS viewerId, video_id AS videoId, opens, plays,
                     watched_ms AS watchedMs, max_position_ms AS maxPositionMs, completed, last_at AS lastAt
-             FROM view_stats WHERE viewer_id IN ${viewerIds(email)} ORDER BY share_id, video_id`),
-    db.all<{ shareId: string; shareTitle: string | null; invitedAt: number }>(
-      sql`SELECT r.share_id AS shareId, s.title AS shareTitle, r.invited_at AS invitedAt
-            FROM share_recipients r JOIN shares s ON s.id = r.share_id
-            WHERE lower(r.email) = ${email} ORDER BY r.invited_at, r.share_id`,
-    ),
-    db.all<{
-      id: string;
-      purpose: string;
-      createdAt: number;
-      expiresAt: number;
-      consumedAt: number | null;
-    }>(sql`SELECT id, purpose, created_at AS createdAt, expires_at AS expiresAt, consumed_at AS consumedAt
-             FROM otp_challenges WHERE lower(email) = ${email} ORDER BY created_at, id`),
-    db.all<{ n: number }>(
-      sql`SELECT COUNT(*) AS n FROM rate_limits WHERE ${rateKeyMatches(email)}`,
-    ),
+             FROM view_stats WHERE viewer_id IN ${viewersIn} ORDER BY share_id, video_id`),
+    (async () => {
+      const rows = await db.all<{
+        email: string;
+        shareId: string;
+        shareTitle: string | null;
+        invitedAt: number;
+      }>(sql`SELECT r.email AS email, r.share_id AS shareId, s.title AS shareTitle, r.invited_at AS invitedAt
+              FROM share_recipients r JOIN shares s ON s.id = r.share_id
+              ORDER BY r.invited_at, r.share_id`);
+      return rows
+        .filter((row) => sameIdentity(row.email, email))
+        .map(({ shareId, shareTitle, invitedAt }) => ({ shareId, shareTitle, invitedAt }));
+    })(),
+    (async () => {
+      const rows = await db.all<{
+        id: string;
+        email: string;
+        purpose: string;
+        createdAt: number;
+        expiresAt: number;
+        consumedAt: number | null;
+      }>(sql`SELECT id, email, purpose, created_at AS createdAt, expires_at AS expiresAt, consumed_at AS consumedAt
+             FROM otp_challenges ORDER BY created_at, id`);
+      return rows
+        .filter((row) => sameIdentity(row.email, email))
+        .map(({ id, purpose, createdAt, expiresAt, consumedAt }) => ({
+          id,
+          purpose,
+          createdAt,
+          expiresAt,
+          consumedAt,
+        }));
+    })(),
+    (async () => {
+      const rows = await collectPages((after) =>
+        db.all<{ id: string }>(
+          sql`SELECT key AS id FROM rate_limits WHERE key > ${after} ORDER BY key LIMIT ${PAGE}`,
+        ),
+      );
+      return [{ n: rows.filter((row) => rateKeyMatchesIdentity(row.id, email)).length }];
+    })(),
     collect(notificationHits(db, email)),
     collect(auditHits(db, email)),
     db.all<{
@@ -601,10 +686,10 @@ export async function exportFor(db: Db, email: string) {
       resolvedAt: number | null;
     }>(sql`SELECT id, share_id AS shareId, body, status, answer, created_at AS createdAt,
                     answered_at AS answeredAt, resolved_at AS resolvedAt
-             FROM share_questions WHERE viewer_id IN ${viewerIds(email)} ORDER BY created_at, id`),
+             FROM share_questions WHERE viewer_id IN ${viewersIn} ORDER BY created_at, id`),
     db.all<{ viewerId: string; analytics: number; policyVersion: string; decidedAt: number }>(
       sql`SELECT viewer_id AS viewerId, analytics, policy_version AS policyVersion, decided_at AS decidedAt
-            FROM viewer_consents WHERE viewer_id IN ${viewerIds(email)} ORDER BY decided_at, id`,
+            FROM viewer_consents WHERE viewer_id IN ${viewersIn} ORDER BY decided_at, id`,
     ),
     db.all<{
       id: string;
@@ -616,7 +701,7 @@ export async function exportFor(db: Db, email: string) {
       firstStoredAt: number;
     }>(sql`SELECT id, share_id AS shareId, viewer_id AS viewerId, assumption_id AS assumptionId,
                   value, unit, first_stored_at AS firstStoredAt
-           FROM assumption_entries WHERE viewer_id IN ${viewerIds(email)}
+           FROM assumption_entries WHERE viewer_id IN ${viewersIn}
            ORDER BY first_stored_at, id`),
     db.all<{
       id: string;
@@ -628,11 +713,11 @@ export async function exportFor(db: Db, email: string) {
       releasedAt: number | null;
     }>(sql`SELECT id, share_id AS shareId, viewer_id AS viewerId, status, body,
                   first_stored_at AS firstStoredAt, released_at AS releasedAt
-           FROM champion_briefs WHERE viewer_id IN ${viewerIds(email)}
+           FROM champion_briefs WHERE viewer_id IN ${viewersIn}
            ORDER BY first_stored_at, id`),
     db.all<{ shareId: string; viewerId: string; firstStoredAt: number }>(
       sql`SELECT share_id AS shareId, viewer_id AS viewerId, first_stored_at AS firstStoredAt
-          FROM calculator_opens WHERE viewer_id IN ${viewerIds(email)}
+          FROM calculator_opens WHERE viewer_id IN ${viewersIn}
           ORDER BY first_stored_at, share_id, viewer_id`,
     ),
     shareTexts(db, email),
@@ -777,12 +862,12 @@ async function captureVectorIds(db: Db, email: string): Promise<string[]> {
   const rows = await collectPages((after) =>
     db.all<{ id: string; text: string }>(sql`
       SELECT id, text FROM search_chunks
-      WHERE id > ${after} AND instr(lower(text), ${email}) > 0
+      WHERE id > ${after}
       ORDER BY id LIMIT ${PAGE}
     `),
   );
   return rows
-    .filter((row) => addressPattern(email).test(row.text))
+    .filter((row) => identitySpans(row.text, email) !== null)
     .map((row) => row.id)
     .sort();
 }
@@ -801,9 +886,7 @@ async function resumeJob(
   const existing = await loadJob(db, context.tenantId, hash);
   if (existing?.status === 'complete') return existing;
   if (!existing) {
-    const [counted] = await db.all<{ n: number }>(
-      sql`SELECT COUNT(*) AS n FROM viewers WHERE lower(email) = ${email}`,
-    );
+    const counted = await matchingViewerIds(db, email);
     await db
       .insert(privacyEraseJobs)
       .values({
@@ -813,7 +896,7 @@ async function resumeJob(
         status: 'open',
         r2Keys: await captureObjectKeys(db, email),
         vectorIds: await captureVectorIds(db, email),
-        viewers: counted?.n ?? 0,
+        viewers: counted.length,
         attempts: 0,
         startedAt: audit.at,
       })
@@ -851,9 +934,7 @@ function completionWrite(db: Db, id: string, entry: AuditEntry, rowid: number) {
  * Child deletes use ids captured before the update, because the update replaces the address.
  */
 async function eraseStatements(db: Db, email: string, vectorIds: string[]): Promise<Statement[]> {
-  const viewerIdList = (
-    await db.all<{ id: string }>(sql`SELECT id FROM viewers WHERE lower(email) = ${email}`)
-  ).map((row) => row.id);
+  const viewerIdList = await matchingViewerIds(db, email);
   const statements: Statement[] = [];
   for (const slice of slices(viewerIdList)) {
     statements.push(
@@ -888,11 +969,38 @@ async function eraseStatements(db: Db, email: string, vectorIds: string[]): Prom
       db.delete(viewerConsents).where(inArray(viewerConsents.viewerId, slice)),
     );
   }
-  statements.push(
-    db.delete(shareRecipients).where(sql`lower(${shareRecipients.email}) = ${email}`),
-    db.delete(otpChallenges).where(sql`lower(${otpChallenges.email}) = ${email}`),
-    db.delete(rateLimits).where(rateKeyMatches(email)),
+  const recipientRows = await db.all<{ shareId: string; email: string }>(
+    sql`SELECT share_id AS shareId, email FROM share_recipients`,
   );
+  for (const row of recipientRows) {
+    if (!sameIdentity(row.email, email)) continue;
+    statements.push(
+      db
+        .delete(shareRecipients)
+        .where(and(eq(shareRecipients.shareId, row.shareId), eq(shareRecipients.email, row.email))),
+    );
+  }
+  const otpRows = await db.all<{ id: string; email: string }>(
+    sql`SELECT id, email FROM otp_challenges`,
+  );
+  statements.push(
+    ...deleteStatements(
+      db,
+      otpChallenges,
+      otpChallenges.id,
+      otpRows.filter((row) => sameIdentity(row.email, email)).map((row) => row.id),
+    ),
+  );
+  const rateRows = await collectPages((after) =>
+    db.all<{ id: string }>(
+      sql`SELECT key AS id FROM rate_limits WHERE key > ${after} ORDER BY key LIMIT ${PAGE}`,
+    ),
+  );
+  for (const slice of slices(
+    rateRows.filter((row) => rateKeyMatchesIdentity(row.id, email)).map((row) => row.id),
+  )) {
+    statements.push(db.delete(rateLimits).where(inArray(rateLimits.key, slice)));
+  }
   const auditRows = await collect(auditHits(db, email));
   statements.push(
     ...auditRows.flatMap(({ id, json }) => {
@@ -909,18 +1017,7 @@ async function eraseStatements(db: Db, email: string, vectorIds: string[]): Prom
   );
   const noteRows = await collect(notificationHits(db, email));
   statements.push(...deleteStatements(db, notifications, notifications.id, noteRows.map((row) => row.id)));
-  const outbox = await db
-    .select()
-    .from(devOutbox)
-    .where(
-      or(
-        sql`lower(${devOutbox.toEmail}) = ${email}`,
-        maybeMentions(
-          sql`${devOutbox.subject} || ' ' || ${devOutbox.text} || ' ' || ${devOutbox.html}`,
-          email,
-        ),
-      ),
-    );
+  const outbox = await db.select().from(devOutbox);
   statements.push(
     ...deleteStatements(
       db,
@@ -929,8 +1026,8 @@ async function eraseStatements(db: Db, email: string, vectorIds: string[]): Prom
       outbox
         .filter(
           (m) =>
-            normalizeEmail(m.toEmail) === email ||
-            [m.subject, m.text, m.html].some((t) => addressPattern(email).test(t)),
+            sameIdentity(m.toEmail, email) ||
+            [m.subject, m.text, m.html].some((t) => identitySpans(t, email) !== null),
         )
         .map((m) => m.id),
     ),
@@ -1057,9 +1154,9 @@ async function eraseStatements(db: Db, email: string, vectorIds: string[]): Prom
  * it. Vectorize deletes run only after that batch commits. A vector delete that fails is reported and
  * leaves the job open, so the next erase retries the stored ids. Search-chunk ids are those vector ids.
  *
- * `email` is trimmed and lowercased before any match. Free text is matched without regard to case, and only
- * as a whole address. Viewer, invitation, sign-in code and outbox rows are matched on that lowercased address.
- * D1 `lower()` folds only A-Z, so a stored value that differs only by a non-ASCII capital can be missed.
+ * `email` is trimmed, put in Unicode NFC, and full-case-folded before any match. The comparison is done
+ * in JavaScript. Free text is matched only as a whole address. Viewer, invitation, sign-in code and outbox
+ * rows are matched on that folded identity.
  *
  * Viewer rows stay (same ids) with the address and domain replaced, so `view_stats` and every share total are
  * unchanged. Video transcripts (`video_analysis.transcript`) are left as they are: they belong to the video,
@@ -1076,7 +1173,7 @@ export async function erase(
   audit: AuditEntry,
   context: PrivacyEraseContext,
 ): Promise<number> {
-  email = normalizeEmail(email);
+  email = foldIdentity(email);
   if (!context.pepper) throw new Error('privacy erase needs a pepper');
   await purgeFinishedEraseJobs(db, audit.at);
   const job = await resumeJob(db, email, audit, context);

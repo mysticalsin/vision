@@ -751,7 +751,7 @@ describe('DSAR procedure', () => {
   });
 
   it('records that D1 lower() folds only the ASCII letters A-Z', () => {
-    expect(dsarDoc).toMatch(/D1 `lower\(\)` folds only the ASCII letters A-Z/);
+    expect(dsarDoc).toMatch(/D1 `lower\(\)` is not used to decide a match/);
   });
 
   it('keeps the owner match because the staff refusal is the admin route, not this function', () => {
@@ -1204,6 +1204,6 @@ describe('address case', () => {
     const data = await privacy.exportFor(db, 'Ada.Viewer@Example.Test');
     expect(data.viewers.map((row) => row.id)).toEqual(['VW1']);
     expect(data.shareTexts.map((row) => row.id)).toEqual(['S1']);
-    expect(dsarDoc).toMatch(/lowercases the address/);
+    expect(dsarDoc).toMatch(/full case fold/);
   });
 });

@@ -90,15 +90,20 @@ const FULL_CASE_FOLD: Record<string, string> = {
 };
 
 /**
- * Identity fold for privacy matching and the erase job key: trim, Unicode NFC, then a full case fold.
- * ASCII letters follow ordinary lowercasing. U+0130 and U+0069 U+0307 fold to the same string.
- * U+00DF and U+1E9E both fold to `ss`. Fullwidth letters fold to fullwidth lowercase, not to ASCII.
+ * Full Unicode case fold of `value`, without trimming. ASCII letters follow ordinary lowercasing.
+ * U+0130 and U+0069 U+0307 fold to the same string. U+00DF and U+1E9E both fold to `ss`.
+ * Fullwidth letters fold to fullwidth lowercase, not to ASCII.
  */
-export function foldIdentity(value: string): string {
-  const nfc = value.normalize('NFC').trim().toLowerCase();
+export function caseFold(value: string): string {
+  const nfc = value.normalize('NFC').toLowerCase();
   let folded = '';
   for (const ch of nfc) folded += FULL_CASE_FOLD[ch] ?? ch;
   return folded.normalize('NFC');
+}
+
+/** Identity fold for privacy matching and the erase job key: trim, then {@link caseFold}. */
+export function foldIdentity(value: string): string {
+  return caseFold(value.trim());
 }
 
 /** Domain part (after the last `@`), normalized; empty string when there is no `@`. */
