@@ -115,6 +115,31 @@ describe('customers directory', () => {
     expect(await screen.findByRole('status', { name: '100 of 102 customers' })).toBeInTheDocument();
   });
 
+  it('shows a retry on the next page when that page fails, and keeps the rows', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input), 'http://localhost');
+        const start = Number(url.searchParams.get('cursor') ?? '0');
+        if (start === 0) return json(directoryPage(0, 100));
+        return json({ error: { code: 'internal', message: 'Something went wrong. Try again.' } }, 500);
+      }),
+    );
+    renderCustomers();
+    const more = await screen.findByRole('button', { name: /load more/i });
+    more.focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('alert', {}, { timeout: 8000 })).toHaveTextContent(
+      /could not be loaded/i,
+    );
+    expect(screen.getAllByRole('link')).toHaveLength(50);
+    expect(screen.getByRole('link', { name: /Cust 0000/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Cust 0050/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/check your connection/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /load more/i })).toHaveFocus();
+  }, 15_000);
+
   it('asks the server for a customer that is not on the first page', async () => {
     const user = userEvent.setup();
     const fetchMock = mockDirectory(1500);
