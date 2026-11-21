@@ -20,10 +20,20 @@ describe('navFor', () => {
     expect(nav.admin).toEqual([]);
   });
 
-  it('shows Bid Pipeline and Company facts when bid is granted, and nothing else for a reviewer', () => {
+  it('shows the bid pipeline only when bid is granted, and nothing else for a reviewer', () => {
     const nav = navFor(['bid', 'bid.reviews']);
-    expect(nav.primary.map((item) => item.label)).toEqual(['Bid Pipeline', 'Company facts']);
+    expect(
+      nav.primary.map((item) => item.label).filter((label) => label !== 'Company facts'),
+    ).toEqual(['Bid Pipeline']);
     expect(nav.admin).toEqual([]);
+  });
+
+  it('shows Company facts beside Bid Pipeline when bid is granted', () => {
+    expect(navFor(['bid', 'bid.reviews']).primary.map((item) => item.label)).toEqual([
+      'Bid Pipeline',
+      'Company facts',
+    ]);
+    expect(navFor(['bid']).primary.map((item) => item.label)).toContain('Company facts');
   });
 
   it("puts today's admin screens under platform.admin and Access under access.admin", () => {
@@ -60,10 +70,11 @@ describe('navFor', () => {
 
     expect(navFor(['platform.admin']).admin.map((item) => item.label)).not.toContain('Knowledge');
     expect(navFor(['platform.admin']).primary.map((item) => item.label)).not.toContain('Knowledge');
-    expect(navFor(['bid']).primary.map((item) => item.label)).toEqual([
-      'Bid Pipeline',
-      'Company facts',
-    ]);
+    expect(
+      navFor(['bid'])
+        .primary.map((item) => item.label)
+        .filter((label) => label !== 'Company facts'),
+    ).toEqual(['Bid Pipeline']);
     expect(navFor([...SECTIONS]).primary.map((item) => item.label)).toContain('Knowledge');
     expect(navFor([...SECTIONS]).admin.map((item) => item.label)).not.toContain('Knowledge');
   });

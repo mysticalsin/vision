@@ -72,4 +72,42 @@ describe('0016_bids', () => {
     expect(sectionsAfter?.n).toBe(sectionsBefore?.n);
     await apply(upSql);
   });
+
+  it('does not leave send confirmations orphaned when 0017 is applied', async () => {
+    await env.DB.prepare(
+      `INSERT INTO users (id, email, role, created_at) VALUES ('01BIDDOWNUSER000000000000', 'bid-down@example.com', 'admin', 1)`,
+    ).run();
+    const userId = '01BIDDOWNUSER000000000000';
+    await env.DB.prepare(
+      `INSERT INTO bids (id, tenant_id, title, company, template_id, template_version, rfp_text, context, created_by, created_at, updated_at)
+       VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FAV', 'local', 'TEST down', 'mantu', 'proposal-v1', 1, '', '', ?, 1, 1)`,
+    )
+      .bind(userId)
+      .run();
+    await env.DB.prepare(
+      `CREATE TABLE bid_send_confirmations (
+         id text PRIMARY KEY NOT NULL,
+         bid_id text NOT NULL,
+         user_id text NOT NULL,
+         document_hash text NOT NULL,
+         recipients_hash text NOT NULL,
+         expires_at integer NOT NULL,
+         FOREIGN KEY (bid_id) REFERENCES bids(id) ON DELETE cascade,
+         FOREIGN KEY (user_id) REFERENCES users(id)
+       )`,
+    ).run();
+    await env.DB.prepare(
+      `INSERT INTO bid_send_confirmations (id, bid_id, user_id, document_hash, recipients_hash, expires_at)
+       VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FB1', '01ARZ3NDEKTSV4RRFFQ69G5FAV', ?, 'abc', 'def', 1)`,
+    )
+      .bind(userId)
+      .run();
+    await apply(downSql);
+    expect(
+      await names(
+        `SELECT name FROM sqlite_master WHERE name IN ('bids', 'bid_fields', 'bid_shares', 'bid_send_confirmations') ORDER BY name`,
+      ),
+    ).toEqual([]);
+    await apply(upSql);
+  });
 });

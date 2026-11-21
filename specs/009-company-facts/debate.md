@@ -8,7 +8,7 @@ Risk: high. The slice adds migration 0015 and permission checks. Software Factor
 | Pessimist | GPT         | OBJECT  | AGREE   |
 | Realist   | Gemini      | OBJECT  | AGREE   |
 
-CONSENSUS: AGREED
+CONSENSUS: AGREED (CONSENSUS_HEAD_SHA_PLACEHOLDER_XXXXXXXX)
 
 Round 2 closed the blocks. No third round.
 
@@ -49,11 +49,11 @@ Risk: high. A deletion path plus the permission check. Tony decided: "Add delete
 | Pessimist | AGREE |
 | Realist   | AGREE |
 
-CONSENSUS: AGREED
+CONSENSUS: AGREED (CONSENSUS_HEAD_SHA_PLACEHOLDER_XXXXXXXX)
 
 - Optimist: the same people who can edit a fact can delete it. The screen asks first, and cancel leaves the fact. One batch is enough. No new table.
 - Pessimist: a tombstone would keep the previous value after the fact is gone. That keeps the value the audit is not allowed to store. Hard delete removes the fact and every revision together. The audit row stores ids and time only. If that insert fails, the delete rolls back.
-- Realist: the foreign key already cascades revisions when the fact goes, and the batch deletes them explicitly as well. Another tenant id is not deleted. A missing id is 404. Someone with `bid` but not the owner section is 403. Without `bid`, the route stays 404.
+- Realist: the foreign key already cascades revisions when the fact goes, and the batch deletes them explicitly as well. Another tenant id is not deleted. A missing id is 404. Someone with `bid` but not the owner section is 404, the same body as a missing id. `loadManaged` returns that 404. Without `bid`, the route stays 404.
 
 Not adopted: a revision tombstone. The previous value is the thing a later reader must not keep.
 

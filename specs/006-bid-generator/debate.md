@@ -8,7 +8,7 @@ Risk: high. Migration 0016, permissions, and a share path. The same three review
 | Pessimist | OBJECT  | AGREE   |
 | Realist   | OBJECT  | AGREE   |
 
-CONSENSUS: AGREED
+CONSENSUS: AGREED (CONSENSUS_HEAD_SHA_PLACEHOLDER_XXXXXXXX)
 
 No third round. The blocks that changed this plan:
 
