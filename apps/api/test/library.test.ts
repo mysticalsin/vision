@@ -553,6 +553,31 @@ describe('GET /api/library/customers', () => {
     ]);
   });
 
+  it('pages names of 120 and 121 characters', async () => {
+    const ctx = await setup();
+    const names = ['A'.repeat(120), 'B'.repeat(121), 'C'];
+    const ids = names.map((_, i) => newId(START + i));
+    await db.insert(schema.customers).values(
+      names.map((name, i) => ({ id: ids[i] ?? '', name, aliases: [] as string[], createdAt: START })),
+    );
+    await seedVideo(ctx, { customerIds: ids });
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < 4; page++) {
+      const res = await get(
+        ctx,
+        `/api/library/customers?limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+      );
+      expect(res.status, `page ${page} cursor ${cursor ?? 'start'}`).toBe(200);
+      const body = await json(res);
+      seen.push(`${body.items[0].name.length}:${body.items[0].name[0]}`);
+      cursor = body.nextCursor;
+      if (!cursor) break;
+    }
+    expect(seen).toEqual(['120:A', '121:B', '1:C']);
+    expect(cursor).toBeNull();
+  });
+
   it('rejects a limit past the hard maximum and a cursor that is not a page mark', async () => {
     const ctx = await setup();
     expect((await get(ctx, '/api/library/customers?limit=0')).status).toBe(400);
