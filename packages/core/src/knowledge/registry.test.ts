@@ -81,6 +81,54 @@ describe('sniff', () => {
     });
     expect(sniff(enc('Harbour'), 'text/html')).toMatchObject({ ok: false, code: 'unsupported' });
   });
+
+  it('accepts a utf-8 head cut inside a character and still rejects a bad head', () => {
+    const cafe = new TextEncoder().encode('café');
+    const cut = cafe.slice(0, cafe.length - 1);
+    expect(sniff(cut, 'text/plain')).toEqual({
+      ok: true,
+      mediaType: 'text/plain',
+      via: 'utf8',
+    });
+    expect(sniff(cut, PDF)).toMatchObject({ ok: false, code: 'type_mismatch' });
+
+    const emoji = new TextEncoder().encode('hi😀');
+    for (const drop of [1, 2, 3]) {
+      const head = emoji.slice(0, emoji.length - drop);
+      expect(sniff(head, 'text/plain')).toMatchObject({ ok: true, mediaType: 'text/plain' });
+    }
+
+    expect(sniff(Uint8Array.of(0xff, 0xfe), 'text/plain')).toMatchObject({
+      ok: false,
+      code: 'unreadable',
+    });
+    expect(sniff(Uint8Array.of(0x80, 0x80, 0x80, 0x80), 'text/plain')).toMatchObject({
+      code: 'unreadable',
+    });
+    expect(sniff(Uint8Array.of(0xe0, 0x80, 0x80), 'text/plain')).toMatchObject({
+      code: 'unreadable',
+    });
+  });
+
+  it('does not report a mid-character prefix of valid text as unreadable', () => {
+    const alphabet = ['a', 'é', '你', '😀', ' ', '\n'];
+    let seed = 6;
+    const rnd = (n: number) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed % n;
+    };
+    for (let i = 0; i < 40; i += 1) {
+      const chars = Array.from(
+        { length: 1 + rnd(12) },
+        () => alphabet[rnd(alphabet.length)] ?? 'a',
+      ).join('');
+      const bytes = new TextEncoder().encode(chars);
+      for (let len = 0; len <= bytes.length; len += 1) {
+        const result = sniff(bytes.subarray(0, len), 'text/plain');
+        expect(result.ok === false && result.code === 'unreadable').toBe(false);
+      }
+    }
+  });
 });
 
 describe('parser registry', () => {
