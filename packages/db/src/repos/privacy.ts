@@ -1,6 +1,7 @@
 import {
   knowledgeOriginalKey,
   knowledgeTextKey,
+  normalizeEmail,
   sha256Hex,
   stableId,
   UPLOAD_TENANT_ID,
@@ -13,6 +14,7 @@ import {
   buyerContentClock,
   calculatorOpens,
   championBriefs,
+  customers,
   devOutbox,
   knowledgeChunks,
   notifications,
@@ -22,7 +24,11 @@ import {
   shareQuestions,
   shareRecipients,
   shares,
+  sourceFiles,
   sourceItems,
+  uploads,
+  videoVersions,
+  videos,
   viewEvents,
   viewerConsents,
   viewerSessions,
@@ -33,13 +39,17 @@ import type { AuditEntry } from './audit.js';
 /** What the erase writes in place of a person's address (and, for viewers, their domain). */
 export const ERASED = 'erased';
 
+/** Characters of stored text kept on each side of an address match in an export excerpt. */
+export const PRIVACY_EXCERPT_RADIUS = 32;
+
 /** The object store the erase deletes from. `delete` of a missing key must do nothing. */
 export type PrivacyObjectStore = {
   delete(key: string): Promise<void>;
 };
 
 /** The viewer rows of one address. Subqueries (not id lists) keep every statement inside D1's 100-parameter limit. */
-const viewerIds = (email: string) => sql`(SELECT id FROM viewers WHERE email = ${email})`;
+const viewerIds = (email: string) =>
+  sql`(SELECT id FROM viewers WHERE lower(email) = ${email})`;
 
 /**
  * Address matching that does not over-match other people (`ann@x.com` must not hit `joann@x.com`, `x.ann@x.com`
@@ -99,6 +109,37 @@ function redactStored(text: string | null, email: string): string | null {
   const out = redactJson(value, email);
   if (out === null) return null;
   return isJson ? JSON.stringify(out) : String(out);
+}
+
+/**
+ * The parts of `value` within {@link PRIVACY_EXCERPT_RADIUS} characters of each whole-address match,
+ * with `…` where the stored text continues. Null when the value has no match. Overlapping windows are one part.
+ */
+function excerpt(value: string | null, email: string): string | null {
+  if (value === null) return null;
+  const ranges: { from: number; to: number }[] = [];
+  for (const match of value.matchAll(addressPattern(email))) {
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    const from = Math.max(0, start - PRIVACY_EXCERPT_RADIUS);
+    const to = Math.min(value.length, end + PRIVACY_EXCERPT_RADIUS);
+    const prev = ranges[ranges.length - 1];
+    if (prev && from <= prev.to) prev.to = Math.max(prev.to, to);
+    else ranges.push({ from, to });
+  }
+  if (ranges.length === 0) return null;
+  return ranges
+    .map(
+      ({ from, to }) =>
+        `${from > 0 ? '…' : ''}${value.slice(from, to)}${to < value.length ? '…' : ''}`,
+    )
+    .join(' ');
+}
+
+/** A screening title: the excerpt when it quotes the address, otherwise the label of the subject's own row. */
+function rowLabel(value: string | null, email: string): string | null {
+  if (value === null) return null;
+  return excerpt(value, email) ?? value;
 }
 
 /** Deletes rows by id in batches of at most PAGE ids (D1 allows 100 bound parameters per statement: 90 here). */
@@ -263,10 +304,30 @@ async function sourceFields(db: Db, email: string): Promise<SourceFields[]> {
   );
 }
 
-/** R2 keys for an uploaded item whose extracted text or source fields quote the address. */
+type OwnedUpload = { id: string; adapter: string; tenantId: string };
+
+/** Uploaded items whose owner or uploader is this address, even when the extracted text does not quote it. */
+async function ownedUploads(db: Db, email: string): Promise<OwnedUpload[]> {
+  return db.all<OwnedUpload>(sql`
+    SELECT i.id AS id, i.adapter AS adapter, i.tenant_id AS tenantId
+    FROM source_items i
+    LEFT JOIN users owner ON owner.id = i.owner_user_id
+    LEFT JOIN users uploader ON uploader.id = i.retrieved_by
+    WHERE i.adapter = 'upload'
+      AND i.tenant_id = ${UPLOAD_TENANT_ID}
+      AND (lower(owner.email) = lower(${email}) OR lower(uploader.email) = lower(${email}))
+    ORDER BY i.id
+  `);
+}
+
+/**
+ * R2 keys for an uploaded item tied to the address: its extracted text or source fields quote the address,
+ * or the owner or the uploader is that address. Other adapters and other tenants have no such objects.
+ */
 function knowledgeObjects(
   chunks: ChunkText[],
   sources: SourceFields[],
+  owned: OwnedUpload[],
 ): { itemId: string; keys: string[] }[] {
   const byId = new Map<string, { itemId: string; keys: string[] }>();
   const add = (itemId: string, adapter: string, tenantId: string) => {
@@ -278,11 +339,85 @@ function knowledgeObjects(
   };
   for (const chunk of chunks) add(chunk.itemId, chunk.adapter, chunk.tenantId);
   for (const source of sources) add(source.id, source.adapter, source.tenantId);
+  for (const item of owned) add(item.id, item.adapter, item.tenantId);
   return [...byId.values()].sort((a, b) => a.itemId.localeCompare(b.itemId));
 }
 
-/** Everything held about one external email address. Never includes OTP code hashes or other people's data. */
+type TextHit = { id: string; value: string | null };
+
+/** Rows whose column quotes the address, with the replacement text and the export excerpt. */
+async function columnHits(
+  db: Db,
+  email: string,
+  read: (after: string) => Promise<TextHit[]>,
+): Promise<{ id: string; next: string; excerpt: string }[]> {
+  const rows = await collectPages(read);
+  return rows.flatMap((row) => {
+    const next = replaced(row.value, email);
+    const clipped = excerpt(row.value, email);
+    return next === undefined || clipped === null ? [] : [{ id: row.id, next, excerpt: clipped }];
+  });
+}
+
+const filenameHits = (db: Db, email: string) =>
+  columnHits(db, email, (after) =>
+    db.all<TextHit>(sql`
+      SELECT id, filename AS value FROM uploads
+      WHERE id > ${after} AND instr(lower(filename), ${email}) > 0
+      ORDER BY id LIMIT ${PAGE}
+    `),
+  );
+const sourceFileNameHits = (db: Db, email: string) =>
+  columnHits(db, email, (after) =>
+    db.all<TextHit>(sql`
+      SELECT id, name AS value FROM source_files
+      WHERE id > ${after} AND instr(lower(name), ${email}) > 0
+      ORDER BY id LIMIT ${PAGE}
+    `),
+  );
+const videoTitleHits = (db: Db, email: string) =>
+  columnHits(db, email, (after) =>
+    db.all<TextHit>(sql`
+      SELECT id, title AS value FROM videos
+      WHERE id > ${after} AND instr(lower(title), ${email}) > 0
+      ORDER BY id LIMIT ${PAGE}
+    `),
+  );
+const customerNameHits = (db: Db, email: string) =>
+  columnHits(db, email, (after) =>
+    db.all<TextHit>(sql`
+      SELECT id, name AS value FROM customers
+      WHERE id > ${after} AND instr(lower(name), ${email}) > 0
+      ORDER BY id LIMIT ${PAGE}
+    `),
+  );
+const versionSourceNameHits = (db: Db, email: string) =>
+  columnHits(db, email, (after) =>
+    db.all<TextHit>(sql`
+      SELECT id, source_name AS value FROM video_versions
+      WHERE id > ${after} AND instr(lower(coalesce(source_name, '')), ${email}) > 0
+      ORDER BY id LIMIT ${PAGE}
+    `),
+  );
+
+async function redactHits(
+  db: Db,
+  hits: { id: string; next: string }[],
+  write: (id: string, value: string) => Parameters<Db['batch']>[0][number],
+): Promise<void> {
+  await commit(
+    db,
+    hits.map((hit) => write(hit.id, hit.next)),
+  );
+}
+
+/**
+ * Everything held about one external email address. The address is trimmed and lowercased first.
+ * Own rows are returned in full. Free text that can hold someone else's words is an excerpt of
+ * {@link PRIVACY_EXCERPT_RADIUS} characters on either side of each match. Never includes OTP code hashes.
+ */
 export async function exportFor(db: Db, email: string) {
+  email = normalizeEmail(email);
   const [
     viewers,
     viewEvents,
@@ -300,6 +435,12 @@ export async function exportFor(db: Db, email: string) {
     shareTextRows,
     chunkRows,
     sourceRows,
+    ownedRows,
+    filenames,
+    sourceFileNames,
+    videoTitles,
+    customerNames,
+    versionSourceNames,
   ] = await Promise.all([
     db.all<{
       id: string;
@@ -311,7 +452,7 @@ export async function exportFor(db: Db, email: string) {
     }>(sql`SELECT v.id AS id, v.share_id AS shareId, s.title AS shareTitle, v.origin AS origin,
                     v.first_verified_at AS firstVerifiedAt, v.last_seen_at AS lastSeenAt
              FROM viewers v JOIN shares s ON s.id = v.share_id
-             WHERE v.email = ${email} ORDER BY v.first_verified_at, v.id`),
+             WHERE lower(v.email) = ${email} ORDER BY v.first_verified_at, v.id`),
     db.all<{
       id: string;
       shareId: string;
@@ -340,7 +481,7 @@ export async function exportFor(db: Db, email: string) {
     db.all<{ shareId: string; shareTitle: string | null; invitedAt: number }>(
       sql`SELECT r.share_id AS shareId, s.title AS shareTitle, r.invited_at AS invitedAt
             FROM share_recipients r JOIN shares s ON s.id = r.share_id
-            WHERE r.email = ${email} ORDER BY r.invited_at, r.share_id`,
+            WHERE lower(r.email) = ${email} ORDER BY r.invited_at, r.share_id`,
     ),
     db.all<{
       id: string;
@@ -349,7 +490,7 @@ export async function exportFor(db: Db, email: string) {
       expiresAt: number;
       consumedAt: number | null;
     }>(sql`SELECT id, purpose, created_at AS createdAt, expires_at AS expiresAt, consumed_at AS consumedAt
-             FROM otp_challenges WHERE email = ${email} ORDER BY created_at, id`),
+             FROM otp_challenges WHERE lower(email) = ${email} ORDER BY created_at, id`),
     db.all<{ n: number }>(
       sql`SELECT COUNT(*) AS n FROM rate_limits WHERE ${rateKeyMatches(email)}`,
     ),
@@ -403,12 +544,21 @@ export async function exportFor(db: Db, email: string) {
     shareTexts(db, email),
     chunkTexts(db, email),
     sourceFields(db, email),
+    ownedUploads(db, email),
+    filenameHits(db, email),
+    sourceFileNameHits(db, email),
+    videoTitleHits(db, email),
+    customerNameHits(db, email),
+    versionSourceNameHits(db, email),
   ]);
   return {
-    viewers,
+    viewers: viewers.map((row) => ({ ...row, shareTitle: rowLabel(row.shareTitle, email) })),
     viewEvents,
     viewStats: viewStats.map((s) => ({ ...s, completed: s.completed === 1 })),
-    shareRecipients,
+    shareRecipients: shareRecipients.map((row) => ({
+      ...row,
+      shareTitle: rowLabel(row.shareTitle, email),
+    })),
     otpChallenges,
     rateLimitKeys: rateLimitKeys[0]?.n ?? 0,
     notifications: notifications.map(({ id, kind }) => ({ id, kind })),
@@ -418,20 +568,32 @@ export async function exportFor(db: Db, email: string) {
     assumptionEntries,
     championBriefs,
     calculatorOpens,
-    shareTexts: shareTextRows.map(({ id, title, message }) => ({ id, title, message })),
+    shareTexts: shareTextRows.map(({ id, title, message }) => ({
+      id,
+      title: excerpt(title, email),
+      message: excerpt(message, email),
+    })),
     knowledgeChunks: chunkRows.map(({ id, itemId, heading, text }) => ({
       id,
       itemId,
-      heading,
-      text,
+      heading: excerpt(heading, email),
+      text: excerpt(text, email),
     })),
     sourceFields: sourceRows.map(({ id, author, client, title }) => ({
       id,
-      author,
-      client,
-      title,
+      author: excerpt(author, email),
+      client: excerpt(client, email),
+      title: excerpt(title, email),
     })),
-    knowledgeObjects: knowledgeObjects(chunkRows, sourceRows),
+    knowledgeObjects: knowledgeObjects(chunkRows, sourceRows, ownedRows),
+    uploadFilenames: filenames.map(({ id, excerpt: text }) => ({ id, filename: text })),
+    sourceFileNames: sourceFileNames.map(({ id, excerpt: text }) => ({ id, name: text })),
+    videoTitles: videoTitles.map(({ id, excerpt: text }) => ({ id, title: text })),
+    customerNames: customerNames.map(({ id, excerpt: text }) => ({ id, name: text })),
+    versionSourceNames: versionSourceNames.map(({ id, excerpt: text }) => ({
+      id,
+      sourceName: text,
+    })),
   };
 }
 
@@ -458,10 +620,14 @@ async function loadJob(db: Db, hash: string): Promise<EraseJob | null> {
   return { ...row, r2Keys: Array.isArray(row.r2Keys) ? row.r2Keys : [] };
 }
 
-/** Keys of uploaded objects whose extracted text or source fields quote the address. Captured before redaction. */
+/** Keys of uploaded objects tied to the address. Captured before redaction, including owner and uploader. */
 async function captureObjectKeys(db: Db, email: string): Promise<string[]> {
-  const [chunks, sources] = await Promise.all([chunkTexts(db, email), sourceFields(db, email)]);
-  return knowledgeObjects(chunks, sources)
+  const [chunks, sources, owned] = await Promise.all([
+    chunkTexts(db, email),
+    sourceFields(db, email),
+    ownedUploads(db, email),
+  ]);
+  return knowledgeObjects(chunks, sources, owned)
     .flatMap((item) => item.keys)
     .sort();
 }
@@ -476,7 +642,7 @@ async function resumeJob(db: Db, email: string, audit: AuditEntry): Promise<Eras
   if (existing?.status === 'complete') return existing;
   if (!existing) {
     const [counted] = await db.all<{ n: number }>(
-      sql`SELECT COUNT(*) AS n FROM viewers WHERE email = ${email}`,
+      sql`SELECT COUNT(*) AS n FROM viewers WHERE lower(email) = ${email}`,
     );
     await db
       .insert(privacyEraseJobs)
@@ -536,13 +702,17 @@ function completionWrite(db: Db, id: string, entry: AuditEntry, hash: string) {
  * Notification deletes, audit rewrites, the outbox clear and the free-text redactions are paged, and the
  * viewer anonymisation is its own batch: one batch cannot grow with the number of rows.
  *
+ * `email` is trimmed and lowercased before any match. Free text is matched without regard to case, and only
+ * as a whole address. Viewer, invitation, sign-in code and outbox rows are matched on that lowercased address.
+ *
  * Viewer rows stay (same ids) with the address and domain replaced, so `view_stats` and every share total are
- * unchanged. Video transcripts are left as they are: they belong to the video, not the viewer. Their
- * `view_events` are deleted: the timeline of who watched what and when is personal data, the totals are not.
- * Their questions (with the answers given), assumption entries, calculator opens, champion briefs and consent
- * receipts are deleted too. Notifications that quote the address are deleted; audit metadata that quotes it is
- * rewritten in place. A screening title or message, knowledge chunk text and heading, and a source item's
- * author, client and title are rewritten the same way when they quote the address.
+ * unchanged. Video transcripts (`video_analysis.transcript`) are left as they are: they belong to the video,
+ * not the viewer. Their `view_events` are deleted: the timeline of who watched what and when is personal data,
+ * the totals are not. Their questions (with the answers given), assumption entries, calculator opens, champion
+ * briefs and consent receipts are deleted too. Notifications that quote the address are deleted; audit metadata
+ * that quotes it is rewritten in place. A screening title or message, knowledge chunk text and heading, a source
+ * item's author, client and title, an upload filename, a source-file name, a video title, a customer name and a
+ * version source name are rewritten the same way when they quote the address.
  */
 export async function erase(
   db: Db,
@@ -550,6 +720,7 @@ export async function erase(
   audit: AuditEntry,
   objects?: PrivacyObjectStore,
 ): Promise<number> {
+  email = normalizeEmail(email);
   const job = await resumeJob(db, email, audit);
   if (job.status === 'complete') return 0;
   if (job.r2Keys.length > 0 && !objects) {
@@ -592,7 +763,7 @@ export async function erase(
     .from(devOutbox)
     .where(
       or(
-        eq(devOutbox.toEmail, email),
+        sql`lower(${devOutbox.toEmail}) = ${email}`,
         maybeMentions(
           sql`${devOutbox.subject} || ' ' || ${devOutbox.text} || ' ' || ${devOutbox.html}`,
           email,
@@ -606,7 +777,7 @@ export async function erase(
     outbox
       .filter(
         (m) =>
-          m.toEmail === email ||
+          normalizeEmail(m.toEmail) === email ||
           [m.subject, m.text, m.html].some((t) => addressPattern(email).test(t)),
       )
       .map((m) => m.id),
@@ -664,6 +835,28 @@ export async function erase(
       ];
     }),
   );
+  const [filenames, sourceNames, titles, customerNames, versionNames] = await Promise.all([
+    filenameHits(db, email),
+    sourceFileNameHits(db, email),
+    videoTitleHits(db, email),
+    customerNameHits(db, email),
+    versionSourceNameHits(db, email),
+  ]);
+  await redactHits(db, filenames, (id, value) =>
+    db.update(uploads).set({ filename: value }).where(eq(uploads.id, id)),
+  );
+  await redactHits(db, sourceNames, (id, value) =>
+    db.update(sourceFiles).set({ name: value }).where(eq(sourceFiles.id, id)),
+  );
+  await redactHits(db, titles, (id, value) =>
+    db.update(videos).set({ title: value }).where(eq(videos.id, id)),
+  );
+  await redactHits(db, customerNames, (id, value) =>
+    db.update(customers).set({ name: value }).where(eq(customers.id, id)),
+  );
+  await redactHits(db, versionNames, (id, value) =>
+    db.update(videoVersions).set({ sourceName: value }).where(eq(videoVersions.id, id)),
+  );
 
   await db.batch([
     // Clocks first, while the content rows still name the keys. Then the content.
@@ -689,9 +882,9 @@ export async function erase(
                         THEN ${ERASED} || ':' || ${viewers.id} ELSE ${ERASED} END`,
         domain: ERASED,
       })
-      .where(eq(viewers.email, email)),
-    db.delete(shareRecipients).where(eq(shareRecipients.email, email)),
-    db.delete(otpChallenges).where(eq(otpChallenges.email, email)),
+      .where(sql`lower(${viewers.email}) = ${email}`),
+    db.delete(shareRecipients).where(sql`lower(${shareRecipients.email}) = ${email}`),
+    db.delete(otpChallenges).where(sql`lower(${otpChallenges.email}) = ${email}`),
     db.delete(rateLimits).where(rateKeyMatches(email)),
   ]);
   await db.batch([

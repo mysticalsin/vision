@@ -719,17 +719,7 @@ describe('DSAR procedure', () => {
       `review-${OTHER_STAFF}`,
     );
 
-    const fence = [...dsarDoc.matchAll(/```sql\n([\s\S]*?)```/g)]
-      .map((match) => match[1] ?? '')
-      .find((sql) => sql.includes('UPDATE users'));
-    expect(fence).toBeTruthy();
-    const sql = fence!.replaceAll("'<user id>'", `'${STAFF_ID}'`);
-    for (const statement of sql
-      .split(';')
-      .map((part: string) => part.trim())
-      .filter((part: string) => part !== '')) {
-      await env.DB.prepare(statement).run();
-    }
+    await env.DB.batch(staffEraseStatements(STAFF_ID).map((statement) => env.DB.prepare(statement)));
 
     expect(await all('SELECT user_id AS userId FROM access_scopes ORDER BY user_id')).toEqual([
       { userId: OTHER_STAFF },
@@ -755,14 +745,55 @@ describe('DSAR procedure', () => {
     expect(await all('SELECT id FROM otp_challenges')).toEqual([{ id: `otp-${OTHER_STAFF}` }]);
   });
 
-  it('wraps the staff erasure SQL in a transaction', () => {
-    const fence = [...dsarDoc.matchAll(/```sql\n([\s\S]*?)```/g)]
-      .map((match) => match[1] ?? '')
-      .find((sql) => sql.includes('UPDATE users'));
-    expect(fence?.trimStart().startsWith('BEGIN')).toBe(true);
-    expect(fence?.trimEnd().endsWith('COMMIT;')).toBe(true);
+  it('documents the staff erasure as one D1 batch, because D1 rejects BEGIN', () => {
+    expect(dsarDoc).toMatch(/one D1 batch/);
+    expect(dsarDoc).toMatch(/D1 rejects `BEGIN`/);
+    expect(dsarDoc).toMatch(/rolls every statement back/);
+    const fence = staffEraseFence();
+    expect(fence.includes('BEGIN')).toBe(false);
+    expect(fence.includes('UPDATE users')).toBe(true);
+  });
+
+  it('rolls the staff erasure back when a later statement fails', async () => {
+    await seedStaff(STAFF_ID, 'lea.staff@example.test');
+    await run(
+      `INSERT INTO sessions (id_hash, user_id, created_at, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?)`,
+      `sess-${STAFF_ID}`,
+      STAFF_ID,
+      NOW,
+      NOW,
+      NOW + 1000,
+    );
+    await expect(
+      env.DB.batch([
+        ...staffEraseStatements(STAFF_ID).map((statement) => env.DB.prepare(statement)),
+        env.DB.prepare('DELETE FROM no_such_table'),
+      ]),
+    ).rejects.toThrow();
+    expect(
+      await one<{ email: string }>('SELECT email FROM users WHERE id = ?', STAFF_ID),
+    ).toEqual({ email: 'lea.staff@example.test' });
+    expect(await all('SELECT id_hash AS idHash FROM sessions')).toEqual([
+      { idHash: `sess-${STAFF_ID}` },
+    ]);
   });
 });
+
+function staffEraseFence(): string {
+  const fence = [...dsarDoc.matchAll(/```sql\n([\s\S]*?)```/g)]
+    .map((match) => match[1] ?? '')
+    .find((sql) => sql.includes('UPDATE users'));
+  expect(fence).toBeTruthy();
+  return fence ?? '';
+}
+
+function staffEraseStatements(userId: string): string[] {
+  return staffEraseFence()
+    .replaceAll("'<user id>'", `'${userId}'`)
+    .split(';')
+    .map((part: string) => part.trim())
+    .filter((part: string) => part !== '');
+}
 
 const FAR = 'OTHER-PERSON-DATA';
 /** Spaces, so the address stays a whole address and the third-party token sits outside a 32-character window. */
@@ -820,8 +851,8 @@ describe('export returns excerpts around the address', () => {
     });
     expect(quoted).not.toContain(FAR);
     expect(quoted).toContain(EMAIL);
-    expect(data.shareTexts[0]?.message.startsWith('…')).toBe(true);
-    expect(data.knowledgeChunks[0]?.text.startsWith('…')).toBe(true);
+    expect(data.shareTexts[0]?.message?.startsWith('…')).toBe(true);
+    expect(data.knowledgeChunks[0]?.text?.startsWith('…')).toBe(true);
     expect(dsarDoc).toContain('32 characters on either side');
     expect(dsarDoc).not.toContain('any stored text that quotes it');
   });
@@ -840,7 +871,7 @@ describe('cheap stored names are covered, transcripts are not', () => {
     await run(
       `INSERT INTO video_versions (id, video_id, number, status, source_name, created_at)
        VALUES ('VER-cheap', 'V-cheap', 1, 'ready', ?, ?)`,
-      `raw-${EMAIL}.mov`,
+      `raw ${EMAIL} cut`,
       NOW,
     );
     await run(
@@ -850,12 +881,12 @@ describe('cheap stored names are covered, transcripts are not', () => {
     );
     await run(
       `INSERT INTO uploads (id, kind, key, filename, created_at) VALUES ('U-cheap', 'video', 'videos/V-cheap/source', ?, ?)`,
-      `report-${EMAIL}.pdf`,
+      `report ${EMAIL} notes`,
       NOW,
     );
     await run(
       `INSERT INTO source_files (id, video_id, key, name, size, created_at) VALUES ('SF-cheap', 'V-cheap', 'sources/V-cheap/a', ?, 4, ?)`,
-      `pack-${EMAIL}.zip`,
+      `pack ${EMAIL} files`,
       NOW,
     );
     await run(
@@ -865,20 +896,20 @@ describe('cheap stored names are covered, transcripts are not', () => {
     );
     await run(
       `INSERT INTO uploads (id, kind, key, filename, created_at) VALUES ('U-like', 'video', 'videos/like', ?, ?)`,
-      `report-${LOOKALIKE}.pdf`,
+      `report ${LOOKALIKE} notes`,
       NOW,
     );
 
     await privacy.erase(db, EMAIL, auditEntry());
 
     expect(await one<{ filename: string }>('SELECT filename FROM uploads WHERE id = ?', 'U-cheap')).toEqual({
-      filename: 'report-erased.pdf',
+      filename: 'report erased notes',
     });
     expect(await one<{ filename: string }>('SELECT filename FROM uploads WHERE id = ?', 'U-like')).toEqual({
-      filename: `report-${LOOKALIKE}.pdf`,
+      filename: `report ${LOOKALIKE} notes`,
     });
     expect(await one<{ name: string }>('SELECT name FROM source_files WHERE id = ?', 'SF-cheap')).toEqual({
-      name: 'pack-erased.zip',
+      name: 'pack erased files',
     });
     expect(await one<{ title: string }>('SELECT title FROM videos WHERE id = ?', 'V-cheap')).toEqual({
       title: 'Demo for erased',
@@ -891,7 +922,7 @@ describe('cheap stored names are covered, transcripts are not', () => {
         'SELECT source_name FROM video_versions WHERE id = ?',
         'VER-cheap',
       ),
-    ).toEqual({ source_name: 'raw-erased.mov' });
+    ).toEqual({ source_name: 'raw erased cut' });
     expect(
       await one<{ transcript: string }>(
         'SELECT transcript FROM video_analysis WHERE version_id = ?',

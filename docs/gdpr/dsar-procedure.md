@@ -27,15 +27,16 @@ You need an admin account. Every export and erase is written to the audit log wi
    - `assumptionEntries`: numbers the viewer entered, with the unit and when they were first stored.
    - `championBriefs`: brief text and status, and when it was first stored.
    - `calculatorOpens`: that they opened the calculator, and when.
-   - `shareTexts`: screening title and message that quote the address.
-   - `knowledgeChunks`: chunk heading and text that quote the address.
-   - `sourceFields`: knowledge item author, client and title that quote the address.
-   - `knowledgeObjects`: R2 keys for an uploaded item whose chunk or source fields quote the address. The erase deletes these objects and no others.
+   - `shareTexts`: excerpts of a screening title and message, 32 characters on either side of each match.
+   - `knowledgeChunks`: excerpts of a chunk heading and text, 32 characters on either side of each match.
+   - `sourceFields`: excerpts of a knowledge item's author, client and title, 32 characters on either side of each match.
+   - `uploadFilenames`, `sourceFileNames`, `videoTitles`, `customerNames`, `versionSourceNames`: the same kind of excerpt for `uploads.filename`, `source_files.name`, `videos.title`, `customers.name` and `video_versions.source_name`.
+   - `knowledgeObjects`: R2 keys for an uploaded item whose chunk or source fields quote the address, or whose owner or uploader is that address. The erase deletes these objects and no others. The keys are not file bytes.
 4. Send it to the requester by a secure channel, to the verified address. Do not attach it to a ticket others can read.
 5. Add the sender-side context if asked: who shared the screening (shown in the staff **All screenings** page), and the privacy notice ([privacy-notice.md](privacy-notice.md)).
 6. Record the date you replied.
 
-The export holds that address's rows and any stored text that quotes it. It does not include video files, the R2 bytes behind `knowledgeObjects`, or other people's data.
+The export holds that address's own rows in full: viewers, view events, view stats, invitations, questions, consents, assumption entries, champion briefs, calculator opens, and the ids of notifications and audit rows. A viewer or invitation row includes the screening title. When that title quotes the address, only the 32 characters on either side of each match are returned, with `…` where the stored text continues. `shareTexts`, `knowledgeChunks`, `sourceFields`, `uploadFilenames`, `sourceFileNames`, `videoTitles`, `customerNames` and `versionSourceNames` are that same excerpt, not the full stored text. The export does not include video files or the R2 bytes behind `knowledgeObjects`.
 
 ## Viewers: erase (right to erasure, objection)
 
@@ -55,12 +56,13 @@ What the erase does (`packages/db/src/repos/privacy.ts`):
 - Rewrites audit entries that quote the address. The audit rows stay: they are a record.
 - Rewrites a screening title or message (`shares.title`, `shares.message`) that quotes the address, and leaves the screening.
 - Rewrites knowledge chunk text and heading, and a knowledge item's author, client and title, the same way.
-- Keeps screening totals (`view_stats`: opens, plays, watch time) with no name attached. A video transcript is left unchanged on purpose: it belongs to the video, not to the viewer.
+- Rewrites `uploads.filename`, `source_files.name`, `videos.title`, `customers.name` and `video_versions.source_name` the same way.
+- Keeps screening totals (`view_stats`: opens, plays, watch time) with no name attached. A video transcript (`video_analysis.transcript`) is left unchanged on purpose: it belongs to the video, not to the viewer.
 - A finished job is not run again. A second call after completion does not write another `privacy.erase` audit.
 
 Things it does not do:
 
-- It deletes only the knowledge objects stored on the erase job (`knowledge/local/<itemId>/original` and `knowledge/local/<itemId>/text.md`) for an uploaded item tied to the address. It does not delete video files, source media, or another person's knowledge objects.
+- It deletes only the knowledge objects stored on the erase job (`knowledge/local/<itemId>/original` and `knowledge/local/<itemId>/text.md`). An uploaded item is tied to the address when its chunk or source fields quote the address, or when the owner or the uploader is that address. It does not delete video files, source media, or another person's knowledge objects.
 - It does not erase what Cloudflare Access keeps about the address (sign-in logs, user record). See [Cloudflare Access logs](#cloudflare-access-logs) below and do that step as well.
 - It refuses an address that belongs to a staff account ("Staff accounts are managed in Users"). Use the staff procedure below.
 - It does not remove the person from a video's content (faces, voice, name in a video). That is a separate request about the video: ask the library admin to review it, and re-process or delete the video if justified.
@@ -98,7 +100,7 @@ Send the result by a secure channel.
 
 1. In **Users**, disable the account. This ends access on their next request.
 2. Decide with the DPO what must go. Normally: name and address are anonymised, work records (videos, screenings, audit) stay because Mantu needs them.
-3. After approval, run on the remote database (replace `<user id>`; try it with `--local --env dev` first):
+3. After approval, submit the statements below as one D1 batch (replace `<user id>`; try it with `--local --env dev` first). D1 rejects `BEGIN`. A batch is the transaction: a failure rolls every statement back. Do not run the statements one at a time.
 
 ```sql
 DELETE FROM sessions WHERE user_id = '<user id>';
@@ -110,11 +112,22 @@ DELETE FROM otp_challenges WHERE email = (SELECT email FROM users WHERE id = '<u
 UPDATE users SET email = 'erased-' || id || '@erased.invalid', name = NULL WHERE id = '<user id>';
 ```
 
-   Run them in this order: the last statement removes the address the sign-in-code statement looks up. `access_scopes`, `scope_decisions` and `scope_reviews` are that person's access record and go with the account. Save the SQL and the date in the request log. Do not write the person's address into the log.
+   The user update removes the address the sign-in-code statement looks up, so that statement stays before it. `access_scopes`, `scope_decisions` and `scope_reviews` are that person's access record and go with the account. Save the SQL and the date in the request log. Do not write the person's address into the log.
 4. Check the screenings the person created. A personal message can name people (`shares.message`). Edit or revoke if needed.
 5. Audit rows keep the opaque user id and shortened IP until they age out at the retention limit. Explain that to the requester.
 
 **Correction.** Staff names and roles are edited in **Users**. The email address is their identity: change it only by creating the new account and disabling the old one.
+
+## Known limits
+
+Vision lowercases the address (trim, then lower case) before matching. Free text is matched without regard to case, and only as a whole address, so `ann@x.com` does not match `joann@x.com` or `ann@x.com.au`. Viewer rows, invitations, sign-in codes and rate-limit keys are matched on that lowercased address.
+
+Not scanned:
+
+- `video_analysis.transcript`. A transcript stays with the video on purpose.
+- `videos.description`
+- `customers.aliases`
+- `source_items.locator`, `source_items.web_url`, `source_items.sector` and `source_items.region`
 
 ## Objection to the video content
 
