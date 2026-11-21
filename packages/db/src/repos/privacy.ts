@@ -414,14 +414,14 @@ type ChunkText = {
   tenantId: string;
 };
 
-async function chunkTexts(db: Db, email: string): Promise<ChunkText[]> {
+async function chunkTexts(db: Db, email: string, tenantId: string): Promise<ChunkText[]> {
   const rows = await collectPages((after) =>
     db.all<ChunkText>(sql`
       SELECT c.id AS id, c.item_id AS itemId, c.heading AS heading, c.text AS text,
              i.adapter AS adapter, i.tenant_id AS tenantId
       FROM knowledge_chunks c
       JOIN source_items i ON i.id = c.item_id
-      WHERE c.id > ${after}
+      WHERE c.id > ${after} AND i.tenant_id = ${tenantId}
       ORDER BY c.id LIMIT ${PAGE}
     `),
   );
@@ -439,12 +439,12 @@ type SourceFields = {
   title: string;
 };
 
-async function sourceFields(db: Db, email: string): Promise<SourceFields[]> {
+async function sourceFields(db: Db, email: string, tenantId: string): Promise<SourceFields[]> {
   const rows = await collectPages((after) =>
     db.all<SourceFields>(sql`
       SELECT id, tenant_id AS tenantId, adapter, author, client, title
       FROM source_items
-      WHERE id > ${after}
+      WHERE id > ${after} AND tenant_id = ${tenantId}
       ORDER BY id LIMIT ${PAGE}
     `),
   );
@@ -459,45 +459,37 @@ async function sourceFields(db: Db, email: string): Promise<SourceFields[]> {
 type OwnedUpload = { id: string; adapter: string; tenantId: string };
 
 /**
- * Uploaded items whose owner or uploader is this address, even when the extracted text does not quote it.
- * Owner and uploader are staff user ids. The portal refuses a staff address before erase runs, so this
- * match does not run for staff through the portal. It stays because the staff refusal is the admin route, not this function.
- * A direct call still covers those objects.
+ * Uploaded items in `tenantId` whose owner is this identity, even when the text does not quote it.
+ * Uploading a file, or being quoted in it, does not make it this person's object.
  */
-async function ownedUploads(db: Db, email: string): Promise<OwnedUpload[]> {
-  return db.all<OwnedUpload>(sql`
-    SELECT i.id AS id, i.adapter AS adapter, i.tenant_id AS tenantId
+async function ownedUploads(db: Db, email: string, tenantId: string): Promise<OwnedUpload[]> {
+  const rows = await db.all<OwnedUpload & { email: string | null }>(sql`
+    SELECT i.id AS id, i.adapter AS adapter, i.tenant_id AS tenantId, owner.email AS email
     FROM source_items i
     LEFT JOIN users owner ON owner.id = i.owner_user_id
-    LEFT JOIN users uploader ON uploader.id = i.retrieved_by
-    WHERE i.adapter = 'upload'
-      AND i.tenant_id = ${UPLOAD_TENANT_ID}
-      AND (lower(owner.email) = lower(${email}) OR lower(uploader.email) = lower(${email}))
+    WHERE i.adapter = 'upload' AND i.tenant_id = ${tenantId}
     ORDER BY i.id
   `);
+  return rows
+    .filter((row) => row.email !== null && sameIdentity(row.email, email))
+    .map(({ id, adapter, tenantId: rowTenant }) => ({ id, adapter, tenantId: rowTenant }));
 }
 
 /**
- * R2 keys for an uploaded item tied to the address: its extracted text or source fields quote the address,
- * or the owner or the uploader is that address. Other adapters and other tenants have no such objects.
+ * R2 keys for an uploaded item this identity owns in `tenantId`. A quote in someone else's file,
+ * or a file this identity only uploaded, does not delete that object.
  */
 function knowledgeObjects(
-  chunks: ChunkText[],
-  sources: SourceFields[],
   owned: OwnedUpload[],
+  tenantId: string,
 ): { itemId: string; keys: string[] }[] {
-  const byId = new Map<string, { itemId: string; keys: string[] }>();
-  const add = (itemId: string, adapter: string, tenantId: string) => {
-    if (adapter !== 'upload' || tenantId !== UPLOAD_TENANT_ID || byId.has(itemId)) return;
-    byId.set(itemId, {
-      itemId,
-      keys: [knowledgeOriginalKey(itemId), knowledgeTextKey(itemId)],
-    });
-  };
-  for (const chunk of chunks) add(chunk.itemId, chunk.adapter, chunk.tenantId);
-  for (const source of sources) add(source.id, source.adapter, source.tenantId);
-  for (const item of owned) add(item.id, item.adapter, item.tenantId);
-  return [...byId.values()].sort((a, b) => a.itemId.localeCompare(b.itemId));
+  return owned
+    .filter((item) => item.adapter === 'upload' && item.tenantId === tenantId)
+    .map((item) => ({
+      itemId: item.id,
+      keys: [knowledgeOriginalKey(item.id), knowledgeTextKey(item.id)],
+    }))
+    .sort((a, b) => a.itemId.localeCompare(b.itemId));
 }
 
 type TextHit = { id: string; value: string | null };
@@ -569,7 +561,7 @@ function redactionStatements(
  * Own rows are returned in full. Free text that can hold someone else's words is an excerpt of
  * {@link PRIVACY_EXCERPT_RADIUS} characters on either side of each match. Never includes OTP code hashes.
  */
-export async function exportFor(db: Db, email: string) {
+export async function exportFor(db: Db, email: string, tenantId = UPLOAD_TENANT_ID) {
   email = foldIdentity(email);
   const viewersIn = idSet(await matchingViewerIds(db, email));
   const [
@@ -721,9 +713,9 @@ export async function exportFor(db: Db, email: string) {
           ORDER BY first_stored_at, share_id, viewer_id`,
     ),
     shareTexts(db, email),
-    chunkTexts(db, email),
-    sourceFields(db, email),
-    ownedUploads(db, email),
+    chunkTexts(db, email, tenantId),
+    sourceFields(db, email, tenantId),
+    ownedUploads(db, email, tenantId),
     filenameHits(db, email),
     sourceFileNameHits(db, email),
     videoTitleHits(db, email),
@@ -764,7 +756,7 @@ export async function exportFor(db: Db, email: string) {
       client: excerpt(client, email),
       title: excerpt(title, email),
     })),
-    knowledgeObjects: knowledgeObjects(chunkRows, sourceRows, ownedRows),
+    knowledgeObjects: knowledgeObjects(ownedRows, tenantId),
     uploadFilenames: filenames.map(({ id, excerpt: text }) => ({ id, filename: text })),
     sourceFileNames: sourceFileNames.map(({ id, excerpt: text }) => ({ id, name: text })),
     videoTitles: videoTitles.map(({ id, excerpt: text }) => ({ id, title: text })),
@@ -846,13 +838,9 @@ async function loadJob(db: Db, tenantId: string, hash: string): Promise<EraseJob
 }
 
 /** Keys of uploaded objects tied to the address. Captured before redaction, including owner and uploader. */
-async function captureObjectKeys(db: Db, email: string): Promise<string[]> {
-  const [chunks, sources, owned] = await Promise.all([
-    chunkTexts(db, email),
-    sourceFields(db, email),
-    ownedUploads(db, email),
-  ]);
-  return knowledgeObjects(chunks, sources, owned)
+async function captureObjectKeys(db: Db, email: string, tenantId: string): Promise<string[]> {
+  const owned = await ownedUploads(db, email, tenantId);
+  return knowledgeObjects(owned, tenantId)
     .flatMap((item) => item.keys)
     .sort();
 }
@@ -894,7 +882,7 @@ async function resumeJob(
         actorId: context.actorId,
         emailSha256: hash,
         status: 'open',
-        r2Keys: await captureObjectKeys(db, email),
+        r2Keys: await captureObjectKeys(db, email, context.tenantId),
         vectorIds: await captureVectorIds(db, email),
         viewers: counted.length,
         attempts: 0,
@@ -933,7 +921,12 @@ function completionWrite(db: Db, id: string, entry: AuditEntry, rowid: number) {
  * Every D1 change for one erase, with the viewer anonymisation first. Nothing here is committed.
  * Child deletes use ids captured before the update, because the update replaces the address.
  */
-async function eraseStatements(db: Db, email: string, vectorIds: string[]): Promise<Statement[]> {
+async function eraseStatements(
+  db: Db,
+  email: string,
+  vectorIds: string[],
+  tenantId: string,
+): Promise<Statement[]> {
   const viewerIdList = await matchingViewerIds(db, email);
   const statements: Statement[] = [];
   for (const slice of slices(viewerIdList)) {
@@ -1047,7 +1040,7 @@ async function eraseStatements(db: Db, email: string, vectorIds: string[]): Prom
           .where(eq(shares.id, row.id)),
       ];
     }),
-    ...(await chunkTexts(db, email)).flatMap((row) => {
+    ...(await chunkTexts(db, email, tenantId)).flatMap((row) => {
       const heading = replaced(row.heading, email);
       const text = replaced(row.text, email);
       if (heading === undefined && text === undefined) return [];
@@ -1061,7 +1054,7 @@ async function eraseStatements(db: Db, email: string, vectorIds: string[]): Prom
           .where(eq(knowledgeChunks.id, row.id)),
       ];
     }),
-    ...(await sourceFields(db, email)).flatMap((row) => {
+    ...(await sourceFields(db, email, tenantId)).flatMap((row) => {
       const author = replaced(row.author, email);
       const client = replaced(row.client, email);
       const title = replaced(row.title, email);
@@ -1140,7 +1133,8 @@ async function eraseStatements(db: Db, email: string, vectorIds: string[]): Prom
  * When `objects` is passed, those stored keys are deleted before any redaction. Deleting a missing key
  * does nothing, so a retry after a partial delete finishes the same list. A throw from `delete` leaves
  * the job open and leaves the rows unredacted. Only the stored keys are deleted. Video files and source
- * media are not in that list. A file a staff member uploaded is deleted when the text quotes the address.
+ * media are not in that list. Only an uploaded item the subject owns in the requested tenant is deleted.
+ * A file someone else owns is kept, including one the subject uploaded. The quote is redacted.
  * A job that has keys and no `objects` throws before redaction, so those keys are not thrown away.
  *
  * `attempts` on the job goes up by one on every run of an open job, including a run that throws. That
@@ -1185,7 +1179,7 @@ export async function erase(
   if (objects) {
     for (const key of job.r2Keys) await objects.delete(key);
   }
-  const statements = await eraseStatements(db, email, job.vectorIds);
+  const statements = await eraseStatements(db, email, job.vectorIds, context.tenantId);
   const [first, ...rest] = statements;
   if (first) await db.batch([first, ...rest]);
   if (job.vectorIds.length > 0) {

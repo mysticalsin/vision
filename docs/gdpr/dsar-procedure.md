@@ -31,7 +31,7 @@ You need an admin account. Every export and erase is written to the audit log wi
    - `knowledgeChunks`: excerpts of a chunk heading and text, 32 characters on either side of each match.
    - `sourceFields`: excerpts of a knowledge item's author, client and title, 32 characters on either side of each match.
    - `uploadFilenames`, `sourceFileNames`, `videoTitles`, `customerNames`, `versionSourceNames`: the same kind of excerpt for `uploads.filename`, `source_files.name`, `videos.title`, `customers.name` and `video_versions.source_name`.
-   - `knowledgeObjects`: R2 keys for an uploaded item whose chunk or source fields quote the address, or whose owner or uploader is that address. The erase deletes these objects and no others. The keys are not file bytes.
+   - `knowledgeObjects`: R2 keys for an uploaded item the subject owns in the requested tenant. A quote, or having uploaded the file, does not add the object. The erase deletes these objects and no others. The keys are not file bytes.
 4. Send it to the requester by a secure channel, to the verified address. Do not attach it to a ticket others can read.
 5. Add the sender-side context if asked: who shared the screening (shown in the staff **All screenings** page), and the privacy notice ([privacy-notice.md](privacy-notice.md)).
 6. Record the date you replied.
@@ -63,7 +63,7 @@ What the erase does (`packages/db/src/repos/privacy.ts`):
 
 Things it does not do:
 
-- It deletes only the knowledge objects stored on the erase job (`knowledge/local/<itemId>/original` and `knowledge/local/<itemId>/text.md`). An uploaded item is tied to the address when its chunk or source fields quote the address, or when the owner or the uploader is that address. A file a staff member uploaded is deleted when the text quotes the address. It does not delete video files or source media. It does not delete a knowledge object that does not quote the address and whose owner and uploader are not that address. The owner and uploader match stays because the staff refusal is the admin route, not this function. The portal refuses a staff address before erase runs, so that match does not run for staff there. A direct call still deletes an upload that person owns or uploaded when the text does not quote the address.
+- It deletes only the knowledge objects stored on the erase job (`knowledge/local/<itemId>/original` and `knowledge/local/<itemId>/text.md`). Only an uploaded item the subject owns, in the tenant passed to erase, is deleted. A file someone else owns is kept, even when the text quotes the address or the subject uploaded the file. The quote is redacted. It does not delete video files or source media. It does not delete a knowledge object in another tenant. Knowledge chunk and source redaction is limited to that same tenant.
 - It does not erase what Cloudflare Access keeps about the address (sign-in logs, user record). See [Cloudflare Access logs](#cloudflare-access-logs) below and do that step as well.
 - It refuses an address that belongs to a staff account ("Staff accounts are managed in Users"). Use the staff procedure below.
 - It does not remove the person from a video's content (faces, voice, name in a video). That is a separate request about the video: ask the library admin to review it, and re-process or delete the video if justified.
