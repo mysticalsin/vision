@@ -65,13 +65,17 @@ export function useLanding(token: string) {
   });
 }
 
-/** The playlist. 401: no session for this screening yet. 410: the screening has ended. */
+/**
+ * The playlist. 401: no session for this screening yet. 410: the screening has ended.
+ * A story can be revoked while the tab is in the background, so coming back loads the reel again.
+ */
 export function useScreeningReel(token: string) {
   return useQuery({
     queryKey: ['viewer', token, 'reel'],
     queryFn: () => api<Reel>(`${viewerBase(token)}/reel`),
     retry: false,
-    staleTime: Infinity,
+    staleTime: 30_000,
+    refetchOnWindowFocus: 'always',
   });
 }
 
