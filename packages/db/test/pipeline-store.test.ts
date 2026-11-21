@@ -523,6 +523,33 @@ describe('pipeline store: ready and failed', () => {
     });
     expect(await notified('version_failed')).toEqual([]);
   });
+
+  it('does not let an older run finish an attempt whose workflow id is still null', async () => {
+    await seedVideo();
+    await seedAdmins();
+    await store.markFailed(VERSION, 'stale failure from wf-1', NOW, 'wf-1');
+
+    expect(await row('SELECT status, error, workflow_id FROM video_versions')).toEqual({
+      status: 'processing',
+      error: null,
+      workflow_id: null,
+    });
+    expect(await notified('version_failed')).toEqual([]);
+  });
+
+  it('does not let the new run finish first while its workflow id is still null', async () => {
+    await seedVideo();
+    await seedAdmins();
+    await store.markReady(VERSION, NOW, 'wf-2');
+
+    expect(await row('SELECT status, error, workflow_id FROM video_versions')).toEqual({
+      status: 'processing',
+      error: null,
+      workflow_id: null,
+    });
+    expect(await row('SELECT status FROM videos')).toEqual({ status: 'processing' });
+    expect(await notified('version_ready')).toEqual([]);
+  });
 });
 
 const RUN = ['wf-1', 'wf-2'] as const;
