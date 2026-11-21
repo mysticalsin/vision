@@ -180,7 +180,7 @@ describe('use case delete focus', () => {
     render([NORTH, WEST, EAST]);
     const west = await screen.findByRole('button', { name: `Remove ${WEST}` });
     const east = await screen.findByRole('button', { name: `Remove ${EAST}` });
-    east.disabled = true;
+    (east as HTMLButtonElement).disabled = true;
     await user.click(west);
     await user.click(
       within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove use case' }),
