@@ -555,6 +555,110 @@ describe('erase deletes only the stored knowledge objects', () => {
   });
 });
 
+async function seedPlainItem(
+  id: string,
+  ownerId: string,
+  retrievedBy: string,
+  sha: string,
+) {
+  await run(
+    `INSERT INTO source_items (
+       id, tenant_id, source_id, adapter, kind, label, confidentiality, client, locator, title, author,
+       retrieved_at, retrieved_by, owner_user_id, content_sha256, rights, created_at, updated_at
+     ) VALUES (
+       ?, 'local', 'upload', 'upload', 'proposal', 'sales_knowledge', 'internal', 'Acme',
+       '{"adapter":"upload","filename":"note.txt","mediaType":"text/plain","byteSize":12}',
+       'Account notes', 'Pat Example', ?, ?, ?, ?, ?, ?, ?
+     )`,
+    id,
+    NOW,
+    retrievedBy,
+    ownerId,
+    sha,
+    RIGHTS,
+    NOW,
+    NOW,
+  );
+  await run(
+    `INSERT INTO item_versions (id, tenant_id, item_id, content_sha256, byte_size, media_type, created_at, retrieved_at, retrieved_by)
+     VALUES (?, 'local', ?, ?, 12, 'text/plain', ?, ?, ?)`,
+    `ver-${id}`,
+    id,
+    sha,
+    NOW,
+    NOW,
+    retrievedBy,
+  );
+  await run(
+    `INSERT INTO knowledge_chunks (id, tenant_id, item_id, version_id, ordinal, heading, text, token_count)
+     VALUES (?, 'local', ?, ?, 0, 'Notes', 'Quarterly figures for the account.', 8)`,
+    `chunk-${id}`,
+    id,
+    `ver-${id}`,
+  );
+}
+
+describe('knowledge objects follow the owner and the uploader', () => {
+  it('includes an upload whose text does not quote the address when the owner or uploader is that address', async () => {
+    await seedStaff('user-ada', EMAIL);
+    await seedStaff('user-other', 'other.person@example.test');
+    await seedStaff('user-like', LOOKALIKE);
+    await run(
+      `INSERT INTO knowledge_sources (id, tenant_id, adapter, name, created_at, created_by)
+       VALUES ('upload', 'local', 'upload', 'Upload', ?, 'user-other')`,
+      NOW,
+    );
+    await seedPlainItem(
+      'item-owned',
+      'user-ada',
+      'user-other',
+      'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
+    );
+    await seedPlainItem(
+      'item-uploaded',
+      'user-other',
+      'user-ada',
+      'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
+    );
+    await seedPlainItem(
+      'item-stranger',
+      'user-other',
+      'user-other',
+      'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+    );
+    await seedPlainItem(
+      'item-lookalike',
+      'user-like',
+      'user-like',
+      'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+    );
+
+    const exported = await privacy.exportFor(db, EMAIL);
+    expect(exported.knowledgeObjects.map((item) => item.itemId)).toEqual([
+      'item-owned',
+      'item-uploaded',
+    ]);
+    expect(JSON.stringify(exported.knowledgeChunks)).not.toContain('Quarterly figures');
+    expect(JSON.stringify(exported)).not.toContain(LOOKALIKE);
+
+    const keys = ['item-owned', 'item-uploaded', 'item-stranger', 'item-lookalike'].flatMap(
+      (id) => [knowledgeOriginalKey(id), knowledgeTextKey(id)],
+    );
+    const video = 'videos/V9/versions/VER9/source/clip.mp4';
+    const bucket = new FakeBucket([...keys, video]);
+    await privacy.erase(db, EMAIL, auditEntry(), bucket);
+    for (const id of ['item-owned', 'item-uploaded']) {
+      expect(bucket.objects.has(knowledgeOriginalKey(id))).toBe(false);
+      expect(bucket.objects.has(knowledgeTextKey(id))).toBe(false);
+    }
+    for (const id of ['item-stranger', 'item-lookalike']) {
+      expect(bucket.objects.has(knowledgeOriginalKey(id))).toBe(true);
+      expect(bucket.objects.has(knowledgeTextKey(id))).toBe(true);
+    }
+    expect(bucket.objects.has(video)).toBe(true);
+  });
+});
+
 describe('DSAR procedure', () => {
   it('says erase deletes the knowledge objects tied to the address and no others', () => {
     expect(dsarDoc).toMatch(/knowledge\/local\/<itemId>\/original/);
