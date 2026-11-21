@@ -7,6 +7,7 @@ import {
   DevOutboxMailer,
   DisabledMailer,
   createMailer,
+  mailerDepsForEnv,
   type EmailSendBinding,
 } from '../src/index.js';
 
@@ -101,6 +102,31 @@ describe('createMailer', () => {
 
   it('explains what is missing for cloudflare without a binding', () => {
     expect(() => createMailer('cloudflare', { db, clock })).toThrow(/custom-domain-and-email\.md/);
+  });
+
+  it('passes the binding through mailerDepsForEnv when present', () => {
+    const binding = { send: () => Promise.resolve({ messageId: 'x' }) };
+    const deps = mailerDepsForEnv(
+      'cloudflare',
+      { db, clock },
+      { EMAIL: binding, EMAIL_FROM: 'no-reply@vision.example.com' },
+    );
+    const mailer = createMailer('cloudflare', deps);
+    expect(mailer).toBeInstanceOf(CloudflareEmailMailer);
+  });
+
+  it('reports a configuration error when cloudflare lacks the binding or sender', () => {
+    const binding = { send: () => Promise.resolve({ messageId: 'x' }) };
+    expect(() => mailerDepsForEnv('cloudflare', { db, clock }, {})).toThrow(
+      /Invalid configuration:.*EMAIL/,
+    );
+    expect(() => mailerDepsForEnv('cloudflare', { db, clock }, { EMAIL: binding })).toThrow(
+      /EMAIL_FROM/,
+    );
+    expect(() => mailerDepsForEnv('cloudflare', { db, clock }, { EMAIL_FROM: 'a@b.com' })).toThrow(
+      /EMAIL \(send_email binding\)/,
+    );
+    expect(mailerDepsForEnv('dev-outbox', { db, clock }, {})).toEqual({ db, clock });
   });
 
   it('dev-outbox factory output really writes to the outbox', async () => {
