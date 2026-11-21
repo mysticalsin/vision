@@ -42,6 +42,7 @@ function useCustomerDirectory(q: string) {
       api<CustomerDirectoryPage>(directoryPath(q, pageParam), { signal }),
     getNextPageParam: (last) => last.nextCursor,
     placeholderData: keepPreviousData,
+    retry: false,
   });
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
   const total = query.data?.pages.at(-1)?.total ?? 0;
@@ -180,6 +181,11 @@ export default function CustomersPage() {
                   </li>
                 ))}
               </ul>
+              {nextFailed ? (
+                <p role="alert" className="mt-6 text-center text-sm text-danger">
+                  More customers could not be loaded. Try again.
+                </p>
+              ) : null}
               {query.hasNextPage ? (
                 <div className="mt-10 flex justify-center">
                   <Button
