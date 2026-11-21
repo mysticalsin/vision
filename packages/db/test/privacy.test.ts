@@ -90,6 +90,8 @@ const PRIVACY_TABLES = [
   'scope_decisions',
   'scope_reviews',
   'sessions',
+  'user_roles',
+  'roles',
   'users',
 ];
 
@@ -401,6 +403,7 @@ const SHA = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
 async function seedKnowledge() {
   await seedStaff('user-staff', 'staff@example.test');
+  await seedStaff('user-ada', EMAIL);
   await seedShare('S1', 'user-staff', `Notes for ${EMAIL}`, `Please welcome ${EMAIL}.`);
   await seedShare('S2', 'user-staff', `Notes for ${LOOKALIKE}`, `See ${EMAIL}.au later`);
   await seedViewer('VW1', 'S1', EMAIL);
@@ -435,7 +438,7 @@ async function seedKnowledge() {
      ) VALUES (
        'item-ada', 'local', 'upload', 'upload', 'proposal', 'sales_knowledge', 'internal', ?,
        '{"adapter":"upload","filename":"note.txt","mediaType":"text/plain","byteSize":12}',
-       ?, ?, ?, 'user-staff', 'user-staff', ?, ?, ?, ?
+       ?, ?, ?, 'user-staff', 'user-ada', ?, ?, ?, ?
      )`,
     `Ada (${EMAIL})`,
     `Proposal for ${EMAIL}`,
@@ -716,10 +719,7 @@ describe('knowledge objects follow the owner and the uploader', () => {
     );
 
     const exported = await privacy.exportFor(db, EMAIL);
-    expect(exported.knowledgeObjects.map((item) => item.itemId)).toEqual([
-      'item-owned',
-      'item-uploaded',
-    ]);
+    expect(exported.knowledgeObjects.map((item) => item.itemId)).toEqual(['item-owned']);
     expect(JSON.stringify(exported.knowledgeChunks)).not.toContain('Quarterly figures');
     expect(JSON.stringify(exported)).not.toContain(LOOKALIKE);
 
@@ -729,11 +729,9 @@ describe('knowledge objects follow the owner and the uploader', () => {
     const video = 'videos/V9/versions/VER9/source/clip.mp4';
     const bucket = new FakeBucket([...keys, video]);
     await privacy.erase(db, EMAIL, auditEntry(), eraseScope(bucket));
-    for (const id of ['item-owned', 'item-uploaded']) {
-      expect(bucket.objects.has(knowledgeOriginalKey(id))).toBe(false);
-      expect(bucket.objects.has(knowledgeTextKey(id))).toBe(false);
-    }
-    for (const id of ['item-stranger', 'item-lookalike']) {
+    expect(bucket.objects.has(knowledgeOriginalKey('item-owned'))).toBe(false);
+    expect(bucket.objects.has(knowledgeTextKey('item-owned'))).toBe(false);
+    for (const id of ['item-uploaded', 'item-stranger', 'item-lookalike']) {
       expect(bucket.objects.has(knowledgeOriginalKey(id))).toBe(true);
       expect(bucket.objects.has(knowledgeTextKey(id))).toBe(true);
     }
@@ -802,18 +800,18 @@ describe('DSAR procedure', () => {
     expect(dsarDoc).not.toMatch(/no bucket/);
   });
 
-  it('says a staff upload that quotes the address loses its stored objects', () => {
-    expect(dsarDoc).toMatch(/a staff member uploaded is deleted when the text quotes the address/);
-    expect(dsarDoc).not.toMatch(/another person's knowledge objects/);
+  it('says a file someone else owns is kept when the text quotes the address', () => {
+    expect(dsarDoc).toMatch(/A file someone else owns is kept/);
+    expect(dsarDoc).toMatch(/The quote is redacted/);
   });
 
   it('records that D1 lower() folds only the ASCII letters A-Z', () => {
     expect(dsarDoc).toMatch(/D1 `lower\(\)` is not used to decide a match/);
   });
 
-  it('keeps the owner match because the staff refusal is the admin route, not this function', () => {
-    expect(dsarDoc).toMatch(/the staff refusal is the admin route, not this function/);
-    expect(privacySrc).toMatch(/the staff refusal is the admin route, not this function/);
+  it('deletes an object only when the subject owns it in the requested tenant', () => {
+    expect(dsarDoc).toMatch(/Only an uploaded item the subject owns/);
+    expect(privacySrc).toMatch(/does not make it this person's object/);
   });
 
   it('drops access_scopes, scope_decisions and scope_reviews for the staff user and leaves the other person', async () => {
@@ -1250,6 +1248,100 @@ describe('identity fold', () => {
     expect(
       (await privacy.exportFor(db, 'Ada.Viewer@Example.Test')).viewers.map((row) => row.id),
     ).toEqual(['VW-ascii']);
+  });
+});
+
+describe('stored analysis, detections and staff links', () => {
+  it('redacts analysis fields and detections, and clears a staff role and resolved_by', async () => {
+    await seedStaff('user-staff', 'staff@example.test');
+    await seedStaff(STAFF_ID, 'lea.staff@example.test');
+    await seedStaff(OTHER_STAFF, 'kim.staff@example.test');
+    await run(
+      `INSERT INTO videos (id, title, status, created_at, updated_at) VALUES ('V-cov', 'Clip', 'published', ?, ?)`,
+      NOW,
+      NOW,
+    );
+    await run(
+      `INSERT INTO video_versions (id, video_id, number, status, created_at) VALUES ('VER-cov', 'V-cov', 1, 'ready', ?)`,
+      NOW,
+    );
+    await run(
+      `INSERT INTO video_analysis (version_id, transcript, ocr, summary, chapters, suggestions, created_at)
+       VALUES ('VER-cov', ?, ?, ?, ?, ?, ?)`,
+      JSON.stringify([{ startMs: 0, endMs: 1, text: `Spoken ${EMAIL}` }]),
+      JSON.stringify([{ text: `Seen ${EMAIL}` }]),
+      `Summary ${EMAIL}`,
+      JSON.stringify([{ title: `Chapter ${EMAIL}` }]),
+      JSON.stringify({ note: `Suggest ${EMAIL}` }),
+      NOW,
+    );
+    await run(
+      `INSERT INTO detections (id, version_id, video_id, text, normalized, source, status)
+       VALUES ('DET-cov', 'VER-cov', 'V-cov', ?, ?, 'speech', 'pending')`,
+      `Name ${EMAIL}`,
+      `name ${EMAIL}`,
+    );
+    await run(
+      `INSERT INTO search_chunks (id, video_id, version_id, kind, text) VALUES ('CH-cov', 'V-cov', 'VER-cov', 'ocr', ?)`,
+      `Index ${EMAIL}`,
+    );
+    await run(
+      `INSERT INTO roles (id, name, system, created_at, updated_at) VALUES ('role-cov', 'Custom', 0, ?, ?)`,
+      NOW,
+      NOW,
+    );
+    await run(
+      `INSERT INTO user_roles (user_id, role_id, granted_at) VALUES (?, 'role-cov', ?)`,
+      STAFF_ID,
+      NOW,
+    );
+    await run(
+      `INSERT INTO scope_reviews (id, user_id, reason, status, resolved_by, resolved_at, created_at)
+       VALUES ('review-other', ?, 'missing:location', 'resolved', ?, ?, ?)`,
+      OTHER_STAFF,
+      STAFF_ID,
+      NOW,
+      NOW,
+    );
+
+    await privacy.erase(db, EMAIL, auditEntry(), {
+      ...eraseScope(),
+      search: { async deleteByIds() {} },
+    });
+    const analysis = await one<{
+      transcript: string;
+      ocr: string;
+      summary: string;
+      chapters: string;
+      suggestions: string;
+    }>(
+      'SELECT transcript, ocr, summary, chapters, suggestions FROM video_analysis WHERE version_id = ?',
+      'VER-cov',
+    );
+    expect(analysis?.transcript).toContain(EMAIL);
+    expect(analysis?.ocr).not.toContain(EMAIL);
+    expect(analysis?.summary).toBe(`Summary erased`);
+    expect(analysis?.chapters).not.toContain(EMAIL);
+    expect(analysis?.suggestions).not.toContain(EMAIL);
+    const detection = await one<{ text: string; normalized: string }>(
+      'SELECT text, normalized FROM detections WHERE id = ?',
+      'DET-cov',
+    );
+    expect(detection).toEqual({ text: 'Name erased', normalized: 'name erased' });
+    const fts = await one<{ n: number }>(
+      `SELECT count(*) AS n FROM search_fts WHERE search_fts MATCH ?`,
+      `"${EMAIL}"`,
+    );
+    expect(fts?.n).toBe(0);
+
+    await env.DB.batch(staffEraseStatements(STAFF_ID).map((statement) => env.DB.prepare(statement)));
+    expect(await all('SELECT user_id AS userId FROM user_roles')).toEqual([]);
+    expect(
+      await one<{ resolved_by: string | null }>(
+        'SELECT resolved_by FROM scope_reviews WHERE id = ?',
+        'review-other',
+      ),
+    ).toEqual({ resolved_by: null });
   });
 });
 
