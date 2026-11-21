@@ -664,6 +664,11 @@ describe('DSAR procedure', () => {
     expect(dsarDoc).not.toMatch(/no bucket/);
   });
 
+  it('says a staff upload that quotes the address loses its stored objects', () => {
+    expect(dsarDoc).toMatch(/a staff member uploaded is deleted when the text quotes the address/);
+    expect(dsarDoc).not.toMatch(/another person's knowledge objects/);
+  });
+
   it('drops access_scopes, scope_decisions and scope_reviews for the staff user and leaves the other person', async () => {
     await seedStaff(STAFF_ID, 'lea.staff@example.test');
     await seedStaff(OTHER_STAFF, 'kim.staff@example.test');
