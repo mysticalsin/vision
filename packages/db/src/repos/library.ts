@@ -85,7 +85,7 @@ export async function cardsFor(db: Db, rows: readonly Video[]): Promise<VideoCar
           .from(videoCustomers)
           .innerJoin(customers, eq(customers.id, videoCustomers.customerId))
           .where(inArray(videoCustomers.videoId, part))
-          .orderBy(asc(customers.name), asc(customers.id)),
+          .orderBy(sql`${customers.name} COLLATE NOCASE`, asc(customers.id)),
     ),
   ]);
 
