@@ -94,6 +94,27 @@ describe('customers directory', () => {
     expect(fetchMock.mock.calls.some((call) => String(call[0]).includes('cursor='))).toBe(true);
   });
 
+  it('uses the total from the latest page, not the first page', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input), 'http://localhost');
+        const start = Number(url.searchParams.get('cursor') ?? '0');
+        const offset = Number.isFinite(start) ? start : 0;
+        return json({
+          ...directoryPage(offset, 100),
+          nextCursor: offset === 0 ? '50' : null,
+          total: offset === 0 ? 101 : 102,
+        });
+      }),
+    );
+    renderCustomers();
+    expect(await screen.findByRole('status', { name: '50 of 101 customers' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /load more/i }));
+    expect(await screen.findByRole('status', { name: '100 of 102 customers' })).toBeInTheDocument();
+  });
+
   it('asks the server for a customer that is not on the first page', async () => {
     const user = userEvent.setup();
     const fetchMock = mockDirectory(1500);
