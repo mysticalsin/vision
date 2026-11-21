@@ -33,6 +33,11 @@ import type { AuditEntry } from './audit.js';
 /** What the erase writes in place of a person's address (and, for viewers, their domain). */
 export const ERASED = 'erased';
 
+/** The object store the erase deletes from. `delete` of a missing key must do nothing. */
+export type PrivacyObjectStore = {
+  delete(key: string): Promise<void>;
+};
+
 /** The viewer rows of one address. Subqueries (not id lists) keep every statement inside D1's 100-parameter limit. */
 const viewerIds = (email: string) => sql`(SELECT id FROM viewers WHERE email = ${email})`;
 
@@ -515,8 +520,13 @@ function completionWrite(db: Db, id: string, entry: AuditEntry, hash: string) {
  *
  * One `privacy_erase_jobs` row, keyed by the SHA-256 of the address, is written before any other change.
  * It stores the R2 keys found at that moment and the viewer count. Later steps are safe to run again: a
- * retry reads that row instead of scanning text that may already have been redacted. This function stores
- * the keys and does not delete the objects (it has no bucket). The export lists the keys it can still see.
+ * retry reads that row instead of scanning text that may already have been redacted.
+ *
+ * When `objects` is passed, those stored keys are deleted before any redaction. Deleting a missing key
+ * does nothing, so a retry after a partial delete finishes the same list. A throw from `delete` leaves
+ * the job open and leaves the rows unredacted. Only the stored keys are deleted. Video files and another
+ * person's objects are not in that list. A job that has keys and no `objects` throws before redaction,
+ * so those keys are not thrown away.
  *
  * `attempts` on the job goes up by one on every run of an open job, including a run that throws. That
  * counter is not an audit row. The `privacy.erase` audit row is written once, in the same batch that marks
@@ -534,9 +544,20 @@ function completionWrite(db: Db, id: string, entry: AuditEntry, hash: string) {
  * rewritten in place. A screening title or message, knowledge chunk text and heading, and a source item's
  * author, client and title are rewritten the same way when they quote the address.
  */
-export async function erase(db: Db, email: string, audit: AuditEntry): Promise<number> {
+export async function erase(
+  db: Db,
+  email: string,
+  audit: AuditEntry,
+  objects?: PrivacyObjectStore,
+): Promise<number> {
   const job = await resumeJob(db, email, audit);
   if (job.status === 'complete') return 0;
+  if (job.r2Keys.length > 0 && !objects) {
+    throw new Error('privacy erase has objects to delete and no bucket');
+  }
+  if (objects) {
+    for (const key of job.r2Keys) await objects.delete(key);
+  }
   // Audit rows are kept (the log is a record) and rewritten in pages: one statement per row, at most PAGE rows
   // per batch, so a run costs about one query per matching row (such rows are rare: nothing writes addresses
   // into audit metadata today).

@@ -30,7 +30,7 @@ You need an admin account. Every export and erase is written to the audit log wi
    - `shareTexts`: screening title and message that quote the address.
    - `knowledgeChunks`: chunk heading and text that quote the address.
    - `sourceFields`: knowledge item author, client and title that quote the address.
-   - `knowledgeObjects`: R2 keys for an uploaded item whose chunk or source fields quote the address. The erase does not delete these objects. See below.
+   - `knowledgeObjects`: R2 keys for an uploaded item whose chunk or source fields quote the address. The erase deletes these objects and no others.
 4. Send it to the requester by a secure channel, to the verified address. Do not attach it to a ticket others can read.
 5. Add the sender-side context if asked: who shared the screening (shown in the staff **All screenings** page), and the privacy notice ([privacy-notice.md](privacy-notice.md)).
 6. Record the date you replied.
@@ -39,7 +39,7 @@ The export holds that address's rows and any stored text that quotes it. It does
 
 ## Viewers: erase (right to erasure, objection)
 
-1. Export first. Erasure is permanent, and `knowledgeObjects` is the list of R2 objects that quote the address. Delete those knowledge items before you erase. If the requester also asked for access, keep a copy of the export to send.
+1. Export first if the requester also asked for access, and keep a copy to send. The erase collects the knowledge-object keys and deletes those objects. Do not delete the knowledge item first: that removes the rows the erase reads to find the keys.
 2. In **Privacy**, type the address, select **Erase data**.
 3. Read the dialog. It states what will happen. Retype the address to confirm, then confirm.
 4. The result reports how many viewer records were anonymised.
@@ -60,7 +60,7 @@ What the erase does (`packages/db/src/repos/privacy.ts`):
 
 Things it does not do:
 
-- It does not delete R2 knowledge objects (`knowledge/local/<itemId>/original` and `knowledge/local/<itemId>/text.md`). The erase runs only against the database and has no bucket binding, so those objects stay until someone deletes the knowledge item. The export lists them as `knowledgeObjects`. Delete those items in Knowledge before you erase: deleting the item removes the R2 objects.
+- It deletes only the knowledge objects stored on the erase job (`knowledge/local/<itemId>/original` and `knowledge/local/<itemId>/text.md`) for an uploaded item tied to the address. It does not delete video files, source media, or another person's knowledge objects.
 - It does not erase what Cloudflare Access keeps about the address (sign-in logs, user record). See [Cloudflare Access logs](#cloudflare-access-logs) below and do that step as well.
 - It refuses an address that belongs to a staff account ("Staff accounts are managed in Users"). Use the staff procedure below.
 - It does not remove the person from a video's content (faces, voice, name in a video). That is a separate request about the video: ask the library admin to review it, and re-process or delete the video if justified.

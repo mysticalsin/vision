@@ -431,7 +431,7 @@ describe('viewer erase covers free text the address can sit in', () => {
       },
     ]);
 
-    await privacy.erase(db, EMAIL, auditEntry());
+    await privacy.erase(db, EMAIL, auditEntry(), new FakeBucket([]));
 
     expect(
       await all<{ id: string; title: string; message: string }>(
@@ -481,7 +481,7 @@ describe('viewer erase covers free text the address can sit in', () => {
       transcript: JSON.stringify([{ startMs: 0, endMs: 1000, text: `Spoken ${EMAIL}` }]),
     });
 
-    await privacy.erase(db, EMAIL, auditEntry());
+    await privacy.erase(db, EMAIL, auditEntry(), new FakeBucket([]));
     expect(await one<{ title: string }>('SELECT title FROM shares WHERE id = ?', 'S1')).toEqual({
       title: 'Notes for erased',
     });
@@ -556,10 +556,11 @@ describe('erase deletes only the stored knowledge objects', () => {
 });
 
 describe('DSAR procedure', () => {
-  it('says R2 knowledge objects stay because erase has no bucket', () => {
+  it('says erase deletes the knowledge objects tied to the address and no others', () => {
     expect(dsarDoc).toMatch(/knowledge\/local\/<itemId>\/original/);
     expect(dsarDoc).toMatch(/knowledge\/local\/<itemId>\/text\.md/);
-    expect(dsarDoc).toMatch(/no bucket/);
+    expect(dsarDoc).toMatch(/does not delete video files/);
+    expect(dsarDoc).not.toMatch(/no bucket/);
   });
 
   it('drops access_scopes, scope_decisions and scope_reviews for the staff user and leaves the other person', async () => {

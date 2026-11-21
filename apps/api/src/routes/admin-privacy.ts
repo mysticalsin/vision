@@ -49,6 +49,7 @@ export function adminPrivacyRoutes(deps: AppDeps): Hono<AppEnv> {
         metadata: { emailSha256: await sha256Hex(email) },
         at: clock.now(),
       }),
+      deps.storage,
     );
     return c.json({ erased: true, viewers });
   });
