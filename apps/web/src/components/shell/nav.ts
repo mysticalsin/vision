@@ -29,15 +29,51 @@ export interface NavItem {
   section: Section;
   /** Match the path exactly (the Library home and the admin dashboard). */
   end?: boolean;
+  /**
+   * More route patterns this item's section gates. Not links.
+   * Patterns are relative to the shell (`customers/:id`), and they take this item's section.
+   */
+  routes?: readonly string[];
 }
 
 export const STAFF_NAV: readonly NavItem[] = [
-  { to: '/', label: 'Library', icon: Clapperboard, section: 'videos', end: true },
-  { to: '/customers', label: 'Customers', icon: Building2, section: 'videos' },
+  {
+    to: '/',
+    label: 'Library',
+    icon: Clapperboard,
+    section: 'videos',
+    end: true,
+    routes: ['videos/:id'],
+  },
+  {
+    to: '/customers',
+    label: 'Customers',
+    icon: Building2,
+    section: 'videos',
+    routes: ['customers/:id'],
+  },
   { to: '/anonymised', label: 'Anonymised', icon: ShieldCheck, section: 'videos' },
   { to: '/search', label: 'Search', icon: Search, section: 'videos' },
-  { to: '/screenings', label: 'My screenings', icon: MonitorPlay, section: 'shares' },
+  {
+    to: '/screenings',
+    label: 'My screenings',
+    icon: MonitorPlay,
+    section: 'shares',
+    routes: ['screenings/new', 'screenings/:id'],
+  },
 ];
+
+/**
+ * Staff routes whose section comes from the nav, so a new link cannot ship without a gate.
+ * `/` is not here: the library home sends someone without videos to their first section.
+ */
+export function staffRouteGates(): readonly { path: string; section: Section }[] {
+  return STAFF_NAV.flatMap((item) => {
+    const nested = (item.routes ?? []).map((path) => ({ path, section: item.section }));
+    if (item.to === '/') return nested;
+    return [{ path: item.to.slice(1), section: item.section }, ...nested];
+  });
+}
 
 export const BID_NAV: readonly NavItem[] = [
   { to: '/bids', label: sectionLabel('bid'), icon: Briefcase, section: 'bid' },
