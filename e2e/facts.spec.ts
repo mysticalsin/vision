@@ -1,74 +1,76 @@
 import { ADMIN_STATE, expect, test } from './fixtures';
 import { expectNoSeriousViolations } from './helpers/a11y';
+import { withBidLock } from './helpers/bid-lock';
 
 test.use({ storageState: ADMIN_STATE });
 
 test('a fact can be added, listed when overdue, and edited without losing the previous value', async ({
   page,
-}, testInfo) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/bids/facts');
-  await expect(page.getByRole('heading', { name: 'Company facts', exact: true })).toBeVisible();
-  await expect(page.getByText('No company facts')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'New fact' })).toHaveCount(1);
-  if (testInfo.project.name === 'chromium') {
-    await page.screenshot({
-      path: '.github/pr-assets/pr-facts/facts-empty-1440-light.png',
-      fullPage: true,
-    });
-  }
+}, testInfo) =>
+  withBidLock(async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/bids/facts');
+    await expect(page.getByRole('heading', { name: 'Company facts', exact: true })).toBeVisible();
+    await expect(page.getByText('No company facts')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'New fact' })).toHaveCount(1);
+    if (testInfo.project.name === 'chromium') {
+      await page.screenshot({
+        path: '.github/pr-assets/pr-facts/facts-empty-1440-light.png',
+        fullPage: true,
+      });
+    }
 
-  await page.getByRole('link', { name: 'New fact' }).click();
-  await expect(page.getByRole('heading', { name: 'New fact' })).toBeVisible();
-  await page.getByLabel('Subject').fill('TEST legal name');
-  await page.getByLabel('Value').fill('TEST Mantu Group');
-  await page.getByLabel('Source').fill('The legal name is TEST Mantu Group.');
-  await page.getByLabel('Review due').fill('2020-01-01');
-  if (testInfo.project.name === 'chromium') {
-    await page.screenshot({
-      path: '.github/pr-assets/pr-facts/facts-new-1440-light.png',
-      fullPage: true,
-    });
-  }
-  await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('link', { name: 'New fact' }).click();
+    await expect(page.getByRole('heading', { name: 'New fact' })).toBeVisible();
+    await page.getByLabel('Subject').fill('TEST legal name');
+    await page.getByLabel('Value').fill('TEST Mantu Group');
+    await page.getByLabel('Source').fill('The legal name is TEST Mantu Group.');
+    await page.getByLabel('Review due').fill('2020-01-01');
+    if (testInfo.project.name === 'chromium') {
+      await page.screenshot({
+        path: '.github/pr-assets/pr-facts/facts-new-1440-light.png',
+        fullPage: true,
+      });
+    }
+    await page.getByRole('button', { name: 'Save' }).click();
 
-  await expect(page.getByRole('heading', { name: 'TEST legal name' })).toBeVisible();
-  await expect(page.getByText('Verified not yet')).toBeVisible();
-  await page.getByRole('button', { name: 'Verify' }).click();
-  await expect(page.getByText('Verified not yet')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'TEST legal name' })).toBeVisible();
+    await expect(page.getByText('Verified not yet')).toBeVisible();
+    await page.getByRole('button', { name: 'Verify' }).click();
+    await expect(page.getByText('Verified not yet')).toHaveCount(0);
 
-  await page.getByLabel('Value').fill('TEST Mantu Group SAS');
-  await page.getByLabel('Source').fill('The legal name is TEST Mantu Group SAS.');
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('heading', { name: 'Previous' })).toBeVisible();
-  await expect(page.getByText('Previous value TEST Mantu Group')).toBeVisible();
-  await expect(page.getByText('admin@mantu.com')).toBeVisible();
-  if (testInfo.project.name === 'chromium') {
-    await page.screenshot({
-      path: '.github/pr-assets/pr-facts/facts-previous-1440-light.png',
-      fullPage: true,
-    });
-  }
+    await page.getByLabel('Value').fill('TEST Mantu Group SAS');
+    await page.getByLabel('Source').fill('The legal name is TEST Mantu Group SAS.');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('heading', { name: 'Previous' })).toBeVisible();
+    await expect(page.getByText('Previous value TEST Mantu Group')).toBeVisible();
+    await expect(page.getByText('admin@mantu.com')).toBeVisible();
+    if (testInfo.project.name === 'chromium') {
+      await page.screenshot({
+        path: '.github/pr-assets/pr-facts/facts-previous-1440-light.png',
+        fullPage: true,
+      });
+    }
 
-  await page.locator('#main').getByRole('link', { name: 'Company facts' }).click();
-  await expect(page.getByRole('heading', { name: 'Overdue' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'TEST legal name' }).first()).toBeVisible();
-  await expectNoSeriousViolations(page);
-  if (testInfo.project.name === 'chromium') {
-    await page.screenshot({
-      path: '.github/pr-assets/pr-facts/facts-overdue-1440-light.png',
-      fullPage: true,
-    });
-    await page.evaluate((value) => localStorage.setItem('vision-theme', value), 'dark');
-    await page.setViewportSize({ width: 375, height: 800 });
-    await page.reload();
+    await page.locator('#main').getByRole('link', { name: 'Company facts' }).click();
     await expect(page.getByRole('heading', { name: 'Overdue' })).toBeVisible();
-    await page.screenshot({
-      path: '.github/pr-assets/pr-facts/facts-overdue-375-dark.png',
-      fullPage: true,
-    });
-  }
-});
+    await expect(page.getByRole('link', { name: 'TEST legal name' }).first()).toBeVisible();
+    await expectNoSeriousViolations(page);
+    if (testInfo.project.name === 'chromium') {
+      await page.screenshot({
+        path: '.github/pr-assets/pr-facts/facts-overdue-1440-light.png',
+        fullPage: true,
+      });
+      await page.evaluate((value) => localStorage.setItem('vision-theme', value), 'dark');
+      await page.setViewportSize({ width: 375, height: 800 });
+      await page.reload();
+      await expect(page.getByRole('heading', { name: 'Overdue' })).toBeVisible();
+      await page.screenshot({
+        path: '.github/pr-assets/pr-facts/facts-overdue-375-dark.png',
+        fullPage: true,
+      });
+    }
+  }));
 
 test('delete does not request the removed fact', async ({ page }, testInfo) => {
   const errors: string[] = [];
