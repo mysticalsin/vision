@@ -24,7 +24,7 @@ Each implementation task was preceded by a failing test, except the deviations r
 4. Pass. An in-range save is stored, an out-of-range save leaves the stored value, a blank assumption renders unknown, and a replace does not move the first-stored time (`apps/api/test/problem-room.test.ts`, `packages/db/src/repos/problem-room.test.ts`, `apps/web/src/components/viewer/problem-room.test.tsx`).
 5. Pass. A second buyer does not receive the first buyer's value or brief (`apps/api/test/problem-room.test.ts`).
 6. Pass. Release does not add a `dev_outbox` row or a notification row (`apps/api/test/problem-room.test.ts`).
-7. Pass. The metric shows an error and no number, and a window with no opens shows "no rooms in this window" (`apps/web/src/routes/room-metric.test.tsx`).
+7. Pass. The metric shows an error and no number, and a window with no opens shows "no calculator opens in this window" (`apps/web/src/routes/room-metric.test.tsx`).
 8. Pass. A save writes no watch event (`apps/api/test/problem-room.test.ts`).
 9. Pass on Chromium for `e2e/rooms.spec.ts`, `e2e/viewer.spec.ts`, `e2e/player.spec.ts`, `e2e/share.spec.ts`, and `e2e/problem-room.spec.ts`. WebKit passed the same files except `e2e/player.spec.ts`: `offers no way to download the video` fails because `disablePictureInPicture` is undefined, and the next player test did not see playback advance. That is the pre-existing WebKit player gap. The problem-room walk passed on both browsers.
 10. Pass. One retention function deletes a question, a calculator entry, an open mark, and a brief first stored more than 90 × 24 hours ago, and a younger row of each kind remains (`apps/api/test/privacy.test.ts`, `packages/core/src/retention.test.ts`).

@@ -38,23 +38,29 @@ describe('buyerShareVisible', () => {
 
 describe('buyerShareStillOpen', () => {
   it('keeps a missing record and an unreviewed external story visible', () => {
-    expect(buyerShareStillOpen(null, NOW)).toBe(true);
-    expect(buyerShareStillOpen({ ...facts('external'), status: 'unreviewed' }, NOW)).toBe(true);
+    expect(buyerShareStillOpen(null, 'off', NOW)).toBe(true);
+    expect(buyerShareStillOpen({ ...facts('external'), status: 'unreviewed' }, 'off', NOW)).toBe(
+      true,
+    );
   });
 
   it('hides revoked, expired, stale, internal, and a channel that is not the link', () => {
-    expect(buyerShareStillOpen({ ...facts('external'), status: 'revoked' }, NOW)).toBe(false);
-    expect(buyerShareStillOpen({ ...facts('external'), expiresAt: NOW }, NOW)).toBe(false);
-    expect(buyerShareStillOpen({ ...facts('external'), reviewDueAt: NOW }, NOW)).toBe(false);
-    expect(buyerShareStillOpen(facts('internal'), NOW)).toBe(false);
-    expect(buyerShareStillOpen({ ...facts('external'), channels: ['meeting'] }, NOW)).toBe(false);
+    expect(buyerShareStillOpen({ ...facts('external'), status: 'revoked' }, 'off', NOW)).toBe(
+      false,
+    );
+    expect(buyerShareStillOpen({ ...facts('external'), expiresAt: NOW }, 'off', NOW)).toBe(false);
+    expect(buyerShareStillOpen({ ...facts('external'), reviewDueAt: NOW }, 'off', NOW)).toBe(false);
+    expect(buyerShareStillOpen(facts('internal'), 'off', NOW)).toBe(false);
+    expect(buyerShareStillOpen({ ...facts('external'), channels: ['meeting'] }, 'off', NOW)).toBe(
+      false,
+    );
   });
 
   it('shows a story whose channels include the link, and one with no channel list', () => {
-    expect(buyerShareStillOpen({ ...facts('external'), channels: ['link', 'email'] }, NOW)).toBe(
-      true,
-    );
-    expect(buyerShareStillOpen({ ...facts('external'), channels: [] }, NOW)).toBe(true);
+    expect(
+      buyerShareStillOpen({ ...facts('external'), channels: ['link', 'email'] }, 'off', NOW),
+    ).toBe(true);
+    expect(buyerShareStillOpen({ ...facts('external'), channels: [] }, 'off', NOW)).toBe(true);
   });
 
   it('hides a missing row, an unreviewed story, and a null audience when the gate is enforce', () => {

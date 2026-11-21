@@ -31,18 +31,18 @@ function WindowLine({ days, asOf, window }: { days: number; asOf: number; window
       </p>
       {window.opens === 0 ? (
         <p>
-          <span>no rooms in this window</span>
+          <span>no calculator opens in this window</span>
         </p>
       ) : (
         <p>
-          <span>{window.saves}</span> <span>save of {window.opens} room</span>
+          <span>{window.saves}</span> <span>save of {window.opens} calculator open</span>
         </p>
       )}
     </div>
   );
 }
 
-/** Saves and rooms opened. Not the watch report's Opens. */
+/** Saves over calculator opens. The denominator is a buyer who opened the calculator, not a video open. */
 export function RoomMetric({ metric }: { metric: RoomMetricData }) {
   if ('error' in metric) {
     return <p role="alert">The room count could not be computed.</p>;
@@ -54,7 +54,7 @@ export function RoomMetric({ metric }: { metric: RoomMetricData }) {
       </h2>
       <WindowLine days={30} asOf={metric.asOf} window={metric.days30} />
       <WindowLine days={90} asOf={metric.asOf} window={metric.days90} />
-      <p>Rooms that never opened: {metric.neverOpened}</p>
+      <p>Rooms whose calculator never opened: {metric.neverOpened}</p>
     </section>
   );
 }

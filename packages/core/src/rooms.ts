@@ -74,7 +74,8 @@ export function buyerShareVisible(audience: RightsAudience | null | undefined): 
  * stale, internal-only and link-excluded stories are blocked whatever the gate: those are facts an owner recorded.
  * `unreviewed` is blocked only when the gate is `enforce`.
  * Revoked, expired, stale, internal-only, and link-excluded stories are applied again when a buyer opens a
- * link that already exists (`buyerShareStillOpen`). Unreviewed stays a create-time decision.
+ * link that already exists. `buyerShareStillOpen` uses this same verdict and the same stored gate, so a
+ * missing or unreviewed record is hidden when the gate is `enforce` and stays visible when it is `off`.
  */
 export function rightsVerdict(
   facts: RightsFacts | null,
@@ -102,12 +103,17 @@ export function rightsVerdict(
 
 /**
  * Whether a story may still be shown on a screening link that already exists, at `now`.
- * Revoked, expired, stale, internal-only, and link-excluded stories are hidden. A missing
- * record stays visible. Unreviewed is not re-judged: the gate is decided when the link is
- * created. The share rows stay, so clearing the block shows the same link.
+ * This is `rightsVerdict` with the same gate used when the link was created. A missing
+ * record, an unreviewed status, and a null audience on an unreviewed record are hidden
+ * when the gate is `enforce`, and stay visible when it is `off`. The share rows stay, so
+ * clearing the block shows the same link.
  */
-export function buyerShareStillOpen(facts: RightsFacts | null, now: number): boolean {
-  return rightsVerdict(facts, 'off', now).block === null;
+export function buyerShareStillOpen(
+  facts: RightsFacts | null,
+  gate: RightsGate,
+  now: number,
+): boolean {
+  return rightsVerdict(facts, gate, now).block === null;
 }
 
 /** A gate as typed or stored: case and surrounding space do not matter. Anything that is not text stays as it is. */

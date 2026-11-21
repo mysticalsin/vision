@@ -61,10 +61,10 @@ One function inside the daily retention job. Three concerns, in order: buyer que
 Read on the screening, not on the watch-analytics report.
 
 - Unit, denominator, rolling 30 days, rolling 90 days, as-of time, and daily rollup, as SC-003 defines.
-- No opens in the window: "no rooms in this window", and no rate.
-- Opens and no saves: 0, and the denominator.
+- No opens in the window: "no calculator opens in this window", and no rate.
+- Opens and no saves: 0, and the denominator, written as calculator opens.
 - The count cannot be computed: an error, and no number. Not 0.
-- Rooms that never opened are a separate count.
+- Rooms whose calculator never opened are a separate count.
 - Rows the purge or an erasure has deleted are not in the count.
 
 ## Non-regression
