@@ -592,6 +592,25 @@ describe('GET /api/library/customers', () => {
     expect(wild.total).toBe(1);
     expect(wild.items.map((item: { name: string }) => item.name)).toEqual(['100% Done']);
 
+    const jose = await seedCustomer('QA José');
+    const scored = await seedCustomer('a_b');
+    const slashed = await seedCustomer('a\\b');
+    await seedVideo(ctx, { customerIds: [jose, scored, slashed], publishedAt: START + 1 });
+    for (const q of ['jose', 'JOSE', 'José']) {
+      const foundJose = await json(
+        await get(ctx, `/api/library/customers?q=${encodeURIComponent(q)}`),
+      );
+      expect(foundJose.items.map((item: { name: string }) => item.name), q).toEqual(['QA José']);
+    }
+    const underscore = await json(
+      await get(ctx, `/api/library/customers?q=${encodeURIComponent('_')}`),
+    );
+    expect(underscore.items.map((item: { name: string }) => item.name)).toEqual(['a_b']);
+    const slash = await json(
+      await get(ctx, `/api/library/customers?q=${encodeURIComponent('\\')}`),
+    );
+    expect(slash.items.map((item: { name: string }) => item.name)).toEqual(['a\\b']);
+
     const both = await json(await get(ctx, '/api/library/customers?q=acme&limit=1'));
     expect(both.total).toBe(2);
     expect(both.items).toHaveLength(1);
