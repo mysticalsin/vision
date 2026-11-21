@@ -25,6 +25,7 @@ import { adminVideoRoutes } from './routes/admin-videos.js';
 import { bidRoutes } from './routes/bids.js';
 import { authRoutes } from './routes/auth.js';
 import { devRoutes } from './routes/dev.js';
+import { healthRoutes } from './routes/health.js';
 import { internalStorageRoutes } from './routes/internal-storage.js';
 import { libraryRoutes } from './routes/library.js';
 import { notificationRoutes } from './routes/notifications.js';
@@ -84,6 +85,7 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): Hono<AppEnv>
   app.use('/api/admin/*', requireAdmin);
   app.onError(onError);
 
+  app.route('/', healthRoutes(deps));
   app.route('/', authRoutes(deps));
   app.route('/', adminUploadRoutes(deps));
   app.route('/', adminSourceRoutes(deps));

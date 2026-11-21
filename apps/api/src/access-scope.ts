@@ -154,12 +154,32 @@ export async function ensureScope(deps: ScopeDeps, userId: string): Promise<Scop
   }
 }
 
-export async function recomputeAll(deps: ScopeDeps): Promise<void> {
-  for (const id of await access.listUserIds(deps.db)) {
+const ERROR_CLASS = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+
+function errorClassOf(err: unknown): string {
+  const name = err instanceof Error ? err.name : '';
+  return ERROR_CLASS.test(name) ? name : 'Error';
+}
+
+export interface RecomputeSummary {
+  users: number;
+  failed: number;
+  errors: Record<string, number>;
+}
+
+/** Recomputes every user's region scope. Per-user failures are counted, not thrown. */
+export async function recomputeAll(deps: ScopeDeps): Promise<RecomputeSummary> {
+  const ids = await access.listUserIds(deps.db);
+  const errors: Record<string, number> = {};
+  let failed = 0;
+  for (const id of ids) {
     try {
       await ensureScope(deps, id);
-    } catch {
-      // The cache is left as it is. An expired one is denied on the next read.
+    } catch (err) {
+      failed += 1;
+      const name = errorClassOf(err);
+      errors[name] = (errors[name] ?? 0) + 1;
     }
   }
+  return { users: ids.length, failed, errors };
 }

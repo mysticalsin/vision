@@ -243,6 +243,35 @@ describe('worker wiring (test wrangler config: assets, run_worker_first)', () =>
     expect(text).not.toContain('buyer');
   });
 
+  it('logs and counts scope recompute failures after the scheduled job', async () => {
+    const db = createDb(env.DB);
+    const disabled = await users.create(db, {
+      email: 'disabled-scope@example.test',
+      role: 'member',
+      createdAt: Date.now(),
+    });
+    await env.DB.prepare('UPDATE users SET disabled_at = ? WHERE id = ?')
+      .bind(Date.now(), disabled.id)
+      .run();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await worker.scheduled(
+        createScheduledController({ cron: '0 3 * * *', scheduledTime: Date.now() }),
+        { ...env, RETENTION_PURGE: 'off' },
+        createExecutionContext(),
+      );
+      const entry = log.mock.calls.find((call) => call[0] === 'scope.recompute_failed');
+      expect(entry?.[1]).toBeDefined();
+      const body = JSON.parse(String(entry?.[1]));
+      expect(body.failed).toBeGreaterThan(0);
+      expect(body.errors.AppError).toBeGreaterThan(0);
+    } finally {
+      log.mockRestore();
+      await env.DB.prepare('DELETE FROM user_roles WHERE user_id = ?').bind(disabled.id).run();
+      await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(disabled.id).run();
+    }
+  });
+
   it('recomputes access after an audit-insert failure, then rejects without the message', async () => {
     const db = createDb(env.DB);
     const user = await users.create(db, {

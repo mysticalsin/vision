@@ -105,7 +105,7 @@ Results and the penetration test report are in [docs/security](docs/security/pen
 
 Never commit a secret, a token, a real customer name or real personal data. That includes test data, screenshots and logs.
 
-- **Local development:** `apps/api/.dev.vars.dev`, created as shown in the README. Every `.dev.vars*` file is git-ignored; `.dev.vars.example` lists the names with no values.
+- **Local development:** `apps/api/.dev.vars.dev`. Copy `apps/api/.dev.vars.example` to that path, then fill every secret with at least 32 characters (for example `openssl rand -base64 48` per line). Set `BOOTSTRAP_ADMIN_EMAIL` to the address you will sign in with. Every `.dev.vars*` file is git-ignored; the example lists the names only. PR #42 adds the same steps to the README Getting started section.
 - **End-to-end tests:** `apps/api/.dev.vars.e2e`, written with random values the first time the e2e server starts. Also git-ignored.
 - **Production:** Cloudflare Worker secrets, set with `wrangler secret put`. They never appear in `wrangler.jsonc`. See [docs/deploy-cloudflare.md](docs/deploy-cloudflare.md).
 

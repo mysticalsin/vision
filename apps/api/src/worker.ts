@@ -38,7 +38,7 @@ import { systemClock } from './deps.js';
 import { httpsRedirect } from './https.js';
 import type { Env } from './env.js';
 import { runScheduled } from './scheduled.js';
-import { recomputeAll } from './access-scope.js';
+import { recomputeAll, type RecomputeSummary } from './access-scope.js';
 import type { AppEnv } from './types.js';
 
 export { VisionMedia } from '@vision/cf';
@@ -136,6 +136,14 @@ function buildApp(env: Env): Hono<AppEnv> {
 
 let cached: { env: Env; app: Hono<AppEnv> } | undefined;
 
+function logRecompute(summary: RecomputeSummary): void {
+  if (summary.failed === 0) return;
+  console.error(
+    'scope.recompute_failed',
+    JSON.stringify({ failed: summary.failed, errors: summary.errors }),
+  );
+}
+
 function appFor(env: Env): Hono<AppEnv> {
   if (cached?.env !== env) cached = { env, app: buildApp(env) };
   return cached.app;
@@ -173,13 +181,13 @@ export default {
           );
         } catch (err) {
           if (err instanceof RetentionAuditError) {
-            await recomputeAll({ db, clock });
+            logRecompute(await recomputeAll({ db, clock }));
             throw err;
           }
           throw err;
         }
       }
-      await recomputeAll({ db, clock });
+      logRecompute(await recomputeAll({ db, clock }));
     })();
     ctx.waitUntil(run);
     return run;
