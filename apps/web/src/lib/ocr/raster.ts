@@ -1,5 +1,18 @@
 import type { Gray } from './types';
 
+/** Above this many pixels the file is refused before it is decoded. */
+export const MAX_IMAGE_PIXELS = 40_000_000;
+
+/** Long edge of the canvas that is read into memory. */
+export const DECODE_LONG_EDGE = 2_000;
+
+export class ImageTooLargeError extends Error {
+  constructor() {
+    super('That file is too large');
+    this.name = 'ImageTooLargeError';
+  }
+}
+
 interface Drawable {
   width: number;
   height: number;
@@ -7,7 +20,7 @@ interface Drawable {
 }
 
 interface RasterContext {
-  drawImage(source: CanvasImageSource, x: number, y: number): void;
+  drawImage(source: CanvasImageSource, x: number, y: number, width: number, height: number): void;
   getImageData(x: number, y: number, width: number, height: number): ImageData;
   putImageData(data: ImageData, x: number, y: number): void;
 }
@@ -20,18 +33,85 @@ function canvasOf(width: number, height: number): Drawable {
   return canvas;
 }
 
+function u32(bytes: Uint8Array, offset: number): number {
+  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(offset);
+}
+
+function pngSize(bytes: Uint8Array): { width: number; height: number } | null {
+  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (bytes.length < 24 || signature.some((byte, index) => bytes[index] !== byte)) return null;
+  if (bytes[12] !== 0x49 || bytes[13] !== 0x48 || bytes[14] !== 0x44 || bytes[15] !== 0x52) {
+    return null;
+  }
+  return { width: u32(bytes, 16), height: u32(bytes, 20) };
+}
+
+function jpegSize(bytes: Uint8Array): { width: number; height: number } | null {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  let offset = 2;
+  while (offset + 8 < bytes.length) {
+    if (bytes[offset] !== 0xff) return null;
+    const marker = bytes[offset + 1] ?? 0;
+    if (marker === 0xd9) return null;
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
+      offset += 2;
+      continue;
+    }
+    const length = ((bytes[offset + 2] ?? 0) << 8) | (bytes[offset + 3] ?? 0);
+    if (length < 2 || offset + 2 + length > bytes.length) return null;
+    const sof =
+      marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+    if (sof) {
+      const height = ((bytes[offset + 5] ?? 0) << 8) | (bytes[offset + 6] ?? 0);
+      const width = ((bytes[offset + 7] ?? 0) << 8) | (bytes[offset + 8] ?? 0);
+      if (width > 0 && height > 0) return { width, height };
+    }
+    offset += 2 + length;
+  }
+  return null;
+}
+
+/** Width and height from the file header. Null when the type is not PNG or JPEG. */
+export function declaredImageSize(bytes: Uint8Array): { width: number; height: number } | null {
+  return pngSize(bytes) ?? jpegSize(bytes);
+}
+
+export function assertImagePixels(width: number, height: number): void {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) {
+    throw new ImageTooLargeError();
+  }
+  if (width > 1_000_000 || height > 1_000_000 || width * height > MAX_IMAGE_PIXELS) {
+    throw new ImageTooLargeError();
+  }
+}
+
+/** Fit the long edge to {@link DECODE_LONG_EDGE} before pixels are copied out. */
+export function targetDecodeSize(width: number, height: number): { width: number; height: number } {
+  const longEdge = Math.max(width, height);
+  if (longEdge <= DECODE_LONG_EDGE) return { width, height };
+  const scale = DECODE_LONG_EDGE / longEdge;
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
+
 /** Decode a same-origin image. Throws when the page has no canvas. */
 export async function decodeRgba(
   blob: Blob,
 ): Promise<{ width: number; height: number; data: Uint8ClampedArray }> {
+  const declared = declaredImageSize(new Uint8Array(await blob.arrayBuffer()));
+  if (declared) assertImagePixels(declared.width, declared.height);
   const bitmap = await createImageBitmap(blob);
   try {
-    const canvas = canvasOf(bitmap.width, bitmap.height);
+    assertImagePixels(bitmap.width, bitmap.height);
+    const size = targetDecodeSize(bitmap.width, bitmap.height);
+    const canvas = canvasOf(size.width, size.height);
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) throw new Error('canvas');
-    ctx.drawImage(bitmap, 0, 0);
-    const image = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
-    return { width: bitmap.width, height: bitmap.height, data: image.data };
+    ctx.drawImage(bitmap, 0, 0, size.width, size.height);
+    const image = ctx.getImageData(0, 0, size.width, size.height);
+    return { width: size.width, height: size.height, data: image.data };
   } finally {
     bitmap.close();
   }

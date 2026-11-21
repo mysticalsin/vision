@@ -8,7 +8,7 @@
 import { cropGray, grayscale, scaleImage } from './image';
 import { assembleLayout, findRulingLines, groupWords, reconstructTable, retryPlan } from './layout';
 import { notePipelineBytes, pipelineBytes, prepareGray } from './prepare';
-import { decodeRgba, encodeGrayPng } from './raster';
+import { ImageTooLargeError, decodeRgba, encodeGrayPng } from './raster';
 import type { Gray, PlacedWord } from './types';
 
 export interface OcrWord {
@@ -196,7 +196,8 @@ export async function readPage(
   let prepared: Prepared;
   try {
     prepared = await prepareBlob(blob);
-  } catch {
+  } catch (err) {
+    if (err instanceof ImageTooLargeError) throw err;
     prepared = { blob, gray: null, passthrough: true, steps: [] };
   }
   const result = await reader.recognize(prepared.blob, {}, { text: true, blocks: true });

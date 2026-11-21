@@ -6,6 +6,7 @@
 
 import { languageAfterDetection, textLayerUsable } from '@vision/core';
 import { joinPages, type PageText } from '@/lib/ocr/layout';
+import { ImageTooLargeError } from '@/lib/ocr/raster';
 import { readPage, type PageRead, type PageReader } from '@/lib/ocr/run';
 
 export class PrepareError extends Error {
@@ -302,8 +303,7 @@ export async function prepareKnowledgeFile(
     try {
       return await recogniseBlobs([file], onProgress);
     } catch (err) {
-      if (err instanceof PrepareError) throw err;
-      throw new PrepareError('That file could not be read');
+      throw prepareFailure(err);
     }
   }
   if (!isPdfFile(file)) return { kind: 'direct' };
@@ -348,7 +348,12 @@ export async function recogniseDocument(
     const blobs = await pageImages(file);
     return await recogniseBlobs(blobs, onProgress);
   } catch (err) {
-    if (err instanceof PrepareError) throw err;
-    throw new PrepareError('That file could not be read');
+    throw prepareFailure(err);
   }
+}
+
+function prepareFailure(err: unknown): never {
+  if (err instanceof PrepareError) throw err;
+  if (err instanceof ImageTooLargeError) throw new PrepareError(err.message);
+  throw new PrepareError('That file could not be read');
 }
