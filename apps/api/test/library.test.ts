@@ -553,6 +553,25 @@ describe('GET /api/library/customers', () => {
     ]);
   });
 
+  it('rejects a cursor that was minted for a different search', async () => {
+    const ctx = await setup();
+    const alpha = await seedCustomer('Alpha');
+    const beta = await seedCustomer('Beta');
+    await seedVideo(ctx, { customerIds: [alpha, beta] });
+    const first = await json(await get(ctx, '/api/library/customers?limit=1'));
+    expect(typeof first.nextCursor).toBe('string');
+    const crossed = await get(
+      ctx,
+      `/api/library/customers?limit=1&q=beta&cursor=${encodeURIComponent(first.nextCursor)}`,
+    );
+    expect(crossed.status).toBe(400);
+    const same = await get(
+      ctx,
+      `/api/library/customers?limit=1&cursor=${encodeURIComponent(first.nextCursor)}`,
+    );
+    expect(same.status).toBe(200);
+  });
+
   it('marks the customer directory private and uncached', async () => {
     const ctx = await setup();
     const ok = await get(ctx, '/api/library/customers');
