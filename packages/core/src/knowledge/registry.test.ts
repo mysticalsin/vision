@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { clampBBox, clampSpan } from './parsed.js';
+import { clampBBox, clampSpan, type ParsedDocument } from './parsed.js';
 import {
   createParserRegistry,
   rejectOverLimit,
   sniff,
   type FormatParser,
+  type ParseContext,
   type ParserLimits,
   type SupportedMediaType,
 } from './registry.js';
@@ -131,6 +132,197 @@ describe('parser registry', () => {
     expect(rejectOverLimit({ bytes: 10, pages: 2, blocks: 2, chars: 20 }, tight)).toBeNull();
   });
 });
+
+describe('registry parse limits', () => {
+  const ctx: ParseContext = { signal: new AbortController().signal, sha256: 'ab'.repeat(32) };
+  const sniffed = { ok: true as const, mediaType: 'text/plain' as const, via: 'utf8' as const };
+
+  it('rejects a file over maxBytes before the parser runs', async () => {
+    const seen = { calls: 0 };
+    const registry = createParserRegistry([recordingParser(LIMITS, document(), seen)]);
+    const result = await registry.parse(sniffed, 'worker', new Uint8Array(11), ctx);
+    expect(result).toEqual({
+      ok: false,
+      code: 'too_large',
+      message: 'That file is too large',
+    });
+    expect(seen.calls).toBe(0);
+  });
+
+  it('returns an in-limit document unchanged, including markup in the stored text', async () => {
+    const stored = 'Harbour <script>alert(1)</script> & quay';
+    const doc = document({
+      bytes: 4,
+      markdown: stored,
+      blocks: [{ id: 'p1-b1', page: 1, kind: 'text', text: stored }],
+    });
+    const registry = createParserRegistry([recordingParser(LIMITS, doc)]);
+    const result = await registry.parse(sniffed, 'worker', new Uint8Array(4), ctx);
+    expect(result).toBe(doc);
+    if (!('markdown' in result)) throw new Error('expected a document');
+    expect(result.markdown).toBe(stored);
+  });
+
+  it('truncates extra pages and warns pages_truncated', async () => {
+    const doc = document({
+      bytes: 4,
+      markdown: 'ORIGINAL',
+      pages: [1, 2, 3].map((n) => page(n)),
+      blocks: [
+        { id: 'p1-b1', page: 1, kind: 'text', text: 'Alpha' },
+        { id: 'p2-b1', page: 2, kind: 'text', text: 'Beta' },
+        { id: 'p3-b1', page: 3, kind: 'text', text: 'Gamma' },
+      ],
+      images: [{ id: 'img-3', page: 3 }],
+    });
+    const registry = createParserRegistry([recordingParser(LIMITS, doc)]);
+    const result = await registry.parse(sniffed, 'worker', new Uint8Array(4), ctx);
+    if (!('markdown' in result)) throw new Error('expected a document');
+    expect(result.pages.map((item) => item.n)).toEqual([1, 2]);
+    expect(result.blocks.map((block) => block.text)).toEqual(['Alpha', 'Beta']);
+    expect(result.images).toEqual([]);
+    expect(result.warnings).toEqual([{ code: 'pages_truncated' }]);
+    expect(result.markdown).toBe('Alpha\n\nBeta');
+    expect(doc.markdown).toBe('ORIGINAL');
+    expect(doc.blocks).toHaveLength(3);
+  });
+
+  it('caps blocks and warns output_capped', async () => {
+    const doc = document({
+      bytes: 4,
+      pages: [page(1)],
+      blocks: [
+        { id: 'p1-b1', page: 1, kind: 'text', text: 'A' },
+        { id: 'p1-b2', page: 1, kind: 'text', text: 'B' },
+        { id: 'p1-b3', page: 1, kind: 'text', text: 'C' },
+      ],
+    });
+    const registry = createParserRegistry([recordingParser(LIMITS, doc)]);
+    const result = await registry.parse(sniffed, 'worker', new Uint8Array(4), ctx);
+    if (!('markdown' in result)) throw new Error('expected a document');
+    expect(result.blocks.map((block) => block.text)).toEqual(['A', 'B']);
+    expect(result.warnings).toEqual([{ code: 'output_capped' }]);
+    expect(result.markdown).toBe('A\n\nB');
+    expect(result.pages).toHaveLength(1);
+  });
+
+  it('trims each page to maxCharsPerPage and leaves a page that already fits', async () => {
+    const fits = document({
+      bytes: 4,
+      markdown: 'kept',
+      pages: [page(1), page(2)],
+      blocks: [
+        { id: 'p1-b1', page: 1, kind: 'text', text: 'a'.repeat(20) },
+        { id: 'p2-b1', page: 2, kind: 'text', text: 'b'.repeat(20) },
+      ],
+    });
+    const open = createParserRegistry([recordingParser(LIMITS, fits)]);
+    expect(await open.parse(sniffed, 'worker', new Uint8Array(4), ctx)).toBe(fits);
+
+    const doc = document({
+      bytes: 4,
+      pages: [page(1), page(2)],
+      blocks: [
+        { id: 'p1-b1', page: 1, kind: 'text', text: 'Alpha' },
+        { id: 'p1-b2', page: 1, kind: 'text', text: '123456789012345678' },
+        { id: 'p2-b1', page: 2, kind: 'text', text: 'b'.repeat(25) },
+      ],
+    });
+    const registry = createParserRegistry([
+      recordingParser({ ...LIMITS, maxBlocks: 5, maxPages: 5 }, doc),
+    ]);
+    const result = await registry.parse(sniffed, 'worker', new Uint8Array(4), ctx);
+    if (!('markdown' in result)) throw new Error('expected a document');
+    expect(result.blocks.map((block) => block.text)).toEqual([
+      'Alpha',
+      '123456789012345',
+      'b'.repeat(20),
+    ]);
+    expect(result.warnings).toEqual([{ code: 'output_capped' }]);
+    expect(result.markdown).toBe(`Alpha\n\n123456789012345\n\n${'b'.repeat(20)}`);
+    expect(doc.blocks[1]?.text).toBe('123456789012345678');
+  });
+
+  it('warns for both a dropped page and a block cap', async () => {
+    const doc = document({
+      bytes: 4,
+      pages: [page(1), page(2), page(3)],
+      blocks: [
+        { id: 'p1-b1', page: 1, kind: 'text', text: 'A' },
+        { id: 'p2-b1', page: 2, kind: 'text', text: 'B' },
+        { id: 'p3-b1', page: 3, kind: 'text', text: 'C' },
+      ],
+    });
+    const registry = createParserRegistry([
+      recordingParser({ ...LIMITS, maxPages: 2, maxBlocks: 1, maxCharsPerPage: 20 }, doc),
+    ]);
+    const result = await registry.parse(sniffed, 'worker', new Uint8Array(4), ctx);
+    if (!('markdown' in result)) throw new Error('expected a document');
+    expect(result.pages.map((item) => item.n)).toEqual([1, 2]);
+    expect(result.blocks.map((block) => block.text)).toEqual(['A']);
+    expect(result.warnings).toEqual([{ code: 'pages_truncated' }, { code: 'output_capped' }]);
+    expect(result.markdown).toBe('A');
+  });
+
+  it('returns unsupported when no parser claimed the sniffed type', async () => {
+    const seen = { calls: 0 };
+    const registry = createParserRegistry([recordingParser(LIMITS, document(), seen)]);
+    const png = sniff(Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a), PNG);
+    if (!png.ok) throw new Error('expected a sniff');
+    expect(await registry.parse(png, 'worker', Uint8Array.of(1, 2, 3, 4), ctx)).toMatchObject({
+      ok: false,
+      code: 'unsupported',
+      message: 'That file type is not supported',
+    });
+    expect(seen.calls).toBe(0);
+  });
+});
+
+function page(n: number): ParsedDocument['pages'][number] {
+  return { n, source: 'native', blank: false, low: false, corrected: false };
+}
+
+function document(
+  partial: {
+    bytes?: number;
+    markdown?: string;
+    pages?: ParsedDocument['pages'];
+    blocks?: ParsedDocument['blocks'];
+    images?: ParsedDocument['images'];
+    warnings?: ParsedDocument['warnings'];
+  } = {},
+): ParsedDocument {
+  return {
+    schema: 1,
+    parser: { id: 'text', version: '1' },
+    mediaType: 'text/plain',
+    sha256: 'ab'.repeat(32),
+    bytes: partial.bytes ?? 4,
+    pages: partial.pages ?? [page(1)],
+    blocks: partial.blocks ?? [{ id: 'p1-b1', page: 1, kind: 'text', text: 'Quay' }],
+    images: partial.images ?? [],
+    markdown: partial.markdown ?? 'Quay',
+    warnings: partial.warnings ?? [],
+  };
+}
+
+function recordingParser(
+  limits: ParserLimits,
+  doc: ParsedDocument,
+  seen?: { calls: number },
+): FormatParser {
+  return {
+    id: 'text',
+    version: '1',
+    accepts: ['text/plain'],
+    runtime: 'worker',
+    limits,
+    parse: () => {
+      if (seen) seen.calls += 1;
+      return Promise.resolve(doc);
+    },
+  };
+}
 
 describe('bbox and spans', () => {
   it('clamps a box to integers in 0..1000', () => {
