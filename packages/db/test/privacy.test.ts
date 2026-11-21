@@ -669,6 +669,10 @@ describe('DSAR procedure', () => {
     expect(dsarDoc).not.toMatch(/another person's knowledge objects/);
   });
 
+  it('records that D1 lower() folds only the ASCII letters A-Z', () => {
+    expect(dsarDoc).toMatch(/D1 `lower\(\)` folds only the ASCII letters A-Z/);
+  });
+
   it('drops access_scopes, scope_decisions and scope_reviews for the staff user and leaves the other person', async () => {
     await seedStaff(STAFF_ID, 'lea.staff@example.test');
     await seedStaff(OTHER_STAFF, 'kim.staff@example.test');
