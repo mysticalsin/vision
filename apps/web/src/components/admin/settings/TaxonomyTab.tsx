@@ -17,8 +17,12 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { useQueryClient } from '@tanstack/react-query';
 import { GripVertical, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
-import { useState, type CSSProperties, type FormEvent } from 'react';
+import { useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
+import {
+  focusAfterRowRemove,
+  useDialogSuccessor,
+} from '@/components/admin/dialog-focus';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -52,12 +56,15 @@ function TermRow({
   onRename,
   onToggle,
   onRemove,
+  markRemove,
   busy,
 }: {
   term: Term;
   onRename: (name: string) => Promise<unknown>;
   onToggle: (active: boolean) => void;
-  onRemove: () => void;
+  onRemove: (trigger: HTMLElement) => void;
+  /** Marks the remove control for focus restore after a confirmed delete. */
+  markRemove: boolean;
   busy: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -174,8 +181,9 @@ function TermRow({
             variant="ghost"
             size="icon"
             aria-label={`Remove ${term.name}`}
-            onClick={onRemove}
+            onClick={(event) => onRemove(event.currentTarget)}
             className="text-danger"
+            {...(markRemove ? { 'data-taxonomy-remove': '' } : {})}
           >
             <Trash2 aria-hidden="true" />
           </Button>
@@ -194,6 +202,12 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
   const [addError, setAddError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Term | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const addFieldRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const removeSnapshot = useRef<{ controls: HTMLElement[]; index: number } | null>(null);
+  const deleteSuccessor = useDialogSuccessor();
+  const restoreRemoveFocus = kind === 'use_case';
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -253,7 +267,7 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
   return (
     <section aria-labelledby={`${kind}-title`} className="grid gap-6">
       <div>
-        <h2 id={`${kind}-title`} className="text-xl">
+        <h2 ref={headingRef} id={`${kind}-title`} className="text-xl">
           {plural.charAt(0).toUpperCase() + plural.slice(1)}
         </h2>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{intro}</p>
@@ -263,6 +277,7 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
         <div className="min-w-56 max-w-md flex-1">
           <Label htmlFor={`new-${kind}`}>New {noun}</Label>
           <Input
+            ref={addFieldRef}
             id={`new-${kind}`}
             value={name}
             maxLength={80}
@@ -306,6 +321,7 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext items={items.map((t) => t.id)} strategy={verticalListSortingStrategy}>
             <ul
+              ref={listRef}
               aria-label={plural.charAt(0).toUpperCase() + plural.slice(1)}
               className="overflow-hidden rounded-3xl border border-border bg-card"
             >
@@ -313,6 +329,7 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
                 <TermRow
                   key={term.id}
                   term={term}
+                  markRemove={restoreRemoveFocus}
                   busy={actions.update.isPending}
                   onRename={(next) => actions.update.mutateAsync({ id: term.id, name: next })}
                   onToggle={(active) =>
@@ -327,7 +344,14 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
                       },
                     )
                   }
-                  onRemove={() => {
+                  onRemove={(trigger) => {
+                    if (restoreRemoveFocus) {
+                      const list = trigger.closest('ul');
+                      const controls = list
+                        ? [...list.querySelectorAll<HTMLElement>('[data-taxonomy-remove]')]
+                        : [];
+                      removeSnapshot.current = { controls, index: controls.indexOf(trigger) };
+                    }
                     setRemoveError(null);
                     setRemoving(term);
                   }}
@@ -354,10 +378,23 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
         danger
         pending={actions.remove.isPending}
         error={removeError}
+        onCloseAutoFocus={restoreRemoveFocus ? deleteSuccessor.onCloseAutoFocus : undefined}
         onConfirm={() => {
           if (!removing) return;
           actions.remove.mutate(removing.id, {
             onSuccess: (result) => {
+              if (restoreRemoveFocus && !result.deactivated && removeSnapshot.current) {
+                const shot = removeSnapshot.current;
+                removeSnapshot.current = null;
+                deleteSuccessor.arm(
+                  focusAfterRowRemove(
+                    shot.controls,
+                    shot.index,
+                    [addFieldRef.current, headingRef.current],
+                    listRef.current,
+                  ),
+                );
+              }
               toast.success({
                 title: result.deactivated
                   ? `${removing.name} made inactive`

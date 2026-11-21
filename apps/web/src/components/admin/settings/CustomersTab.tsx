@@ -1,6 +1,7 @@
 import { Building2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useDeferredValue, useState, type FormEvent } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
+import { useDialogOpener } from '@/components/admin/dialog-focus';
 import { AliasEditor } from '@/components/admin/settings/AliasEditor';
 import { Button } from '@/components/ui/button';
 import {
@@ -32,10 +33,12 @@ export function matchesCustomer(customer: Pick<AdminCustomer, 'name' | 'aliases'
 function CustomerForm({
   customer,
   onClose,
+  onCloseAutoFocus,
 }: {
   /** Absent: a new customer. */
   customer: AdminCustomer | null;
   onClose: () => void;
+  onCloseAutoFocus: (event: Event) => void;
 }) {
   const actions = useCustomerActions();
   const [name, setName] = useState(customer?.name ?? '');
@@ -59,7 +62,7 @@ function CustomerForm({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
-      <DialogContent className="max-w-xl">
+      <DialogContent className="max-w-xl" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{customer ? `Edit ${customer.name}` : 'Add a customer'}</DialogTitle>
           <DialogDescription>
@@ -107,6 +110,7 @@ export function CustomersTab() {
   const [editing, setEditing] = useState<AdminCustomer | 'new' | null>(null);
   const [removing, setRemoving] = useState<AdminCustomer | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  const customerDialog = useDialogOpener();
 
   const all = customers.data ?? [];
   const matches = all.filter((c) => matchesCustomer(c, query));
@@ -123,7 +127,12 @@ export function CustomersTab() {
             pipeline recognise other spellings.
           </p>
         </div>
-        <Button onClick={() => setEditing('new')}>
+        <Button
+          onClick={(event) => {
+            customerDialog.capture(event.currentTarget);
+            setEditing('new');
+          }}
+        >
           <Plus aria-hidden="true" />
           Add customer
         </Button>
@@ -206,7 +215,10 @@ export function CustomersTab() {
                     variant="ghost"
                     size="icon"
                     aria-label={`Edit ${c.name}`}
-                    onClick={() => setEditing(c)}
+                    onClick={(event) => {
+                      customerDialog.capture(event.currentTarget);
+                      setEditing(c);
+                    }}
                   >
                     <Pencil aria-hidden="true" />
                   </Button>
@@ -241,6 +253,7 @@ export function CustomersTab() {
           key={editing === 'new' ? 'new' : editing.id}
           customer={editing === 'new' ? null : editing}
           onClose={() => setEditing(null)}
+          onCloseAutoFocus={customerDialog.onCloseAutoFocus}
         />
       ) : null}
 
