@@ -6,6 +6,7 @@
 import { OCR_PAGE_TOKEN_CAP } from '@vision/core';
 import { loadOcrModels, verifiedModelFetch } from './loader';
 import { GLM_OCR_REVISION, type OcrModelFile } from './manifest';
+import { configureOnnxWasm } from './ort';
 
 const MODEL_ID = 'onnx-community/GLM-OCR-ONNX';
 const PROMPT = 'Text Recognition:';
@@ -125,6 +126,7 @@ export async function inferOcrPage(input: OcrInferInput): Promise<{
   env.useWasmCache = false;
   env.remoteHost = origin;
   env.remotePathTemplate = 'models/{model}/{revision}/';
+  configureOnnxWasm(env, origin);
   const serve = verifiedModelFetch(input.models, origin);
   env.fetch = (url, init) => serve(url, init as RequestInit | undefined);
   const processor = await AutoProcessor.from_pretrained(MODEL_ID, { revision: GLM_OCR_REVISION });
