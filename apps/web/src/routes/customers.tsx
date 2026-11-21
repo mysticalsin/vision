@@ -6,7 +6,7 @@ import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { formatNumber } from '@/lib/format';
 import type { CustomerSummary } from '@/lib/library';
 
@@ -114,9 +114,21 @@ export default function CustomersPage() {
       ) : showError ? (
         <EmptyState
           icon={TriangleAlert}
-          title="Customers could not be loaded"
-          description="Check your connection, then try again."
-          action={<Button onClick={() => void query.refetch()}>Try again</Button>}
+          title={
+            query.error instanceof ApiError && query.error.status === 403
+              ? 'You do not have access to customers'
+              : 'Customers could not be loaded'
+          }
+          description={
+            query.error instanceof ApiError && query.error.status === 403
+              ? 'Customers are part of the videos section. This account does not include it.'
+              : 'Check your connection, then try again.'
+          }
+          action={
+            query.error instanceof ApiError && query.error.status === 403 ? undefined : (
+              <Button onClick={() => void query.refetch()}>Try again</Button>
+            )
+          }
         />
       ) : showEmpty ? (
         <EmptyState
