@@ -9,6 +9,7 @@ import {
   asc,
   desc,
   eq,
+  gt,
   inArray,
   isNotNull,
   isNull,
@@ -102,11 +103,22 @@ export async function list(db: Db, f: AdminVideoFilter) {
 
 // ---------------------------------------------------------------- review queue and summary
 
+/** One page of the review queue. Callers cannot ask for an unbounded read. */
+export const REVIEW_QUEUE_MAX = 100;
+
+export interface ReviewQueueQuery {
+  limit: number;
+  /** Oldest-first position after the last row of the previous page. */
+  cursor?: { at: number; id: string };
+}
+
 /**
  * Versions waiting for review: the latest version of every live video that is in `needs_review`, oldest first,
  * with how many of its detections are still pending, who uploaded it and whether it replaces a published version.
+ * One page, then a cursor. The index is `video_versions(status, created_at, id)`.
  */
-export async function reviewQueue(db: Db) {
+export async function reviewQueue(db: Db, page: ReviewQueueQuery) {
+  const limit = Math.min(Math.max(1, Math.floor(page.limit) || 1), REVIEW_QUEUE_MAX);
   const rows = await db
     .select({
       videoId: videos.id,
@@ -124,20 +136,40 @@ export async function reviewQueue(db: Db) {
     .from(videos)
     .innerJoin(videoVersions, eq(videoVersions.id, videos.currentVersionId))
     .leftJoin(users, eq(users.id, videoVersions.createdBy))
-    .where(and(ne(videos.status, 'deleted'), eq(videoVersions.status, 'needs_review')))
-    .orderBy(asc(videoVersions.createdAt), asc(videoVersions.id));
-  return rows.map((r) => ({
-    videoId: r.videoId,
-    title: r.title,
-    versionId: r.versionId,
-    versionNumber: r.versionNumber,
-    hasPoster: r.posterKey !== null,
-    uploadedAt: r.uploadedAt,
-    uploadedBy: r.uploadedByName ?? r.uploadedByEmail,
-    isNewVersion: r.published !== null,
-    pending: Number(r.pending),
-    total: Number(r.total),
-  }));
+    .where(
+      and(
+        ne(videos.status, 'deleted'),
+        eq(videoVersions.status, 'needs_review'),
+        page.cursor
+          ? or(
+              gt(videoVersions.createdAt, page.cursor.at),
+              and(
+                eq(videoVersions.createdAt, page.cursor.at),
+                gt(videoVersions.id, page.cursor.id),
+              ),
+            )
+          : undefined,
+      ),
+    )
+    .orderBy(asc(videoVersions.createdAt), asc(videoVersions.id))
+    .limit(limit + 1);
+  const items = rows.slice(0, limit);
+  const last = items[items.length - 1];
+  return {
+    items: items.map((r) => ({
+      videoId: r.videoId,
+      title: r.title,
+      versionId: r.versionId,
+      versionNumber: r.versionNumber,
+      hasPoster: r.posterKey !== null,
+      uploadedAt: r.uploadedAt,
+      uploadedBy: r.uploadedByName ?? r.uploadedByEmail,
+      isNewVersion: r.published !== null,
+      pending: Number(r.pending),
+      total: Number(r.total),
+    })),
+    nextCursor: rows.length > limit && last ? { at: last.uploadedAt, id: last.versionId } : null,
+  };
 }
 
 /** The dashboard numbers: videos by the state of their latest version, published videos and live screenings. */
@@ -679,9 +711,26 @@ export async function flagAnonymisedMentions(
   at: number,
   audit: (videoId: string) => AuditEntry,
 ): Promise<string[]> {
-  const candidates = await db
-    .select({ id: videos.id, versionId: videos.publishedVersionId })
+  const flagged: string[] = [];
+  // One read of every transcript and OCR chunk, then one read of flags for this customer.
+  // `idx_notifications_names_customer` serves the json_extract lookup. The per-video batch
+  // below still guards the write, so two callers cannot flag the same pair twice.
+  const chunkRows = await db
+    .select({
+      videoId: videos.id,
+      versionId: videos.publishedVersionId,
+      kind: searchChunks.kind,
+      startMs: searchChunks.startMs,
+      text: searchChunks.text,
+    })
     .from(videos)
+    .leftJoin(
+      searchChunks,
+      and(
+        eq(searchChunks.versionId, videos.publishedVersionId),
+        inArray(searchChunks.kind, ['transcript', 'ocr']),
+      ),
+    )
     .where(
       and(
         eq(videos.status, 'published'),
@@ -689,19 +738,38 @@ export async function flagAnonymisedMentions(
         isNotNull(videos.publishedVersionId),
       ),
     );
+  const byVideo = new Map<
+    string,
+    { versionId: string; chunks: { kind: string; startMs: number | null; text: string }[] }
+  >();
+  for (const row of chunkRows) {
+    if (!row.versionId) continue;
+    let entry = byVideo.get(row.videoId);
+    if (!entry) {
+      entry = { versionId: row.versionId, chunks: [] };
+      byVideo.set(row.videoId, entry);
+    }
+    if (row.kind !== null && row.text !== null) {
+      entry.chunks.push({ kind: row.kind, startMs: row.startMs, text: row.text });
+    }
+  }
+  const existingFlags = await db
+    .select({
+      videoId: sql<string | null>`json_extract(${notifications.payload}, '$.videoId')`,
+    })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.kind, 'video_names_customer'),
+        sql`json_extract(${notifications.payload}, '$.customerId') = ${customer.id}`,
+      ),
+    );
+  const alreadyFlagged = new Set(
+    existingFlags.flatMap((row) => (row.videoId == null ? [] : [row.videoId])),
+  );
 
-  const flagged: string[] = [];
-  for (const { id: videoId, versionId } of candidates) {
-    if (!versionId) continue;
-    const chunks = await db
-      .select({ kind: searchChunks.kind, startMs: searchChunks.startMs, text: searchChunks.text })
-      .from(searchChunks)
-      .where(
-        and(
-          eq(searchChunks.versionId, versionId),
-          inArray(searchChunks.kind, ['transcript', 'ocr']),
-        ),
-      );
+  for (const [videoId, { versionId, chunks }] of byVideo) {
+    if (alreadyFlagged.has(videoId)) continue;
     const mention = findCustomerMention(customer, chunks);
     if (!mention) continue;
 
@@ -712,18 +780,6 @@ export async function flagAnonymisedMentions(
         AND json_extract(payload, '$.customerId') = ${customer.id})`;
     const liveShare = sql`s.revoked_at IS NULL AND (s.expires_at IS NULL OR s.expires_at > ${at})
       AND s.id IN (SELECT share_id FROM share_items WHERE video_id = ${videoId})`;
-    const [already] = await db
-      .select({ id: notifications.id })
-      .from(notifications)
-      .where(
-        and(
-          eq(notifications.kind, 'video_names_customer'),
-          sql`json_extract(${notifications.payload}, '$.videoId') = ${videoId}`,
-          sql`json_extract(${notifications.payload}, '$.customerId') = ${customer.id}`,
-        ),
-      )
-      .limit(1);
-    if (already) continue;
     await db.batch([
       auditInsertIf(db, audit(videoId), todo),
       db.insert(notifications).select(

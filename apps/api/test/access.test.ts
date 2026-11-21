@@ -160,6 +160,10 @@ describe('scope recompute', () => {
     ).toBe(200);
 
     const read = () => call(app, 'GET', '/api/me/scope', { cookie: member.cookie });
+    const expire = () =>
+      env.DB.prepare('DELETE FROM access_scopes WHERE user_id = ?').bind(member.user.id).run();
+    // Sign-in caches the scope for its ttl. A later signal is read only after that cache is gone.
+    await expire();
     signals.location = null;
     expect(await (await read()).json()).toMatchObject({
       regions: [],
@@ -180,8 +184,10 @@ describe('scope recompute', () => {
       .first<{ n: number }>();
     expect(missing?.n).toBe(1);
 
+    await expire();
     signals.location = new Set(['madrid']);
     expect(await (await read()).json()).toMatchObject({ reason: 'unmapped:location:madrid' });
+    await expire();
     signals.location = new Set(['paris']);
     signals.team = new Set(['sales-us']);
     expect(await (await read()).json()).toMatchObject({
@@ -189,6 +195,7 @@ describe('scope recompute', () => {
       conflicts: true,
       reason: 'conflict',
     });
+    await expire();
     signals.team = new Set(['sales-fr']);
     expect(await (await read()).json()).toMatchObject({
       regions: ['emea'],
@@ -197,8 +204,10 @@ describe('scope recompute', () => {
       conflicts: false,
       reason: null,
     });
+    await expire();
     signals.team = new Set(['directors']);
     expect(await (await read()).json()).toMatchObject({ regions: 'all', director: true });
+    await expire();
     signals.team = new Set(['exec']);
     const exec = (await (await read()).json()) as {
       regions: unknown;

@@ -32,7 +32,7 @@ export default function ReviewQueuePage() {
           description="Check your connection, then try again."
           action={<Button onClick={() => void queue.refetch()}>Try again</Button>}
         />
-      ) : queue.data.items.length === 0 ? (
+      ) : queue.items.length === 0 ? (
         <EmptyState
           icon={ListChecks}
           title="The queue is clear"
@@ -45,7 +45,7 @@ export default function ReviewQueuePage() {
         />
       ) : (
         <ul className="grid gap-3">
-          {queue.data.items.map((item) => {
+          {queue.items.map((item) => {
             const { pending, total } = item.detections;
             return (
               <li
@@ -82,6 +82,17 @@ export default function ReviewQueuePage() {
           })}
         </ul>
       )}
+      {queue.hasNextPage ? (
+        <div className="mt-6 flex justify-center">
+          <Button
+            variant="secondary"
+            loading={queue.isFetchingNextPage}
+            onClick={() => void queue.fetchNextPage()}
+          >
+            Load more
+          </Button>
+        </div>
+      ) : null}
     </>
   );
 }

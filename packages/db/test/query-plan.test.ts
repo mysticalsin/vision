@@ -303,7 +303,9 @@ describe('review queue page size', () => {
     const first = await pageOf({ limit: QUEUE_LIMIT });
     expect(first.items, `size=${first.items.length}`).toHaveLength(QUEUE_LIMIT);
     expect(first.nextCursor).not.toBeNull();
-    const second = await pageOf({ limit: QUEUE_LIMIT, cursor: first.nextCursor ?? undefined });
+    const second = await pageOf(
+      first.nextCursor ? { limit: QUEUE_LIMIT, cursor: first.nextCursor } : { limit: QUEUE_LIMIT },
+    );
     expect(second.items).toHaveLength(QUEUE_VIDEOS - QUEUE_LIMIT);
     expect(second.nextCursor).toBeNull();
     const seen = [...first.items, ...second.items].map((row) => row.videoId);
