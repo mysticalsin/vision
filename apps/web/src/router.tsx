@@ -98,7 +98,8 @@ const adminPages = (): RouteObject[] => [
   lazyPage('privacy', () => import('@/routes/admin/privacy')),
 ];
 
-async function assertSection(client: QueryClient, section: string): Promise<null> {
+/** Exported so a test can call the same check the routes use. */
+export async function assertSection(client: QueryClient, section: string): Promise<null> {
   const me = await client.ensureQueryData({
     queryKey: ME_KEY,
     queryFn: fetchMe,

@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { newId } from '@vision/core';
+import { BID_PATHS, newId } from '@vision/core';
 import { createDb, videos } from '@vision/db';
 import { call, signedIn, testApp, testDeps } from './helpers.js';
 
@@ -12,6 +12,7 @@ const FORBIDDEN = {
   error: { code: 'forbidden', message: 'You do not have access to do that.' },
 };
 const NOT_FOUND = { error: { code: 'not_found', message: 'Screening not found' } };
+const BID_NOT_FOUND = { error: { code: 'not_found', message: 'Not found' } };
 
 const TABLES = [
   'notifications',
@@ -267,9 +268,21 @@ const ROUTES: {
     body: NOT_FOUND,
     paths: (w) => [`/api/shares/${w.shareId}/briefs/${w.viewerId}/release`],
   },
+  // Without `bid`, every registered bid path is 404. The list is the route table, not a copy of it.
+  ...BID_PATHS.map((path) => ({
+    name: `GET ${path}`,
+    method: 'GET',
+    status: 404,
+    body: BID_NOT_FOUND,
+    paths: () => [path],
+  })),
 ];
 
 describe('videos-only member on staff share routes', () => {
+  it('lists the eight registered bid paths', () => {
+    expect(BID_PATHS).toHaveLength(8);
+  });
+
   it.each(ROUTES)('$name returns $status and writes nothing', async (route) => {
     const before = await fingerprint();
     for (const path of route.paths(world)) {

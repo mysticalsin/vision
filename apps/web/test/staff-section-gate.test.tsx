@@ -8,7 +8,7 @@ import {
   STAFF_NAV,
   staffRouteGates,
 } from '@/components/shell/nav';
-import { createRoutes } from '@/router';
+import { assertSection, createRoutes } from '@/router';
 import { json, renderRoutes, signedInAs, stubApi } from './helpers';
 
 globalThis.ResizeObserver ??= class {
@@ -158,7 +158,45 @@ describe('staff route gates', () => {
     expect(screen.getByRole('navigation', { name: 'Primary' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Library' })).toBeInTheDocument();
     await waitFor(() => expect(heading).toHaveFocus());
+    // outline-none hides the global focus ring. The heading needs a visible focus-visible outline.
+    expect(heading).not.toHaveClass('outline-none');
+    expect(heading).toHaveClass('focus-visible:outline-2');
+    expect(heading).toHaveClass('focus-visible:outline-offset-2');
+    expect(heading).toHaveClass('focus-visible:outline-ring');
     view.unmount();
+  });
+
+  it('moves focus to the not-found heading again on a later denied route', async () => {
+    const { view } = open(['videos'], '/');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Library' })).toBeInTheDocument();
+    await view.router.navigate('/bids');
+    const first = await screen.findByRole('heading', { level: 1, name: 'Page not found' });
+    await waitFor(() => expect(first).toHaveFocus());
+    await view.router.navigate('/screenings');
+    const second = await screen.findByRole('heading', { level: 1, name: 'Page not found' });
+    expect(screen.getByRole('navigation', { name: 'Primary' })).toBeInTheDocument();
+    await waitFor(() => expect(second).toHaveFocus());
+    view.unmount();
+  });
+
+  it('denies a section that is only a prefix of one the holder has', async () => {
+    // `bid` is a prefix of `bid.qualify`. Substring inclusion grants it. Exact membership does not.
+    const held = ['bid.qualify'];
+    expect(held.join(',').includes('bid')).toBe(true);
+    expect(held.includes('bid')).toBe(false);
+    await expectNotFound(held, '/bids');
+
+    // The same function the routes call. `includes` grants a held name that is not a section.
+    // `bid.qualify` is a prefix of that longer name, and holding it grants neither.
+    const longer = ['bid.qualify.extra'];
+    expect(longer.some((name) => name.includes('bid.qualify'))).toBe(true);
+    expect(longer.includes('bid.qualify')).toBe(false);
+    signIn(longer);
+    const { client, unmount } = renderRoutes(createRoutes, ['/']);
+    await expect(assertSection(client, 'bid')).rejects.toBeInstanceOf(Response);
+    await expect(assertSection(client, 'bid.qualify')).rejects.toBeInstanceOf(Response);
+    await expect(assertSection(client, 'bid.qualify.extra')).rejects.toBeInstanceOf(Response);
+    unmount();
   });
 
   it('leaves the library home open so someone without videos reaches their first section', async () => {
