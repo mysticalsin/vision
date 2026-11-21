@@ -52,9 +52,9 @@ describe('dashboard when the summary returns 500', () => {
       const totals = within(alert).getByRole('region', { name: 'Totals' });
       expect(totals.querySelector('.vx-skeleton')).toBeNull();
       for (const label of TILES) {
-        expect(within(totals).getByRole('link', { name: label, exact: false })).toHaveTextContent(
-          'Not available',
-        );
+        expect(
+          within(totals).getByRole('link', { name: new RegExp(`^${label}\\b`) }),
+        ).toHaveTextContent('Not available');
       }
 
       const before = calls.n;
