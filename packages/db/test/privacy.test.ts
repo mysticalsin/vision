@@ -41,47 +41,53 @@ const one = async <T>(sql: string, ...binds: unknown[]) =>
     .bind(...binds)
     .first<T>();
 
-beforeEach(async () => {
+/** Tables a privacy test writes, children before parents. */
+const PRIVACY_TABLES = [
+  'knowledge_chunks',
+  'item_versions',
+  'source_items',
+  'knowledge_sources',
+  'assumption_entries',
+  'calculator_opens',
+  'champion_briefs',
+  'buyer_content_clock',
+  'view_events',
+  'view_stats',
+  'viewer_sessions',
+  'viewer_consents',
+  'share_questions',
+  'notifications',
+  'audit_log',
+  'dev_outbox',
+  'otp_challenges',
+  'rate_limits',
+  'viewers',
+  'share_recipients',
+  'share_items',
+  'shares',
+  'video_analysis',
+  'video_versions',
+  'uploads',
+  'source_files',
+  'videos',
+  'customers',
+  'access_scopes',
+  'scope_decisions',
+  'scope_reviews',
+  'sessions',
+  'users',
+];
+
+async function clearPrivacyTables() {
   await env.DB.exec('DROP TRIGGER IF EXISTS fail_privacy_audit');
   await env.DB.exec('DROP TRIGGER IF EXISTS fail_privacy_viewer');
   await env.DB.prepare(
     'UPDATE videos SET current_version_id = NULL, published_version_id = NULL',
   ).run();
-  await env.DB.batch(
-    [
-      'knowledge_chunks',
-      'item_versions',
-      'source_items',
-      'knowledge_sources',
-      'assumption_entries',
-      'calculator_opens',
-      'champion_briefs',
-      'buyer_content_clock',
-      'view_events',
-      'view_stats',
-      'viewer_sessions',
-      'viewer_consents',
-      'share_questions',
-      'notifications',
-      'audit_log',
-      'dev_outbox',
-      'otp_challenges',
-      'rate_limits',
-      'viewers',
-      'share_recipients',
-      'share_items',
-      'shares',
-      'video_analysis',
-      'video_versions',
-      'videos',
-      'access_scopes',
-      'scope_decisions',
-      'scope_reviews',
-      'sessions',
-      'users',
-    ].map((table) => env.DB.prepare(`DELETE FROM ${table}`)),
-  );
-});
+  await env.DB.batch(PRIVACY_TABLES.map((table) => env.DB.prepare(`DELETE FROM ${table}`)));
+}
+
+beforeEach(clearPrivacyTables);
 
 async function seedStaff(id: string, email: string) {
   await run(
@@ -184,6 +190,43 @@ describe('erase commits the privacy.erase audit before any other write', () => {
     expect(rows).toHaveLength(1);
     expect(JSON.parse(rows[0]!.metadata)).toEqual({ emailSha256: 'synthetic-hash' });
     expect(rows[0]!.metadata).not.toContain(EMAIL);
+  });
+});
+
+/** Business rows plus the completion audit, without attempt bookkeeping. */
+async function eraseEndState() {
+  return {
+    viewers: await all('SELECT id, email, domain FROM viewers ORDER BY id'),
+    notifications: await all('SELECT id, payload FROM notifications ORDER BY id'),
+    keptAudits: await all(
+      `SELECT id, action, metadata FROM audit_log WHERE action != 'privacy.erase' ORDER BY id`,
+    ),
+    completionAudits: await all<{ action: string; metadata: string }>(
+      `SELECT action, metadata FROM audit_log WHERE action = 'privacy.erase' ORDER BY metadata`,
+    ),
+    outbox: await all('SELECT id, to_email AS toEmail, text FROM dev_outbox ORDER BY id'),
+  };
+}
+
+describe('erase resumes after a kill', () => {
+  it('a retry after a midway failure matches one clean run, with one completion audit', async () => {
+    await seedQuoted();
+    await privacy.erase(db, EMAIL, auditEntry());
+    const clean = await eraseEndState();
+
+    await clearPrivacyTables();
+    await seedQuoted();
+    await env.DB.exec(
+      `CREATE TRIGGER fail_privacy_viewer BEFORE UPDATE ON viewers BEGIN SELECT RAISE(ABORT, 'viewer down'); END`,
+    );
+    await expect(privacy.erase(db, EMAIL, auditEntry())).rejects.toThrow(/viewer down/);
+    await env.DB.exec('DROP TRIGGER IF EXISTS fail_privacy_viewer');
+    await privacy.erase(db, EMAIL, auditEntry());
+
+    const retried = await eraseEndState();
+    expect(retried).toEqual(clean);
+    expect(retried.completionAudits).toHaveLength(1);
+    expect(retried.completionAudits[0]!.metadata).not.toContain(EMAIL);
   });
 });
 
