@@ -17,3 +17,10 @@ describe('onnxruntime-web pin', () => {
     expect(lock.packages['node_modules/onnxruntime-web']?.version).toBe('1.31.1');
   });
 });
+
+describe('onnxruntime-node install', () => {
+  it('skips the node runtime install script', () => {
+    const npmrc = readFileSync('.npmrc', 'utf8');
+    expect(npmrc).toMatch(/^onnxruntime-node-install=skip$/m);
+  });
+});

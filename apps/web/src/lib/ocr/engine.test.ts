@@ -4,7 +4,13 @@
  */
 import { sha256HexBytes, toMarkdown } from '@vision/core';
 import { describe, expect, it, vi } from 'vitest';
-import { runOcrEngine, toReviewedText, type OcrEngineOptions, type OcrPageInput } from './engine';
+import {
+  readBlobsWithEngine,
+  runOcrEngine,
+  toReviewedText,
+  type OcrEngineOptions,
+  type OcrPageInput,
+} from './engine';
 import type { OcrModelFile } from './manifest';
 
 const ORIGIN = 'https://vision.test';
@@ -374,6 +380,25 @@ describe('runOcrEngine', () => {
     expect(dispose).toHaveBeenCalledTimes(1);
     expect(infer).not.toHaveBeenCalled();
     expect(result.status).toBe('done');
+  });
+
+  it('does not repeat the fallback text once per page', async () => {
+    const blobs = [
+      new Blob([Uint8Array.of(1)], { type: 'image/png' }),
+      new Blob([Uint8Array.of(2)], { type: 'image/png' }),
+    ];
+    const review = await readBlobsWithEngine(blobs, () => undefined, async () => ({
+      kind: 'review',
+      text: 'once only',
+      confidence: 90,
+      script: null,
+      language: null,
+      pages: [
+        { page: 1, confidence: 90, script: null, language: null },
+        { page: 2, confidence: 88, script: null, language: null },
+      ],
+    }));
+    expect(review.text.split('once only')).toHaveLength(2);
   });
 });
 

@@ -3,7 +3,7 @@
  * It does not download or upload in this test.
  */
 import { describe, expect, it } from 'vitest';
-import { objectKey, verifyBytes, wranglerPutArgs } from './upload-ocr-models.mjs';
+import { objectKey, verifyBytes, wranglerCommand, wranglerPutArgs } from './upload-ocr-models.mjs';
 
 const FILE = {
   repo: 'onnx-community/GLM-OCR-ONNX',
@@ -28,6 +28,10 @@ describe('upload-ocr-models', () => {
       '--file=tmp.bin',
       '--content-type=application/octet-stream',
     ]);
+  });
+
+  it('invokes wrangler 4.156.0', () => {
+    expect(wranglerCommand()).toEqual(['npx', '--no-install', 'wrangler@4.156.0']);
   });
 
   it('refuses bytes that do not match the pinned sha256', () => {
