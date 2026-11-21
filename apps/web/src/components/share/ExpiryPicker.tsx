@@ -3,7 +3,13 @@ import { useId } from 'react';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
-import { customDateBounds, endOfDay, isDateWithin, type ExpiryInput } from '@/lib/shares';
+import {
+  customDateBounds,
+  endOfDay,
+  isDateWithin,
+  resolvedExpiryText,
+  type ExpiryInput,
+} from '@/lib/shares';
 
 /** What the builder holds: a custom date stays text (`YYYY-MM-DD`) until it is valid. */
 export type ExpiryChoice =
@@ -26,7 +32,7 @@ export function expiryProblem(choice: ExpiryChoice, now: number = Date.now()): s
   if (!choice.value) return 'Choose the last day the link works.';
   return isDateWithin(choice.value, min, max)
     ? null
-    : `Choose a date between ${formatDate(endOfDay(min) ?? now)} and ${formatDate(endOfDay(max) ?? now)}.`;
+    : `Choose a date between ${resolvedExpiryText(min) ?? formatDate(now)} and ${resolvedExpiryText(max) ?? formatDate(now)}.`;
 }
 
 /** The request body for a valid choice. */
@@ -46,8 +52,8 @@ export function describeExpiry(choice: ExpiryChoice, now: number = Date.now()): 
     case 'days':
       return `Expires ${formatDate(now + choice.days * DAY)}`;
     case 'date': {
-      const at = endOfDay(choice.value);
-      return at === null ? 'Choose an expiry date' : `Expires ${formatDate(at)}`;
+      const text = resolvedExpiryText(choice.value);
+      return text === null ? 'Choose an expiry date' : `Expires ${text}`;
     }
   }
 }
@@ -123,8 +129,14 @@ export function ExpiryPicker({
             onChange={(e) => onChange({ kind: 'date', value: e.target.value })}
           />
           <p className="mt-2 text-sm text-muted-foreground">
-            The link works until the end of that day. Choose from tomorrow up to five years ahead.
+            The link works until 23:59:59 UTC on that day. Choose from tomorrow up to five years
+            ahead.
           </p>
+          {value.value && !problem ? (
+            <p className="mt-2 text-sm text-foreground" data-testid="resolved-expiry">
+              {describeExpiry(value)}
+            </p>
+          ) : null}
           {problem ? (
             <p id={errorId} role="alert" className="mt-2 text-sm text-danger">
               {problem}

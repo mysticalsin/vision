@@ -22,7 +22,7 @@ function isSegment(path: string, prefix: string): boolean {
 /** The section a path under /api/admin requires. Knowledge and Access are not platform admin. */
 function sectionForAdminPath(path: string): string {
   const pathname = adminPathname(path);
-  if (path.startsWith('/api/admin/access')) return 'access.admin';
+  if (isSegment(pathname, '/api/admin/access')) return 'access.admin';
   if (isSegment(pathname, '/api/admin/knowledge')) return 'knowledge';
   return 'platform.admin';
 }

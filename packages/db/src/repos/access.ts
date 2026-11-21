@@ -1,5 +1,6 @@
 import { and, desc, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import {
+  AppError,
   MAX_EXCEPTION_DAYS,
   ROLE_IDS,
   SECTIONS,
@@ -601,16 +602,18 @@ export async function saveMapping(
   const group = directorGroup.trim();
   const stored = entries.filter((entry) => !(entry.kind === 'team' && entry.region === 'all'));
   if (group !== '') stored.push({ kind: 'team', value: group, region: 'all' });
-  if (stored.length > 0) {
-    await db.insert(accessRegionMap).values(
-      stored.map((entry) => ({
-        mappingVersion: version,
-        kind: entry.kind,
-        value: entry.value,
-        region: entry.region,
-      })),
-    );
+  // An empty save used to return version + 1 and write no rows, so the previous map stayed in force.
+  if (stored.length === 0) {
+    throw new AppError('validation', 'A region map needs at least one entry');
   }
+  await db.insert(accessRegionMap).values(
+    stored.map((entry) => ({
+      mappingVersion: version,
+      kind: entry.kind,
+      value: entry.value,
+      region: entry.region,
+    })),
+  );
   return { version, directorGroup: group, entries: stored };
 }
 

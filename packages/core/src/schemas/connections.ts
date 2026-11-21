@@ -6,6 +6,7 @@ import { DATA_SOURCES, SERVER_TYPES, STORED_USES } from '../connections/permissi
 const name = z.string().trim().min(1).max(80);
 const description = z.string().trim().min(1).max(280);
 const serverUrl = z.string().trim().min(1).max(2000);
+const token = z.string().trim().min(1).max(4096);
 const dataSources = z.array(z.enum(DATA_SOURCES)).max(DATA_SOURCES.length);
 const allowedUses = z.array(z.enum(STORED_USES)).max(STORED_USES.length);
 
@@ -16,7 +17,7 @@ export const CreateConnectionBody = z
     serverType: z.enum(SERVER_TYPES),
     serverUrl,
     authMethod: z.literal('token'),
-    token: z.string().min(1).max(4096),
+    token,
     permission: z.literal('read_only'),
     clientFacingAllowed: z.literal(false),
     dataSources,
@@ -42,7 +43,7 @@ export const PatchConnectionBody = z
   .strict();
 export type PatchConnectionBody = z.infer<typeof PatchConnectionBody>;
 
-export const ReplaceCredentialBody = z.object({ token: z.string().min(1).max(4096) }).strict();
+export const ReplaceCredentialBody = z.object({ token }).strict();
 
 export const AllowlistBody = z.object({ origin: z.string().trim().min(1).max(300) }).strict();
 

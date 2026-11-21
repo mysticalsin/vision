@@ -23,11 +23,11 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/toast';
-import { formatDate } from '@/lib/format';
 import {
   endOfDay,
   extendOptions,
   isDateWithin,
+  resolvedExpiryText,
   useExtendShare,
   useRevokeShare,
   type ExpiryInput,
@@ -128,7 +128,8 @@ function DatePickDialog({
         <DialogHeader>
           <DialogTitle>Pick an expiry date</DialogTitle>
           <DialogDescription>
-            The link works until the end of that day. Choose from tomorrow up to five years ahead.
+            The link works until 23:59:59 UTC on that day. Choose from tomorrow up to five years
+            ahead.
           </DialogDescription>
         </DialogHeader>
         <div>
@@ -143,10 +144,14 @@ function DatePickDialog({
             value={value}
             onChange={(e) => setValue(e.target.value)}
           />
+          {valid ? (
+            <p className="mt-2 text-sm text-foreground" data-testid="resolved-expiry">
+              Expires {resolvedExpiryText(value)}.
+            </p>
+          ) : null}
           {value && !valid ? (
             <p role="alert" className="mt-2 text-sm text-danger">
-              Choose a date between {formatDate(endOfDay(min) ?? 0)} and{' '}
-              {formatDate(endOfDay(max) ?? 0)}.
+              Choose a date between {resolvedExpiryText(min)} and {resolvedExpiryText(max)}.
             </p>
           ) : null}
         </div>

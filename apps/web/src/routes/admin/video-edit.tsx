@@ -52,7 +52,12 @@ export const videoDetailsSchema = z.object({
   serviceLineId: z.string().nullable(),
   offerId: z.string().nullable(),
   useCaseIds: z.array(z.string()),
-  language: z.string().nullable(),
+  language: z
+    .string()
+    .trim()
+    .min(1, 'Enter a language.')
+    .max(10, 'Use 10 characters or fewer.')
+    .nullable(),
   ownerUserId: z.string().nullable(),
 });
 type Values = z.infer<typeof videoDetailsSchema>;
@@ -192,12 +197,19 @@ function DetailsForm({ detail }: { detail: AdminVideoDetail }) {
           control={control}
           name="language"
           render={({ field }) => (
-            <SuggestionField
-              label="Language"
-              options={languages}
-              value={field.value}
-              onChange={field.onChange}
-            />
+            <div>
+              <SuggestionField
+                label="Language"
+                options={languages}
+                value={field.value}
+                onChange={field.onChange}
+              />
+              {errors.language ? (
+                <p role="alert" className="mt-2 text-sm text-danger">
+                  {errors.language.message}
+                </p>
+              ) : null}
+            </div>
           )}
         />
         <Controller

@@ -5,6 +5,9 @@
 
 import {
   AppError,
+  CHUNK_TARGET_TOKENS,
+  MAX_KNOWLEDGE_CHUNKS,
+  chunkDocument,
   feedKnowledge,
   ocrFacts,
   sha256HexBytes,
@@ -35,6 +38,9 @@ const BY_EXTENSION: Readonly<Record<string, string>> = {
   jpg: JPEG,
   jpeg: JPEG,
 };
+
+/** The most text that still fits in {@link MAX_KNOWLEDGE_CHUNKS} target-sized chunks. */
+const MAX_OCR_TEXT_CHARS = MAX_KNOWLEDGE_CHUNKS * CHUNK_TARGET_TOKENS * 4;
 
 const UNREVIEWED: RightsFacts = {
   status: 'unreviewed',
@@ -216,6 +222,12 @@ export async function readUpload(
     const confidence = confidenceOf(meta.ocrConfidence);
     if (provided === null || confidence === null)
       throw new AppError('validation', 'That file needs text');
+    if (
+      provided.length > MAX_OCR_TEXT_CHARS ||
+      chunkDocument('ocr', provided).length > MAX_KNOWLEDGE_CHUNKS
+    ) {
+      throw new AppError('payload_too_large', 'That text is too long');
+    }
     const pages = pagesOf(meta.ocrPages);
     if (pages === null) throw new AppError('validation', 'That file could not be read');
     text = provided;

@@ -14,6 +14,7 @@ import {
   type RightsStatus,
 } from '@vision/core';
 import { api, ApiError } from './api';
+import { formatUtcDateTime } from './format';
 
 // ------------------------------------------------------------------ types (mirror apps/api/src/routes/shares.ts)
 
@@ -364,28 +365,47 @@ export function parseRecipients(text: string): ParsedRecipients {
 
 // ------------------------------------------------------------------ expiry
 
-/** `YYYY-MM-DD` of a local date. */
+/** `YYYY-MM-DD` of a UTC calendar date. Custom expiry does not follow the browser's zone. */
 export function toDateInput(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
 }
 
-/** Earliest and latest custom expiry day: tomorrow, and the day before five years from today. */
+/** Earliest and latest custom expiry day: tomorrow, and the day before five years from today, in UTC. */
 export function customDateBounds(now: number = Date.now()): { min: string; max: string } {
   const min = new Date(now);
-  min.setDate(min.getDate() + 1);
+  min.setUTCDate(min.getUTCDate() + 1);
   const max = new Date(now);
-  max.setFullYear(max.getFullYear() + SHARE_MAX_EXPIRY_YEARS);
-  max.setDate(max.getDate() - 1);
+  max.setUTCFullYear(max.getUTCFullYear() + SHARE_MAX_EXPIRY_YEARS);
+  max.setUTCDate(max.getUTCDate() - 1);
   return { min: toDateInput(min), max: toDateInput(max) };
 }
 
-/** The last moment (23:59:59, local time) of a `YYYY-MM-DD` day as epoch milliseconds; null when not a date. */
+/** True when `year-month-day` is that UTC calendar day. `2026-02-31` is not. */
+function isUtcCalendarDay(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1) return false;
+  const at = new Date(Date.UTC(year, month - 1, day));
+  return at.getUTCFullYear() === year && at.getUTCMonth() === month - 1 && at.getUTCDate() === day;
+}
+
+/**
+ * The last moment (23:59:59 UTC) of a real `YYYY-MM-DD` day, as epoch milliseconds.
+ * A day that is not on the calendar is null. It is not rolled into the next month.
+ */
 export function endOfDay(value: string): number | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return null;
-  const at = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 23, 59, 59, 0);
-  return Number.isNaN(at.getTime()) ? null : at.getTime();
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (!isUtcCalendarDay(year, month, day)) return null;
+  return Date.UTC(year, month - 1, day, 23, 59, 59, 0);
+}
+
+/** The resolved custom expiry in UTC, or null when `value` is not a real calendar day. */
+export function resolvedExpiryText(value: string): string | null {
+  const at = endOfDay(value);
+  return at === null ? null : formatUtcDateTime(at);
 }
 
 /** True when `value` is a date between `min` and `max` (inclusive, `YYYY-MM-DD` compares as text). */

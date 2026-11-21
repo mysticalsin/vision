@@ -18,7 +18,7 @@ import {
   type DataViewState,
   type TransitionLog,
 } from '@vision/core';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { RankedList } from '@/components/admin/RankedList';
 import { When } from '@/components/share/When';
@@ -121,8 +121,16 @@ function TileView({ tile, data }: { tile: Tile; data: GlobalAnalytics | undefine
 /** How screenings are being used across Mantu, for a period. */
 export default function AnalyticsPage() {
   const [params, setParams] = useSearchParams();
-  const raw = Number(params.get('days'));
+  const rawParam = params.get('days');
+  const raw = Number(rawParam);
   const days: Period = isPeriod(raw) ? raw : 30;
+  // ?days=7 is not a window this page can request. Drop it so the address matches the 30 day request.
+  useEffect(() => {
+    if (rawParam === null || isPeriod(Number(rawParam))) return;
+    const next = new URLSearchParams(params);
+    next.delete('days');
+    setParams(next, { replace: true });
+  }, [params, rawParam, setParams]);
   const query = useGlobalAnalytics(days);
   const data = query.data;
   // keepPreviousData can show another window while the selected one is still in flight.
@@ -159,7 +167,9 @@ export default function AnalyticsPage() {
           <div
             role="group"
             aria-label="Period"
-            aria-describedby={switching ? 'analytics-pending' : undefined}
+            aria-describedby={
+              switching ? 'analytics-pending' : data ? 'analytics-range' : undefined
+            }
             className="inline-flex items-center gap-1 rounded-full bg-muted p-1"
           >
             {PERIODS.map((p) => (
@@ -200,6 +210,7 @@ export default function AnalyticsPage() {
 
       {data ? (
         <p
+          id="analytics-range"
           data-testid="analytics-range"
           aria-live="polite"
           className="-mt-2 mb-6 max-w-3xl text-sm text-foreground"
