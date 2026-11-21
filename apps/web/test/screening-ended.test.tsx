@@ -38,17 +38,21 @@ describe('ended screening', () => {
     restore();
   });
 
-  it('says an unknown link was not found instead of a generic save failure', async () => {
+  it('keeps the ended copy when a withdrawal is refused with 410', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
-        json({ error: { code: 'not_found', message: 'This link was not found.' } }, 404),
+        json({ error: { code: 'gone', message: 'This screening has ended' } }, 410),
       ),
     );
     const user = userEvent.setup();
     renderWithProviders(<ScreeningEnded token="missing-token" />);
+    expect(screen.getByRole('heading', { name: 'This screening has ended' })).toBeInTheDocument();
+    expect(screen.getByText('Ask the person who shared it for a new link.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Withdraw' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/link was not found/i);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('This screening has ended');
+    expect(alert).not.toHaveTextContent(/link was not found/i);
     expect(screen.queryByText('Your choice was not saved.')).not.toBeInTheDocument();
   });
 

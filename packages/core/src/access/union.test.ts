@@ -17,6 +17,10 @@ describe('union of roles', () => {
     expect(unionSections([])).toEqual([]);
   });
 
+  it('drops win and loss when a role is normalised, because that page does not exist', () => {
+    expect(unionSections([['videos', 'winloss'], ['winloss']])).toEqual(['videos']);
+  });
+
   it('does not invent a section that no role granted', () => {
     const held = unionSections([['videos'], ['shares']]);
     expect(held).toEqual(['videos', 'shares']);

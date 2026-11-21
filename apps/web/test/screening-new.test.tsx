@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import NewScreeningPage from '@/routes/screening-new';
 import { reel } from '@/lib/reel';
 import type { VideoCard } from '@/lib/library';
-import { json, renderRoutes, stubApi } from './helpers';
+import { ADMIN, json, MEMBER, renderRoutes, signedInAs, stubApi } from './helpers';
 
 const video: VideoCard = {
   id: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
@@ -44,6 +44,33 @@ describe('new screening copy', () => {
     expect(
       screen.queryByText('No videos yet. Search the library below to add the first one.'),
     ).not.toBeInTheDocument();
+  });
+
+  it('offers upload from an empty library only when the person can upload', async () => {
+    stubApi({
+      ...signedInAs({ ...ADMIN, sections: ['platform.admin', 'shares'] }),
+      '/api/library': () => json({ items: [], nextCursor: null }),
+      '/api/shares/delivery': () => json({ mailer: 'disabled' }),
+    });
+    renderRoutes([{ path: '/screenings/new', element: <NewScreeningPage /> }], ['/screenings/new']);
+    expect(await screen.findByRole('link', { name: 'Upload a video' })).toHaveAttribute(
+      'href',
+      '/admin/upload',
+    );
+    expect(screen.queryByText(/Search the library below/)).not.toBeInTheDocument();
+    expect(screen.getByText('No videos yet')).toBeInTheDocument();
+  });
+
+  it('does not offer upload from an empty library without that permission', async () => {
+    stubApi({
+      ...signedInAs(MEMBER),
+      '/api/library': () => json({ items: [], nextCursor: null }),
+      '/api/shares/delivery': () => json({ mailer: 'disabled' }),
+    });
+    renderRoutes([{ path: '/screenings/new', element: <NewScreeningPage /> }], ['/screenings/new']);
+    expect(await screen.findByText('No videos yet')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Upload a video' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Search the library below/)).not.toBeInTheDocument();
   });
 
   it('does not promise an email when the mailer is off', async () => {

@@ -905,15 +905,32 @@ describe('GET /reel', () => {
     expect((await req(ctx, 'GET', (await newShareToken()).token, '/reel')).status).toBe(410);
   });
 
-  it('says a consent withdrawal for an unknown token was not found', async () => {
-    const { ctx } = await standard();
-    const res = await req(ctx, 'POST', (await newShareToken()).token, '/consent', {
-      json: { analytics: false, policyVersion: CONSENT_POLICY_VERSION },
-    });
-    expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({
-      error: { code: 'not_found', message: 'This link was not found.' },
-    });
+  it('answers an unknown token and an ended token with the same bytes', async () => {
+    const { ctx, share } = await standard({ expiresAt: START + DAY });
+    await env.DB.prepare('UPDATE shares SET revoked_at = ? WHERE id = ?')
+      .bind(START + 1, share.id)
+      .run();
+    const endedToken = share.token;
+    const unknownToken = (await newShareToken()).token;
+    const pair = async (method: 'GET' | 'POST', path: string) => {
+      const ended = await req(ctx, method, endedToken, path, {
+        ...(method === 'POST'
+          ? { json: { analytics: false, policyVersion: CONSENT_POLICY_VERSION } }
+          : {}),
+      });
+      const unknown = await req(ctx, method, unknownToken, path, {
+        ...(method === 'POST'
+          ? { json: { analytics: false, policyVersion: CONSENT_POLICY_VERSION } }
+          : {}),
+      });
+      expect(unknown.status).toBe(ended.status);
+      expect(Buffer.from(await unknown.arrayBuffer())).toEqual(
+        Buffer.from(await ended.arrayBuffer()),
+      );
+    };
+    await pair('GET', '');
+    await pair('GET', '/reel');
+    await pair('POST', '/consent');
   });
 
   it('refuses a session that has itself expired', async () => {
