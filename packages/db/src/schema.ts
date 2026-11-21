@@ -598,6 +598,7 @@ export const privacyEraseJobs = sqliteTable(
     emailSha256: text('email_sha256').notNull(),
     status: text('status', { enum: ['open', 'complete'] }).notNull(),
     r2Keys: text('r2_keys', { mode: 'json' }).$type<string[]>().notNull(),
+    vectorIds: text('vector_ids', { mode: 'json' }).$type<string[]>().notNull(),
     viewers: integer('viewers').notNull(),
     attempts: integer('attempts').notNull(),
     startedAt: integer('started_at').notNull(),

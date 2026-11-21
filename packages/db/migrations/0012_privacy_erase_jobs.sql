@@ -8,6 +8,7 @@ CREATE TABLE `privacy_erase_jobs` (
   `email_sha256` text NOT NULL,
   `status` text NOT NULL,
   `r2_keys` text NOT NULL,
+  `vector_ids` text NOT NULL,
   `viewers` integer NOT NULL,
   `attempts` integer NOT NULL,
   `started_at` integer NOT NULL,

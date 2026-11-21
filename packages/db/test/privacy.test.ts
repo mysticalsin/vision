@@ -79,6 +79,8 @@ const PRIVACY_TABLES = [
   'share_items',
   'shares',
   'video_analysis',
+  'detections',
+  'search_chunks',
   'video_versions',
   'uploads',
   'source_files',
@@ -94,6 +96,7 @@ const PRIVACY_TABLES = [
 async function clearPrivacyTables() {
   await env.DB.exec('DROP TRIGGER IF EXISTS fail_privacy_audit');
   await env.DB.exec('DROP TRIGGER IF EXISTS fail_privacy_viewer');
+  await env.DB.exec('DROP TRIGGER IF EXISTS fail_purge_a');
   await env.DB.prepare(
     'UPDATE videos SET current_version_id = NULL, published_version_id = NULL',
   ).run();
@@ -1073,8 +1076,8 @@ describe('erase job key is not a plain hash, and finished jobs age out', () => {
     const now = NOW;
     const insert = (hash: string, status: 'open' | 'complete', completedAt: number | null) =>
       run(
-        `INSERT INTO privacy_erase_jobs (tenant_id, actor_id, email_sha256, status, r2_keys, viewers, attempts, started_at, completed_at)
-         VALUES ('local', 'user-staff', ?, ?, '[]', 0, 1, ?, ?)`,
+        `INSERT INTO privacy_erase_jobs (tenant_id, actor_id, email_sha256, status, r2_keys, vector_ids, viewers, attempts, started_at, completed_at)
+         VALUES ('local', 'user-staff', ?, ?, '[]', '[]', 0, 1, ?, ?)`,
         hash,
         status,
         now - ERASE_JOB_KEEP_MS - 5_000,
@@ -1105,8 +1108,8 @@ describe('erase job key is not a plain hash, and finished jobs age out', () => {
       completedAt: number | null,
     ) =>
       run(
-        `INSERT INTO privacy_erase_jobs (tenant_id, actor_id, email_sha256, status, r2_keys, viewers, attempts, started_at, completed_at)
-         VALUES ('local', 'user-staff', ?, ?, '[]', 0, 1, ?, ?)`,
+        `INSERT INTO privacy_erase_jobs (tenant_id, actor_id, email_sha256, status, r2_keys, vector_ids, viewers, attempts, started_at, completed_at)
+         VALUES ('local', 'user-staff', ?, ?, '[]', '[]', 0, 1, ?, ?)`,
         hash,
         status,
         startedAt,
@@ -1141,8 +1144,8 @@ describe('erase job key is not a plain hash, and finished jobs age out', () => {
     const now = NOW;
     const insert = (tenant: string, hash: string, completedAt: number) =>
       run(
-        `INSERT INTO privacy_erase_jobs (tenant_id, actor_id, email_sha256, status, r2_keys, viewers, attempts, started_at, completed_at)
-         VALUES (?, 'user-staff', ?, 'complete', '[]', 0, 1, ?, ?)`,
+        `INSERT INTO privacy_erase_jobs (tenant_id, actor_id, email_sha256, status, r2_keys, vector_ids, viewers, attempts, started_at, completed_at)
+         VALUES (?, 'user-staff', ?, 'complete', '[]', '[]', 0, 1, ?, ?)`,
         tenant,
         hash,
         completedAt,

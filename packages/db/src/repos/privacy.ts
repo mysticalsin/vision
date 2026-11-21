@@ -24,6 +24,7 @@ import {
   rateLimits,
   shareQuestions,
   shareRecipients,
+  searchChunks,
   shares,
   sourceFiles,
   sourceItems,
@@ -234,29 +235,36 @@ function rowLabel(value: string | null, email: string): string | null {
   return excerpt(value, email) ?? value;
 }
 
-/** Deletes rows by id in batches of at most PAGE ids (D1 allows 100 bound parameters per statement: 90 here). */
-async function deleteByIds(
+/** Rows read per round trip. */
+const PAGE = 200;
+
+/** Bound parameters per statement. D1 allows 100. */
+const BIND = 90;
+
+type Statement = Parameters<Db['batch']>[0][number];
+
+function slices<T>(items: T[], size = BIND): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+function inList(ids: string[]) {
+  return sql.join(
+    ids.map((id) => sql`${id}`),
+    sql`, `,
+  );
+}
+
+/** One DELETE per slice, so a statement stays inside the parameter limit. Nothing is committed here. */
+function deleteStatements(
   db: Db,
   table: typeof notifications | typeof devOutbox,
   idColumn: AnyColumn,
   ids: string[],
-): Promise<void> {
-  for (let i = 0; i < ids.length; i += PAGE) {
-    const page = ids.slice(i, i + PAGE);
-    const statements = [];
-    for (let j = 0; j < page.length; j += 90) {
-      statements.push(db.delete(table).where(inArray(idColumn, page.slice(j, j + 90))));
-    }
-    const [first, ...rest] = statements;
-    if (first) await db.batch([first, ...rest]);
-  }
+): Statement[] {
+  return slices(ids).map((ids) => db.delete(table).where(inArray(idColumn, ids)));
 }
-
-/** Rows read per round trip. */
-const PAGE = 200;
-
-/** Redaction updates per batch. A batch stays small; it does not grow with the whole table. */
-const BATCH = 15;
 
 /** Notifications and audit rows that really mention the address, keyset-paged by id. */
 async function* hits<T extends { id: string; json: string | null }>(
@@ -315,13 +323,6 @@ function replaced(value: string | null, email: string): string | undefined {
   return next === null ? undefined : next;
 }
 
-async function commit(db: Db, statements: Parameters<Db['batch']>[0][number][]): Promise<void> {
-  for (let i = 0; i < statements.length; i += BATCH) {
-    const page = statements.slice(i, i + BATCH);
-    const [first, ...rest] = page;
-    if (first) await db.batch([first, ...rest]);
-  }
-}
 
 type ShareText = { id: string; title: string | null; message: string | null };
 
@@ -497,15 +498,11 @@ const versionSourceNameHits = (db: Db, email: string) =>
     `),
   );
 
-async function redactHits(
-  db: Db,
+function redactionStatements(
   hits: { id: string; next: string }[],
-  write: (id: string, value: string) => Parameters<Db['batch']>[0][number],
-): Promise<void> {
-  await commit(
-    db,
-    hits.map((hit) => write(hit.id, hit.next)),
-  );
+  write: (id: string, value: string) => Statement,
+): Statement[] {
+  return hits.map((hit) => write(hit.id, hit.next));
 }
 
 /**
@@ -709,6 +706,7 @@ type EraseJob = {
   emailSha256: string;
   status: 'open' | 'complete';
   r2Keys: string[];
+  vectorIds: string[];
   viewers: number;
   attempts: number;
 };
@@ -731,6 +729,7 @@ async function jobsInTenant(db: Db, tenantId: string): Promise<EraseJob[]> {
     emailSha256: string;
     status: 'open' | 'complete';
     r2Keys: string;
+    vectorIds: string;
     viewers: number;
     attempts: number;
   }>(sql`
@@ -739,12 +738,17 @@ async function jobsInTenant(db: Db, tenantId: string): Promise<EraseJob[]> {
            email_sha256 AS emailSha256,
            status,
            r2_keys AS r2Keys,
+           vector_ids AS vectorIds,
            viewers,
            attempts
     FROM privacy_erase_jobs
     WHERE tenant_id = ${tenantId}
   `);
-  return rows.map((row) => ({ ...row, r2Keys: storedKeys(row.r2Keys) }));
+  return rows.map((row) => ({
+    ...row,
+    r2Keys: storedKeys(row.r2Keys),
+    vectorIds: storedKeys(row.vectorIds),
+  }));
 }
 
 async function loadJob(db: Db, tenantId: string, hash: string): Promise<EraseJob | null> {
@@ -765,6 +769,21 @@ async function captureObjectKeys(db: Db, email: string): Promise<string[]> {
   ]);
   return knowledgeObjects(chunks, sources, owned)
     .flatMap((item) => item.keys)
+    .sort();
+}
+
+/** Search-chunk ids whose text quotes the address. Vectorize uses these ids. Captured before redaction. */
+async function captureVectorIds(db: Db, email: string): Promise<string[]> {
+  const rows = await collectPages((after) =>
+    db.all<{ id: string; text: string }>(sql`
+      SELECT id, text FROM search_chunks
+      WHERE id > ${after} AND instr(lower(text), ${email}) > 0
+      ORDER BY id LIMIT ${PAGE}
+    `),
+  );
+  return rows
+    .filter((row) => addressPattern(email).test(row.text))
+    .map((row) => row.id)
     .sort();
 }
 
@@ -793,6 +812,7 @@ async function resumeJob(
         emailSha256: hash,
         status: 'open',
         r2Keys: await captureObjectKeys(db, email),
+        vectorIds: await captureVectorIds(db, email),
         viewers: counted?.n ?? 0,
         attempts: 0,
         startedAt: audit.at,
@@ -827,6 +847,180 @@ function completionWrite(db: Db, id: string, entry: AuditEntry, rowid: number) {
 }
 
 /**
+ * Every D1 change for one erase, with the viewer anonymisation first. Nothing here is committed.
+ * Child deletes use ids captured before the update, because the update replaces the address.
+ */
+async function eraseStatements(db: Db, email: string, vectorIds: string[]): Promise<Statement[]> {
+  const viewerIdList = (
+    await db.all<{ id: string }>(sql`SELECT id FROM viewers WHERE lower(email) = ${email}`)
+  ).map((row) => row.id);
+  const statements: Statement[] = [];
+  for (const slice of slices(viewerIdList)) {
+    statements.push(
+      db
+        .update(viewers)
+        .set({
+          email: sql`CASE WHEN EXISTS (SELECT 1 FROM viewers o WHERE o.share_id = ${viewers.shareId} AND o.email = ${ERASED})
+                          THEN ${ERASED} || ':' || ${viewers.id} ELSE ${ERASED} END`,
+          domain: ERASED,
+        })
+        .where(inArray(viewers.id, slice)),
+    );
+  }
+  // The clock statement repeats the id list four times, so the slice stays under 100 parameters.
+  for (const slice of slices(viewerIdList, 20)) {
+    const ids = inList(slice);
+    statements.push(
+      db.delete(buyerContentClock).where(sql`
+        (kind = 'question' AND key IN (SELECT viewer_id || ':' || id FROM share_questions WHERE viewer_id IN (${ids})))
+        OR (kind = 'entry' AND key IN (SELECT share_id || ':' || viewer_id || ':' || assumption_id FROM assumption_entries WHERE viewer_id IN (${ids})))
+        OR (kind = 'open' AND key IN (SELECT share_id || ':' || viewer_id FROM calculator_opens WHERE viewer_id IN (${ids})))
+        OR (kind = 'brief' AND key IN (SELECT share_id || ':' || viewer_id FROM champion_briefs WHERE viewer_id IN (${ids})))
+      `),
+    );
+    statements.push(
+      db.delete(assumptionEntries).where(inArray(assumptionEntries.viewerId, slice)),
+      db.delete(calculatorOpens).where(inArray(calculatorOpens.viewerId, slice)),
+      db.delete(championBriefs).where(inArray(championBriefs.viewerId, slice)),
+      db.delete(viewEvents).where(inArray(viewEvents.viewerId, slice)),
+      db.delete(viewerSessions).where(inArray(viewerSessions.viewerId, slice)),
+      db.delete(shareQuestions).where(inArray(shareQuestions.viewerId, slice)),
+      db.delete(viewerConsents).where(inArray(viewerConsents.viewerId, slice)),
+    );
+  }
+  statements.push(
+    db.delete(shareRecipients).where(sql`lower(${shareRecipients.email}) = ${email}`),
+    db.delete(otpChallenges).where(sql`lower(${otpChallenges.email}) = ${email}`),
+    db.delete(rateLimits).where(rateKeyMatches(email)),
+  );
+  const auditRows = await collect(auditHits(db, email));
+  statements.push(
+    ...auditRows.flatMap(({ id, json }) => {
+      const metadata = redactStored(json, email);
+      return metadata === null
+        ? []
+        : [
+            db
+              .update(auditLog)
+              .set({ metadata: sql`${metadata}` })
+              .where(eq(auditLog.id, id)),
+          ];
+    }),
+  );
+  const noteRows = await collect(notificationHits(db, email));
+  statements.push(...deleteStatements(db, notifications, notifications.id, noteRows.map((row) => row.id)));
+  const outbox = await db
+    .select()
+    .from(devOutbox)
+    .where(
+      or(
+        sql`lower(${devOutbox.toEmail}) = ${email}`,
+        maybeMentions(
+          sql`${devOutbox.subject} || ' ' || ${devOutbox.text} || ' ' || ${devOutbox.html}`,
+          email,
+        ),
+      ),
+    );
+  statements.push(
+    ...deleteStatements(
+      db,
+      devOutbox,
+      devOutbox.id,
+      outbox
+        .filter(
+          (m) =>
+            normalizeEmail(m.toEmail) === email ||
+            [m.subject, m.text, m.html].some((t) => addressPattern(email).test(t)),
+        )
+        .map((m) => m.id),
+    ),
+  );
+  statements.push(
+    ...(await shareTexts(db, email)).flatMap((row) => {
+      const title = replaced(row.title, email);
+      const message = replaced(row.message, email);
+      if (title === undefined && message === undefined) return [];
+      return [
+        db
+          .update(shares)
+          .set({
+            ...(title !== undefined ? { title } : {}),
+            ...(message !== undefined ? { message } : {}),
+          })
+          .where(eq(shares.id, row.id)),
+      ];
+    }),
+    ...(await chunkTexts(db, email)).flatMap((row) => {
+      const heading = replaced(row.heading, email);
+      const text = replaced(row.text, email);
+      if (heading === undefined && text === undefined) return [];
+      return [
+        db
+          .update(knowledgeChunks)
+          .set({
+            ...(heading !== undefined ? { heading } : {}),
+            ...(text !== undefined ? { text } : {}),
+          })
+          .where(eq(knowledgeChunks.id, row.id)),
+      ];
+    }),
+    ...(await sourceFields(db, email)).flatMap((row) => {
+      const author = replaced(row.author, email);
+      const client = replaced(row.client, email);
+      const title = replaced(row.title, email);
+      if (author === undefined && client === undefined && title === undefined) return [];
+      return [
+        db
+          .update(sourceItems)
+          .set({
+            ...(author !== undefined ? { author } : {}),
+            ...(client !== undefined ? { client } : {}),
+            ...(title !== undefined ? { title } : {}),
+          })
+          .where(eq(sourceItems.id, row.id)),
+      ];
+    }),
+  );
+  const [filenames, sourceNames, titles, customerNames, versionNames] = await Promise.all([
+    filenameHits(db, email),
+    sourceFileNameHits(db, email),
+    videoTitleHits(db, email),
+    customerNameHits(db, email),
+    versionSourceNameHits(db, email),
+  ]);
+  statements.push(
+    ...redactionStatements(filenames, (id, value) =>
+      db.update(uploads).set({ filename: value }).where(eq(uploads.id, id)),
+    ),
+    ...redactionStatements(sourceNames, (id, value) =>
+      db.update(sourceFiles).set({ name: value }).where(eq(sourceFiles.id, id)),
+    ),
+    ...redactionStatements(titles, (id, value) =>
+      db.update(videos).set({ title: value }).where(eq(videos.id, id)),
+    ),
+    ...redactionStatements(customerNames, (id, value) =>
+      db.update(customers).set({ name: value }).where(eq(customers.id, id)),
+    ),
+    ...redactionStatements(versionNames, (id, value) =>
+      db.update(videoVersions).set({ sourceName: value }).where(eq(videoVersions.id, id)),
+    ),
+  );
+  for (const slice of slices(vectorIds)) {
+    const rows = await db.all<{ id: string; text: string }>(
+      sql`SELECT id, text FROM search_chunks WHERE id IN (${inList(slice)})`,
+    );
+    for (const row of rows) {
+      const text = replaced(row.text, email);
+      if (text === undefined) continue;
+      statements.push(
+        db.update(searchChunks).set({ text }).where(eq(searchChunks.id, row.id)),
+      );
+    }
+  }
+  return statements;
+}
+
+/**
  * Erases everything held about `email`. Returns how many viewer rows that job was counted for, or 0 when
  * the job was already complete.
  *
@@ -853,12 +1047,15 @@ function completionWrite(db: Db, id: string, entry: AuditEntry, rowid: number) {
  * A job that has keys and no `objects` throws before redaction, so those keys are not thrown away.
  *
  * `attempts` on the job goes up by one on every run of an open job, including a run that throws. That
- * counter is not an audit row. The `privacy.erase` audit row is written once, in the same batch that marks
- * the job complete, with an id fixed from the job key. A thrown run leaves the job open and does not
- * write that audit. A call that finds the job already complete returns without a second audit.
+ * counter is not an audit row. The `privacy.erase` audit row is written once, after the data batch and
+ * the vector deletes, in the same batch that marks the job complete, with an id fixed from the job key.
+ * A thrown run leaves the job open and does not write that audit. A call that finds the job already
+ * complete returns without a second audit.
  *
- * Notification deletes, audit rewrites, the outbox clear and the free-text redactions are paged, and the
- * viewer anonymisation is its own batch: one batch cannot grow with the number of rows.
+ * Every D1 change is one batch. The viewer address is anonymised first in that batch. A failure rolls
+ * the notification deletes, the outbox deletes, the audit rewrites and the other redactions back with
+ * it. Vectorize deletes run only after that batch commits. A vector delete that fails is reported and
+ * leaves the job open, so the next erase retries the stored ids. Search-chunk ids are those vector ids.
  *
  * `email` is trimmed and lowercased before any match. Free text is matched without regard to case, and only
  * as a whole address. Viewer, invitation, sign-in code and outbox rows are matched on that lowercased address.
@@ -891,164 +1088,18 @@ export async function erase(
   if (objects) {
     for (const key of job.r2Keys) await objects.delete(key);
   }
-  // Audit rows are kept (the log is a record) and rewritten in pages: one statement per row, at most PAGE rows
-  // per batch, so a run costs about one query per matching row (such rows are rare: nothing writes addresses
-  // into audit metadata today).
-  for await (const rows of auditHits(db, email)) {
-    const updates = rows.flatMap(({ id, json }) => {
-      const metadata = redactStored(json, email);
-      return metadata === null
-        ? []
-        : [
-            db
-              .update(auditLog)
-              .set({ metadata: sql`${metadata}` })
-              .where(eq(auditLog.id, id)),
-          ];
-    });
-    const [first, ...rest] = updates;
-    if (first) await db.batch([first, ...rest]);
+  const statements = await eraseStatements(db, email, job.vectorIds);
+  const [first, ...rest] = statements;
+  if (first) await db.batch([first, ...rest]);
+  if (job.vectorIds.length > 0) {
+    if (!context.search) throw new Error('privacy erase has vectors to delete and no index');
+    try {
+      await context.search.deleteByIds(job.vectorIds);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'vector delete failed';
+      throw new Error(`privacy erase vector delete failed: ${message}`);
+    }
   }
-  // Notifications that quote the address (a forward alert names the viewer) are deleted page by page, so no
-  // batch grows with the number of rows.
-  for await (const rows of notificationHits(db, email)) {
-    await deleteByIds(
-      db,
-      notifications,
-      notifications.id,
-      rows.map((r) => r.id),
-    );
-  }
-  // Outbox rows addressed to the person, or quoting the address in subject or body (development only).
-  const outbox = await db
-    .select()
-    .from(devOutbox)
-    .where(
-      or(
-        sql`lower(${devOutbox.toEmail}) = ${email}`,
-        maybeMentions(
-          sql`${devOutbox.subject} || ' ' || ${devOutbox.text} || ' ' || ${devOutbox.html}`,
-          email,
-        ),
-      ),
-    );
-  await deleteByIds(
-    db,
-    devOutbox,
-    devOutbox.id,
-    outbox
-      .filter(
-        (m) =>
-          normalizeEmail(m.toEmail) === email ||
-          [m.subject, m.text, m.html].some((t) => addressPattern(email).test(t)),
-      )
-      .map((m) => m.id),
-  );
-  await commit(
-    db,
-    (await shareTexts(db, email)).flatMap((row) => {
-      const title = replaced(row.title, email);
-      const message = replaced(row.message, email);
-      if (title === undefined && message === undefined) return [];
-      return [
-        db
-          .update(shares)
-          .set({
-            ...(title !== undefined ? { title } : {}),
-            ...(message !== undefined ? { message } : {}),
-          })
-          .where(eq(shares.id, row.id)),
-      ];
-    }),
-  );
-  await commit(
-    db,
-    (await chunkTexts(db, email)).flatMap((row) => {
-      const heading = replaced(row.heading, email);
-      const text = replaced(row.text, email);
-      if (heading === undefined && text === undefined) return [];
-      return [
-        db
-          .update(knowledgeChunks)
-          .set({
-            ...(heading !== undefined ? { heading } : {}),
-            ...(text !== undefined ? { text } : {}),
-          })
-          .where(eq(knowledgeChunks.id, row.id)),
-      ];
-    }),
-  );
-  await commit(
-    db,
-    (await sourceFields(db, email)).flatMap((row) => {
-      const author = replaced(row.author, email);
-      const client = replaced(row.client, email);
-      const title = replaced(row.title, email);
-      if (author === undefined && client === undefined && title === undefined) return [];
-      return [
-        db
-          .update(sourceItems)
-          .set({
-            ...(author !== undefined ? { author } : {}),
-            ...(client !== undefined ? { client } : {}),
-            ...(title !== undefined ? { title } : {}),
-          })
-          .where(eq(sourceItems.id, row.id)),
-      ];
-    }),
-  );
-  const [filenames, sourceNames, titles, customerNames, versionNames] = await Promise.all([
-    filenameHits(db, email),
-    sourceFileNameHits(db, email),
-    videoTitleHits(db, email),
-    customerNameHits(db, email),
-    versionSourceNameHits(db, email),
-  ]);
-  await redactHits(db, filenames, (id, value) =>
-    db.update(uploads).set({ filename: value }).where(eq(uploads.id, id)),
-  );
-  await redactHits(db, sourceNames, (id, value) =>
-    db.update(sourceFiles).set({ name: value }).where(eq(sourceFiles.id, id)),
-  );
-  await redactHits(db, titles, (id, value) =>
-    db.update(videos).set({ title: value }).where(eq(videos.id, id)),
-  );
-  await redactHits(db, customerNames, (id, value) =>
-    db.update(customers).set({ name: value }).where(eq(customers.id, id)),
-  );
-  await redactHits(db, versionNames, (id, value) =>
-    db.update(videoVersions).set({ sourceName: value }).where(eq(videoVersions.id, id)),
-  );
-
-  await db.batch([
-    // Clocks first, while the content rows still name the keys. Then the content.
-    db.delete(buyerContentClock).where(sql`
-      (kind = 'question' AND key IN (SELECT viewer_id || ':' || id FROM share_questions WHERE viewer_id IN ${viewerIds(email)}))
-      OR (kind = 'entry' AND key IN (SELECT share_id || ':' || viewer_id || ':' || assumption_id FROM assumption_entries WHERE viewer_id IN ${viewerIds(email)}))
-      OR (kind = 'open' AND key IN (SELECT share_id || ':' || viewer_id FROM calculator_opens WHERE viewer_id IN ${viewerIds(email)}))
-      OR (kind = 'brief' AND key IN (SELECT share_id || ':' || viewer_id FROM champion_briefs WHERE viewer_id IN ${viewerIds(email)}))
-    `),
-    db.delete(assumptionEntries).where(sql`${assumptionEntries.viewerId} IN ${viewerIds(email)}`),
-    db.delete(calculatorOpens).where(sql`${calculatorOpens.viewerId} IN ${viewerIds(email)}`),
-    db.delete(championBriefs).where(sql`${championBriefs.viewerId} IN ${viewerIds(email)}`),
-    // Children first: these select by the viewers' address, which the update below replaces.
-    db.delete(viewEvents).where(sql`${viewEvents.viewerId} IN ${viewerIds(email)}`),
-    db.delete(viewerSessions).where(sql`${viewerSessions.viewerId} IN ${viewerIds(email)}`),
-    db.delete(shareQuestions).where(sql`${shareQuestions.viewerId} IN ${viewerIds(email)}`),
-    db.delete(viewerConsents).where(sql`${viewerConsents.viewerId} IN ${viewerIds(email)}`),
-    // (share, email) is unique, so a second erased person in the same screening gets a suffixed marker.
-    db
-      .update(viewers)
-      .set({
-        email: sql`CASE WHEN EXISTS (SELECT 1 FROM viewers o WHERE o.share_id = ${viewers.shareId} AND o.email = ${ERASED})
-                        THEN ${ERASED} || ':' || ${viewers.id} ELSE ${ERASED} END`,
-        domain: ERASED,
-      })
-      .where(sql`lower(${viewers.email}) = ${email}`),
-    db.delete(shareRecipients).where(sql`lower(${shareRecipients.email}) = ${email}`),
-    db.delete(otpChallenges).where(sql`lower(${otpChallenges.email}) = ${email}`),
-    db.delete(rateLimits).where(rateKeyMatches(email)),
-  ]);
   await db.batch([
     completionWrite(db, await stableId(`privacy.erase:${job.emailSha256}`), audit, job.rowid),
     db

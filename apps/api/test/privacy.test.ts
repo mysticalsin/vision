@@ -897,7 +897,7 @@ describe('forms an address can take in stored text', () => {
     ).toHaveLength(1);
   });
 
-  it('keeps every batch small when 2,000 notifications name the address', async () => {
+  it('erases 2,000 notifications in the same batch as the viewer update', async () => {
     const insert = env.DB.prepare(
       `INSERT INTO notifications (id, user_id, kind, payload, created_at) VALUES (?, ?, 'share_forwarded', ?, 1)`,
     );
@@ -917,8 +917,10 @@ describe('forms an address can take in stored text', () => {
     expect(res.status).toBe(200);
     expect(await count('notifications')).toBe(4); // the seeded rows name other people
     const sizes = batch.mock.calls.map(([items]) => items.length);
-    expect(Math.max(...sizes)).toBeLessThanOrEqual(15);
-    expect(sizes.length).toBeGreaterThan(5); // the deletes were split into pages
+    // One personal-data batch holds the viewer update and every notification delete.
+    // A later small batch only marks the job complete, after that commit.
+    expect(sizes.filter((n) => n > 15)).toHaveLength(1);
+    expect(Math.max(...sizes)).toBeGreaterThan(15);
     batch.mockRestore();
   });
 });
