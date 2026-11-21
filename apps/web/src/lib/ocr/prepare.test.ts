@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { prepareGray } from './prepare';
+import type { Gray } from './types';
+
+function gray(width: number, height: number, fill: number | ((x: number, y: number) => number)): Gray {
+  const data = new Uint8Array(width * height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      data[y * width + x] = typeof fill === 'number' ? fill : fill(x, y);
+    }
+  }
+  return { width, height, data };
+}
+
+function skewedLine(): Gray {
+  const width = 180;
+  const height = 90;
+  return gray(width, height, (x, y) => {
+    const cx = width / 2;
+    const cy = height / 2;
+    const expected = cy + (x - cx) * Math.tan((5 * Math.PI) / 180);
+    return x >= 24 && x < 156 && Math.abs(y - expected) <= 1 ? 0 : 255;
+  });
+}
+
+describe('prepareGray', () => {
+  it('leaves a clean high-contrast page untouched', () => {
+    const src = gray(40, 40, (x, y) => (x >= 8 && x < 28 && y >= 10 && y < 26 ? 0 : 255));
+    const out = prepareGray(src);
+    expect(out.passthrough).toBe(true);
+    expect(out.steps).toEqual([]);
+    expect(out.skewDegrees).toBe(0);
+    expect(out.image.data).toBe(src.data);
+  });
+
+  it('stretches a low-contrast page', () => {
+    const src = gray(20, 20, (x) => (x < 10 ? 150 : 170));
+    const out = prepareGray(src);
+    expect(out.steps).toContain('contrast');
+    expect(out.passthrough).toBe(false);
+    expect(out.steps).not.toContain('binarize');
+  });
+
+  it('denoises isolated specks', () => {
+    const src = gray(40, 40, (x, y) => (x % 4 === 1 && y % 4 === 1 ? 0 : 255));
+    const out = prepareGray(src);
+    expect(out.steps).toContain('denoise');
+    expect(out.steps).not.toContain('binarize');
+  });
+
+  it('deskews a page tilted by about five degrees', () => {
+    const out = prepareGray(skewedLine());
+    expect(out.steps).toContain('deskew');
+    expect(Math.abs(out.skewDegrees - 5)).toBeLessThanOrEqual(1);
+  });
+
+  it('upsamples a short stroke twice and stops once the stroke is tall enough', () => {
+    const src = gray(8, 8, (x, y) => (x >= 2 && x < 6 && y >= 2 && y < 6 ? 0 : 255));
+    const out = prepareGray(src);
+    expect(out.steps.filter((step) => step === 'upscale')).toHaveLength(2);
+    expect(out.image.width).toBe(32);
+  });
+
+  it('normalises a short page toward 300 DPI and does not binarize', () => {
+    const src = gray(30, 30, (x, y) => (y >= 7 && y < 23 && x >= 4 && x < 26 ? 0 : 255));
+    const out = prepareGray(src, { sourceDpi: 100 });
+    expect(out.steps).toContain('dpi');
+    expect(out.image.width).toBeGreaterThan(30);
+    expect(out.steps).not.toContain('binarize');
+  });
+
+  it('does not invent ink on a blank page', () => {
+    const out = prepareGray(gray(16, 16, 255));
+    expect(out.passthrough).toBe(true);
+    expect(out.steps).not.toContain('upscale');
+  });
+});
