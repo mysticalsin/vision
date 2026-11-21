@@ -58,7 +58,7 @@ test('synthetic upload label', async ({ page }) => {
   await page.goto('/admin/upload');
   const box = page.getByRole('checkbox', { name: /synthetic/i });
   await expect(box).toBeVisible();
-  await expect(box).toHaveAccessibleName(/problem-room proof/i);
+  await expect(box).toHaveAccessibleName('Synthetic');
   await page.screenshot({ path: shot('upload') });
 });
 
