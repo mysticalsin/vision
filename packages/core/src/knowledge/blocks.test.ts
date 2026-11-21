@@ -64,7 +64,7 @@ describe('toMarkdown', () => {
         },
       ]),
     );
-    expect(markdown).toBe('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(markdown).toBe('&lt;script&gt;alert\\(1\\)&lt;/script&gt;');
     expect(markdown).not.toContain('<script>');
   });
 
