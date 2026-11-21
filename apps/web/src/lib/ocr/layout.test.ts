@@ -122,6 +122,39 @@ describe('tables and page joins', () => {
     ).toBe('Item | Qty\nBolt | 12\n\nNut | 4\n\nAfter');
   });
 
+  it('does not build a table from a fine grid', () => {
+    const width = 120;
+    const height = 450;
+    const data = new Uint8Array(width * height);
+    data.fill(255);
+    for (let y = 0; y < height; y += 2) {
+      for (let x = 0; x < width; x += 1) data[y * width + x] = 0;
+    }
+    for (let x = 0; x < width; x += 2) {
+      for (let y = 0; y < height; y += 1) data[y * width + x] = 0;
+    }
+    const rulings = findRulingLines({ width, height, data });
+    expect(rulings.horizontal.length).toBeLessThanOrEqual(200);
+    expect(rulings.vertical.length).toBeLessThanOrEqual(50);
+    expect(rulings.capped).toBe(true);
+    expect(
+      reconstructTable(
+        [word('A', 1, 1, 3, 3), word('B', 5, 5, 7, 7)],
+        {
+          horizontal: Array.from({ length: 80 }, (_, index) => index * 2),
+          vertical: Array.from({ length: 80 }, (_, index) => index * 2),
+        },
+      ),
+    ).toBeNull();
+    const huge = word('a|'.padEnd(100_001, 'x'), 1, 1, 4, 4);
+    expect(
+      reconstructTable([huge, word('B', 6, 6, 8, 8)], {
+        horizontal: [0, 10, 20],
+        vertical: [0, 10, 20],
+      }),
+    ).toBeNull();
+  });
+
   it('retries a weak region once, with a different mode and a larger scale', () => {
     expect(retryPlan({ confidence: 90, attempt: 0, psm: 3 })).toBeNull();
     expect(retryPlan({ confidence: 40, attempt: 0, psm: 3 })).toEqual({ psm: 6, scale: 2 });
