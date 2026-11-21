@@ -1028,6 +1028,75 @@ describe('erase job key is not a plain hash, and finished jobs age out', () => {
     ).toEqual(['job-new', 'job-open']);
     expect(dsarDoc).toMatch(/finished job is kept for 24 hours/);
   });
+
+  it('deletes a job at exactly 24 hours, then a second purge deletes the one that has just reached it', async () => {
+    const now = NOW;
+    const insert = (
+      hash: string,
+      status: 'open' | 'complete',
+      startedAt: number,
+      completedAt: number | null,
+    ) =>
+      run(
+        `INSERT INTO privacy_erase_jobs (tenant_id, actor_id, email_sha256, status, r2_keys, viewers, attempts, started_at, completed_at)
+         VALUES ('local', 'user-staff', ?, ?, '[]', 0, 1, ?, ?)`,
+        hash,
+        status,
+        startedAt,
+        completedAt,
+      );
+    await insert('exact', 'complete', now - ERASE_JOB_KEEP_MS, now - ERASE_JOB_KEEP_MS);
+    await insert('just-inside', 'complete', now - ERASE_JOB_KEEP_MS + 1, now - ERASE_JOB_KEEP_MS + 1);
+    await insert('young', 'complete', now - 1_000, now - 1_000);
+    await insert('open-young', 'open', now - 1_000, null);
+    await insert('open-old', 'open', now - 7 * ERASE_JOB_KEEP_MS - 1, null);
+    await insert('orphan', 'complete', now - 7 * ERASE_JOB_KEEP_MS - 1, null);
+
+    await privacy.purgeFinishedEraseJobs(db, now);
+    const afterFirst = (
+      await all<{ emailSha256: string }>(
+        'SELECT email_sha256 AS emailSha256 FROM privacy_erase_jobs ORDER BY email_sha256',
+      )
+    ).map((row) => row.emailSha256);
+    expect(afterFirst).toEqual(['just-inside', 'open-young', 'young']);
+
+    await privacy.purgeFinishedEraseJobs(db, now + 1);
+    const afterSecond = (
+      await all<{ emailSha256: string }>(
+        'SELECT email_sha256 AS emailSha256 FROM privacy_erase_jobs ORDER BY email_sha256',
+      )
+    ).map((row) => row.emailSha256);
+    expect(afterSecond).toEqual(['open-young', 'young']);
+    expect(dsarDoc).toMatch(/open erase job is kept for 7 days/);
+  });
+
+  it('purges a later tenant when an earlier tenant delete aborts', async () => {
+    const now = NOW;
+    const insert = (tenant: string, hash: string, completedAt: number) =>
+      run(
+        `INSERT INTO privacy_erase_jobs (tenant_id, actor_id, email_sha256, status, r2_keys, viewers, attempts, started_at, completed_at)
+         VALUES (?, 'user-staff', ?, 'complete', '[]', 0, 1, ?, ?)`,
+        tenant,
+        hash,
+        completedAt,
+        completedAt,
+      );
+    await insert('tenant-a', 'old-a', now - ERASE_JOB_KEEP_MS - 1);
+    await insert('tenant-b', 'old-b', now - ERASE_JOB_KEEP_MS - 1);
+    await insert('tenant-b', 'young-b', now - 1_000);
+    await env.DB.exec(
+      `CREATE TRIGGER fail_purge_a BEFORE DELETE ON privacy_erase_jobs WHEN OLD.tenant_id = 'tenant-a' BEGIN SELECT RAISE(ABORT, 'purge down'); END`,
+    );
+
+    await expect(privacy.purgeFinishedEraseJobs(db, now)).resolves.toBeUndefined();
+    expect(
+      (
+        await all<{ emailSha256: string }>(
+          'SELECT email_sha256 AS emailSha256 FROM privacy_erase_jobs ORDER BY email_sha256',
+        )
+      ).map((row) => row.emailSha256),
+    ).toEqual(['old-a', 'young-b']);
+  });
 });
 
 describe('address case', () => {
