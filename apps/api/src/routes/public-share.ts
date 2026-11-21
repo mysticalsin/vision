@@ -527,9 +527,12 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
   app.post(`${base}/consent`, async (c) => {
     const { share } = await lookup(c);
     // Denial after the screening has ended still erases history. Allow, playback and events stay closed.
-    if (share === null) throw new AppError('not_found', 'This link was not found.');
-    if (shareState(share, clock.now()) !== 'active') {
-      const session = await viewers.findSessionForWithdrawal(db, await viewerHashes(c), share.id);
+    // An unknown token gets the same 410 as a revoked or expired one: the body must not say which.
+    if (share === null || shareState(share, clock.now()) !== 'active') {
+      const session =
+        share === null
+          ? null
+          : await viewers.findSessionForWithdrawal(db, await viewerHashes(c), share.id);
       if (!session) throw new AppError('gone', 'This screening has ended');
       const body = await parseJson(c, ViewerConsentBody);
       if (body.analytics) throw new AppError('gone', 'This screening has ended');
