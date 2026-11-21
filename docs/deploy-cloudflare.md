@@ -89,7 +89,7 @@ Replace `you@mantu.com` with your address. Use different values for every secret
 
 If wrangler says the Worker `vision` does not exist yet, it offers to create it: accept. If your wrangler version refuses, do step 5 first and set the secrets afterwards. Until all eight exist, every request answers 500.
 
-Under Cloudflare Access sign-in `OTP_PEPPER` is still required to start (the config check does not know it is unused) but nothing reads it. See [Email-code sign-in with Cloudflare Access](#email-code-sign-in-with-cloudflare-access).
+Under Cloudflare Access sign-in `OTP_PEPPER` is still required to start. Sign-in itself does not read it (Cloudflare issues the codes). The viewer-erase job key does: HMAC-SHA256 of `privacy.erase:` plus the address. See [Email-code sign-in with Cloudflare Access](#email-code-sign-in-with-cloudflare-access).
 
 ### Variables (not secrets)
 

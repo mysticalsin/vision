@@ -50,6 +50,7 @@ export function adminPrivacyRoutes(deps: AppDeps): Hono<AppEnv> {
         at: clock.now(),
       }),
       deps.storage,
+      deps.config.secrets.otpPepper,
     );
     return c.json({ erased: true, viewers });
   });

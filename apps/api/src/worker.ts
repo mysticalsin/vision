@@ -30,6 +30,7 @@ import {
   createRetentionStore,
   createRateLimiter,
   createSessionStore,
+  privacy,
 } from '@vision/db';
 import type { Hono } from 'hono';
 import { createApp } from './app.js';
@@ -151,6 +152,9 @@ export default {
     const { db, clock, storage } = createPlatform(env);
     const mode = retentionPurgeMode(env.RETENTION_PURGE);
     const run = (async () => {
+      // Finished erase jobs are a list of who was erased. Drop them after their window even when the
+      // retention kill switch is on. Open jobs stay, because a retry still needs the stored keys.
+      await privacy.purgeFinishedEraseJobs(db, clock.now());
       if (mode === 'off') {
         console.log(
           'retention.skipped',

@@ -1027,7 +1027,7 @@ describe('buyer content purge and erasure', () => {
     await run(`UPDATE calculator_opens SET first_stored_at = ?`, NOW - DAY);
     await run(`UPDATE share_questions SET created_at = ?`, NOW - DAY);
     await run(`UPDATE buyer_content_clock SET first_stored_at = ?`, NOW - DAY);
-    await privacy.erase(db, BUYER, audit);
+    await privacy.erase(db, BUYER, audit, undefined, deps.config.secrets.otpPepper);
     expect(await count('assumption_entries')).toBe(0);
     expect(await count('calculator_opens')).toBe(0);
     expect(await count('champion_briefs')).toBe(0);
@@ -1062,7 +1062,7 @@ describe('buyer content purge and erasure', () => {
     });
     expect(saved.firstStoredAt).toBe(NOW);
 
-    await privacy.erase(db, BUYER, audit);
+    await privacy.erase(db, BUYER, audit, undefined, deps.config.secrets.otpPepper);
     await expect(
       problemRoom.saveAssumption(db, {
         shareId: 'S1',

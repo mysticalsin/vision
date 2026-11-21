@@ -581,9 +581,11 @@ export const notifications = sqliteTable(
 );
 
 /**
- * One erase per address hash. Written before any other change. `r2_keys` is the object list captured
- * then, so a retry does not have to rediscover it after redaction. `attempts` counts runs; the
- * completion audit is a separate row, written once.
+ * One erase per address. Written before any other change. `email_sha256` holds
+ * HMAC-SHA256(OTP_PEPPER, "privacy.erase:" + the lowercased address), not a plain SHA-256.
+ * `r2_keys` is the object list captured then, so a retry does not have to rediscover it after redaction.
+ * `attempts` counts runs; the completion audit is a separate row, written once. A finished row is deleted
+ * after 24 hours. An open row stays until the erase completes.
  */
 export const privacyEraseJobs = sqliteTable(
   'privacy_erase_jobs',

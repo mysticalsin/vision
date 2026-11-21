@@ -1,8 +1,8 @@
 import {
+  hmacSha256Hex,
   knowledgeOriginalKey,
   knowledgeTextKey,
   normalizeEmail,
-  sha256Hex,
   stableId,
   UPLOAD_TENANT_ID,
 } from '@vision/core';
@@ -41,6 +41,33 @@ export const ERASED = 'erased';
 
 /** Characters of stored text kept on each side of an address match in an export excerpt. */
 export const PRIVACY_EXCERPT_RADIUS = 32;
+
+/**
+ * How long a finished erase job is kept so a repeat of the same address still finds it.
+ * Open jobs are not purged: a retry needs the stored keys.
+ */
+export const PRIVACY_ERASE_JOB_KEEP_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Job key: HMAC-SHA256 under the existing OTP pepper, not a plain SHA-256 of the address.
+ * The label keeps it distinct from a sign-in code hash. `email` is already normalised.
+ */
+export function eraseJobKey(pepper: string, email: string): Promise<string> {
+  return hmacSha256Hex(pepper, `privacy.erase:${email}`);
+}
+
+/** Deletes finished jobs older than {@link PRIVACY_ERASE_JOB_KEEP_MS}. Open jobs stay. */
+export async function purgeFinishedEraseJobs(db: Db, now: number): Promise<void> {
+  const cutoff = now - PRIVACY_ERASE_JOB_KEEP_MS;
+  await db
+    .delete(privacyEraseJobs)
+    .where(
+      and(
+        eq(privacyEraseJobs.status, 'complete'),
+        sql`${privacyEraseJobs.completedAt} < ${cutoff}`,
+      ),
+    );
+}
 
 /** The object store the erase deletes from. `delete` of a missing key must do nothing. */
 export type PrivacyObjectStore = {
@@ -636,8 +663,13 @@ async function captureObjectKeys(db: Db, email: string): Promise<string[]> {
  * The open job for this address, created on the first run with the keys and viewer count taken before any
  * redaction. A job that is already complete is returned as-is and its attempt counter is not bumped.
  */
-async function resumeJob(db: Db, email: string, audit: AuditEntry): Promise<EraseJob> {
-  const hash = await sha256Hex(email);
+async function resumeJob(
+  db: Db,
+  email: string,
+  audit: AuditEntry,
+  pepper: string,
+): Promise<EraseJob> {
+  const hash = await eraseJobKey(pepper, email);
   const existing = await loadJob(db, hash);
   if (existing?.status === 'complete') return existing;
   if (!existing) {
@@ -684,9 +716,15 @@ function completionWrite(db: Db, id: string, entry: AuditEntry, hash: string) {
  * Erases everything held about `email`. Returns how many viewer rows that job was counted for, or 0 when
  * the job was already complete.
  *
- * One `privacy_erase_jobs` row, keyed by the SHA-256 of the address, is written before any other change.
- * It stores the R2 keys found at that moment and the viewer count. Later steps are safe to run again: a
- * retry reads that row instead of scanning text that may already have been redacted.
+ * One `privacy_erase_jobs` row is written before any other change. Its key is HMAC-SHA256 of
+ * `privacy.erase:` plus the lowercased address, under `pepper` (the existing `OTP_PEPPER`). It is not a
+ * plain SHA-256 of the address. The row stores the R2 keys found at that moment and the viewer count.
+ * Later steps are safe to run again: a retry reads that row instead of scanning text that may already
+ * have been redacted.
+ *
+ * A finished row is kept for {@link PRIVACY_ERASE_JOB_KEEP_MS} (24 hours) so a repeat still finds it.
+ * Older finished rows are deleted at the start of an erase, and by the daily scheduled job. An open row
+ * stays until it completes. The completion audit is a separate row and is not deleted here.
  *
  * When `objects` is passed, those stored keys are deleted before any redaction. Deleting a missing key
  * does nothing, so a retry after a partial delete finishes the same list. A throw from `delete` leaves
@@ -696,7 +734,7 @@ function completionWrite(db: Db, id: string, entry: AuditEntry, hash: string) {
  *
  * `attempts` on the job goes up by one on every run of an open job, including a run that throws. That
  * counter is not an audit row. The `privacy.erase` audit row is written once, in the same batch that marks
- * the job complete, with an id fixed from the address hash. A thrown run leaves the job open and does not
+ * the job complete, with an id fixed from the job key. A thrown run leaves the job open and does not
  * write that audit. A call that finds the job already complete returns without a second audit.
  *
  * Notification deletes, audit rewrites, the outbox clear and the free-text redactions are paged, and the
@@ -719,9 +757,12 @@ export async function erase(
   email: string,
   audit: AuditEntry,
   objects?: PrivacyObjectStore,
+  pepper?: string,
 ): Promise<number> {
   email = normalizeEmail(email);
-  const job = await resumeJob(db, email, audit);
+  if (!pepper) throw new Error('privacy erase needs a pepper');
+  await purgeFinishedEraseJobs(db, audit.at);
+  const job = await resumeJob(db, email, audit, pepper);
   if (job.status === 'complete') return 0;
   if (job.r2Keys.length > 0 && !objects) {
     throw new Error('privacy erase has objects to delete and no bucket');

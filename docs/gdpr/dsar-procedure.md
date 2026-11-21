@@ -47,7 +47,7 @@ The export holds that address's own rows in full: viewers, view events, view sta
 
 What the erase does (`packages/db/src/repos/privacy.ts`):
 
-- Writes one erase job, keyed by the SHA-256 of the address, before it changes anything else. The job stores the R2 keys found at that moment and how many viewer rows were counted. `attempts` on the job counts every run, including a run that stops.
+- Writes one erase job before it changes anything else. The key is HMAC-SHA256 of the label `privacy.erase:` plus the lowercased address, under the existing `OTP_PEPPER` Worker secret. The stored value is not a plain SHA-256 of the address. The job stores the R2 keys found at that moment and how many viewer rows were counted. `attempts` on the job counts every run, including a run that stops. A finished job is kept for 24 hours so a repeat still finds it. After that the finished row is deleted, by the next erase and by the daily scheduled job. An open job stays until it completes, because a retry needs the stored keys. The `privacy.erase` audit row is separate and is not deleted with the job.
 - Writes the `privacy.erase` audit row once, in the same step that marks the job complete. A run that stops leaves the job open and does not write that audit. Run the erase again: it continues the open job, and there is still one completion audit.
 - Replaces the address and domain in every screening they watched with `erased`.
 - Deletes their viewing timeline (`view_events`), sessions, sign-in codes, invitations and rate-limit counters naming them.

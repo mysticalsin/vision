@@ -9,6 +9,7 @@ import dsarDoc from '../../../docs/gdpr/dsar-procedure.md?raw';
 
 const db = createDb(env.DB);
 const NOW = 1_700_000_000_000;
+const ERASE_PEPPER = 'test-otp-pepper-0123456789abcdef0123456789ab';
 const EMAIL = 'ada.viewer@example.test';
 const LOOKALIKE = 'joada.viewer@example.test';
 const STAFF_ID = 'staff-erase-1';
@@ -152,7 +153,7 @@ describe('erase writes the completion audit only when the job finishes', () => {
     await env.DB.exec(
       `CREATE TRIGGER fail_privacy_audit BEFORE INSERT ON audit_log WHEN NEW.action = 'privacy.erase' BEGIN SELECT RAISE(ABORT, 'audit down'); END`,
     );
-    await expect(privacy.erase(db, EMAIL, auditEntry())).rejects.toThrow(/audit down/);
+    await expect(privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER)).rejects.toThrow(/audit down/);
 
     expect(
       await all<{ id: string }>(`SELECT id FROM audit_log WHERE action = 'privacy.erase'`),
@@ -164,7 +165,7 @@ describe('erase writes the completion audit only when the job finishes', () => {
     ).toEqual({ status: 'open', attempts: 1 });
 
     await env.DB.exec('DROP TRIGGER IF EXISTS fail_privacy_audit');
-    await privacy.erase(db, EMAIL, auditEntry());
+    await privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER);
     const rows = await all<{ metadata: string }>(
       `SELECT metadata FROM audit_log WHERE action = 'privacy.erase'`,
     );
@@ -181,7 +182,7 @@ describe('erase writes the completion audit only when the job finishes', () => {
     await env.DB.exec(
       `CREATE TRIGGER fail_privacy_viewer BEFORE UPDATE ON viewers BEGIN SELECT RAISE(ABORT, 'viewer down'); END`,
     );
-    await expect(privacy.erase(db, EMAIL, auditEntry())).rejects.toThrow(/viewer down/);
+    await expect(privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER)).rejects.toThrow(/viewer down/);
 
     expect(await one<{ email: string }>('SELECT email FROM viewers WHERE id = ?', 'VW1')).toEqual({
       email: EMAIL,
@@ -197,7 +198,7 @@ describe('erase writes the completion audit only when the job finishes', () => {
       status: 'open',
       attempts: 1,
       viewers: 1,
-      emailSha256: await sha256Hex(EMAIL),
+      emailSha256: await hmacSha256Hex(ERASE_PEPPER, `privacy.erase:${EMAIL}`),
     });
   });
 });
@@ -220,7 +221,7 @@ async function eraseEndState() {
 describe('erase resumes after a kill', () => {
   it('a retry after a midway failure matches one clean run, with one completion audit', async () => {
     await seedQuoted();
-    await privacy.erase(db, EMAIL, auditEntry());
+    await privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER);
     const clean = await eraseEndState();
 
     await clearPrivacyTables();
@@ -228,7 +229,7 @@ describe('erase resumes after a kill', () => {
     await env.DB.exec(
       `CREATE TRIGGER fail_privacy_viewer BEFORE UPDATE ON viewers BEGIN SELECT RAISE(ABORT, 'viewer down'); END`,
     );
-    await expect(privacy.erase(db, EMAIL, auditEntry())).rejects.toThrow(/viewer down/);
+    await expect(privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER)).rejects.toThrow(/viewer down/);
     expect(
       await one<{ status: string; attempts: number; viewers: number }>(
         'SELECT status, attempts, viewers FROM privacy_erase_jobs',
@@ -236,7 +237,7 @@ describe('erase resumes after a kill', () => {
     ).toEqual({ status: 'open', attempts: 1, viewers: 1 });
 
     await env.DB.exec('DROP TRIGGER IF EXISTS fail_privacy_viewer');
-    await privacy.erase(db, EMAIL, auditEntry());
+    await privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER);
 
     const retried = await eraseEndState();
     expect(retried).toEqual(clean);
@@ -248,7 +249,7 @@ describe('erase resumes after a kill', () => {
       ),
     ).toEqual({ status: 'complete', attempts: 2 });
 
-    await privacy.erase(db, EMAIL, auditEntry());
+    await privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER);
     expect((await eraseEndState()).completionAudits).toEqual(clean.completionAudits);
     expect(
       await one<{ status: string; attempts: number }>(
@@ -304,7 +305,7 @@ describe('export includes the buyer rows erase deletes', () => {
     expect(JSON.stringify(data)).not.toContain(LOOKALIKE);
     expect(JSON.stringify(data)).not.toContain('Someone else.');
 
-    await privacy.erase(db, EMAIL, auditEntry());
+    await privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER);
     expect(await all('SELECT id FROM assumption_entries')).toEqual([{ id: 'AE2' }]);
     expect(await all('SELECT id FROM champion_briefs')).toEqual([{ id: 'CB2' }]);
     expect(await all('SELECT viewer_id AS viewerId FROM calculator_opens')).toEqual([
@@ -431,7 +432,7 @@ describe('viewer erase covers free text the address can sit in', () => {
       },
     ]);
 
-    await privacy.erase(db, EMAIL, auditEntry(), new FakeBucket([]));
+    await privacy.erase(db, EMAIL, auditEntry(), new FakeBucket([]), ERASE_PEPPER);
 
     expect(
       await all<{ id: string; title: string; message: string }>(
@@ -481,7 +482,7 @@ describe('viewer erase covers free text the address can sit in', () => {
       transcript: JSON.stringify([{ startMs: 0, endMs: 1000, text: `Spoken ${EMAIL}` }]),
     });
 
-    await privacy.erase(db, EMAIL, auditEntry(), new FakeBucket([]));
+    await privacy.erase(db, EMAIL, auditEntry(), new FakeBucket([]), ERASE_PEPPER);
     expect(await one<{ title: string }>('SELECT title FROM shares WHERE id = ?', 'S1')).toEqual({
       title: 'Notes for erased',
     });
@@ -517,14 +518,10 @@ describe('erase deletes only the stored knowledge objects', () => {
     const video = 'videos/V1/versions/VER1/source/clip.mp4';
     const bucket = new FakeBucket([adaOriginal, adaText, otherOriginal, otherText, video]);
     bucket.failAfter = 1;
-    const eraseWithBucket = privacy.erase as (
-      database: typeof db,
-      email: string,
-      audit: AuditEntry,
-      objects?: { delete(key: string): Promise<void> },
-    ) => Promise<number>;
 
-    await expect(eraseWithBucket(db, EMAIL, auditEntry(), bucket)).rejects.toThrow(/bucket down/);
+    await expect(privacy.erase(db, EMAIL, auditEntry(), bucket, ERASE_PEPPER)).rejects.toThrow(
+      /bucket down/,
+    );
     expect(bucket.objects.has(adaOriginal)).toBe(false);
     expect(bucket.objects.has(adaText)).toBe(true);
     expect(bucket.objects.has(otherOriginal)).toBe(true);
@@ -538,7 +535,7 @@ describe('erase deletes only the stored knowledge objects', () => {
     ).toEqual([]);
 
     bucket.failAfter = Number.POSITIVE_INFINITY;
-    await eraseWithBucket(db, EMAIL, auditEntry(), bucket);
+    await privacy.erase(db, EMAIL, auditEntry(), bucket, ERASE_PEPPER);
 
     expect(bucket.objects.has(adaOriginal)).toBe(false);
     expect(bucket.objects.has(adaText)).toBe(false);
@@ -646,7 +643,7 @@ describe('knowledge objects follow the owner and the uploader', () => {
     );
     const video = 'videos/V9/versions/VER9/source/clip.mp4';
     const bucket = new FakeBucket([...keys, video]);
-    await privacy.erase(db, EMAIL, auditEntry(), bucket);
+    await privacy.erase(db, EMAIL, auditEntry(), bucket, ERASE_PEPPER);
     for (const id of ['item-owned', 'item-uploaded']) {
       expect(bucket.objects.has(knowledgeOriginalKey(id))).toBe(false);
       expect(bucket.objects.has(knowledgeTextKey(id))).toBe(false);
@@ -900,7 +897,7 @@ describe('cheap stored names are covered, transcripts are not', () => {
       NOW,
     );
 
-    await privacy.erase(db, EMAIL, auditEntry());
+    await privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER);
 
     expect(await one<{ filename: string }>('SELECT filename FROM uploads WHERE id = ?', 'U-cheap')).toEqual({
       filename: 'report erased notes',
@@ -934,7 +931,6 @@ describe('cheap stored names are covered, transcripts are not', () => {
   });
 });
 
-const ERASE_PEPPER = 'test-otp-pepper-0123456789abcdef0123456789ab';
 const ERASE_JOB_KEEP_MS = 24 * 60 * 60 * 1000;
 
 describe('erase job key is not a plain hash, and finished jobs age out', () => {
