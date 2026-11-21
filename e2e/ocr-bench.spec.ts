@@ -73,6 +73,7 @@ test('synthetic pages improve on the degraded set and hold on the clean set', as
         heapBytes: result.heapBytes,
         steps: result.steps,
         text: result.texts[0] ?? '',
+        timesMs: result.timesMs,
       };
     };
     rows.push({

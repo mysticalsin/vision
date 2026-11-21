@@ -15,7 +15,7 @@ import {
   retryPlan,
 } from './layout';
 import { notePipelineBytes, pipelineBytes, prepareGray } from './prepare';
-import { ImageTooLargeError, decodeRgba, encodeGrayPng } from './raster';
+import { decodeRgba, encodeGrayPng } from './raster';
 import type { Gray, PlacedWord } from './types';
 
 export interface OcrWord {
@@ -140,18 +140,22 @@ function composed(
   raw: string,
   words: PlacedWord[],
   prepared: Prepared,
-): { text: string; table: boolean } {
+): { text: string; table: boolean; step: string | null } {
+  const plain = { text: raw, table: false, step: null };
   const gray = prepared.gray;
-  if (!gray || words.length === 0 || words.length > MAX_PAGE_WORDS) return { text: raw, table: false };
+  if (!gray || words.length === 0 || words.length > MAX_PAGE_WORDS) return plain;
   const rulings = findRulingLines(gray);
-  if (rulings.capped) return { text: raw, table: false };
+  if (rulings.capped) return plain;
   const table = reconstructTable(words, rulings);
-  if (table) return { text: table, table: true };
+  if (table) return { text: table, table: true, step: 'table' };
   const layout = assembleLayout(words, gray.width, gray.height);
-  if (prepared.passthrough && layout.columns < 2 && !layout.dehyphenated) {
-    return { text: raw, table: false };
-  }
-  return { text: layout.text, table: false };
+  if (layout.capped) return plain;
+  if (prepared.passthrough && layout.columns < 2 && !layout.dehyphenated) return plain;
+  return {
+    text: layout.text,
+    table: false,
+    step: layout.columns > 1 ? 'columns' : null,
+  };
 }
 
 async function retryWeakLines(
@@ -250,13 +254,7 @@ export async function readPage(
       pipelineBytes: 0,
     };
   }
-  let prepared: Prepared;
-  try {
-    prepared = await prepareBlob(blob);
-  } catch (err) {
-    if (err instanceof ImageTooLargeError) throw err;
-    prepared = { blob, gray: null, passthrough: true, steps: [] };
-  }
+  const prepared = await prepareBlob(blob);
   const result = await withRecognizeTimeout(
     reader,
     reader.recognize(prepared.blob, {}, { text: true, blocks: true }),
@@ -265,6 +263,7 @@ export async function readPage(
   const words = wordsOf(result.data);
   const confidence = clamp(result.data.confidence);
   const page = composed(result.data.text.trim(), words, prepared);
+  const steps = page.step === null ? prepared.steps : [...prepared.steps, page.step];
   if (!page.table && prepared.gray && (prepared.steps.length > 0 || confidence < 80)) {
     const retried = await retryWeakLines(reader, prepared.gray, words, options).catch((err) => {
       if (err instanceof RecognizeTimeoutError) throw err;
@@ -275,7 +274,7 @@ export async function readPage(
         text: retried.text,
         confidence: retried.confidence,
         table: page.table,
-        steps: [...prepared.steps, 'retry'],
+        steps: [...steps, 'retry'],
         pipelineBytes: pipelineBytes(),
       };
     }
@@ -284,7 +283,7 @@ export async function readPage(
     text: page.text,
     confidence,
     table: page.table,
-    steps: prepared.steps,
+    steps,
     pipelineBytes: pipelineBytes(),
   };
 }

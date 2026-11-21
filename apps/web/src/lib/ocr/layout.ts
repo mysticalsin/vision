@@ -397,6 +397,8 @@ export function retryPlan(input: {
   attempt: number;
   psm: number;
 }): RetryPlan | null {
+  if (!Number.isFinite(input.confidence) || input.confidence < 0) return null;
+  if (!Number.isFinite(input.attempt) || input.attempt < 0) return null;
   if (input.attempt >= 1 || input.confidence >= 80) return null;
   return { psm: input.psm === 6 ? 7 : 6, scale: input.confidence < 50 ? 2 : 1.5 };
 }

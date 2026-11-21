@@ -1,7 +1,15 @@
+import { MAX_RASTER_BYTES, MAX_RASTER_PIXELS, guardRasterBytes } from '@vision/core';
 import type { Gray } from './types';
 
 /** Above this many pixels the file is refused before it is decoded. */
-export const MAX_IMAGE_PIXELS = 40_000_000;
+export const MAX_IMAGE_PIXELS = MAX_RASTER_PIXELS;
+
+export class ImageTypeError extends Error {
+  constructor() {
+    super("This image type isn't supported");
+    this.name = 'ImageTypeError';
+  }
+}
 
 /** Long edge of the canvas that is read into memory. */
 export const DECODE_LONG_EDGE = 2_000;
@@ -100,8 +108,11 @@ export function targetDecodeSize(width: number, height: number): { width: number
 export async function decodeRgba(
   blob: Blob,
 ): Promise<{ width: number; height: number; data: Uint8ClampedArray }> {
-  const declared = declaredImageSize(new Uint8Array(await blob.arrayBuffer()));
-  if (declared) assertImagePixels(declared.width, declared.height);
+  if (blob.size > MAX_RASTER_BYTES) throw new ImageTooLargeError();
+  const guard = guardRasterBytes(new Uint8Array(await blob.arrayBuffer()));
+  if (!guard.ok) {
+    throw guard.reason === 'too-large' ? new ImageTooLargeError() : new ImageTypeError();
+  }
   const bitmap = await createImageBitmap(blob);
   try {
     assertImagePixels(bitmap.width, bitmap.height);

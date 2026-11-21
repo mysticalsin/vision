@@ -1,4 +1,5 @@
 import { screen } from '@testing-library/react';
+import { PrepareError } from '@/lib/knowledge-ocr';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../../../test/helpers';
@@ -69,5 +70,26 @@ describe('KnowledgeUpload low pages', () => {
     await user.upload(input, new File(['x'], 'scan.png', { type: 'image/png' }));
     expect(await screen.findByText('Confidence 80')).toBeInTheDocument();
     expect(screen.queryByText(/^Low/)).not.toBeInTheDocument();
+  });
+
+  it('announces a refusal and clears the bar', async () => {
+    const user = userEvent.setup();
+    prepare.mockRejectedValue(new PrepareError('That file is too large'));
+    renderWithProviders(<KnowledgeUpload fields={fields} />);
+    const input = document.querySelector('#knowledge-file');
+    if (!(input instanceof HTMLInputElement)) throw new Error('missing file input');
+    await user.upload(input, new File(['x'], 'scan.png', { type: 'image/png' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('That file is too large');
+    expect((screen.getByRole('progressbar') as HTMLProgressElement).value).toBe(0);
+  });
+
+  it('announces recognising in a polite live region', async () => {
+    const user = userEvent.setup();
+    prepare.mockImplementation(() => new Promise(() => undefined));
+    renderWithProviders(<KnowledgeUpload fields={fields} />);
+    const input = document.querySelector('#knowledge-file');
+    if (!(input instanceof HTMLInputElement)) throw new Error('missing file input');
+    await user.upload(input, new File(['x'], 'scan.png', { type: 'image/png' }));
+    expect(await screen.findByText('Recognising')).toHaveAttribute('aria-live', 'polite');
   });
 });

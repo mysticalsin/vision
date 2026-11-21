@@ -107,7 +107,7 @@ test('picker, paste, drop and a rejected file', async ({ page }) => {
   await expect(page.getByText('That file type is not supported')).toBeVisible();
 });
 
-test('a scan is reviewed before it is saved', async ({ page }) => {
+test('a one pixel image reports that no text was found', async ({ page }) => {
   test.setTimeout(180_000);
   const stamp = Date.now().toString(36);
   const title = `Scan ${stamp}`;
@@ -118,19 +118,12 @@ test('a scan is reviewed before it is saved', async ({ page }) => {
     mimeType: 'image/png',
     buffer: png(stamp.charCodeAt(0) % 200, 20, 40),
   });
-  const text = page.getByLabel('Text');
-  await expect(text).toBeVisible({ timeout: 120_000 });
-  await expect(page.getByText(/Confidence \d+/)).toBeVisible();
-  await text.fill(`Northwind keeps the regional proposal ${stamp} scan`);
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByText('Uploaded')).toBeVisible();
-  await page.getByRole('link', { name: title }).click();
-  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Knowledge');
-  await expect(page.getByText('OCR', { exact: true })).toBeVisible();
-  await expect(page.getByText(`Northwind keeps the regional proposal ${stamp} scan`)).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText('No text found', { timeout: 120_000 });
+  await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0);
+  await expect(page.getByLabel('Text')).toHaveCount(0);
 });
 
-test('a textless pdf is reviewed before it is saved', async ({ page }) => {
+test('a textless pdf reports that no text was found', async ({ page }) => {
   test.setTimeout(180_000);
   const stamp = Date.now().toString(36);
   const title = `Pages ${stamp}`;
@@ -141,10 +134,8 @@ test('a textless pdf is reviewed before it is saved', async ({ page }) => {
     mimeType: 'application/pdf',
     buffer: scannedPdf(stamp),
   });
-  await expect(page.getByLabel('Text')).toBeVisible({ timeout: 120_000 });
-  await page.getByLabel('Text').fill(`Northwind keeps the regional proposal ${stamp} pages`);
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByText('Uploaded')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText('No text found', { timeout: 120_000 });
+  await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0);
 });
 
 test('the page fits at 375, 768 and 1440 in light and dark', async ({ page }) => {

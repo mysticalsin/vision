@@ -111,16 +111,17 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
           });
           return;
         } catch (ocrErr) {
-          patch(job.id, { status: 'Review', error: messageOf(ocrErr) });
+          patch(job.id, { status: 'Review', error: messageOf(ocrErr), progress: 0 });
           return;
         }
       }
-      patch(job.id, { status: messageOf(err), error: messageOf(err) });
+      patch(job.id, { status: messageOf(err), error: messageOf(err), progress: 0 });
     }
   };
 
   const run = async (job: Job) => {
     try {
+      patch(job.id, { status: 'Recognising', progress: 0, error: '' });
       const prepared = await prepareKnowledgeFile(job.file, (ratio) => {
         patch(job.id, { status: 'Recognising', progress: Math.round(ratio * 80) });
       });
@@ -141,7 +142,7 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
       }
       await send(job, null);
     } catch (err) {
-      patch(job.id, { status: messageOf(err), error: messageOf(err) });
+      patch(job.id, { status: messageOf(err), error: messageOf(err), progress: 0 });
     }
   };
 
@@ -233,15 +234,22 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
               <li key={job.id} className="min-w-0 rounded-3xl border border-border bg-card p-4">
                 <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
                   <p className="min-w-0 break-all">{job.name}</p>
-                  <p className={job.error ? 'shrink-0 text-danger' : 'shrink-0'}>
-                    {job.error || job.status}
-                  </p>
+                  {job.error ? (
+                    <p className="shrink-0 text-danger" role="alert">
+                      {job.error}
+                    </p>
+                  ) : (
+                    <p className="shrink-0" aria-live="polite">
+                      {job.status}
+                    </p>
+                  )}
                 </div>
                 <progress
                   className="mt-3 block h-2 w-full accent-primary"
                   max={100}
                   value={job.progress}
                   aria-label={job.name}
+                  aria-live="polite"
                 />
                 {job.review ? (
                   <div className="mt-4 grid min-w-0 gap-3">

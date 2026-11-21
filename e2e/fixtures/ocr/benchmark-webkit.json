@@ -19,22 +19,36 @@
       "baseline": {
         "cer": 0,
         "wer": 0,
-        "p50Ms": 187,
-        "p95Ms": 189,
+        "p50Ms": 174,
+        "p95Ms": 176,
         "pipelineBytes": 0,
         "heapBytes": null,
         "steps": [],
-        "text": "The quick brown fox\njumps over the log"
+        "text": "The quick brown fox\njumps over the log",
+        "timesMs": [
+          176,
+          172,
+          172,
+          174,
+          175
+        ]
       },
       "upgraded": {
         "cer": 0,
         "wer": 0,
-        "p50Ms": 218,
-        "p95Ms": 235,
+        "p50Ms": 202,
+        "p95Ms": 265,
         "pipelineBytes": 358400,
         "heapBytes": null,
         "steps": [],
-        "text": "The quick brown fox\njumps over the log"
+        "text": "The quick brown fox\njumps over the log",
+        "timesMs": [
+          219,
+          265,
+          199,
+          202,
+          193
+        ]
       }
     },
     {
@@ -45,22 +59,38 @@
       "baseline": {
         "cer": 0.02631578947368421,
         "wer": 0.125,
-        "p50Ms": 145,
-        "p95Ms": 148,
+        "p50Ms": 137,
+        "p95Ms": 141,
         "pipelineBytes": 0,
         "heapBytes": null,
         "steps": [],
-        "text": "The quick brown fox\nJumps over the log"
+        "text": "The quick brown fox\nJumps over the log",
+        "timesMs": [
+          141,
+          137,
+          133,
+          132,
+          137
+        ]
       },
       "upgraded": {
         "cer": 0,
         "wer": 0,
-        "p50Ms": 274,
-        "p95Ms": 309,
+        "p50Ms": 266,
+        "p95Ms": 281,
         "pipelineBytes": 667660,
         "heapBytes": null,
-        "steps": ["deskew"],
-        "text": "The quick brown fox jumps over the log"
+        "steps": [
+          "deskew"
+        ],
+        "text": "The quick brown fox jumps over the log",
+        "timesMs": [
+          269,
+          266,
+          245,
+          247,
+          281
+        ]
       }
     },
     {
@@ -71,22 +101,36 @@
       "baseline": {
         "cer": 0,
         "wer": 0,
-        "p50Ms": 179,
-        "p95Ms": 179,
+        "p50Ms": 171,
+        "p95Ms": 186,
         "pipelineBytes": 0,
         "heapBytes": null,
         "steps": [],
-        "text": "The quick brown fox\njumps over the log"
+        "text": "The quick brown fox\njumps over the log",
+        "timesMs": [
+          166,
+          168,
+          171,
+          173,
+          186
+        ]
       },
       "upgraded": {
         "cer": 0,
         "wer": 0,
-        "p50Ms": 201,
-        "p95Ms": 205,
+        "p50Ms": 191,
+        "p95Ms": 199,
         "pipelineBytes": 358400,
         "heapBytes": null,
         "steps": [],
-        "text": "The quick brown fox\njumps over the log"
+        "text": "The quick brown fox\njumps over the log",
+        "timesMs": [
+          185,
+          183,
+          191,
+          199,
+          198
+        ]
       }
     },
     {
@@ -97,22 +141,38 @@
       "baseline": {
         "cer": 0.05263157894736842,
         "wer": 0.125,
-        "p50Ms": 168,
-        "p95Ms": 227,
+        "p50Ms": 149,
+        "p95Ms": 151,
         "pipelineBytes": 0,
         "heapBytes": null,
         "steps": [],
-        "text": "The quick brown fox\n~ jumps over the log"
+        "text": "The quick brown fox\n~ jumps over the log",
+        "timesMs": [
+          151,
+          150,
+          148,
+          148,
+          149
+        ]
       },
       "upgraded": {
         "cer": 0,
         "wer": 0,
-        "p50Ms": 250,
-        "p95Ms": 271,
+        "p50Ms": 234,
+        "p95Ms": 273,
         "pipelineBytes": 358400,
         "heapBytes": null,
-        "steps": ["denoise"],
-        "text": "The quick brown fox jumps over the log"
+        "steps": [
+          "denoise"
+        ],
+        "text": "The quick brown fox jumps over the log",
+        "timesMs": [
+          257,
+          273,
+          228,
+          234,
+          230
+        ]
       }
     },
     {
@@ -123,22 +183,38 @@
       "baseline": {
         "cer": 0.42105263157894735,
         "wer": 0.38461538461538464,
-        "p50Ms": 347,
-        "p95Ms": 359,
+        "p50Ms": 336,
+        "p95Ms": 381,
         "pipelineBytes": 0,
         "heapBytes": null,
         "steps": [],
-        "text": "Alpha keeps the note Bravo keeps the note\npro- second column stays\nposal stays"
+        "text": "Alpha keeps the note Bravo keeps the note\npro- second column stays\nposal stays",
+        "timesMs": [
+          345,
+          336,
+          333,
+          330,
+          381
+        ]
       },
       "upgraded": {
         "cer": 0,
         "wer": 0,
-        "p50Ms": 377,
-        "p95Ms": 388,
+        "p50Ms": 354,
+        "p95Ms": 365,
         "pipelineBytes": 504000,
         "heapBytes": null,
-        "steps": [],
-        "text": "Alpha keeps the note proposal stays\nBravo keeps the note second column stays"
+        "steps": [
+          "columns"
+        ],
+        "text": "Alpha keeps the note proposal stays\nBravo keeps the note second column stays",
+        "timesMs": [
+          350,
+          349,
+          354,
+          365,
+          364
+        ]
       }
     },
     {
@@ -150,21 +226,37 @@
         "cer": 0.21428571428571427,
         "wer": 0.3333333333333333,
         "p50Ms": 95,
-        "p95Ms": 98,
+        "p95Ms": 145,
         "pipelineBytes": 0,
         "heapBytes": null,
         "steps": [],
-        "text": "Item Qty\nBolt 12\nNut 4"
+        "text": "Item Qty\nBolt 12\nNut 4",
+        "timesMs": [
+          145,
+          109,
+          95,
+          95,
+          95
+        ]
       },
       "upgraded": {
         "cer": 0,
         "wer": 0,
         "p50Ms": 111,
-        "p95Ms": 115,
+        "p95Ms": 119,
         "pipelineBytes": 230400,
         "heapBytes": null,
-        "steps": [],
-        "text": "Item | Qty\nBolt | 12\nNut | 4"
+        "steps": [
+          "table"
+        ],
+        "text": "Item | Qty\nBolt | 12\nNut | 4",
+        "timesMs": [
+          116,
+          111,
+          109,
+          119,
+          109
+        ]
       }
     },
     {
@@ -175,22 +267,38 @@
       "baseline": {
         "cer": 0.04,
         "wer": 0.2,
-        "p50Ms": 55,
-        "p95Ms": 58,
+        "p50Ms": 53,
+        "p95Ms": 63,
         "pipelineBytes": 0,
         "heapBytes": null,
         "steps": [],
-        "text": "“The quick brown fox jumps"
+        "text": "“The quick brown fox jumps",
+        "timesMs": [
+          63,
+          53,
+          51,
+          52,
+          55
+        ]
       },
       "upgraded": {
         "cer": 0,
         "wer": 0,
-        "p50Ms": 124,
-        "p95Ms": 127,
+        "p50Ms": 128,
+        "p95Ms": 200,
         "pipelineBytes": 230400,
         "heapBytes": null,
-        "steps": ["upscale"],
-        "text": "The quick brown fox jumps"
+        "steps": [
+          "upscale"
+        ],
+        "text": "The quick brown fox jumps",
+        "timesMs": [
+          200,
+          128,
+          125,
+          124,
+          128
+        ]
       }
     },
     {
@@ -201,22 +309,36 @@
       "baseline": {
         "cer": 0,
         "wer": 0,
-        "p50Ms": 257,
-        "p95Ms": 265,
+        "p50Ms": 266,
+        "p95Ms": 274,
         "pipelineBytes": 0,
         "heapBytes": null,
         "steps": [],
-        "text": "Page one keeps the note\n\nPage two keeps the note"
+        "text": "Page one keeps the note\n\nPage two keeps the note",
+        "timesMs": [
+          266,
+          266,
+          260,
+          265,
+          274
+        ]
       },
       "upgraded": {
         "cer": 0,
         "wer": 0,
-        "p50Ms": 306,
-        "p95Ms": 312,
+        "p50Ms": 335,
+        "p95Ms": 372,
         "pipelineBytes": 347200,
         "heapBytes": null,
         "steps": [],
-        "text": "Page one keeps the note\n\nPage two keeps the note"
+        "text": "Page one keeps the note\n\nPage two keeps the note",
+        "timesMs": [
+          318,
+          325,
+          344,
+          372,
+          335
+        ]
       }
     }
   ]

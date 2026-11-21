@@ -65,6 +65,11 @@ describe('contrast stretch', () => {
     expect(out.data[1]).toBe(255);
   });
 
+  it('leaves a full black and white range untouched', () => {
+    const src = gray(2, 2, (x) => (x === 0 ? 0 : 255));
+    expect(contrastStretch(src)).toBe(src);
+  });
+
   it('leaves a flat image unchanged', () => {
     const src = gray(4, 4, 128);
     expect(contrastStretch(src).data[0]).toBe(128);
@@ -78,6 +83,13 @@ describe('adaptive binarization', () => {
     const out = adaptiveBinarize(src);
     expect(out.data[15 * 31 + 15]).toBe(0);
     expect(out.data[0]).toBe(255);
+  });
+
+  it('uses the full standard-deviation range', () => {
+    const data = new Uint8Array(81);
+    for (let i = 0; i < data.length; i += 1) data[i] = i % 3 === 0 ? 40 : 200;
+    const out = adaptiveBinarize({ width: 9, height: 9, data }, 5, 0.34);
+    expect(out.data[2]).toBe(255);
   });
 
   it('treats a uniform grey field as background', () => {
@@ -100,7 +112,26 @@ describe('denoise', () => {
   });
 });
 
+describe('ink threshold', () => {
+  it('does not treat grey 150 as ink', () => {
+    const src = gray(12, 12, (x, y) => (x >= 2 && x < 8 && y >= 2 && y < 8 ? 150 : 255));
+    expect(medianInkHeight(src)).toBe(0);
+  });
+});
+
 describe('deskew', () => {
+  it('reads both tilt signs out to the edge of the search', () => {
+    for (const angle of [7, -7, 5, -5]) {
+      const skew = estimateSkew(lineAt(angle));
+      expect(Math.sign(skew)).toBe(Math.sign(angle));
+      expect(Math.abs(skew - angle)).toBeLessThanOrEqual(1);
+      const levelled = rotate(lineAt(angle), -skew);
+      expect(levelled.width).toBeGreaterThan(lineAt(angle).width);
+      expect(levelled.height).toBeGreaterThan(lineAt(angle).height);
+      expect(Math.abs(estimateSkew(levelled))).toBeLessThanOrEqual(1);
+    }
+  });
+
   it('reads an upright line as zero and a five degree line as about five', () => {
     expect(Math.abs(estimateSkew(lineAt(0)))).toBeLessThanOrEqual(0.5);
     const skew = estimateSkew(lineAt(5));

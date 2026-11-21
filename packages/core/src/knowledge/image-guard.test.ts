@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_RASTER_PIXELS, guardRasterBytes } from './image-guard.js';
+import { MAX_RASTER_PIXELS, guardRasterBytes, renderedPagePixels } from './image-guard.js';
 
 function png(width: number, height: number): Uint8Array {
   const bytes = new Uint8Array(24);
@@ -30,5 +30,10 @@ describe('raster guard', () => {
       ok: false,
       reason: 'unsupported',
     });
+  });
+
+  it('flags a PDF page whose raster would pass 40 megapixels', () => {
+    expect(renderedPagePixels(612, 792, 1400)).toBeLessThan(MAX_RASTER_PIXELS);
+    expect(renderedPagePixels(100, 10_000, 1400)).toBeGreaterThan(MAX_RASTER_PIXELS);
   });
 });

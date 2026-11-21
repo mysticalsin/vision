@@ -8,6 +8,7 @@ small pages, layout regions, reading order, table cells, and dropping at
 most five repeated header rows when a table continues. Boxes use the same
 0..1000 page as the parser blocks.
 
+Source studied: Baidu Unlimited-OCR (github.com/baidu/Unlimited-OCR), MIT licence, ideas only.
 The model source is not included. Its MIT licence is reproduced below.
 
 MIT License

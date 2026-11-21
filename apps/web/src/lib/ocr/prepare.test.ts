@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { estimateSkew } from './image';
 import { prepareGray } from './prepare';
 import type { Gray } from './types';
 
@@ -16,13 +17,13 @@ function gray(
   return { width, height, data };
 }
 
-function skewedLine(): Gray {
+function skewedLine(angle = 5): Gray {
   const width = 180;
   const height = 90;
   return gray(width, height, (x, y) => {
     const cx = width / 2;
     const cy = height / 2;
-    const expected = cy + (x - cx) * Math.tan((5 * Math.PI) / 180);
+    const expected = cy + (x - cx) * Math.tan((angle * Math.PI) / 180);
     return x >= 24 && x < 156 && Math.abs(y - expected) <= 1 ? 0 : 255;
   });
 }
@@ -55,6 +56,16 @@ describe('prepareGray', () => {
   it('deskews a page tilted by about five degrees', () => {
     const out = prepareGray(skewedLine());
     expect(out.steps).toContain('deskew');
+    expect(out.passthrough).toBe(false);
+    expect(out.image.width).toBeGreaterThan(180);
+    expect(out.image.height).toBeGreaterThan(90);
+    expect(Math.abs(estimateSkew(out.image))).toBeLessThanOrEqual(1.5);
+    const other = prepareGray(skewedLine(-5));
+    expect(other.skewDegrees).toBeLessThan(0);
+    expect(Math.abs(other.skewDegrees + 5)).toBeLessThanOrEqual(1);
+    expect(other.image.width).toBeGreaterThan(180);
+    expect(other.image.height).toBeGreaterThan(90);
+    expect(Math.abs(estimateSkew(other.image))).toBeLessThanOrEqual(1.5);
     expect(Math.abs(out.skewDegrees - 5)).toBeLessThanOrEqual(1);
   });
 

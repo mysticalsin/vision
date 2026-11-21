@@ -62,7 +62,7 @@ export function prepareGray(src: Gray, options?: { sourceDpi?: number }): Prepar
     steps.push('deskew');
   }
   let ink = medianInkHeight(image);
-  for (let guard = 0; ink > 0 && ink < SMALL_INK && guard < 2; guard += 1) {
+  for (let guard = 0; ink > 0 && ink < SMALL_INK && guard < 8; guard += 1) {
     if (Math.max(image.width, image.height) * 2 > MAX_EDGE) break;
     image = keep(scaleImage(image, 2));
     steps.push('upscale');

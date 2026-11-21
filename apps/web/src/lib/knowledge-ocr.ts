@@ -4,9 +4,18 @@
  * whose wasm and language files are served from /assets/tesseract. No model call.
  */
 
-import { languageAfterDetection, textLayerUsable } from '@vision/core';
+import {
+  IMAGE_TOO_LARGE,
+  IMAGE_UNSUPPORTED,
+  MAX_RASTER_BYTES,
+  MAX_RASTER_PIXELS,
+  guardRasterBytes,
+  languageAfterDetection,
+  renderedPagePixels,
+  textLayerUsable,
+} from '@vision/core';
 import { joinPages, type PageText } from '@/lib/ocr/layout';
-import { ImageTooLargeError } from '@/lib/ocr/raster';
+import { ImageTooLargeError, ImageTypeError } from '@/lib/ocr/raster';
 import {
   RecognizeTimeoutError,
   readPage,
@@ -156,6 +165,27 @@ async function loadCreateWorker(): Promise<CreateWorker> {
   throw new PrepareError('That file could not be read');
 }
 
+const PAGE_DEADLINE_MS = 20_000;
+
+function deadline<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new RecognizeTimeoutError()), ms);
+  });
+  return Promise.race([work, timeout]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
+}
+
+async function gateBlob(blob: Blob): Promise<void> {
+  if (blob.size > MAX_RASTER_BYTES) throw new PrepareError(IMAGE_TOO_LARGE);
+  if (blob.size === 0) throw new PrepareError(IMAGE_UNSUPPORTED);
+  const guard = guardRasterBytes(new Uint8Array(await blob.arrayBuffer()));
+  if (!guard.ok) {
+    throw new PrepareError(guard.reason === 'too-large' ? IMAGE_TOO_LARGE : IMAGE_UNSUPPORTED);
+  }
+}
+
 async function detectScript(blob: Blob, createWorker: CreateWorker): Promise<string | null> {
   const osd = await createWorker(
     'osd',
@@ -163,7 +193,7 @@ async function detectScript(blob: Blob, createWorker: CreateWorker): Promise<str
     workerOptions(() => undefined, 'detect'),
   );
   try {
-    const found = await osd.detect(blob);
+    const found = await deadline(osd.detect(blob), PAGE_DEADLINE_MS);
     const script = found.data.script?.trim() ?? '';
     return script === '' ? null : script;
   } finally {
@@ -176,6 +206,7 @@ async function recogniseBlobs(
   onProgress: (ratio: number) => void,
 ): Promise<ReviewedText> {
   onProgress(0);
+  for (const blob of blobs) await gateBlob(blob);
   const createWorker = await loadCreateWorker();
   const first = blobs[0];
   let detectedScript: string | null = null;
@@ -183,8 +214,20 @@ async function recogniseBlobs(
     try {
       detectedScript = await detectScript(first, createWorker);
     } catch (err) {
+      if (
+        err instanceof PrepareError ||
+        err instanceof RecognizeTimeoutError ||
+        err instanceof ImageTooLargeError ||
+        err instanceof ImageTypeError
+      ) {
+        throw err;
+      }
+      const message = err instanceof Error ? err.message : '';
+      if (/few characters/i.test(message) || message === '') {
+        throw new PrepareError('No text found');
+      }
       logUndetected(err);
-      return undetected(blobs);
+      throw new PrepareError('No text found');
     }
   }
   const decision = languageAfterDetection({
@@ -192,6 +235,7 @@ async function recogniseBlobs(
     ...(detectedScript ? { script: detectedScript } : {}),
     text: '',
   });
+  if (!detectedScript) throw new PrepareError('No text found');
   if (decision.undetected || decision.language === null) {
     logUndetected(new Error('undetected'));
     return undetected(blobs);
@@ -260,9 +304,11 @@ async function recogniseBlobs(
     }
     const confidence =
       pages.length === 0 ? 0 : pages.reduce((min, page) => Math.min(min, page.confidence), 100);
+    const text = joinPages(pageTexts);
+    if (text.trim() === '') throw new PrepareError('No text found');
     return {
       kind: 'review',
-      text: joinPages(pageTexts),
+      text,
       confidence,
       pages,
       script: decision.script,
@@ -273,36 +319,70 @@ async function recogniseBlobs(
   }
 }
 
+const RENDER_WIDTH = 1400;
+
+function pdfPrepareError(err: unknown): PrepareError {
+  if (err instanceof PrepareError) return err;
+  const name = err instanceof Error ? err.name : '';
+  const message = err instanceof Error ? err.message : '';
+  if (name === 'PasswordException' || /password/i.test(message)) {
+    return new PrepareError('That PDF needs a password');
+  }
+  return new PrepareError('That PDF could not be read');
+}
+
 async function pageImages(file: File): Promise<Blob[]> {
   const { getDocumentProxy, renderPageAsImage } = await import('unpdf');
   const data = new Uint8Array(await file.arrayBuffer());
-  const doc = await getDocumentProxy(data.slice());
+  let doc: {
+    numPages: number;
+    getPage: (page: number) => Promise<{
+      getViewport: (options: { scale: number }) => { width: number; height: number };
+    }>;
+    destroy?: () => Promise<void>;
+  };
+  try {
+    doc = await getDocumentProxy(data.slice());
+  } catch (err) {
+    throw pdfPrepareError(err);
+  }
   const pageCount = doc.numPages;
-  const closable = doc as { destroy?: () => Promise<void> };
-  await closable.destroy?.().catch(() => undefined);
-  if (pageCount > 200) throw new PrepareError('That file is too large');
+  if (pageCount > 200) {
+    await doc.destroy?.().catch(() => undefined);
+    throw new PrepareError(IMAGE_TOO_LARGE);
+  }
   const blobs: Blob[] = [];
-  for (let page = 1; page <= pageCount; page += 1) {
-    const png = await renderPageAsImage(data.slice(), page, { width: 1400 });
-    blobs.push(new Blob([png], { type: 'image/png' }));
+  try {
+    for (let page = 1; page <= pageCount; page += 1) {
+      const view = (await doc.getPage(page)).getViewport({ scale: 1 });
+      if (renderedPagePixels(view.width, view.height, RENDER_WIDTH) > MAX_RASTER_PIXELS) {
+        throw new PrepareError(IMAGE_TOO_LARGE);
+      }
+      const png = await renderPageAsImage(data.slice(), page, { width: RENDER_WIDTH });
+      blobs.push(new Blob([png], { type: 'image/png' }));
+    }
+  } catch (err) {
+    throw pdfPrepareError(err);
+  } finally {
+    await doc.destroy?.().catch(() => undefined);
   }
   return blobs;
 }
 
-async function pdfText(file: File): Promise<string | null> {
+async function pdfText(file: File): Promise<string> {
   try {
     const { extractText, getDocumentProxy } = await import('unpdf');
     const data = new Uint8Array(await file.arrayBuffer());
     const doc = await getDocumentProxy(data.slice());
     try {
       const extracted = await extractText(doc, { mergePages: true });
-      return extracted.text;
+      return Array.isArray(extracted.text) ? extracted.text.join('\n') : extracted.text;
     } finally {
       const closable = doc as { destroy?: () => Promise<void> };
       await closable.destroy?.().catch(() => undefined);
     }
-  } catch {
-    return null;
+  } catch (err) {
+    throw pdfPrepareError(err);
   }
 }
 
@@ -320,8 +400,7 @@ export async function prepareKnowledgeFile(
   }
   if (!isPdfFile(file)) return { kind: 'direct' };
   const text = await pdfText(file);
-  if (text !== null && textLayerUsable(text)) return { kind: 'direct' };
-  if (text === null) return { kind: 'direct' };
+  if (textLayerUsable(text)) return { kind: 'direct' };
   return recogniseDocument(file, onProgress);
 }
 
@@ -367,7 +446,11 @@ export async function recogniseDocument(
 
 function prepareFailure(err: unknown): never {
   if (err instanceof PrepareError) throw err;
-  if (err instanceof ImageTooLargeError || err instanceof RecognizeTimeoutError) {
+  if (
+    err instanceof ImageTooLargeError ||
+    err instanceof ImageTypeError ||
+    err instanceof RecognizeTimeoutError
+  ) {
     throw new PrepareError(err.message);
   }
   throw new PrepareError('That file could not be read');

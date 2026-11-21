@@ -1,6 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readPage, type PageReader } from './run';
 
+describe('unreadable images', () => {
+  it('does not hand the raw bytes to the recogniser', async () => {
+    let calls = 0;
+    const reader: PageReader = {
+      recognize: async () => {
+        calls += 1;
+        return { data: { text: 'raw', confidence: 90, blocks: null } };
+      },
+    };
+    const bytes = new Uint8Array([1, 2, 3]);
+    await expect(readPage(reader, new Blob([bytes.buffer]), 'upgraded')).rejects.toThrow(
+      "This image type isn't supported",
+    );
+    expect(calls).toBe(0);
+  });
+});
+
 describe('recognize timeout', () => {
   afterEach(() => {
     vi.useRealTimers();

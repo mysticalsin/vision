@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { decodeRgba } from './raster';
+import { assertImagePixels, decodeRgba } from './raster';
 
 function pngHeader(width: number, height: number): ArrayBuffer {
   const bytes = new Uint8Array(24);
@@ -25,6 +25,23 @@ describe('decode limits', () => {
     });
     const blob = new Blob([pngHeader(30_000, 30_000)], { type: 'image/png' });
     await expect(decodeRgba(blob)).rejects.toThrow('That file is too large');
+    expect(decoded).toBe(0);
+  });
+
+  it('allows exactly 40 megapixels and refuses a WebP without decoding', async () => {
+    assertImagePixels(5_000, 8_000);
+    expect(() => assertImagePixels(5_001, 8_000)).toThrow('That file is too large');
+    let decoded = 0;
+    vi.stubGlobal('createImageBitmap', () => {
+      decoded += 1;
+      throw new Error('allocated');
+    });
+    const webp = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]);
+    const copy = new Uint8Array(webp.byteLength);
+    copy.set(webp);
+    await expect(decodeRgba(new Blob([copy.buffer], { type: 'image/png' }))).rejects.toThrow(
+      "This image type isn't supported",
+    );
     expect(decoded).toBe(0);
   });
 });
