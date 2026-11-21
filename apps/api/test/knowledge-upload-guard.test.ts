@@ -33,17 +33,25 @@ function upload(
   });
 }
 
-/** `pull` runs when something reads the body. Constructing the stream does not. */
-function countingStream(): { body: ReadableStream<Uint8Array>; reads: () => number } {
-  let n = 0;
-  const body = new ReadableStream<Uint8Array>({
-    pull(controller) {
-      n += 1;
-      controller.enqueue(new TextEncoder().encode('not a knowledge file'));
+/** A chunked body has no Content-Length, so the size cap is the middleware that would buffer it. */
+function chunked(bytes: Uint8Array): ReadableStream<Uint8Array> {
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes);
       controller.close();
     },
   });
-  return { body, reads: () => n };
+}
+
+/** Larger than the knowledge body cap (25 MiB plus a 64 KiB envelope). */
+function overTheCap(): ReadableStream<Uint8Array> {
+  const chunk = new Uint8Array(1024 * 1024);
+  return new ReadableStream({
+    start(controller) {
+      for (let i = 0; i < 26; i += 1) controller.enqueue(chunk);
+      controller.close();
+    },
+  });
 }
 
 function postStream(
@@ -99,15 +107,25 @@ describe('knowledge upload rate limit', () => {
   });
 
   it('answers 429 before a chunked body is read and before an invalid body is parsed', async () => {
-    const { app, admin } = await knowledgeApp();
+    const { app, deps, admin } = await knowledgeApp();
+    const withinCap = await signedIn(deps, 'admin');
+    const capped = await postStream(app, withinCap.cookie, overTheCap());
+    expect(capped.status).toBe(400);
+    expect(await capped.text()).toContain('too large');
+
     for (let i = 1; i <= BUDGET; i += 1) {
       expect((await upload(app, admin.cookie, `fill-${i}`)).status).toBe(201);
     }
-    const streamed = countingStream();
-    const chunked = await postStream(app, admin.cookie, streamed.body);
-    expect(chunked.status).toBe(429);
-    expect(chunked.headers.get('retry-after')).toBe(String(WINDOW_MS / 1000));
-    expect(streamed.reads()).toBe(0);
+    const denied = await postStream(
+      app,
+      admin.cookie,
+      chunked(new TextEncoder().encode('not a knowledge file')),
+    );
+    expect(denied.status).toBe(429);
+    expect(denied.headers.get('retry-after')).toBe(String(WINDOW_MS / 1000));
+    const oversized = await postStream(app, admin.cookie, overTheCap());
+    expect(oversized.status).toBe(429);
+    expect(await oversized.json()).toMatchObject({ error: { code: 'rate_limited' } });
 
     const parsed = await call(app, 'POST', '/api/admin/knowledge/items', {
       cookie: admin.cookie,
