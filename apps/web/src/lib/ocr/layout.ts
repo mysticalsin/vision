@@ -12,6 +12,9 @@ export type { PageText };
 
 const BOX = 1000;
 
+/** Above this, reading order is skipped and the engine text is kept. */
+export const MAX_PAGE_WORDS = 4_000;
+
 export function clampBox(
   box: readonly [number, number, number, number],
 ): [number, number, number, number] {
@@ -78,24 +81,27 @@ function splitOnGap(words: readonly PlacedWord[], width: number): PlacedWord[][]
 
 /** Words on one baseline become one line, left to right. A wide gap starts a new line. */
 export function groupWords(words: readonly PlacedWord[], width = Infinity): LineBox[] {
+  if (words.length > MAX_PAGE_WORDS) return [];
   const sorted = [...words].sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
-  const groups: PlacedWord[][] = [];
+  const groups: { words: PlacedWord[]; top: number; bottom: number }[] = [];
   for (const word of sorted) {
     const height = Math.max(1, word.y1 - word.y0);
     const current = groups[groups.length - 1];
-    const last = current?.[0];
-    if (!current || !last) {
-      groups.push([word]);
+    if (!current) {
+      groups.push({ words: [word], top: word.y0, bottom: word.y1 });
       continue;
     }
-    const lineTop = Math.min(...current.map((item) => item.y0));
-    const lineBottom = Math.max(...current.map((item) => item.y1));
-    const lineHeight = Math.max(1, lineBottom - lineTop);
-    const overlap = Math.min(word.y1, lineBottom) - Math.max(word.y0, lineTop);
-    if (overlap >= 0.5 * Math.min(height, lineHeight)) current.push(word);
-    else groups.push([word]);
+    const lineHeight = Math.max(1, current.bottom - current.top);
+    const overlap = Math.min(word.y1, current.bottom) - Math.max(word.y0, current.top);
+    if (overlap >= 0.5 * Math.min(height, lineHeight)) {
+      current.words.push(word);
+      if (word.y0 < current.top) current.top = word.y0;
+      if (word.y1 > current.bottom) current.bottom = word.y1;
+    } else {
+      groups.push({ words: [word], top: word.y0, bottom: word.y1 });
+    }
   }
-  return groups.flatMap((group) => splitOnGap(group, width).map((part) => lineOf(part)));
+  return groups.flatMap((group) => splitOnGap(group.words, width).map((part) => lineOf(part)));
 }
 
 /**
@@ -183,6 +189,9 @@ export function assembleLayout(
   width: number,
   height: number,
 ): LayoutPage {
+  if (words.length > MAX_PAGE_WORDS) {
+    return { text: '', columns: 1, table: false, dehyphenated: false, regions: [], capped: true };
+  }
   const lines = groupWords(
     words.filter((word) => word.text.trim() !== ''),
     width,

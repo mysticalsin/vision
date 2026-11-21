@@ -35,6 +35,8 @@ export interface LayoutPage {
   readonly table: boolean;
   readonly dehyphenated: boolean;
   readonly regions: readonly LayoutRegion[];
+  /** More words than a page is allowed to reorder. The caller keeps the raw text. */
+  readonly capped?: true;
 }
 
 export interface PrepareResult {

@@ -6,7 +6,14 @@
  */
 
 import { cropGray, grayscale, scaleImage } from './image';
-import { assembleLayout, findRulingLines, groupWords, reconstructTable, retryPlan } from './layout';
+import {
+  MAX_PAGE_WORDS,
+  assembleLayout,
+  findRulingLines,
+  groupWords,
+  reconstructTable,
+  retryPlan,
+} from './layout';
 import { notePipelineBytes, pipelineBytes, prepareGray } from './prepare';
 import { ImageTooLargeError, decodeRgba, encodeGrayPng } from './raster';
 import type { Gray, PlacedWord } from './types';
@@ -135,7 +142,7 @@ function composed(
   prepared: Prepared,
 ): { text: string; table: boolean } {
   const gray = prepared.gray;
-  if (!gray || words.length === 0) return { text: raw, table: false };
+  if (!gray || words.length === 0 || words.length > MAX_PAGE_WORDS) return { text: raw, table: false };
   const rulings = findRulingLines(gray);
   if (rulings.capped) return { text: raw, table: false };
   const table = reconstructTable(words, rulings);
