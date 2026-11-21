@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:test';
-import { knowledgeOriginalKey, knowledgeTextKey, sha256Hex } from '@vision/core';
+import { hmacSha256Hex, knowledgeOriginalKey, knowledgeTextKey, sha256Hex } from '@vision/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createDb, privacy, type AuditEntry } from '../src/index.js';
 
@@ -931,6 +931,63 @@ describe('cheap stored names are covered, transcripts are not', () => {
     ).toEqual({
       transcript: JSON.stringify([{ startMs: 0, endMs: 1, text: `Spoken ${EMAIL}` }]),
     });
+  });
+});
+
+const ERASE_PEPPER = 'test-otp-pepper-0123456789abcdef0123456789ab';
+const ERASE_JOB_KEEP_MS = 24 * 60 * 60 * 1000;
+
+describe('erase job key is not a plain hash, and finished jobs age out', () => {
+  it('stores an HMAC of the address, not sha256(email), and the same address finds the open job', async () => {
+    await seedQuoted();
+    await env.DB.exec(
+      `CREATE TRIGGER fail_privacy_viewer BEFORE UPDATE ON viewers BEGIN SELECT RAISE(ABORT, 'viewer down'); END`,
+    );
+    await expect(
+      privacy.erase(db, EMAIL, auditEntry(), undefined, ERASE_PEPPER),
+    ).rejects.toThrow(/viewer down/);
+
+    const stored = await one<{ emailSha256: string }>(
+      'SELECT email_sha256 AS emailSha256 FROM privacy_erase_jobs',
+    );
+    const plain = await sha256Hex(EMAIL);
+    const keyed = await hmacSha256Hex(ERASE_PEPPER, `privacy.erase:${EMAIL}`);
+    expect(stored?.emailSha256).not.toBe(plain);
+    expect(stored?.emailSha256).toBe(keyed);
+
+    await env.DB.exec('DROP TRIGGER IF EXISTS fail_privacy_viewer');
+    await privacy.erase(db, 'Ada.Viewer@Example.Test', auditEntry(), undefined, ERASE_PEPPER);
+    const rows = await all<{ emailSha256: string; status: string; attempts: number }>(
+      'SELECT email_sha256 AS emailSha256, status, attempts FROM privacy_erase_jobs',
+    );
+    expect(rows).toEqual([{ emailSha256: keyed, status: 'complete', attempts: 2 }]);
+  });
+
+  it('drops finished erase jobs older than 24 hours and keeps newer and open ones', async () => {
+    const now = NOW;
+    const insert = (hash: string, status: 'open' | 'complete', completedAt: number | null) =>
+      run(
+        `INSERT INTO privacy_erase_jobs (email_sha256, status, r2_keys, viewers, attempts, started_at, completed_at)
+         VALUES (?, ?, '[]', 0, 1, ?, ?)`,
+        hash,
+        status,
+        now - ERASE_JOB_KEEP_MS - 5_000,
+        completedAt,
+      );
+    await insert('job-old', 'complete', now - ERASE_JOB_KEEP_MS - 1);
+    await insert('job-new', 'complete', now - 1_000);
+    await insert('job-open', 'open', null);
+
+    await privacy.purgeFinishedEraseJobs(db, now);
+
+    expect(
+      (
+        await all<{ emailSha256: string }>(
+          'SELECT email_sha256 AS emailSha256 FROM privacy_erase_jobs ORDER BY email_sha256',
+        )
+      ).map((row) => row.emailSha256),
+    ).toEqual(['job-new', 'job-open']);
+    expect(dsarDoc).toMatch(/finished job is kept for 24 hours/);
   });
 });
 
