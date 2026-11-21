@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRoutes } from '@/router';
@@ -86,7 +86,7 @@ describe('admin sign-in link page', () => {
     stubLocation();
     const fetchMock = stubFetch();
     const { router } = renderRoutes(createRoutes, ['/sign-in/link/short']);
-    expect(router.state.location.pathname).toBe('/sign-in');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/sign-in'));
     expect(router.state.location.search).toBe('?link=expired');
     expect(fetchMock.mock.calls.some((call) => String(call[0]).includes('/api/auth/link/'))).toBe(
       false,

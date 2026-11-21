@@ -94,6 +94,12 @@ export const createRoutes = (client: QueryClient): RouteObject[] => [
     errorElement: <RouteError />,
   },
   {
+    path: '/sign-in/link/:token',
+    lazy: () => loadDefault(() => import('@/routes/sign-in-link')),
+    HydrateFallback: Splash,
+    errorElement: <RouteError />,
+  },
+  {
     // Case-sensitive on purpose: share tokens are case-sensitive and `/S/...` must not open a screening.
     path: '/s/:token',
     caseSensitive: true,
