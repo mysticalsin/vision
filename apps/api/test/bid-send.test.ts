@@ -365,4 +365,151 @@ describe('bid send', () => {
     expect(changedDoc.status).toBe(409);
     expect(sent).toHaveLength(0);
   });
+
+  it('a preview does not store the recipient address', async () => {
+    const deps = testDeps({ mailer: mailer([]) });
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+    const { id } = await readyBid(app, admin.cookie);
+    const preview = await call(app, 'POST', `/api/bids/${id}/send/preview`, {
+      cookie: admin.cookie,
+      json: { recipients: ['buyer@test.invalid', 'other@test.invalid'] },
+    });
+    expect(preview.status).toBe(200);
+    const stored = JSON.stringify(
+      (await env.DB.prepare('SELECT * FROM bid_send_confirmations').all()).results,
+    );
+    expect(stored).not.toContain('buyer@test.invalid');
+    expect(stored).not.toContain('other@test.invalid');
+    expect(stored).not.toContain('buyer');
+  });
+
+  it('a used confirmation is deleted and an expired one is removed on the next write', async () => {
+    const sent: { to: string }[] = [];
+    let now = 1_700_000_000_000;
+    const deps = testDeps({ clock: { now: () => now }, mailer: mailer(sent) });
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+    const { id } = await readyBid(app, admin.cookie);
+    const preview = await call(app, 'POST', `/api/bids/${id}/send/preview`, {
+      cookie: admin.cookie,
+      json: { recipients: ['buyer@test.invalid'] },
+    });
+    const body = (await preview.json()) as { confirmation: string; recipients: string[] };
+    const sentOk = await call(app, 'POST', `/api/bids/${id}/send`, {
+      cookie: admin.cookie,
+      json: { confirmation: body.confirmation, recipients: body.recipients },
+    });
+    expect(sentOk.status).toBe(200);
+    const left = await env.DB.prepare('SELECT id FROM bid_send_confirmations WHERE id = ?')
+      .bind(body.confirmation)
+      .all();
+    expect(left.results).toEqual([]);
+
+    const aged = await call(app, 'POST', `/api/bids/${id}/send/preview`, {
+      cookie: admin.cookie,
+      json: { recipients: ['buyer@test.invalid'] },
+    });
+    const oldId = ((await aged.json()) as { confirmation: string }).confirmation;
+    now += BID_SEND_CONFIRM_TTL_MS + 1;
+    await call(app, 'POST', `/api/bids/${id}/send/preview`, {
+      cookie: admin.cookie,
+      json: { recipients: ['other@test.invalid'] },
+    });
+    const gone = await env.DB.prepare('SELECT id FROM bid_send_confirmations WHERE id = ?')
+      .bind(oldId)
+      .all();
+    expect(gone.results).toEqual([]);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('a confirmation from one bid is refused on another', async () => {
+    const sent: { to: string }[] = [];
+    const deps = testDeps({ mailer: mailer(sent) });
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+    const first = await readyBid(app, admin.cookie);
+    const second = await app.request(`${ORIGIN}/api/bids`, {
+      method: 'POST',
+      headers: { ...csrfHeaders, Cookie: admin.cookie },
+      body: knowledgeForm(new TextEncoder().encode(RFP), 'rfp.txt', {
+        title: 'TEST other bid',
+        company: 'mantu',
+        context: CONTEXT,
+      }),
+    });
+    expect(second.status).toBe(201);
+    const otherDraft = (await second.json()) as {
+      bid: { id: string };
+      fields: { id: string; status: string }[];
+    };
+    const otherId = otherDraft.bid.id;
+    const start = CONTEXT.indexOf('TEST value');
+    for (const field of otherDraft.fields) {
+      if (field.status === 'filled') continue;
+      const validated = await call(
+        app,
+        'POST',
+        `/api/bids/${otherId}/fields/${field.id}/validate`,
+        {
+          cookie: admin.cookie,
+          json: {
+            value: 'TEST value',
+            citation: { type: 'context', start, end: start + 'TEST value'.length },
+          },
+        },
+      );
+      expect(validated.status, field.id).toBe(200);
+    }
+    const preview = await call(app, 'POST', `/api/bids/${first.id}/send/preview`, {
+      cookie: admin.cookie,
+      json: { recipients: ['buyer@test.invalid'] },
+    });
+    const body = (await preview.json()) as { confirmation: string; recipients: string[] };
+    const crossed = await call(app, 'POST', `/api/bids/${otherId}/send`, {
+      cookie: admin.cookie,
+      json: { confirmation: body.confirmation, recipients: body.recipients },
+    });
+    expect(crossed.status).toBe(409);
+    expect(((await crossed.json()) as { error: { message: string } }).error.message).toBe(
+      'That confirmation was not accepted',
+    );
+    expect(sent).toHaveLength(0);
+  });
+
+  it('a rejected confirmation does not spend the send limit', async () => {
+    const sent: { to: string }[] = [];
+    const deps = testDeps({ mailer: mailer(sent) });
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+    const { id } = await readyBid(app, admin.cookie);
+    const preview = await call(app, 'POST', `/api/bids/${id}/send/preview`, {
+      cookie: admin.cookie,
+      json: { recipients: ['buyer@test.invalid'] },
+    });
+    const body = (await preview.json()) as { confirmation: string; recipients: string[] };
+    const ok = await call(app, 'POST', `/api/bids/${id}/send`, {
+      cookie: admin.cookie,
+      json: { confirmation: body.confirmation, recipients: body.recipients },
+    });
+    expect(ok.status).toBe(200);
+    for (let n = 0; n < 9; n += 1) {
+      const refused = await call(app, 'POST', `/api/bids/${id}/send`, {
+        cookie: admin.cookie,
+        json: { confirmation: body.confirmation, recipients: body.recipients },
+      });
+      expect(refused.status).toBe(409);
+    }
+    const again = await call(app, 'POST', `/api/bids/${id}/send/preview`, {
+      cookie: admin.cookie,
+      json: { recipients: ['buyer@test.invalid'] },
+    });
+    const next = (await again.json()) as { confirmation: string; recipients: string[] };
+    const second = await call(app, 'POST', `/api/bids/${id}/send`, {
+      cookie: admin.cookie,
+      json: { confirmation: next.confirmation, recipients: next.recipients },
+    });
+    expect(second.status).toBe(200);
+    expect(sent).toHaveLength(2);
+  });
 });
