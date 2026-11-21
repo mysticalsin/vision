@@ -1,10 +1,12 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { ComponentType } from 'react';
 import { Navigate, createBrowserRouter, useSearchParams, type RouteObject } from 'react-router';
+import { hasSection } from '@vision/core';
 import { fetchMe } from '@/lib/auth';
 import { ME_KEY } from '@/lib/query';
 import { RequireAdmin, RequireSection, RequireUser, Splash } from '@/components/guards';
 import { AppShell } from '@/components/shell/AppShell';
+import { staffRouteGates } from '@/components/shell/nav';
 import { installStaleChunkReload, loadDefault } from '@/lib/stale-chunk';
 import { NotFoundPage } from '@/routes/not-found';
 import RouteError from '@/routes/route-error';
@@ -15,21 +17,55 @@ const lazyPage = (path: string, load: () => Promise<{ default: ComponentType }>)
   lazy: () => loadDefault(load),
 });
 
-const staffPages = (): RouteObject[] => [
-  {
-    index: true,
-    lazy: () => loadDefault(() => import('@/routes/home')),
-  },
-  lazyPage('customers', () => import('@/routes/customers')),
-  lazyPage('customers/:id', () => import('@/routes/customer')),
-  lazyPage('anonymised', () => import('@/routes/anonymised')),
-  lazyPage('search', () => import('@/routes/search')),
-  lazyPage('videos/:id', () => import('@/routes/video')),
+/** Pages for `staffRouteGates()`. The section is not stored here; the nav owns it. */
+const STAFF_PAGE: Record<string, () => Promise<{ default: ComponentType }>> = {
+  'videos/:id': () => import('@/routes/video'),
+  customers: () => import('@/routes/customers'),
+  'customers/:id': () => import('@/routes/customer'),
+  anonymised: () => import('@/routes/anonymised'),
+  search: () => import('@/routes/search'),
+  screenings: () => import('@/routes/screenings'),
+  'screenings/new': () => import('@/routes/screening-new'),
+  'screenings/:id': () => import('@/routes/screening-detail'),
+};
 
-  lazyPage('screenings', () => import('@/routes/screenings')),
-  lazyPage('screenings/new', () => import('@/routes/screening-new')),
-  lazyPage('screenings/:id', () => import('@/routes/screening-detail')),
-];
+/**
+ * `/` stays open: it sends someone without videos to their first section.
+ * Every other staff page uses the section on its nav item, and is not found without it.
+ */
+const staffPages = (client: QueryClient): RouteObject[] => {
+  const gates = staffRouteGates();
+  const wanted = new Set(gates.map((gate) => gate.path));
+  for (const path of Object.keys(STAFF_PAGE)) {
+    if (!wanted.has(path)) throw new Error(`Staff page /${path} is not gated by the nav`);
+  }
+  return [
+    {
+      index: true,
+      lazy: () => loadDefault(() => import('@/routes/home')),
+    },
+    ...gates.map(({ path, section }) => {
+      const load = STAFF_PAGE[path];
+      if (!load) throw new Error(`No page for staff route /${path}`);
+      // The loader renders page-not-found. lazy must not throw on this same route: a rejection
+      // there replaces the shell with nothing. It still waits, so the page module stays unloaded.
+      return {
+        path,
+        loader: () => assertSection(client, section),
+        errorElement: <RouteError />,
+        lazy: async () => {
+          try {
+            await assertSection(client, section);
+          } catch (error) {
+            if (error instanceof Response) return { Component: () => null };
+            throw error;
+          }
+          return loadDefault(load);
+        },
+      };
+    }),
+  ];
+};
 
 const adminPages = (): RouteObject[] => [
   {
@@ -68,7 +104,7 @@ async function assertSection(client: QueryClient, section: string): Promise<null
     queryFn: fetchMe,
     staleTime: 5 * 60_000,
   });
-  if (!me?.sections?.includes(section))
+  if (!hasSection(me?.sections, section))
     throw new Response(null, { status: 404, statusText: 'Not Found' });
   return null;
 }
@@ -116,7 +152,7 @@ export const createRoutes = (client: QueryClient): RouteObject[] => [
         element: <AppShell />,
         errorElement: <RouteError />,
         children: [
-          ...staffPages(),
+          ...staffPages(client),
           {
             path: 'bids',
             loader: () => assertSection(client, 'bid'),
