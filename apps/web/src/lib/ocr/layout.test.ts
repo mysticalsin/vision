@@ -173,6 +173,15 @@ describe('tables and page joins', () => {
     ).toBeNull();
   });
 
+  it('escapes a pipe inside a cell', () => {
+    expect(
+      reconstructTable([word('a|b', 1, 1, 4, 4), word('c', 12, 1, 14, 4)], {
+        horizontal: [0, 10],
+        vertical: [0, 10, 20],
+      }),
+    ).toBe('a\\|b | c');
+  });
+
   it('retries a weak region once, with a different mode and a larger scale', () => {
     expect(retryPlan({ confidence: 90, attempt: 0, psm: 3 })).toBeNull();
     expect(retryPlan({ confidence: 40, attempt: 0, psm: 3 })).toEqual({ psm: 6, scale: 2 });
