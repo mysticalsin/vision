@@ -212,6 +212,73 @@ describe('erase writes the completion audit only when the job finishes', () => {
       emailSha256: await privacy.eraseJobKey(ERASE_PEPPER, EMAIL, ERASE_TENANT),
     });
   });
+
+  it('leaves notifications, outbox and audit metadata unchanged when the viewer update fails', async () => {
+    await seedQuoted();
+    const notifications = () => all('SELECT id, payload FROM notifications ORDER BY id');
+    const audits = () => all('SELECT id, action, metadata FROM audit_log ORDER BY id');
+    const outbox = () =>
+      all('SELECT id, to_email AS toEmail, subject, text, html FROM dev_outbox ORDER BY id');
+    const before = {
+      notifications: await notifications(),
+      audits: await audits(),
+      outbox: await outbox(),
+    };
+    await env.DB.exec(
+      `CREATE TRIGGER fail_privacy_viewer BEFORE UPDATE ON viewers BEGIN SELECT RAISE(ABORT, 'viewer down'); END`,
+    );
+
+    await expect(privacy.erase(db, EMAIL, auditEntry(), eraseScope())).rejects.toThrow(/viewer down/);
+
+    expect(await one<{ email: string }>('SELECT email FROM viewers WHERE id = ?', 'VW1')).toEqual({
+      email: EMAIL,
+    });
+    expect(await notifications()).toEqual(before.notifications);
+    expect(await audits()).toEqual(before.audits);
+    expect(await outbox()).toEqual(before.outbox);
+  });
+
+  it('deletes vectors only after the D1 batch commits, and a failure is retried', async () => {
+    await seedStaff('user-staff', 'staff@example.test');
+    await run(
+      `INSERT INTO videos (id, title, status, created_at, updated_at) VALUES ('V-vec', 'Clip', 'published', ?, ?)`,
+      NOW,
+      NOW,
+    );
+    await run(
+      `INSERT INTO video_versions (id, video_id, number, status, created_at) VALUES ('VER-vec', 'V-vec', 1, 'ready', ?)`,
+      NOW,
+    );
+    await run(
+      `INSERT INTO search_chunks (id, video_id, version_id, kind, text) VALUES ('CH-vec', 'V-vec', 'VER-vec', 'transcript', ?)`,
+      `Notes ${EMAIL} here`,
+    );
+    const deleted: string[][] = [];
+    let calls = 0;
+    const search = {
+      async deleteByIds(ids: string[]) {
+        calls += 1;
+        if (calls === 1) throw new Error('vector down');
+        deleted.push(ids);
+      },
+    };
+
+    await expect(
+      privacy.erase(db, EMAIL, auditEntry(), { ...eraseScope(), search }),
+    ).rejects.toThrow(/vector/);
+    expect(
+      await one<{ text: string }>('SELECT text FROM search_chunks WHERE id = ?', 'CH-vec'),
+    ).toEqual({ text: 'Notes erased here' });
+    expect(
+      await one<{ status: string }>('SELECT status FROM privacy_erase_jobs'),
+    ).toEqual({ status: 'open' });
+
+    await privacy.erase(db, EMAIL, auditEntry(), { ...eraseScope(), search });
+    expect(deleted).toEqual([['CH-vec']]);
+    expect(await one<{ status: string }>('SELECT status FROM privacy_erase_jobs')).toEqual({
+      status: 'complete',
+    });
+  });
 });
 
 /** Business rows plus the completion audit, without attempt bookkeeping. */
