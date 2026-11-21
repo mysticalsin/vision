@@ -6,6 +6,8 @@ import { createDb, privacy, type AuditEntry } from '../src/index.js';
 // Vite inlines the procedure. tsc has no loader for the query suffix.
 // @ts-expect-error raw markdown import
 import dsarDoc from '../../../docs/gdpr/dsar-procedure.md?raw';
+// @ts-expect-error raw source import
+import privacySrc from '../src/repos/privacy.ts?raw';
 
 const db = createDb(env.DB);
 const NOW = 1_700_000_000_000;
@@ -671,6 +673,11 @@ describe('DSAR procedure', () => {
 
   it('records that D1 lower() folds only the ASCII letters A-Z', () => {
     expect(dsarDoc).toMatch(/D1 `lower\(\)` folds only the ASCII letters A-Z/);
+  });
+
+  it('keeps the owner match because the staff refusal is the admin route, not this function', () => {
+    expect(dsarDoc).toMatch(/the staff refusal is the admin route, not this function/);
+    expect(privacySrc).toMatch(/the staff refusal is the admin route, not this function/);
   });
 
   it('drops access_scopes, scope_decisions and scope_reviews for the staff user and leaves the other person', async () => {
