@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from '@vision/core';
+import { isSignInLinkPage } from '../src/paths.js';
 import { csrfHeaders, ORIGIN, signedIn, testApp, testDeps } from './helpers.js';
 
 const CSP =
@@ -619,6 +620,32 @@ describe('sensitive routes stay sensitive after the path is canonicalised', () =
     if (confirm) expect(res.headers.get('cache-control'), value).toBe('no-store');
   });
 
+  it('pins no-store on a sign-in link, an API error, and an API success', async () => {
+    const app = appWithRoutes();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const token = 'A'.repeat(43);
+    const html = '<!doctype html><html><title>Vision</title></html>';
+    const linked = testApp(
+      {},
+      {
+        assets: async () =>
+          new Response(html, {
+            headers: {
+              'content-type': 'text/html; charset=utf-8',
+              'Cache-Control': 'public, max-age=0',
+            },
+          }),
+      },
+    );
+    const confirm = await linked.request(`${ORIGIN}/sign-in/link/${token}`);
+    const forbidden = await app.request(`${ORIGIN}/api/forbidden`);
+    const ok = await app.request(`${ORIGIN}/api/ok`);
+    expect(confirm.headers.get('cache-control')).toBe('no-store');
+    expect(confirm.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(forbidden.headers.get('cache-control')).toBe('no-store');
+    expect(ok.headers.get('cache-control')).toBe('no-store');
+  });
+
   it('fails closed on a path that cannot be decoded', async () => {
     const app = testApp({}, { assets });
     const over = `/sign-in%2525252Flink/${token}`;
@@ -627,5 +654,53 @@ describe('sensitive routes stay sensitive after the path is canonicalised', () =
       expect(res.headers.get('referrer-policy'), path).toBe('no-referrer');
       expect(res.headers.get('cache-control'), path).toBe('no-store, private');
     }
+  });
+});
+
+describe('sign-in cache decode mutants', () => {
+  const token = 'A'.repeat(43);
+  const assets = async () =>
+    new Response('<!doctype html><title>Vision</title>', {
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'Cache-Control': 'public, max-age=0',
+      },
+    });
+
+  async function confirmHeaders(path: string) {
+    const res = await testApp({}, { assets }).request(`${ORIGIN}${path}`);
+    return {
+      confirm: isSignInLinkPage(path),
+      referrer: res.headers.get('referrer-policy'),
+      cache: res.headers.get('cache-control'),
+    };
+  }
+
+  it('kills the no-decode mutant: %252F is the confirm page', async () => {
+    const got = await confirmHeaders(`/sign-in%252Flink/${token}`);
+    expect(got.confirm).toBe(true);
+    expect(got.referrer).toBe('no-referrer');
+    expect(got.cache).toBe('no-store');
+  });
+
+  it('kills the decodeURI mutant: %2F is the confirm page', async () => {
+    const got = await confirmHeaders(`/sign-in%2Flink/${token}`);
+    expect(got.confirm).toBe(true);
+    expect(got.referrer).toBe('no-referrer');
+    expect(got.cache).toBe('no-store');
+  });
+
+  it('kills the no-catch mutant: a malformed percent is private and not referred', async () => {
+    const got = await confirmHeaders('/sign-in/%');
+    expect(got.confirm).toBe(false);
+    expect(got.referrer).toBe('no-referrer');
+    expect(got.cache).toBe('no-store, private');
+  });
+
+  it('kills the double-decode mutant: %25252F is the confirm page', async () => {
+    const got = await confirmHeaders(`/sign-in%25252Flink/${token}`);
+    expect(got.confirm).toBe(true);
+    expect(got.referrer).toBe('no-referrer');
+    expect(got.cache).toBe('no-store');
   });
 });

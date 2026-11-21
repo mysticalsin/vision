@@ -239,7 +239,7 @@ html.dark {
   .vx-indeterminate {
     animation: none !important;
   }
-  /* The sign-in card sets an 80ms delay inline. Duration alone leaves the alert at opacity 0 for that delay. */
+  /* Sign-in and screening cards set an 80ms delay inline. Duration alone leaves them at opacity 0 for that delay. This rule is what clears the used value. */
   .vx-rise {
     animation-delay: 0s !important;
   }

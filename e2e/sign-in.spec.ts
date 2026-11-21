@@ -42,7 +42,9 @@ function watchTokenReferers(page: Page, token: string) {
   };
 }
 
-test('the confirm page does not send the token on theme-init or hashed assets', async ({ page }) => {
+test('the confirm page does not send the token on theme-init or hashed assets', async ({
+  page,
+}) => {
   const token = 'C'.repeat(43);
   const watched = watchTokenReferers(page, token);
   await page.goto(`/sign-in/link/${token}`);

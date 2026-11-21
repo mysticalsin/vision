@@ -4,7 +4,7 @@ import {
   isKnowledgeShell,
   isNoReferrerPath,
   isOcrAsset,
-  isSignInLinkPage,
+  prefetchExclusion,
 } from '../paths.js';
 import type { AppEnv } from '../types.js';
 
@@ -54,13 +54,21 @@ export const securityHeaders: MiddlewareHandler<AppEnv> = async (c, next) => {
   headers.set('Content-Security-Policy', contentSecurityPolicy(c.req.path));
   for (const [name, value] of Object.entries(STATIC_HEADERS)) headers.set(name, value);
   // API answers carry personal data: unless a route chose its own policy (posters, segments), nothing is cached.
-  if (isApiPath(c.req.path) && !headers.has('Cache-Control'))
+  // The confirm page is excluded from caches and from link prefetchers: its URL holds the single-use token.
+  // Workers assets mark the SPA shell `public, max-age=0`, which a shared cache may still store.
+  // A path that cannot be canonicalised is private as well as unstored, so the unread token is not cached.
+  // These two assignments stay even if a later policy (applyCachePolicy on #64) also runs: that policy
+  // keeps an existing no-store or private value, and it will not invent no-store for the confirm page.
+  const exclusion = prefetchExclusion(c.req.path);
+  const contentType = (headers.get('content-type') ?? '').toLowerCase();
+  if (exclusion === 'no-store-private') {
+    headers.set('Cache-Control', 'no-store, private');
+  } else if (exclusion === 'confirm-page' && contentType.includes('text/html')) {
     headers.set('Cache-Control', 'no-store');
-  // Workers assets mark the SPA shell `public, max-age=0`, which a shared cache may still store. The confirm
-  // page's URL contains the single-use token, so that HTML is not stored.
-  const contentType = headers.get('content-type');
-  if (isSignInLinkPage(c.req.path) && (contentType ?? '').toLowerCase().includes('text/html'))
+  }
+  if (exclusion !== 'no-store-private' && isApiPath(c.req.path) && !headers.has('Cache-Control')) {
     headers.set('Cache-Control', 'no-store');
+  }
   headers.set(
     'Referrer-Policy',
     isNoReferrerPath(c.req.path) ? 'no-referrer' : 'strict-origin-when-cross-origin',
