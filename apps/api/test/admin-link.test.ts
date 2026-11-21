@@ -105,8 +105,12 @@ describe('buildAdminSigninLink', () => {
     });
     await env.DB.prepare(link.sql).run();
     expect(await count('otp_challenges')).toBe(1);
-    const res = await testApp({ clock }).request(link.url);
-    expect(res.status).toBe(302);
+    const res = await testApp({ clock }).request(link.url, {
+      method: 'POST',
+      headers: csrfHeaders,
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('location')).toBeNull();
   });
 });
 
@@ -192,10 +196,68 @@ describe('GET /api/auth/link/:token', () => {
     await env.DB.prepare(link.sql).run();
     return link;
   }
-  const open = (url: string, cookie?: string) =>
-    testApp({ clock }).request(url, { headers: cookie ? { Cookie: cookie } : {} });
+  const preview = (url: string) => testApp({ clock }).request(url);
+  const consumed = async () =>
+    (
+      await env.DB.prepare(
+        `SELECT consumed_at FROM otp_challenges WHERE purpose = 'admin_link'`,
+      ).all<{ consumed_at: number | null }>()
+    ).results;
 
-  it('signs an admin in once: cookie + redirect to /, then the same link is rejected', async () => {
+  it('renders the confirm step and does not spend the link or open a session', async () => {
+    await users.create(db, {
+      email: 'tony@mantu.com',
+      name: 'Tony',
+      role: 'admin',
+      createdAt: START,
+    });
+    const link = await plant('tony@mantu.com');
+    const res = await preview(`${link.url}?next=https://evil.example`);
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe(`/sign-in/link/${link.token}`);
+    expect(res.headers.get('location')).not.toContain('evil');
+    expect(res.headers.get('set-cookie')).toBeNull();
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await count('sessions')).toBe(0);
+    expect(await consumed()).toEqual([{ consumed_at: null }]);
+    const me = await testApp({ clock }).request(`${ORIGIN}/api/me`);
+    expect(me.status).toBe(401);
+  });
+
+  it('shows the confirm step for a well-formed token that was never issued', async () => {
+    const token = 'A'.repeat(43);
+    const res = await preview(`${ORIGIN}/api/auth/link/${token}?next=//evil.example`);
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe(`/sign-in/link/${token}`);
+    expect(res.headers.get('set-cookie')).toBeNull();
+    expect(await count('sessions')).toBe(0);
+  });
+
+  it.each(['short', 'A'.repeat(44), `${'A'.repeat(42)}!`, '%00'])(
+    'rejects a malformed token (%s) without a cookie',
+    async (token) => {
+      const res = await preview(`${ORIGIN}/api/auth/link/${token}?next=https://evil.example`);
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe(EXPIRED);
+      expect(res.headers.get('set-cookie')).toBeNull();
+    },
+  );
+});
+
+describe('POST /api/auth/link/:token', () => {
+  async function plant(email: string, at = time.now) {
+    const link = await buildAdminSigninLink({ email, origin: ORIGIN, now: at });
+    await env.DB.prepare(link.sql).run();
+    return link;
+  }
+  const preview = (url: string) => testApp({ clock }).request(url);
+  const redeem = (url: string, cookie?: string) =>
+    testApp({ clock }).request(url, {
+      method: 'POST',
+      headers: { ...csrfHeaders, ...(cookie ? { Cookie: cookie } : {}) },
+    });
+
+  it('signs an admin in once on POST, after GET left the link unused', async () => {
     await users.create(db, {
       email: 'tony@mantu.com',
       name: 'Tony',
@@ -205,9 +267,13 @@ describe('GET /api/auth/link/:token', () => {
     const link = await plant('tony@mantu.com');
     const app = testApp({ clock });
 
-    const first = await app.request(link.url);
-    expect(first.status).toBe(302);
-    expect(first.headers.get('location')).toBe('/');
+    const previewRes = await app.request(link.url);
+    expect(previewRes.status).toBe(302);
+    expect(previewRes.headers.get('set-cookie')).toBeNull();
+
+    const first = await app.request(link.url, { method: 'POST', headers: csrfHeaders });
+    expect(first.status).toBe(200);
+    expect(first.headers.get('location')).toBeNull();
     expect(first.headers.get('cache-control')).toBe('no-store');
     const header = first.headers.get('set-cookie') ?? '';
     expect(header.split('; ')).toEqual(
@@ -215,9 +281,7 @@ describe('GET /api/auth/link/:token', () => {
     );
     const cookie = header.split(';')[0] ?? '';
     expect(cookie).toMatch(new RegExp(`^${COOKIE}=[A-Za-z0-9_-]{43}$`));
-
-    const me = await app.request(`${ORIGIN}/api/me`, { headers: { Cookie: cookie } });
-    expect(await me.json()).toEqual({
+    expect(await first.json()).toEqual({
       user: {
         id: expect.any(String),
         email: 'tony@mantu.com',
@@ -226,13 +290,41 @@ describe('GET /api/auth/link/:token', () => {
         sections: expect.any(Array),
       },
     });
+
+    const me = await app.request(`${ORIGIN}/api/me`, { headers: { Cookie: cookie } });
+    expect(me.status).toBe(200);
     expect((await users.findByEmail(db, 'tony@mantu.com'))?.lastLoginAt).toBe(START);
 
-    const second = await app.request(link.url);
-    expect(second.status).toBe(302);
-    expect(second.headers.get('location')).toBe(EXPIRED);
+    const second = await app.request(link.url, { method: 'POST', headers: csrfHeaders });
+    expect(second.status).toBe(400);
     expect(second.headers.get('set-cookie')).toBeNull();
     expect(await count('sessions')).toBe(1);
+  });
+
+  it('refuses a cross-site POST and a POST without the request header, and the link still works', async () => {
+    await users.create(db, { email: 'tony@mantu.com', role: 'admin', createdAt: START });
+    const link = await plant('tony@mantu.com');
+    const cross = await testApp({ clock }).request(link.url, {
+      method: 'POST',
+      headers: { Origin: 'https://evil.example', 'X-Vision-Request': '1' },
+    });
+    expect(cross.status).toBe(403);
+    const missing = await testApp({ clock }).request(link.url, {
+      method: 'POST',
+      headers: { Origin: ORIGIN },
+    });
+    expect(missing.status).toBe(403);
+    expect(await count('sessions')).toBe(0);
+    expect((await redeem(link.url)).status).toBe(200);
+  });
+
+  it('ignores a next parameter on POST (no open redirect)', async () => {
+    await users.create(db, { email: 'tony@mantu.com', role: 'admin', createdAt: START });
+    const link = await plant('tony@mantu.com');
+    const res = await redeem(`${link.url}?next=https://evil.example`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('location')).toBeNull();
+    expect(await res.text()).not.toContain('evil');
   });
 
   it('audits the sign-in as staff.signin with method link, by ids only', async () => {
@@ -242,7 +334,7 @@ describe('GET /api/auth/link/:token', () => {
       createdAt: START,
     });
     const link = await plant('tony@mantu.com');
-    expect((await open(link.url)).status).toBe(302);
+    expect((await redeem(link.url)).status).toBe(200);
     const rows = await env.DB.prepare('SELECT * FROM audit_log').all<Record<string, unknown>>();
     expect(rows.results).toHaveLength(1);
     expect(rows.results[0]).toMatchObject({
@@ -259,7 +351,9 @@ describe('GET /api/auth/link/:token', () => {
   it('writes no sign-in audit row for a refused link', async () => {
     await users.create(db, { email: 'tony@mantu.com', role: 'member', createdAt: START });
     const link = await plant('tony@mantu.com');
-    expect((await open(link.url)).headers.get('location')).toBe(EXPIRED);
+    const res = await redeem(link.url);
+    expect(res.status).toBe(400);
+    expect(res.headers.get('set-cookie')).toBeNull();
     expect(await count('audit_log')).toBe(0);
   });
 
@@ -271,7 +365,7 @@ describe('GET /api/auth/link/:token', () => {
     );
     try {
       vi.spyOn(console, 'error').mockImplementation(() => {});
-      const res = await open(link.url);
+      const res = await redeem(link.url);
       expect(res.status).toBe(500);
       expect(res.headers.get('set-cookie')).toBeNull();
       expect(await count('sessions')).toBe(0);
@@ -284,17 +378,17 @@ describe('GET /api/auth/link/:token', () => {
     await users.create(db, { email: 'tony@mantu.com', role: 'admin', createdAt: START });
     const link = await plant('tony@mantu.com');
     time.now = START + 15 * MIN;
-    const res = await open(link.url);
-    expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe(EXPIRED);
+    const res = await redeem(link.url);
+    expect(res.status).toBe(400);
     expect(res.headers.get('set-cookie')).toBeNull();
+    expect(await count('sessions')).toBe(0);
   });
 
   it('accepts a link one millisecond before it expires', async () => {
     await users.create(db, { email: 'tony@mantu.com', role: 'admin', createdAt: START });
     const link = await plant('tony@mantu.com');
     time.now = START + 15 * MIN - 1;
-    expect((await open(link.url)).headers.get('location')).toBe('/');
+    expect((await redeem(link.url)).status).toBe(200);
   });
 
   it.each([
@@ -309,38 +403,41 @@ describe('GET /api/auth/link/:token', () => {
     if (kind === 'disabled')
       await env.DB.prepare('UPDATE users SET disabled_at = ? WHERE id = ?').bind(START, u.id).run();
     const link = await plant('tony@mantu.com');
-    const res = await open(link.url);
-    expect(res.headers.get('location')).toBe(EXPIRED);
+    expect((await preview(link.url)).status).toBe(302);
+    const res = await redeem(link.url);
+    expect(res.status).toBe(400);
     expect(res.headers.get('set-cookie')).toBeNull();
+    expect(await count('sessions')).toBe(0);
+    const again = await redeem(link.url);
+    expect(again.status).toBe(400);
     expect(await count('sessions')).toBe(0);
   });
 
   it('rejects a link for an email with no user and creates nobody', async () => {
     const link = await plant('ghost@mantu.com');
-    const res = await open(link.url);
-    expect(res.headers.get('location')).toBe(EXPIRED);
+    const res = await redeem(link.url);
+    expect(res.status).toBe(400);
     expect(res.headers.get('set-cookie')).toBeNull();
     expect(await count('users')).toBe(0);
   });
 
   it('creates the bootstrap admin on first link use, then signs in and burns the link', async () => {
     const link = await plant('admin@mantu.com');
-    const res = await open(link.url);
-    expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe('/');
+    const res = await redeem(link.url);
+    expect(res.status).toBe(200);
     const cookie = res.headers.get('set-cookie')?.split(';')[0] ?? '';
     expect(cookie).toMatch(new RegExp(`^${COOKIE}=`));
     const created = await users.findByEmail(db, 'admin@mantu.com');
     expect(created).toMatchObject({ role: 'admin', name: 'Admin', lastLoginAt: START });
     expect(await count('users')).toBe(1);
-    expect((await open(link.url)).headers.get('location')).toBe(EXPIRED);
+    expect((await redeem(link.url)).status).toBe(400);
   });
 
   it('refuses the bootstrap email when that user is disabled', async () => {
     const u = await users.create(db, { email: 'admin@mantu.com', role: 'admin', createdAt: START });
     await env.DB.prepare('UPDATE users SET disabled_at = ? WHERE id = ?').bind(START, u.id).run();
-    const res = await open((await plant('admin@mantu.com')).url);
-    expect(res.headers.get('location')).toBe(EXPIRED);
+    const res = await redeem((await plant('admin@mantu.com')).url);
+    expect(res.status).toBe(400);
     expect(res.headers.get('set-cookie')).toBeNull();
     expect(await count('sessions')).toBe(0);
   });
@@ -348,9 +445,8 @@ describe('GET /api/auth/link/:token', () => {
   it.each(['short', 'A'.repeat(43), 'A'.repeat(44), `${'A'.repeat(42)}!`, '%00'])(
     'rejects an unknown or malformed token (%s)',
     async (token) => {
-      const res = await open(`${ORIGIN}/api/auth/link/${token}`);
-      expect(res.status).toBe(302);
-      expect(res.headers.get('location')).toBe(EXPIRED);
+      const res = await redeem(`${ORIGIN}/api/auth/link/${token}`);
+      expect(res.status).toBe(400);
       expect(res.headers.get('set-cookie')).toBeNull();
     },
   );
@@ -358,11 +454,9 @@ describe('GET /api/auth/link/:token', () => {
   it('rotates: a session presented with the link is deleted', async () => {
     await users.create(db, { email: 'tony@mantu.com', role: 'admin', createdAt: START });
     const app = testApp({ clock });
-    const first = await app.request((await plant('tony@mantu.com')).url);
+    const first = await redeem((await plant('tony@mantu.com')).url);
     const oldCookie = first.headers.get('set-cookie')?.split(';')[0] ?? '';
-    const second = await app.request((await plant('tony@mantu.com')).url, {
-      headers: { Cookie: oldCookie },
-    });
+    const second = await redeem((await plant('tony@mantu.com')).url, oldCookie);
     const newCookie = second.headers.get('set-cookie')?.split(';')[0] ?? '';
     expect(newCookie).not.toBe(oldCookie);
     expect(await count('sessions')).toBe(1);

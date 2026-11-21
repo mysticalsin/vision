@@ -9,6 +9,21 @@ import {
 } from './fixtures';
 import { expectNoSeriousViolations } from './helpers/a11y';
 
+test('an admin sign-in link asks for confirmation and does not sign in when opened', async ({
+  page,
+}) => {
+  const token = 'A'.repeat(43);
+  await page.goto(`/api/auth/link/${token}?next=https://evil.example`);
+  await expect(page).toHaveURL(new RegExp(`/sign-in/link/${token}$`));
+  await expect(page.getByRole('heading', { name: 'Sign in to Vision' })).toBeVisible();
+  await expect(page.getByText(/Opening the email does not use it/)).toBeVisible();
+  await expectNoSeriousViolations(page);
+  await page.getByRole('button', { name: 'Continue and sign in' }).click();
+  await expect(page).toHaveURL(/\/sign-in\?link=expired$/);
+  await expect(page.getByRole('alert')).toContainText('sign-in link has expired');
+  await expect(page).not.toHaveURL(/evil/);
+});
+
 for (const scheme of ['light', 'dark'] as const) {
   test.describe(`sign-in (${scheme} theme)`, () => {
     test.use({ colorScheme: scheme });
