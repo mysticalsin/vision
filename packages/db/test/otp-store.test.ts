@@ -309,3 +309,63 @@ describe('parallel issue and the shared attempt cap over D1', () => {
     expect(await verifyOtp(deps, { ...slot, code: '555555' })).not.toBe('ok');
   });
 });
+
+describe('replaceActive and consumeOpen', () => {
+  const ada = { purpose: 'staff' as const, email: slotEmail, shareId: null };
+
+  it('replaceActive leaves the previous code consumed and one row open', async () => {
+    const first = challenge({ email: slotEmail, id: '01TESTCHALLENGE00000000000A' });
+    const second = challenge({
+      email: slotEmail,
+      id: '01TESTCHALLENGE00000000000B',
+      createdAt: time.now + 1,
+    });
+    await store.replaceActive(first);
+    await store.replaceActive(second);
+    expect(await openCount()).toBe(1);
+    expect((await store.findLatestActive(ada))?.id).toBe(second.id);
+    const spent = await env.DB.prepare('SELECT consumed_at FROM otp_challenges WHERE id = ?')
+      .bind(first.id)
+      .first<{ consumed_at: number }>();
+    expect(spent?.consumed_at).toBe(second.createdAt);
+  });
+
+  it('consumeOpen retires every open row when the matched one is still open', async () => {
+    const older = challenge({ email: slotEmail, id: '01TESTCHALLENGE00000000000A' });
+    const newer = challenge({
+      email: slotEmail,
+      id: '01TESTCHALLENGE00000000000B',
+      createdAt: time.now + 1,
+    });
+    const other = challenge({
+      email: 'bea@example.invalid',
+      id: '01TESTCHALLENGE00000000000C',
+    });
+    await store.create(older);
+    await store.create(newer);
+    await store.create(other);
+    const consumed = await store.consumeOpen(ada, [older.id], time.now + 5);
+    expect(consumed.sort()).toEqual([older.id, newer.id].sort());
+    expect(await store.findLatestActive(ada)).toBeNull();
+    expect((await store.findLatestActive({ ...ada, email: 'bea@example.invalid' }))?.id).toBe(
+      other.id,
+    );
+  });
+
+  it('consumeOpen does not spend a later code when the matched row is already consumed', async () => {
+    const spent = challenge({
+      email: slotEmail,
+      id: '01TESTCHALLENGE00000000000A',
+      consumedAt: 1,
+    });
+    const fresh = challenge({
+      email: slotEmail,
+      id: '01TESTCHALLENGE00000000000B',
+      createdAt: time.now + 1,
+    });
+    await store.create(spent);
+    await store.create(fresh);
+    expect(await store.consumeOpen(ada, [spent.id], time.now + 5)).toEqual([]);
+    expect((await store.findLatestActive(ada))?.id).toBe(fresh.id);
+  });
+});

@@ -57,10 +57,25 @@ class MemoryOtpStore implements OtpStore {
     const wait = this.split?.invalidate();
     return wait ? wait.then(write) : write();
   }
+  replaceActive(challenge: OtpChallenge) {
+    for (const row of this.rows) {
+      if (inScope(row, challenge) && row.consumedAt === null) row.consumedAt = challenge.createdAt;
+    }
+    this.rows.push({ ...challenge });
+    return Promise.resolve();
+  }
   findLatestActive(scope: OtpScope) {
     const open = this.rows.filter((r) => inScope(r, scope) && r.consumedAt === null);
     const latest = open.sort((a, b) => b.createdAt - a.createdAt).at(0);
     return Promise.resolve(latest ? { ...latest } : null);
+  }
+  findActive(scope: OtpScope) {
+    return Promise.resolve(
+      this.rows
+        .filter((row) => inScope(row, scope) && row.consumedAt === null)
+        .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
+        .map((row) => ({ ...row })),
+    );
   }
   incrementAttempts(id: string) {
     const row = this.rows.find((r) => r.id === id);
@@ -68,11 +83,36 @@ class MemoryOtpStore implements OtpStore {
     row.attempts += 1;
     return Promise.resolve(row.attempts);
   }
+  incrementOpenAttempts(scope: OtpScope, now: number) {
+    const bumped: { id: string; attempts: number; codeHash: string }[] = [];
+    for (const row of this.rows) {
+      if (inScope(row, scope) && row.consumedAt === null && row.expiresAt > now) {
+        row.attempts += 1;
+        bumped.push({ id: row.id, attempts: row.attempts, codeHash: row.codeHash });
+      }
+    }
+    return Promise.resolve(bumped);
+  }
   consume(id: string, at: number) {
     const row = this.rows.find((r) => r.id === id);
     if (!row || row.consumedAt !== null) return Promise.resolve(false);
     row.consumedAt = at;
     return Promise.resolve(true);
+  }
+  consumeOpen(scope: OtpScope, matchedIds: readonly string[], at: number) {
+    const matched = new Set(matchedIds);
+    const still = this.rows.some(
+      (row) => matched.has(row.id) && inScope(row, scope) && row.consumedAt === null,
+    );
+    if (!still) return Promise.resolve([]);
+    const consumed: string[] = [];
+    for (const row of this.rows) {
+      if (inScope(row, scope) && row.consumedAt === null) {
+        row.consumedAt = at;
+        consumed.push(row.id);
+      }
+    }
+    return Promise.resolve(consumed);
   }
 }
 

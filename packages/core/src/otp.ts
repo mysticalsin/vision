@@ -45,8 +45,8 @@ function hashCode(pepper: string, scope: OtpScope, code: string): Promise<string
 
 /**
  * Creates a challenge and returns the plain code for the caller to email; only its HMAC is stored.
- * Any open challenge in the same purpose/email/share slot is invalidated first, so only the newest
- * code works. (Two concurrent issues can briefly leave two open; verify always uses the newest.)
+ * The open challenge in the same purpose/email/share slot is invalidated in the same write as the
+ * insert, so the slot has at most one open code.
  */
 export async function issueOtp(
   deps: OtpDeps,
@@ -64,38 +64,46 @@ export async function issueOtp(
     consumedAt: null,
     createdAt: now,
   };
-  await deps.otpStore.invalidateActive(scope, now);
-  await deps.otpStore.create(challenge);
+  await deps.otpStore.replaceActive(challenge);
   return { code, challengeId: challenge.id };
 }
 
 /**
- * Checks a code against the newest open challenge in its slot.
+ * Checks a code against every open challenge for that purpose, email and share.
  * 'invalid' covers "no challenge" too, but 'expired' and 'locked' exist only when a challenge was
  * issued for that email. HTTP callers MUST collapse all three failures into one external error;
  * returning them separately would let anyone probe which emails were sent a code.
- * The attempt is counted before the comparison; the 5th wrong attempt locks the challenge,
- * after which even the correct code gets 'locked'. A correct code is consumed atomically.
+ * One attempt is counted on every open, unexpired row before the comparison, so a burst of rows
+ * shares a single budget. The 5th wrong attempt locks the slot, after which even the correct code
+ * gets 'locked'. A correct code consumes every open row in the slot. Comparison is constant time.
  */
 export async function verifyOtp(
   deps: OtpDeps,
   req: OtpRequest & { code: string },
 ): Promise<VerifyResult> {
   const scope = scopeOf(req);
-  const challenge = await deps.otpStore.findLatestActive(scope);
-  if (!challenge) return 'invalid';
+  const open = await deps.otpStore.findActive(scope);
+  if (open.length === 0) return 'invalid';
 
   const now = deps.clock.now();
-  if (challenge.expiresAt <= now) return 'expired';
-  if (challenge.attempts >= OTP_MAX_ATTEMPTS) return 'locked';
+  const live = open.filter((row) => row.expiresAt > now);
+  if (live.length === 0) return 'expired';
+  if (live.some((row) => row.attempts >= OTP_MAX_ATTEMPTS)) return 'locked';
 
-  const attempts = await deps.otpStore.incrementAttempts(challenge.id);
+  const bumped = await deps.otpStore.incrementOpenAttempts(scope, now);
+  if (bumped.length === 0) return 'invalid';
+  const attempts = bumped.reduce((max, row) => (row.attempts > max ? row.attempts : max), 0);
   if (attempts > OTP_MAX_ATTEMPTS) return 'locked';
 
   const candidate = await hashCode(deps.pepper, scope, req.code);
-  if (!constantTimeEqual(candidate, challenge.codeHash)) {
-    return attempts >= OTP_MAX_ATTEMPTS ? 'locked' : 'invalid';
+  const matchedIds: string[] = [];
+  for (const row of bumped) {
+    // Every open hash is compared. constantTimeEqual does not stop on the first difference.
+    if (constantTimeEqual(candidate, row.codeHash)) matchedIds.push(row.id);
   }
-  // Lost the race to a concurrent verification of the same code: treat as already used.
-  return (await deps.otpStore.consume(challenge.id, now)) ? 'ok' : 'invalid';
+  if (matchedIds.length === 0) return attempts >= OTP_MAX_ATTEMPTS ? 'locked' : 'invalid';
+
+  // Lost the race when the matching row was consumed first: treat it as already used.
+  const consumed = new Set(await deps.otpStore.consumeOpen(scope, matchedIds, now));
+  return matchedIds.some((id) => consumed.has(id)) ? 'ok' : 'invalid';
 }
