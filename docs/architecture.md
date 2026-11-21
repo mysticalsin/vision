@@ -157,7 +157,7 @@ sequenceDiagram
   W->>R: read manifest
   W-->>V: manifest rewritten, segment URLs carry the grant
   V->>W: GET /api/play/:grant/720p/seg_00001.ts
-  W->>R: stream segment (signature and expiry only)
+  W->>R: stream segment after the current access check
   loop every 10 s while playing
     V->>W: POST .../events (open, play, progress, complete)
   end
@@ -167,8 +167,9 @@ Facts behind the diagram:
 
 - The landing call and code requests need only the token. A link that is unknown, revoked or expired answers the same way, so a token reveals nothing about its screening.
 - A new email that verifies on a link and was not on the invite list is recorded as a **forward**. The creator gets an email notification.
-- Manifests re-check the database on every fetch: share still live, video still in it, published version unchanged, viewer or user still valid. Segments check only the signature and expiry. After a revoke, playback in progress ends when the grant expires (5 minutes by default).
-- Safari's native HLS cannot refresh a grant. Those players get a grant lasting the video's length plus 30 minutes. A revoke can take that long to bite.
+- Manifests re-check the database on every fetch: share still live, video still in it, published version unchanged, viewer or user still valid, and the story's rights still allow the link.
+- A buyer segment is checked against current access on each request: the signature, the expiry, and the same rights verdict as the screening page. A story that is revoked, expired, stale, internal, or not allowed on a link is 404 on the next segment. There is no grant window for that check. The rights row is read every time. The rights gate setting is cached for one grant lifetime (`PLAYBACK_GRANT_TTL_SECONDS`, 300 seconds by default, 30 to 3600 outside e2e), so a change of the gate, not of the rights row, can take that long. A segment already received may stay in the browser for 60 seconds (`Cache-Control: private, max-age=60`). The buyer playlist does not poll. It loads again when the document becomes visible, so a background tab can keep showing a story whose next segment is already refused.
+- A revoked share or a disabled staff member is not re-checked on a segment. Playback already under way for those cases continues until the grant expires: 5 minutes by default. Safari's native HLS cannot refresh a grant, so a player that asks for a native grant (`native: true`, which the server cannot verify) gets the video's length plus 30 minutes, and never more than 4 hours. Archiving a video stops new manifests at once and does not, by itself, stop a segment of a grant already issued. Rotate `PLAYBACK_SECRET` to cut every grant at once.
 - Tracking is client-reported. The server clamps each event (at most 15 s of watch time per event, 120 events per minute per session, completion only past 90%), but cannot prove playback. Numbers are indicative, not evidence.
 - The moving watermark with the viewer's email is on by default and can be switched off per screening.
 

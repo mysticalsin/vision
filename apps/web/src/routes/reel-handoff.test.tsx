@@ -150,6 +150,21 @@ describe('reel handoff', () => {
     await waitFor(() => expect(heading).toHaveFocus());
   });
 
+  it('shows the next story when the one playing stays listed but cannot be played', async () => {
+    const view = mount([story('a', 'First story'), story('b', 'Second story')]);
+    view.show([story('a', 'First story', false), story('b', 'Second story')]);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Second story' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: gone })).toBeNull();
+  });
+
+  it('says the videos are gone when every remaining story cannot be played', async () => {
+    const view = mount([story('a', 'First story')]);
+    view.show([story('a', 'First story', false)]);
+    expect(await screen.findByRole('heading', { level: 1, name: gone })).toBeInTheDocument();
+  });
+
   it('keeps the story that is playing when a later one leaves', () => {
     const view = mount([story('a', 'First story'), story('b', 'Second story')]);
     view.show([story('a', 'First story')]);

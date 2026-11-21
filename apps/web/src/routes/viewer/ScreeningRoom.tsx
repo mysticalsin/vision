@@ -22,6 +22,7 @@ import {
   analyticsOn,
   firstAvailable,
   nextAvailable,
+  resumeId,
   sendViewerEvent,
   useWatched,
   viewerBase,
@@ -155,7 +156,10 @@ function Stage({
         />
       </div>
       <header className="grid gap-2">
-        <h1 className="text-balance text-3xl font-bold tracking-tight text-white sm:text-4xl">
+        <h1
+          tabIndex={-1}
+          className="text-balance text-3xl font-bold tracking-tight text-white outline-none sm:text-4xl"
+        >
           {item.title}
         </h1>
         {item.illustrative ? (
@@ -180,13 +184,36 @@ export function ScreeningRoom({ token, reel, onGone, onSessionLost }: ScreeningR
   const [currentId, setCurrentId] = useState<string | null>(
     () => firstAvailable(items)?.videoId ?? null,
   );
+  const [seen, setSeen] = useState(items);
+  const [notice, setNotice] = useState('');
   const [upNext, setUpNext] = useState<ReelItem | null>(null);
   const { watched, record } = useWatched();
   const room = useRef<HTMLDivElement>(null);
   // The video picked by the viewer or by Up next starts playing by itself; the first one waits for a press.
   const [autoplayId, setAutoplayId] = useState<string | null>(null);
 
-  const current = items.find((i) => i.videoId === currentId && i.available);
+  // The reel can drop the story on screen. Keep it when it can still be played. Otherwise show the
+  // next story, or the first one remaining, and the empty state only when nothing can be played.
+  const playingId = items === seen ? currentId : resumeId(seen, items, currentId);
+  if (items !== seen) {
+    const dropped = currentId !== null && playingId !== currentId;
+    const from = seen.find((item) => item.videoId === currentId);
+    const to =
+      playingId === null
+        ? undefined
+        : items.find((item) => item.videoId === playingId && item.available);
+    setSeen(items);
+    if (playingId !== currentId) setCurrentId(playingId);
+    if (dropped) {
+      setUpNext(null);
+      setNotice(
+        to
+          ? `${from?.title ?? 'This video'} is no longer available. Now showing ${to.title}.`
+          : `These videos are no longer available. Ask ${reel.sender.name} for an updated screening.`,
+      );
+    }
+  }
+  const current = items.find((i) => i.videoId === playingId && i.available);
   const index = current ? items.indexOf(current) : -1;
   // Counted among the videos that can be played, which is what the viewer sees numbered in "Video 2 of 3".
   const total = items.length;
@@ -283,6 +310,22 @@ export function ScreeningRoom({ token, reel, onGone, onSessionLost }: ScreeningR
     [lost],
   );
 
+  // The story that was playing has gone. Move focus to the new heading unless the viewer is typing,
+  // and let the live region say what changed. A field that is still there keeps the caret.
+  useEffect(() => {
+    if (notice === '') return;
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLInputElement ||
+      active instanceof HTMLTextAreaElement ||
+      (active instanceof HTMLElement && active.isContentEditable)
+    ) {
+      return;
+    }
+    const heading = room.current?.querySelector('h1');
+    if (heading instanceof HTMLElement) heading.focus();
+  }, [notice]);
+
   return (
     <ViewerShell
       privacyHref={`/s/${token}/privacy`}
@@ -293,6 +336,9 @@ export function ScreeningRoom({ token, reel, onGone, onSessionLost }: ScreeningR
         </p>
       }
     >
+      <p role="status" aria-live="polite" className="sr-only">
+        {notice}
+      </p>
       <div
         ref={room}
         className="mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-[minmax(0,1fr)] content-start gap-10 px-4 pb-12 sm:px-8 lg:grid-cols-[minmax(0,1200px)_minmax(19rem,23rem)] lg:justify-center lg:gap-10 xl:px-12"
@@ -366,7 +412,7 @@ export function ScreeningRoom({ token, reel, onGone, onSessionLost }: ScreeningR
             />
           ) : (
             <div className="grid content-start gap-3 rounded-3xl border border-white/10 bg-white/5 p-8">
-              <h1 className="text-3xl font-bold text-white">
+              <h1 tabIndex={-1} className="text-3xl font-bold text-white outline-none">
                 These videos are no longer available
               </h1>
               <p className="text-white/75">Ask {reel.sender.name} for an updated screening.</p>
