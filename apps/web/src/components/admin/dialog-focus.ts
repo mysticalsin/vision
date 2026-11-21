@@ -1,0 +1,88 @@
+import { useRef } from 'react';
+
+export function canTakeFocus(el: HTMLElement | null): el is HTMLElement {
+  if (!el || !el.isConnected) return false;
+  if (el instanceof HTMLButtonElement && el.disabled) return false;
+  if (el.getAttribute('aria-disabled') === 'true') return false;
+  if (el.closest('[hidden]')) return false;
+  return true;
+}
+
+/** Focus `el`. A heading is made programmatically focusable and stays out of the tab order. */
+export function placeFocus(el: HTMLElement) {
+  if (!canTakeFocus(el)) return;
+  const naturally = el.matches(
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]',
+  );
+  if (!naturally) el.tabIndex = -1;
+  el.focus();
+}
+
+function firstFocusable(candidates: readonly (HTMLElement | null)[]) {
+  return candidates.find((el): el is HTMLElement => canTakeFocus(el)) ?? null;
+}
+
+/** After a row is removed, focus the next matching control, the previous one, or an empty-list target. */
+export function focusAfterRowRemove(
+  controls: readonly HTMLElement[],
+  index: number,
+  empty: readonly (HTMLElement | null)[],
+  list: ParentNode | null,
+): HTMLElement | null {
+  if (index < 0 || controls.length === 0) return null;
+  if (controls.length === 1) return firstFocusable(empty);
+  const next = controls[index + 1];
+  const previous = controls[index - 1];
+  if (index < controls.length - 1 && canTakeFocus(next ?? null)) return next ?? null;
+  if (index >= controls.length - 1 && canTakeFocus(previous ?? null)) return previous ?? null;
+
+  const deleted = controls[index];
+  const live = (
+    list
+      ? [...list.querySelectorAll<HTMLElement>('[data-taxonomy-remove]')]
+      : controls.filter((el) => canTakeFocus(el))
+  ).filter((el) => el !== deleted);
+  if (live.length === 0) return firstFocusable(empty);
+  if (index < controls.length - 1) return live[Math.min(index, live.length - 1)] ?? null;
+  return live[live.length - 1] ?? null;
+}
+
+/** Remembers the opener when a dialog opens and restores it on close unless a successor was chosen. */
+export function useDialogOpener() {
+  const opener = useRef<HTMLElement | null>(null);
+
+  const capture = (trigger?: HTMLElement | null) => {
+    const current = trigger ?? document.activeElement;
+    opener.current = current instanceof HTMLElement && current !== document.body ? current : null;
+  };
+
+  const onCloseAutoFocus = (event: Event) => {
+    if (event.defaultPrevented) return;
+    const target = opener.current;
+    opener.current = null;
+    if (!canTakeFocus(target)) return;
+    event.preventDefault();
+    placeFocus(target);
+  };
+
+  return { capture, onCloseAutoFocus };
+}
+
+/** Arms a one-shot successor for the next dialog close (e.g. after a confirmed row delete). */
+export function useDialogSuccessor() {
+  const successor = useRef<HTMLElement | null>(null);
+
+  const arm = (next: HTMLElement | null) => {
+    successor.current = next;
+  };
+
+  const onCloseAutoFocus = (event: Event) => {
+    const next = successor.current;
+    successor.current = null;
+    if (!canTakeFocus(next)) return;
+    event.preventDefault();
+    placeFocus(next);
+  };
+
+  return { arm, onCloseAutoFocus };
+}
