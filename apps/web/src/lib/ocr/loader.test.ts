@@ -49,7 +49,7 @@ describe('loadOcrModels', () => {
       }),
     ).rejects.toMatchObject({ name: 'OcrModelRefused', reason: 'checksum' });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
-    const url = String(fetchImpl.mock.calls[0]?.[0]);
+    const url = String((fetchImpl.mock.calls as unknown[][])[0]?.[0]);
     expect(url.startsWith(`${ORIGIN}/models/`)).toBe(true);
     expect(url).not.toContain('huggingface.co');
     expect(storage.open).not.toHaveBeenCalled();
@@ -94,11 +94,10 @@ describe('loadOcrModels', () => {
       files,
       fetchImpl: fetchImpl as unknown as typeof fetch,
     });
-    expect(
-      loaded.get(
-        '/models/onnx-community/GLM-OCR-ONNX/aea46198f09e3aa2b63422dd234f1cc66afffe52/config.json',
-      ),
-    ).toEqual(bytes);
+    const got = loaded.get(
+      '/models/onnx-community/GLM-OCR-ONNX/aea46198f09e3aa2b63422dd234f1cc66afffe52/config.json',
+    );
+    expect([...(got ?? [])]).toEqual([...bytes]);
   });
 });
 
@@ -119,6 +118,6 @@ describe('verifiedModelFetch', () => {
     const fetchImpl = verifiedModelFetch(new Map([[path, bytes]]), ORIGIN);
     const response = await fetchImpl(`${ORIGIN}${path}`);
     expect(response.status).toBe(200);
-    expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
+    expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([...bytes]);
   });
 });

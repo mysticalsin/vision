@@ -28,6 +28,7 @@ import { devRoutes } from './routes/dev.js';
 import { internalStorageRoutes } from './routes/internal-storage.js';
 import { libraryRoutes } from './routes/library.js';
 import { notificationRoutes } from './routes/notifications.js';
+import { ocrModelRoutes } from './routes/ocr-models.js';
 import { playbackRoutes } from './routes/playback.js';
 import { publicShareRoutes } from './routes/public-share.js';
 import { shareRoutes } from './routes/shares.js';
@@ -80,6 +81,8 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): Hono<AppEnv>
   });
   const session = loadSession(deps);
   app.use('/api/*', (c, next) => (isPlayPath(c.req.path) ? next() : session(c, next)));
+  // Model files are outside /api, so the session has to be attached here or every caller is anonymous.
+  app.use('/models/*', session);
   // Every admin route, present and future, requires the admin role before its handler runs.
   app.use('/api/admin/*', requireAdmin);
   app.onError(onError);
@@ -98,6 +101,7 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): Hono<AppEnv>
   app.route('/', adminSettingsRoutes(deps));
   app.route('/', adminConnectionRoutes(deps));
   app.route('/', adminKnowledgeRoutes(deps));
+  app.route('/', ocrModelRoutes(deps));
   app.route('/', adminPrivacySecurityRoutes(deps));
   app.route('/', adminPrivacyRoutes(deps));
   app.route('/', libraryRoutes(deps));

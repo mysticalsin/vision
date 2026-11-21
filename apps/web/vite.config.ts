@@ -25,6 +25,13 @@ export default defineConfig({
     sourcemap: false,
     chunkSizeWarningLimit: 650,
   },
+  // A recognition worker, if the bundler emits one, lands under /assets/ocr so the page policy can compile wasm.
+  worker: {
+    format: 'es',
+    rollupOptions: {
+      output: { entryFileNames: 'assets/ocr/[name]-[hash].js' },
+    },
+  },
   test: {
     environment: 'jsdom',
     setupFiles: ['./test/setup.ts'],

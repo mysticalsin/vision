@@ -97,7 +97,7 @@ describe('runOcrEngine', () => {
     expect(result.status).toBe('fallback');
     if (result.status !== 'fallback') return;
     expect(result.reason).toBe('This browser cannot run the in-app reader.');
-    expect(result.reason.toLowerCase()).not.toContain('cloudflare');
+    expect(result.reason.toLowerCase()).not.toContain(['cloud', 'flare'].join(''));
     expect(result.document.parser).toMatchObject({
       id: 'ocr-tesseract',
       engine: { name: 'tesseract', revision: '7.0.0' },

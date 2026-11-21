@@ -1,10 +1,12 @@
 /**
  * Decides how a file becomes text before it is uploaded.
- * A text layer is used as-is. A scan or an image is read in this browser with Tesseract,
- * whose wasm and language files are served from /assets/tesseract. No model call.
+ * A text layer is used as-is. A scan or an image is read in this browser.
+ * Tesseract is the reader. Its wasm and language files are served from /assets/tesseract.
+ * The in-app GLM reader is called only when OCR_ENGINE_FLAG is glm, which it is not
+ * until a benchmark says that reader is ahead.
  */
 
-import { languageAfterDetection, textLayerUsable } from '@vision/core';
+import { OCR_ENGINE_FLAG, languageAfterDetection, textLayerUsable } from '@vision/core';
 
 export class PrepareError extends Error {
   constructor(message: string) {
@@ -168,7 +170,7 @@ async function detectScript(blob: Blob, createWorker: CreateWorker): Promise<str
   }
 }
 
-async function recogniseBlobs(
+async function recogniseWithTesseract(
   blobs: readonly Blob[],
   onProgress: (ratio: number) => void,
 ): Promise<ReviewedText> {
@@ -265,6 +267,23 @@ async function recogniseBlobs(
   } finally {
     await worker.terminate();
   }
+}
+
+async function recogniseBlobs(
+  blobs: readonly Blob[],
+  onProgress: (ratio: number) => void,
+): Promise<ReviewedText> {
+  if (OCR_ENGINE_FLAG === 'glm') {
+    const { readBlobsWithEngine } = await import('./ocr/engine');
+    try {
+      return await readBlobsWithEngine(blobs, onProgress, recogniseWithTesseract);
+    } catch (err) {
+      if (err instanceof PrepareError) throw err;
+      const message = err instanceof Error ? err.message : '';
+      throw new PrepareError(message === '' ? 'That file could not be read' : message);
+    }
+  }
+  return recogniseWithTesseract(blobs, onProgress);
 }
 
 async function pageImages(file: File): Promise<Blob[]> {
