@@ -16,6 +16,7 @@ import {
   calculatorOpens,
   championBriefs,
   customers,
+  detections,
   devOutbox,
   knowledgeChunks,
   notifications,
@@ -29,6 +30,7 @@ import {
   sourceFiles,
   sourceItems,
   uploads,
+  videoAnalysis,
   videoVersions,
   videos,
   viewEvents,
@@ -1095,6 +1097,66 @@ async function eraseStatements(
       db.update(videoVersions).set({ sourceName: value }).where(eq(videoVersions.id, id)),
     ),
   );
+  const analyses = await collectPages((after) =>
+    db.all<{
+      id: string;
+      ocr: string | null;
+      summary: string | null;
+      chapters: string | null;
+      suggestions: string | null;
+    }>(sql`
+      SELECT version_id AS id, ocr, summary, chapters, suggestions
+      FROM video_analysis
+      WHERE version_id > ${after}
+      ORDER BY version_id LIMIT ${PAGE}
+    `),
+  );
+  for (const row of analyses) {
+    const ocr = replaced(row.ocr, email);
+    const summary = replaced(row.summary, email);
+    const chapters = replaced(row.chapters, email);
+    const suggestions = replaced(row.suggestions, email);
+    if (
+      ocr === undefined &&
+      summary === undefined &&
+      chapters === undefined &&
+      suggestions === undefined
+    ) {
+      continue;
+    }
+    statements.push(
+      db
+        .update(videoAnalysis)
+        .set({
+          ...(ocr !== undefined ? { ocr: sql`${ocr}` } : {}),
+          ...(summary !== undefined ? { summary } : {}),
+          ...(chapters !== undefined ? { chapters: sql`${chapters}` } : {}),
+          ...(suggestions !== undefined ? { suggestions: sql`${suggestions}` } : {}),
+        })
+        .where(eq(videoAnalysis.versionId, row.id)),
+    );
+  }
+  const detectionRows = await collectPages((after) =>
+    db.all<{ id: string; text: string; normalized: string }>(sql`
+      SELECT id, text, normalized FROM detections
+      WHERE id > ${after}
+      ORDER BY id LIMIT ${PAGE}
+    `),
+  );
+  for (const row of detectionRows) {
+    const text = replaced(row.text, email);
+    const normalized = replaced(row.normalized, email);
+    if (text === undefined && normalized === undefined) continue;
+    statements.push(
+      db
+        .update(detections)
+        .set({
+          ...(text !== undefined ? { text } : {}),
+          ...(normalized !== undefined ? { normalized } : {}),
+        })
+        .where(eq(detections.id, row.id)),
+    );
+  }
   for (const slice of slices(vectorIds)) {
     const rows = await db.all<{ id: string; text: string }>(
       sql`SELECT id, text FROM search_chunks WHERE id IN (${inList(slice)})`,

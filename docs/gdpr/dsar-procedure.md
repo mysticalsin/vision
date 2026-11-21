@@ -11,7 +11,7 @@ This is an operating procedure, not legal advice. Statutory deadlines: reply wit
 3. **Verify identity.** Reply to the address in question and ask the requester to answer from it, or confirm by another channel Mantu already trusts. A viewer's email address is what Vision knows, so a message from that address is normally enough. For a request that arrives from a different address or a third party, ask for more.
 4. Decide the type. For an objection to tracking, treat it as an erasure of the viewing data unless the DPO says otherwise.
 
-You need an admin account. Every export and erase is written to the audit log with a SHA-256 hash of the address, never the address itself.
+You need an admin account. Every export and erase is written to the audit log with the keyed erase hash of the address, never the address itself.
 
 ## Viewers: export (right of access)
 
@@ -58,6 +58,9 @@ What the erase does (`packages/db/src/repos/privacy.ts`):
 - Rewrites a screening title or message (`shares.title`, `shares.message`) that quotes the address, and leaves the screening.
 - Rewrites knowledge chunk text and heading, and a knowledge item's author, client and title, the same way.
 - Rewrites `uploads.filename`, `source_files.name`, `videos.title`, `customers.name` and `video_versions.source_name` the same way.
+- Rewrites `video_analysis` OCR, summary, chapters and suggestions when they quote the address. The transcript is left as stored.
+- Rewrites `detections.text` and `detections.normalized` the same way. The detection row stays.
+- Rewrites `search_chunks.text`. The `search_fts` mirror follows that update. Vectorize ids for those chunks are deleted after the batch commits.
 - Keeps screening totals (`view_stats`: opens, plays, watch time) with no name attached. A video transcript (`video_analysis.transcript`) is left unchanged on purpose: it belongs to the video, not to the viewer.
 - A finished job is not run again. A second call after completion does not write another `privacy.erase` audit.
 
@@ -106,14 +109,16 @@ Send the result by a secure channel.
 ```sql
 DELETE FROM sessions WHERE user_id = '<user id>';
 DELETE FROM notifications WHERE user_id = '<user id>';
+DELETE FROM user_roles WHERE user_id = '<user id>';
 DELETE FROM access_scopes WHERE user_id = '<user id>';
 DELETE FROM scope_decisions WHERE user_id = '<user id>';
 DELETE FROM scope_reviews WHERE user_id = '<user id>';
+UPDATE scope_reviews SET resolved_by = NULL WHERE resolved_by = '<user id>';
 DELETE FROM otp_challenges WHERE email = (SELECT email FROM users WHERE id = '<user id>');
 UPDATE users SET email = 'erased-' || id || '@erased.invalid', name = NULL WHERE id = '<user id>';
 ```
 
-   The user update removes the address the sign-in-code statement looks up, so that statement stays before it. `access_scopes`, `scope_decisions` and `scope_reviews` are that person's access record and go with the account. Save the SQL and the date in the request log. Do not write the person's address into the log.
+   The user update removes the address the sign-in-code statement looks up, so that statement stays before it. `user_roles` for that account go with it. `access_scopes`, `scope_decisions` and `scope_reviews` are that person's access record and go with the account. A review someone else owns is kept, and `resolved_by` is cleared when it names this account. Save the SQL and the date in the request log. Do not write the person's address into the log.
 4. Check the screenings the person created. A personal message can name people (`shares.message`). Edit or revoke if needed.
 5. Audit rows keep the opaque user id and shortened IP until they age out at the retention limit. Explain that to the requester.
 
@@ -129,6 +134,8 @@ Not scanned:
 - `videos.description`
 - `customers.aliases`
 - `source_items.locator`, `source_items.web_url`, `source_items.sector` and `source_items.region`
+
+Viewers, invitations, sign-in codes and rate-limit keys have no tenant column. The match covers that whole list. Embeddings are deleted by id after the D1 batch commits. They are not rewritten. An open erase job older than 7 days is deleted, and the stored object keys go with it.
 
 ## Objection to the video content
 
