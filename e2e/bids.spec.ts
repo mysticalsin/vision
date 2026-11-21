@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { ADMIN_STATE, expect, test } from './fixtures';
 import { expectNoSeriousViolations } from './helpers/a11y';
-import { withBidLock } from './helpers/bid-lock';
+import { deleteOwn, fixtureMark } from './helpers/fixture-mark';
 
 const fixtures = path.join(process.cwd(), 'packages/cf/fixtures/bids');
 const context = 'Context: The buyer wants the plan in writing.';
@@ -10,20 +10,24 @@ test.use({ storageState: ADMIN_STATE });
 
 test('a file and a paste prefill the draft and leave the open fields yellow', async ({
   page,
-}, testInfo) =>
-  withBidLock(async () => {
-    test.setTimeout(240_000);
+  playwright,
+  baseURL,
+}, testInfo) => {
+  test.setTimeout(240_000);
+  const mark = fixtureMark(testInfo);
+  const origin = baseURL ?? '';
+  const admin = await playwright.request.newContext({
+    baseURL: origin,
+    ignoreHTTPSErrors: true,
+    storageState: ADMIN_STATE,
+    extraHTTPHeaders: { 'X-Vision-Request': '1', Origin: origin },
+  });
+  const created: string[] = [];
+  try {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/bids');
     await expect(page.getByRole('heading', { name: 'Bid Pipeline', exact: true })).toBeVisible();
-    await expect(page.getByText('No bids')).toBeVisible();
     await expect(page.getByRole('link', { name: 'New bid' })).toHaveCount(1);
-    if (testInfo.project.name === 'chromium') {
-      await page.screenshot({
-        path: '.github/pr-assets/pr-bids/bids-empty-1440-light.png',
-        fullPage: true,
-      });
-    }
 
     async function draftFrom(file: string, name: string) {
       await page.goto('/bids/new');
@@ -47,7 +51,7 @@ test('a file and a paste prefill the draft and leave the open fields yellow', as
           });
         }
       }
-      await page.getByLabel('Context').fill(context);
+      await page.getByLabel('Context').fill(`${context} ${mark}`);
       await page.getByRole('button', { name: 'Create bid' }).click();
       await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
       await expect(page.getByTestId('field-buyer')).toContainText('TEST Harbour');
@@ -59,9 +63,12 @@ test('a file and a paste prefill the draft and leave the open fields yellow', as
       await expect(page.getByTestId('field-certification')).toHaveAttribute('data-status', 'empty');
       await expect(page.getByTestId('coverage')).toContainText('fields filled');
       await expectNoSeriousViolations(page);
+      const id = new URL(page.url()).pathname.split('/').pop() ?? '';
+      expect(id).not.toBe('');
+      created.push(id);
     }
 
-    await draftFrom('rfp.pdf', 'TEST pdf bid');
+    await draftFrom('rfp.pdf', `TEST pdf bid ${mark}`);
     if (testInfo.project.name === 'chromium') {
       await page.screenshot({
         path: '.github/pr-assets/pr-bids/bids-pdf-1440-light.png',
@@ -78,18 +85,32 @@ test('a file and a paste prefill the draft and leave the open fields yellow', as
       await page.evaluate((value) => localStorage.setItem('vision-theme', value), 'light');
       await page.setViewportSize({ width: 1440, height: 900 });
     }
-    await draftFrom('rfp.docx', 'TEST docx bid');
+    await draftFrom('rfp.docx', `TEST docx bid ${mark}`);
     if (testInfo.project.name === 'chromium') {
       await page.screenshot({
         path: '.github/pr-assets/pr-bids/bids-docx-1440-light.png',
         fullPage: true,
       });
     }
-    await draftFrom('scan.pdf', 'TEST scan bid');
+    await draftFrom('scan.pdf', `TEST scan bid ${mark}`);
     if (testInfo.project.name === 'chromium') {
       await page.screenshot({
         path: '.github/pr-assets/pr-bids/bids-scan-1440-light.png',
         fullPage: true,
       });
     }
-  }));
+    await page.goto('/bids');
+    await expect(
+      page.getByRole('link', { name: `TEST pdf bid ${mark}`, exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: `TEST docx bid ${mark}`, exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: `TEST scan bid ${mark}`, exact: true }),
+    ).toBeVisible();
+  } finally {
+    await deleteOwn(admin, '/api/bids', created);
+    await admin.dispose();
+  }
+});

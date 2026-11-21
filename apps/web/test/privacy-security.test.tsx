@@ -9,6 +9,7 @@ import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { PrivacyNoticeFull, PrivacyNoticeShort } from '@/components/viewer/PrivacyNotice';
+import { retentionPanelReading } from '@/routes/admin/privacy-security';
 import { createRoutes } from '@/router';
 import {
   ADMIN,
@@ -553,17 +554,24 @@ describe('privacy and security page', () => {
   it('does not say nothing was purged when any count is nonzero', async () => {
     const at = Date.UTC(2026, 10, 19, 3, 0, 0);
     for (const key of Object.keys(zeroCounts)) {
-      cleanup();
       const counts = { ...zeroCounts, [key]: 1 };
-      await showRetentionRun({
+      const reading = retentionPanelReading({
+        outcome: 'ok',
         startedAt: at,
         endedAt: at + 4000,
-        outcome: 'ok',
         counts,
       });
-      expect(await screen.findByText(/Outcome ok/)).toBeInTheDocument();
-      expect(screen.queryByText('Nothing was purged.')).not.toBeInTheDocument();
+      expect(reading.nothingPurged, key).toBe(false);
+      expect(reading.message, key).toBe('');
     }
+    await showRetentionRun({
+      startedAt: at,
+      endedAt: at + 4000,
+      outcome: 'ok',
+      counts: { ...zeroCounts, questions: 1 },
+    });
+    expect(await screen.findByText(/Outcome ok/)).toBeInTheDocument();
+    expect(screen.queryByText('Nothing was purged.')).not.toBeInTheDocument();
   });
 
   it('states the daily buyer purge on the retention tab', async () => {
