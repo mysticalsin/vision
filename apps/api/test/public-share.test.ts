@@ -905,32 +905,41 @@ describe('GET /reel', () => {
     expect((await req(ctx, 'GET', (await newShareToken()).token, '/reel')).status).toBe(410);
   });
 
-  it('answers an unknown token and an ended token with the same bytes', async () => {
-    const { ctx, share } = await standard({ expiresAt: START + DAY });
+  it('answers unknown, revoked and expired tokens with the same status, body and headers', async () => {
+    const { ctx, share: revokedShare } = await standard({ expiresAt: START + DAY });
     await env.DB.prepare('UPDATE shares SET revoked_at = ? WHERE id = ?')
-      .bind(START + 1, share.id)
+      .bind(START + 1, revokedShare.id)
       .run();
-    const endedToken = share.token;
+    const { share: expiredShare } = await standard({ expiresAt: START });
     const unknownToken = (await newShareToken()).token;
-    const pair = async (method: 'GET' | 'POST', path: string) => {
-      const ended = await req(ctx, method, endedToken, path, {
+    const tokens = [unknownToken, revokedShare.token, expiredShare.token];
+    const snapshot = async (token: string, method: 'GET' | 'POST', path: string) => {
+      const res = await req(ctx, method, token, path, {
         ...(method === 'POST'
           ? { json: { analytics: false, policyVersion: CONSENT_POLICY_VERSION } }
           : {}),
       });
-      const unknown = await req(ctx, method, unknownToken, path, {
-        ...(method === 'POST'
-          ? { json: { analytics: false, policyVersion: CONSENT_POLICY_VERSION } }
-          : {}),
-      });
-      expect(unknown.status).toBe(ended.status);
-      expect(Buffer.from(await unknown.arrayBuffer())).toEqual(
-        Buffer.from(await ended.arrayBuffer()),
+      const relevant = ['cache-control', 'content-type'].map(
+        (name) => `${name}: ${res.headers.get(name) ?? ''}`,
       );
+      return { status: res.status, body: Buffer.from(await res.arrayBuffer()), headers: relevant };
     };
-    await pair('GET', '');
-    await pair('GET', '/reel');
-    await pair('POST', '/consent');
+    for (const [method, path] of [
+      ['GET', ''],
+      ['GET', '/reel'],
+      ['POST', '/consent'],
+    ] as const) {
+      const [unknown, revoked, expired] = await Promise.all(
+        tokens.map((token) => snapshot(token, method, path)),
+      );
+      expect(revoked).toEqual(unknown);
+      expect(expired).toEqual(unknown);
+    }
+    const reel = await snapshot(unknownToken, 'GET', '/reel');
+    const consent = await snapshot(unknownToken, 'POST', '/consent');
+    expect(consent.status).toBe(reel.status);
+    expect(consent.body).toEqual(reel.body);
+    expect(consent.headers).toEqual(reel.headers);
   });
 
   it('refuses a session that has itself expired', async () => {
