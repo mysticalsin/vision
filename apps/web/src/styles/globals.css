@@ -239,4 +239,8 @@ html.dark {
   .vx-indeterminate {
     animation: none !important;
   }
+  /* The sign-in card sets an 80ms delay inline. Duration alone leaves the alert at opacity 0 for that delay. */
+  .vx-rise {
+    animation-delay: 0s !important;
+  }
 }

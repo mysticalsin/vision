@@ -1,5 +1,11 @@
 import type { MiddlewareHandler } from 'hono';
-import { isApiPath, isKnowledgeShell, isNoReferrerPath, isOcrAsset } from '../paths.js';
+import {
+  isApiPath,
+  isKnowledgeShell,
+  isNoReferrerPath,
+  isOcrAsset,
+  isSignInLinkPage,
+} from '../paths.js';
 import type { AppEnv } from '../types.js';
 
 const CSP_TAIL = [
@@ -49,6 +55,11 @@ export const securityHeaders: MiddlewareHandler<AppEnv> = async (c, next) => {
   for (const [name, value] of Object.entries(STATIC_HEADERS)) headers.set(name, value);
   // API answers carry personal data: unless a route chose its own policy (posters, segments), nothing is cached.
   if (isApiPath(c.req.path) && !headers.has('Cache-Control'))
+    headers.set('Cache-Control', 'no-store');
+  // Workers assets mark the SPA shell `public, max-age=0`, which a shared cache may still store. The confirm
+  // page's URL contains the single-use token, so that HTML is not stored.
+  const contentType = headers.get('content-type');
+  if (isSignInLinkPage(c.req.path) && (contentType ?? '').toLowerCase().includes('text/html'))
     headers.set('Cache-Control', 'no-store');
   headers.set(
     'Referrer-Policy',

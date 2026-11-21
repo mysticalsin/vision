@@ -289,7 +289,11 @@ export default function SignInPage() {
 
         <div
           className="vx-rise mx-auto w-full max-w-md lg:mx-0 lg:justify-self-end"
-          style={{ animationDelay: '80ms' }}
+          style={
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches
+              ? undefined
+              : { animationDelay: '80ms' }
+          }
         >
           {params.get('link') === 'expired' ? (
             <div
