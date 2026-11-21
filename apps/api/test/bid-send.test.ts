@@ -385,7 +385,7 @@ describe('bid send', () => {
   });
 
   it('a used confirmation is deleted and an expired one is removed on the next write', async () => {
-    const sent: { to: string }[] = [];
+    const sent: { to: string; subject: string; text: string; html: string }[] = [];
     let now = 1_700_000_000_000;
     const deps = testDeps({ clock: { now: () => now }, mailer: mailer(sent) });
     const app = testApp(deps);
@@ -424,7 +424,7 @@ describe('bid send', () => {
   });
 
   it('a confirmation from one bid is refused on another', async () => {
-    const sent: { to: string }[] = [];
+    const sent: { to: string; subject: string; text: string; html: string }[] = [];
     const deps = testDeps({ mailer: mailer(sent) });
     const app = testApp(deps);
     const admin = await signedIn(deps, 'admin');
@@ -478,7 +478,7 @@ describe('bid send', () => {
   });
 
   it('a rejected confirmation does not spend the send limit', async () => {
-    const sent: { to: string }[] = [];
+    const sent: { to: string; subject: string; text: string; html: string }[] = [];
     const deps = testDeps({ mailer: mailer(sent) });
     const app = testApp(deps);
     const admin = await signedIn(deps, 'admin');
@@ -518,7 +518,7 @@ describe('bid send', () => {
   });
 
   it('refuses a confirmation at the exact expiry instant', async () => {
-    const sent: { to: string }[] = [];
+    const sent: { to: string; subject: string; text: string; html: string }[] = [];
     let now = 1_700_000_000_000;
     const deps = testDeps({ clock: { now: () => now }, mailer: mailer(sent) });
     const app = testApp(deps);
@@ -539,7 +539,7 @@ describe('bid send', () => {
   });
 
   it('refuses a reviewer without the owner sections when the confirmation is for another bid', async () => {
-    const sent: { to: string }[] = [];
+    const sent: { to: string; subject: string; text: string; html: string }[] = [];
     const deps = testDeps({ mailer: mailer(sent) });
     const app = testApp(deps);
     const admin = await signedIn(deps, 'admin');
