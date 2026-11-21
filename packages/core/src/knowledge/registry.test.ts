@@ -156,7 +156,8 @@ describe('registry parse limits', () => {
       markdown: stored,
       blocks: [{ id: 'p1-b1', page: 1, kind: 'text', text: stored }],
     });
-    const registry = createParserRegistry([recordingParser(LIMITS, doc)]);
+    const roomy: ParserLimits = { ...LIMITS, maxCharsPerPage: 10_000 };
+    const registry = createParserRegistry([recordingParser(roomy, doc)]);
     const result = await registry.parse(sniffed, 'worker', new Uint8Array(4), ctx);
     expect(result).toBe(doc);
     if (!('markdown' in result)) throw new Error('expected a document');

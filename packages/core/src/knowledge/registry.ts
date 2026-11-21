@@ -59,6 +59,17 @@ export interface FormatParser {
 export interface ParserRegistry {
   resolve(sniffed: Sniffed, runtime: FormatParser['runtime']): FormatParser | Rejection;
   list(): readonly FormatParser[];
+  /**
+   * Resolves a parser and enforces its limits. Over `maxBytes` is `too_large`.
+   * Extra pages warn `pages_truncated`. Extra blocks or characters warn `output_capped`.
+   * A document inside the limits is returned as the parser produced it.
+   */
+  parse(
+    sniffed: Sniffed,
+    runtime: FormatParser['runtime'],
+    bytes: Uint8Array,
+    ctx: ParseContext,
+  ): Promise<ParsedDocument | Rejection>;
 }
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -170,6 +181,99 @@ export function rejectOverLimit(
   return null;
 }
 
+function peakPageChars(blocks: readonly { page: number; text: string }[]): number {
+  const totals = new Map<number, number>();
+  for (const block of blocks) {
+    totals.set(block.page, (totals.get(block.page) ?? 0) + block.text.length);
+  }
+  let peak = 0;
+  for (const total of totals.values()) peak = Math.max(peak, total);
+  return peak;
+}
+
+/** Trims block text so each page stays within `maxCharsPerPage`. `null` means it already fit. */
+function capPageText(
+  blocks: readonly ParsedDocument['blocks'][number][],
+  limits: ParserLimits,
+  fileBytes: number,
+): ParsedDocument['blocks'] | null {
+  const peak = peakPageChars(blocks);
+  if (!rejectOverLimit({ bytes: fileBytes, chars: peak }, limits)) return null;
+  const used = new Map<number, number>();
+  return blocks.map((block) => {
+    const usedOnPage = used.get(block.page) ?? 0;
+    const room = limits.maxCharsPerPage - usedOnPage;
+    if (room <= 0) {
+      used.set(block.page, usedOnPage);
+      if (block.text === '') return block;
+      return { ...block, text: '' };
+    }
+    if (block.text.length <= room) {
+      used.set(block.page, usedOnPage + block.text.length);
+      return block;
+    }
+    used.set(block.page, limits.maxCharsPerPage);
+    return { ...block, text: block.text.slice(0, room) };
+  });
+}
+
+/**
+ * Applies page and output caps after a parser returns. `fileBytes` is already
+ * known to fit `maxBytes`, so a rejection from `rejectOverLimit` here is a page,
+ * block, or character cap.
+ */
+function capParsedDocument(
+  doc: ParsedDocument,
+  limits: ParserLimits,
+  fileBytes: number,
+): ParsedDocument {
+  let pages = doc.pages;
+  let blocks = doc.blocks;
+  let images = doc.images;
+  const warnings = [...doc.warnings];
+  let changed = false;
+
+  if (
+    limits.maxPages !== undefined &&
+    rejectOverLimit({ bytes: fileBytes, pages: pages.length }, limits)
+  ) {
+    pages = pages.slice(0, limits.maxPages);
+    const kept = new Set(pages.map((page) => page.n));
+    blocks = blocks.filter((block) => kept.has(block.page));
+    images = images.filter((image) => kept.has(image.page));
+    warnings.push({ code: 'pages_truncated' });
+    changed = true;
+  }
+
+  let outputCapped = false;
+  if (rejectOverLimit({ bytes: fileBytes, blocks: blocks.length }, limits)) {
+    blocks = blocks.slice(0, Math.max(0, limits.maxBlocks));
+    outputCapped = true;
+    changed = true;
+  }
+
+  const capped = capPageText(blocks, limits, fileBytes);
+  if (capped) {
+    blocks = capped;
+    outputCapped = true;
+    changed = true;
+  }
+  if (outputCapped) warnings.push({ code: 'output_capped' });
+  if (!changed) return doc;
+
+  return {
+    ...doc,
+    pages,
+    blocks,
+    images,
+    warnings,
+    markdown: blocks
+      .map((block) => block.text)
+      .filter((text) => text !== '')
+      .join('\n\n'),
+  };
+}
+
 /** Throws when two parsers claim the same media type on the same runtime. The result is frozen. */
 export function createParserRegistry(parsers: readonly FormatParser[]): ParserRegistry {
   const byKey = new Map<string, FormatParser>();
@@ -190,5 +294,18 @@ export function createParserRegistry(parsers: readonly FormatParser[]): ParserRe
       return found;
     },
     list: () => list,
+    async parse(
+      sniffed: Sniffed,
+      runtime: FormatParser['runtime'],
+      bytes: Uint8Array,
+      ctx: ParseContext,
+    ): Promise<ParsedDocument | Rejection> {
+      const found = byKey.get(`${sniffed.mediaType}\0${runtime}`);
+      if (!found) return unsupported();
+      const tooBig = rejectOverLimit({ bytes: bytes.byteLength }, found.limits);
+      if (tooBig) return tooBig;
+      const doc = await found.parse(bytes, ctx);
+      return capParsedDocument(doc, found.limits, bytes.byteLength);
+    },
   });
 }
