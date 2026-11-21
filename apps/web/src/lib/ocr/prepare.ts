@@ -16,6 +16,7 @@ import {
   scaleImage,
   speckRatio,
 } from './image';
+import { DECODE_LONG_EDGE, ImageTooLargeError } from './raster';
 import type { Gray, PrepareResult } from './types';
 
 const SPECK = 0.004;
@@ -45,6 +46,7 @@ function keep(image: Gray): Gray {
 }
 
 export function prepareGray(src: Gray, options?: { sourceDpi?: number }): PrepareResult {
+  if (src.width * src.height > DECODE_LONG_EDGE * DECODE_LONG_EDGE) throw new ImageTooLargeError();
   resetPipelineBytes();
   const steps: string[] = [];
   let image = keep(src);

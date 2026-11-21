@@ -7,7 +7,13 @@
 import { languageAfterDetection, textLayerUsable } from '@vision/core';
 import { joinPages, type PageText } from '@/lib/ocr/layout';
 import { ImageTooLargeError } from '@/lib/ocr/raster';
-import { readPage, type PageRead, type PageReader } from '@/lib/ocr/run';
+import {
+  RecognizeTimeoutError,
+  readPage,
+  type PageRead,
+  type PageReader,
+  type ReadPageOptions,
+} from '@/lib/ocr/run';
 
 export class PrepareError extends Error {
   constructor(message: string) {
@@ -200,8 +206,14 @@ async function recogniseBlobs(
   try {
     const pages: OcrPage[] = [];
     const pageTexts: PageText[] = [];
-    const read = (blob: Blob) => readPage(worker, blob, 'upgraded');
     let language = decision.language;
+    const read = (blob: Blob) =>
+      readPage(worker, blob, 'upgraded', {
+        recreate: async () => {
+          worker = await createWorker(language, 1, workerOptions(onProgress, 'read'));
+          return worker;
+        },
+      });
     let start = 0;
     if (first) {
       const sample = await read(first);
@@ -328,8 +340,9 @@ export function recogniseBenchBlob(
   blob: Blob,
   mode: 'baseline' | 'upgraded',
   worker: OcrEngine,
+  options?: ReadPageOptions,
 ): Promise<PageRead> {
-  return readPage(worker, blob, mode);
+  return readPage(worker, blob, mode, options);
 }
 
 /** Raster pages of a textless PDF, at the same width a scan uses. */
@@ -354,6 +367,8 @@ export async function recogniseDocument(
 
 function prepareFailure(err: unknown): never {
   if (err instanceof PrepareError) throw err;
-  if (err instanceof ImageTooLargeError) throw new PrepareError(err.message);
+  if (err instanceof ImageTooLargeError || err instanceof RecognizeTimeoutError) {
+    throw new PrepareError(err.message);
+  }
   throw new PrepareError('That file could not be read');
 }

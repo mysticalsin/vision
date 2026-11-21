@@ -41,14 +41,20 @@ async function once(
   blobs: readonly Blob[],
   mode: BenchRequest['mode'],
 ): Promise<{ text: string; bytes: number; steps: string[]; confidence: number }> {
-  const reader = worker ?? (await openEnglishWorker());
+  let reader = worker ?? (await openEnglishWorker());
   worker = reader;
   const parts: PageText[] = [];
   let bytes = 0;
   const steps = new Set<string>();
   let confidence = 100;
   for (const blob of blobs) {
-    const page: PageRead = await recogniseBenchBlob(blob, mode, reader);
+    const page: PageRead = await recogniseBenchBlob(blob, mode, reader, {
+      recreate: async () => {
+        reader = await openEnglishWorker();
+        worker = reader;
+        return reader;
+      },
+    });
     parts.push({ text: page.text, table: page.table });
     bytes = Math.max(bytes, page.pipelineBytes);
     for (const step of page.steps) steps.add(step);

@@ -30,6 +30,22 @@ export interface PageReader {
     output?: { text?: boolean; blocks?: boolean },
   ): Promise<{ data: OcrPageData }>;
   setParameters?(params: { tessedit_pageseg_mode: string }): Promise<unknown>;
+  terminate?(): Promise<unknown>;
+}
+
+/** A page that does not finish is abandoned and the worker is replaced. */
+export const PAGE_RECOGNIZE_TIMEOUT_MS = 20_000;
+
+export class RecognizeTimeoutError extends Error {
+  constructor() {
+    super('That file took too long');
+    this.name = 'RecognizeTimeoutError';
+  }
+}
+
+export interface ReadPageOptions {
+  timeoutMs?: number;
+  recreate?: () => Promise<PageReader>;
 }
 
 export interface PageRead {
@@ -38,6 +54,28 @@ export interface PageRead {
   table: boolean;
   steps: readonly string[];
   pipelineBytes: number;
+}
+
+async function withRecognizeTimeout<T>(
+  reader: PageReader,
+  work: Promise<T>,
+  options: ReadPageOptions | undefined,
+): Promise<T> {
+  const timeoutMs = options?.timeoutMs ?? PAGE_RECOGNIZE_TIMEOUT_MS;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new RecognizeTimeoutError()), timeoutMs);
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } catch (err) {
+    if (!(err instanceof RecognizeTimeoutError)) throw err;
+    await reader.terminate?.().catch(() => undefined);
+    await options?.recreate?.().catch(() => undefined);
+    throw err;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
 function clamp(value: number): number {
@@ -113,6 +151,7 @@ async function retryWeakLines(
   reader: PageReader,
   gray: Gray,
   words: PlacedWord[],
+  options: ReadPageOptions | undefined,
 ): Promise<{ text: string; confidence: number } | null> {
   if (!reader.setParameters) return null;
   const lines = groupWords(words, gray.width)
@@ -129,7 +168,11 @@ async function retryWeakLines(
     const blob = await encodeGrayPng(scaled);
     await reader.setParameters({ tessedit_pageseg_mode: String(plan.psm) });
     try {
-      const result = await reader.recognize(blob, {}, { text: true });
+      const result = await withRecognizeTimeout(
+        reader,
+        reader.recognize(blob, {}, { text: true }),
+        options,
+      );
       const confidence = clamp(result.data.confidence);
       const text = result.data.text.replace(/\s+/g, ' ').trim();
       if (text !== '' && confidence > line.confidence) {
@@ -181,12 +224,17 @@ export async function readPage(
   reader: PageReader,
   blob: Blob,
   mode: 'baseline' | 'upgraded',
+  options?: ReadPageOptions,
 ): Promise<PageRead> {
   if (reader.setParameters) {
     await reader.setParameters({ tessedit_pageseg_mode: '3' });
   }
   if (mode === 'baseline') {
-    const result = await reader.recognize(blob, {}, { text: true });
+    const result = await withRecognizeTimeout(
+      reader,
+      reader.recognize(blob, {}, { text: true }),
+      options,
+    );
     return {
       text: result.data.text.trim(),
       confidence: clamp(result.data.confidence),
@@ -202,12 +250,19 @@ export async function readPage(
     if (err instanceof ImageTooLargeError) throw err;
     prepared = { blob, gray: null, passthrough: true, steps: [] };
   }
-  const result = await reader.recognize(prepared.blob, {}, { text: true, blocks: true });
+  const result = await withRecognizeTimeout(
+    reader,
+    reader.recognize(prepared.blob, {}, { text: true, blocks: true }),
+    options,
+  );
   const words = wordsOf(result.data);
   const confidence = clamp(result.data.confidence);
   const page = composed(result.data.text.trim(), words, prepared);
   if (!page.table && prepared.gray && (prepared.steps.length > 0 || confidence < 80)) {
-    const retried = await retryWeakLines(reader, prepared.gray, words).catch(() => null);
+    const retried = await retryWeakLines(reader, prepared.gray, words, options).catch((err) => {
+      if (err instanceof RecognizeTimeoutError) throw err;
+      return null;
+    });
     if (retried && retried.confidence > confidence) {
       return {
         text: retried.text,
