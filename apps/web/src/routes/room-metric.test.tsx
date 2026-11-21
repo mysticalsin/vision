@@ -17,6 +17,12 @@ function metric(overrides: Partial<RoomMetricData> = {}): RoomMetricData {
 }
 
 describe('problem room metric', () => {
+  it('states an empty window as no rooms opened', () => {
+    renderWithProviders(<RoomMetric metric={metric()} />);
+    expect(screen.getByText('No rooms opened in this window.')).toBeInTheDocument();
+    expect(screen.queryByText('no rooms in this window')).not.toBeInTheDocument();
+  });
+
   it('shows no number on error, and no rate when nothing opened', () => {
     renderWithProviders(<RoomMetric metric={{ error: true }} />);
     expect(screen.getByRole('alert')).toBeInTheDocument();

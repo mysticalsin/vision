@@ -28,6 +28,14 @@ describe('FakeAi', () => {
     });
   });
 
+  it('does not call the sample a demo', async () => {
+    const out = await ai.transcribe(new Uint8Array([1]).buffer, 0);
+    const text = out.segments.map((segment) => segment.text).join(' ');
+    expect(text).not.toMatch(/\bdemo\b/i);
+    expect(text).not.toMatch(/\bbeta\b/i);
+    expect(text.toLowerCase()).toContain('automated invoice matching');
+  });
+
   it('transcribes empty audio to und', async () => {
     expect(await ai.transcribe(new ArrayBuffer(0), 0)).toEqual({ language: 'und', segments: [] });
   });

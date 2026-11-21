@@ -905,6 +905,17 @@ describe('GET /reel', () => {
     expect((await req(ctx, 'GET', (await newShareToken()).token, '/reel')).status).toBe(410);
   });
 
+  it('says a consent withdrawal for an unknown token was not found', async () => {
+    const { ctx } = await standard();
+    const res = await req(ctx, 'POST', (await newShareToken()).token, '/consent', {
+      json: { analytics: false, policyVersion: CONSENT_POLICY_VERSION },
+    });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({
+      error: { code: 'not_found', message: 'This link was not found.' },
+    });
+  });
+
   it('refuses a session that has itself expired', async () => {
     const { ctx, share } = await standard({ expiresAt: null });
     const { cookie } = await verifyAs(ctx, share.token, 'jane@client.com');

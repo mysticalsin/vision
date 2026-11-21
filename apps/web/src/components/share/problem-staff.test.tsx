@@ -5,6 +5,19 @@ import { renderWithProviders } from '../../../test/helpers';
 import { ProblemStaff } from './ProblemStaff';
 
 describe('problem staff controls', () => {
+  it('explains an empty approve instead of doing nothing', async () => {
+    const user = userEvent.setup();
+    const approve = vi.fn();
+    renderWithProviders(
+      <ProblemStaff videos={[]} onApprove={approve} onBind={vi.fn()} onRelease={vi.fn()} />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(approve).not.toHaveBeenCalled();
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(/name/i);
+    expect(alert).toHaveTextContent(/statement/i);
+  });
+
   it('approves, binds, and releases without a client boolean', async () => {
     const user = userEvent.setup();
     const approve = vi.fn();

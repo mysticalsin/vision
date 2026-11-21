@@ -38,6 +38,20 @@ describe('ended screening', () => {
     restore();
   });
 
+  it('says an unknown link was not found instead of a generic save failure', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        json({ error: { code: 'not_found', message: 'This link was not found.' } }, 404),
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<ScreeningEnded token="missing-token" />);
+    await user.click(screen.getByRole('button', { name: 'Withdraw' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/link was not found/i);
+    expect(screen.queryByText('Your choice was not saved.')).not.toBeInTheDocument();
+  });
+
   it('offers a withdrawal that uses the post-end consent path', async () => {
     const calls: { method: string; path: string; body: unknown }[] = [];
     vi.stubGlobal(
