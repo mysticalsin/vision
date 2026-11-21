@@ -1,8 +1,15 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CONSENT_POLICY_VERSION, newId, newShareToken, newViewerSessionToken } from '@vision/core';
+import {
+  ASSUMPTION_ID_MAX,
+  ASSUMPTION_UNIT_MAX,
+  CONSENT_POLICY_VERSION,
+  newId,
+  newShareToken,
+  newViewerSessionToken,
+} from '@vision/core';
 import { problemRoom, createDb } from '@vision/db';
-import { call, signedIn, testApp, testDeps } from './helpers.js';
+import { call, csrfHeaders, ORIGIN, signedIn, testApp, testDeps } from './helpers.js';
 
 const NOW = 1_700_000_000_000;
 let now = NOW;
@@ -320,6 +327,14 @@ describe('problem room', () => {
     expect(allow.status).toBe(200);
     const opened = await call(app, 'GET', `/api/public/s/${token}/room`, { cookie: buyer.cookie });
     expect(opened.status).toBe(200);
+    const afterGet = await env.DB.prepare(`SELECT COUNT(*) AS n FROM calculator_opens`).first<{
+      n: number;
+    }>();
+    expect(afterGet?.n).toBe(0);
+    const marked = await call(app, 'POST', `/api/public/s/${token}/room/open`, {
+      cookie: buyer.cookie,
+    });
+    expect(marked.status).toBe(204);
     const afterAllow = await env.DB.prepare(`SELECT COUNT(*) AS n FROM calculator_opens`).first<{
       n: number;
     }>();
@@ -421,6 +436,55 @@ describe('problem room', () => {
     expect(logged).not.toContain('value 14');
     expect(logged).not.toContain('furlongs');
     expect(logged).not.toContain('Synthetic brief text');
+  });
+
+  it('keeps a room failure cause in the log and out of the response', async () => {
+    const { token, shareId } = await seedShare();
+    const buyer = await viewerCookie(shareId);
+    const spy = vi
+      .spyOn(problemRoom, 'roomFor')
+      .mockRejectedValueOnce(new TypeError('value 14 furlongs Synthetic brief text'));
+    const errors: string[] = [];
+    const log = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+      errors.push(args.map(String).join(' '));
+    });
+    const response = await call(app, 'GET', `/api/public/s/${token}/room`, {
+      cookie: buyer.cookie,
+    });
+    spy.mockRestore();
+    log.mockRestore();
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: { code: 'internal' } });
+    const logged = errors.join('\n');
+    expect(logged).toContain('TypeError');
+    expect(logged).not.toContain('value 14');
+    expect(logged).not.toContain('furlongs');
+    expect(logged).not.toContain('Synthetic brief text');
+  });
+
+  it('logs a room query failure without the bound text', async () => {
+    const { token, shareId } = await seedShare();
+    const buyer = await viewerCookie(shareId);
+    const err = new Error(
+      "Failed query: insert into champion_briefs (body) values ('buyer@example.test')",
+    );
+    err.cause = new Error('CHECK constraint failed: champion_briefs');
+    const spy = vi.spyOn(problemRoom, 'roomFor').mockRejectedValueOnce(err);
+    const errors: string[] = [];
+    const log = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+      errors.push(args.map(String).join(' '));
+    });
+    const response = await call(app, 'GET', `/api/public/s/${token}/room`, {
+      cookie: buyer.cookie,
+    });
+    spy.mockRestore();
+    log.mockRestore();
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: { code: 'internal' } });
+    const logged = errors.join('\n');
+    expect(logged).toContain('CHECK constraint failed: champion_briefs');
+    expect(logged).not.toContain('buyer@example.test');
+    expect(logged).not.toContain('Failed query:');
   });
 
   it('writes the open in the same batch as the assumption', async () => {
@@ -717,6 +781,114 @@ describe('problem room', () => {
     await run(`UPDATE video_rights SET status = 'revoked' WHERE video_id = ?`, videoId);
     const blocked = await call(app, 'GET', `/api/public/s/${token}/room`, { cookie: buyer.cookie });
     expect(JSON.stringify(await blocked.json())).not.toContain(text);
+  });
+
+  it('rejects a champion brief that is only spaces', async () => {
+    const { token, shareId } = await seedShare();
+    const buyer = await viewerCookie(shareId);
+    const saved = await call(app, 'POST', `/api/public/s/${token}/room/brief`, {
+      cookie: buyer.cookie,
+      json: { body: ' \n\t ' },
+    });
+    expect(saved.status).toBe(400);
+    const body = (await saved.json()) as { error?: { message?: string } };
+    expect(body.error?.message).toBe('Invalid request body');
+    expect(JSON.stringify(body)).not.toContain('stored');
+    const rows = await env.DB.prepare(`SELECT COUNT(*) AS n FROM champion_briefs`).first<{
+      n: number;
+    }>();
+    expect(rows?.n).toBe(0);
+  });
+
+  it('stores a champion brief with the surrounding spaces removed', async () => {
+    const { token, shareId } = await seedShare();
+    const buyer = await viewerCookie(shareId);
+    const text = ` ${'a'.repeat(4000)} `;
+    const saved = await call(app, 'POST', `/api/public/s/${token}/room/brief`, {
+      cookie: buyer.cookie,
+      json: { body: text },
+    });
+    expect(saved.status).toBe(200);
+    const row = await env.DB.prepare(`SELECT body FROM champion_briefs`).first<{ body: string }>();
+    expect(row?.body).toBe('a'.repeat(4000));
+  });
+
+  it('returns 409 when a released champion brief is saved again', async () => {
+    const { staff, token, shareId } = await seedShare();
+    const buyer = await viewerCookie(shareId);
+    const original = 'Synthetic brief kept after release';
+    const draft = await call(app, 'POST', `/api/public/s/${token}/room/brief`, {
+      cookie: buyer.cookie,
+      json: { body: original },
+    });
+    expect(draft.status).toBe(200);
+    const released = await call(
+      app,
+      'POST',
+      `/api/shares/${shareId}/briefs/${buyer.viewerId}/release`,
+      {
+        cookie: staff.cookie,
+      },
+    );
+    expect(released.status).toBe(200);
+    const again = await call(app, 'POST', `/api/public/s/${token}/room/brief`, {
+      cookie: buyer.cookie,
+      json: { body: 'Synthetic brief that must not replace it' },
+    });
+    expect(again.status).toBe(409);
+    expect(again.headers.get('cache-control')).toBe('private, no-store');
+    expect(await again.json()).toEqual({
+      error: { code: 'conflict', message: 'This brief has been released' },
+    });
+    const row = await env.DB.prepare(`SELECT status, body FROM champion_briefs`).first<{
+      status: string;
+      body: string;
+    }>();
+    expect(row).toEqual({ status: 'released', body: original });
+  });
+
+  it.each([
+    ['id', { assumptionId: 'a'.repeat(ASSUMPTION_ID_MAX + 1), value: 12, unit: 'days' }],
+    ['unit', { assumptionId: 'days', value: 12, unit: 'u'.repeat(ASSUMPTION_UNIT_MAX + 1) }],
+    ['blank id', { assumptionId: '   ', value: 12, unit: 'days' }],
+  ])('rejects an assumption %s that is past the wire maximum', async (_label, json) => {
+    const { token, shareId } = await seedShare();
+    const buyer = await viewerCookie(shareId);
+    const saved = await call(app, 'POST', `/api/public/s/${token}/room/assumptions`, {
+      cookie: buyer.cookie,
+      json,
+    });
+    expect(saved.status).toBe(400);
+    const body = (await saved.json()) as { error?: { message?: string } };
+    expect(body.error?.message).toBe('Invalid request body');
+    const echoed = JSON.stringify(body);
+    expect(echoed).not.toContain('a'.repeat(40));
+    expect(echoed).not.toContain('u'.repeat(40));
+    const rows = await env.DB.prepare(`SELECT COUNT(*) AS n FROM assumption_entries`).first<{
+      n: number;
+    }>();
+    expect(rows?.n).toBe(0);
+  });
+
+  it('rejects a non-finite assumption value on the wire', async () => {
+    const { token, shareId } = await seedShare();
+    const buyer = await viewerCookie(shareId);
+    const saved = await app.request(`${ORIGIN}/api/public/s/${token}/room/assumptions`, {
+      method: 'POST',
+      headers: {
+        ...csrfHeaders,
+        'Content-Type': 'application/json',
+        Cookie: buyer.cookie,
+      },
+      body: '{"assumptionId":"days","value":1e309,"unit":"days"}',
+    });
+    expect(saved.status).toBe(400);
+    const body = (await saved.json()) as { error?: { message?: string } };
+    expect(body.error?.message).toBe('Invalid request body');
+    const rows = await env.DB.prepare(`SELECT COUNT(*) AS n FROM assumption_entries`).first<{
+      n: number;
+    }>();
+    expect(rows?.n).toBe(0);
   });
 });
 
