@@ -1,7 +1,9 @@
 import { ArrowUpRight, ChartColumn, CircleCheck, Info, MailWarning } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { screeningsHref } from '@/components/shell/nav';
 import { Button } from '@/components/ui/button';
+import { useMe } from '@/lib/auth';
 import type { CreatedShare } from '@/lib/shares';
 import { CopyLink } from './CopyLink';
 
@@ -89,6 +91,8 @@ function Delivery({ result }: { result: CreatedShare }) {
 
 /** The end of the builder: the link, whether the invitations went out, and where to go next. */
 export function CreatedScreening({ result }: { result: CreatedShare }) {
+  const me = useMe();
+  const analytics = screeningsHref(me.data?.sections, `/screenings/${result.id}`);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
 
@@ -134,12 +138,14 @@ export function CreatedScreening({ result }: { result: CreatedShare }) {
             <span className="sr-only">(opens in a new tab)</span>
           </a>
         </Button>
-        <Button asChild size="lg" variant="secondary">
-          <Link to={`/screenings/${result.id}`}>
-            <ChartColumn aria-hidden="true" />
-            View analytics
-          </Link>
-        </Button>
+        {analytics ? (
+          <Button asChild size="lg" variant="secondary">
+            <Link to={analytics}>
+              <ChartColumn aria-hidden="true" />
+              View analytics
+            </Link>
+          </Button>
+        ) : null}
       </div>
     </div>
   );

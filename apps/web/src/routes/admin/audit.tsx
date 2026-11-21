@@ -1,5 +1,6 @@
 import { ChevronRight, ScrollText } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
+import { screeningsHref } from '@/components/shell/nav';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -13,6 +14,7 @@ import {
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { actionLabel, AUDIT_GROUPS } from '@/lib/admin';
+import { useMe } from '@/lib/auth';
 import { auditTarget } from '@/lib/audit-links';
 import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
@@ -22,7 +24,9 @@ const ALL = 'all';
 const th = 'px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground';
 
 function Entry({ row }: { row: AuditRow }) {
+  const me = useMe();
   const target = auditTarget(row.targetType, row.targetId, row.metadata);
+  const to = target ? screeningsHref(me.data?.sections, target.to) : null;
   const hasDetails = row.metadata !== null && Object.keys(row.metadata).length > 0;
   return (
     <tr className="border-b border-border align-top last:border-0">
@@ -39,9 +43,9 @@ function Entry({ row }: { row: AuditRow }) {
         <p className="mt-0.5 font-mono text-xs text-muted-foreground">{row.action}</p>
       </td>
       <td className="px-4 py-4">
-        {target?.to ? (
-          <Link to={target.to} className="text-link hover:underline">
-            {target.label}
+        {to ? (
+          <Link to={to} className="text-link hover:underline">
+            {target?.label}
           </Link>
         ) : (
           <span className="text-muted-foreground">{target?.label ?? '–'}</span>

@@ -3,6 +3,7 @@ import { Bell, BellOff, CheckCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { When } from '@/components/share/When';
+import { screeningsHref } from '@/components/shell/nav';
 import { Button } from '@/components/ui/button';
 import {
   Sheet,
@@ -13,6 +14,7 @@ import {
 } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
+import { useMe } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { describeNotification } from '@/lib/notification-text';
 import {
@@ -38,7 +40,10 @@ export function unreadLabel(page: UnreadPage | undefined): string | null {
 
 function Item({ item, onNavigate }: { item: NotificationItem; onNavigate: () => void }) {
   const markRead = useMarkRead();
-  const { text, to } = describeNotification(item);
+  const me = useMe();
+  const described = describeNotification(item);
+  const text = described.text;
+  const to = screeningsHref(me.data?.sections, described.to);
   const unread = item.readAt === null;
 
   const body = (

@@ -75,6 +75,33 @@ export function staffRouteGates(): readonly { path: string; section: Section }[]
   });
 }
 
+const SCREENINGS_TO = '/screenings';
+
+function screeningsSection(): Section {
+  const item = STAFF_NAV.find((entry) => entry.to === SCREENINGS_TO);
+  if (!item) throw new Error('Staff nav has no screenings item');
+  return item.section;
+}
+
+/** The same `hasSection` check the nav uses for My screenings. */
+export function canOpenScreenings(sections: readonly string[] | null | undefined): boolean {
+  return hasSection(sections, screeningsSection());
+}
+
+/**
+ * A link into the staff screening pages, or null when this person cannot open them.
+ * Any other href is returned unchanged. `/admin/screenings` is not one of these paths.
+ */
+export function screeningsHref(
+  sections: readonly string[] | null | undefined,
+  href: string | null,
+): string | null {
+  if (href === null) return null;
+  const path = href.split(/[?#]/)[0] ?? href;
+  if (path !== SCREENINGS_TO && !path.startsWith(`${SCREENINGS_TO}/`)) return href;
+  return canOpenScreenings(sections) ? href : null;
+}
+
 export const BID_NAV: readonly NavItem[] = [
   { to: '/bids', label: sectionLabel('bid'), icon: Briefcase, section: 'bid' },
 ];

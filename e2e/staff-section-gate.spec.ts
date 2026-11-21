@@ -82,8 +82,9 @@ test('a videos-only member has no share entry points, and /bids keeps the nav', 
     const denied = page.getByRole('heading', { level: 1, name: 'Page not found' });
     await expect(denied).toBeVisible();
     await expect(denied).toBeFocused();
-    await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Library' })).toBeVisible();
+    const nav = page.getByRole('navigation', { name: 'Primary' });
+    await expect(nav).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Library', exact: true })).toBeVisible();
 
     page.on('request', (request) => {
       const url = new URL(request.url());

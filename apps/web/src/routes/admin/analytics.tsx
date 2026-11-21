@@ -21,11 +21,13 @@ import {
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { RankedList } from '@/components/admin/RankedList';
+import { screeningsHref } from '@/components/shell/nav';
 import { When } from '@/components/share/When';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useMe } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { formatNumber, formatUtcDateTime, formatWatchTime } from '@/lib/format';
 import { useGlobalAnalytics, type GlobalAnalytics, type Period } from '@/lib/portal';
@@ -96,6 +98,15 @@ const dataViewLog: TransitionLog = (event, data) => {
   console.warn(event, data);
 };
 
+function ScreeningLink({ href, title }: { href: string | null; title: string }) {
+  if (!href) return <span className="text-heading">{title}</span>;
+  return (
+    <Link to={href} className="text-heading hover:underline">
+      {title}
+    </Link>
+  );
+}
+
 function periodLabel(value: number): string {
   return PERIODS.find((period) => period.value === value)?.label ?? `${value} days`;
 }
@@ -120,6 +131,7 @@ function TileView({ tile, data }: { tile: Tile; data: GlobalAnalytics | undefine
 
 /** How screenings are being used across Mantu, for a period. */
 export default function AnalyticsPage() {
+  const me = useMe();
   const [params, setParams] = useSearchParams();
   const raw = Number(params.get('days'));
   const days: Period = isPeriod(raw) ? raw : 30;
@@ -311,12 +323,10 @@ export default function AnalyticsPage() {
                           <span className="min-w-0 text-sm">
                             <span className="font-medium text-heading">{f.domain}</span>{' '}
                             <span className="text-muted-foreground">opened</span>{' '}
-                            <Link
-                              to={`/screenings/${f.shareId}`}
-                              className="text-heading hover:underline"
-                            >
-                              {f.shareTitle ?? 'a screening'}
-                            </Link>
+                            <ScreeningLink
+                              href={screeningsHref(me.data?.sections, `/screenings/${f.shareId}`)}
+                              title={f.shareTitle ?? 'a screening'}
+                            />
                           </span>
                           <When ms={f.at} className="text-sm text-muted-foreground" />
                         </li>

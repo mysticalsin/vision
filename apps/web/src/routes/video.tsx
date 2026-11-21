@@ -11,6 +11,7 @@ import {
   type GrantSource,
   type PlayerHandle,
 } from '@/components/player/VisionPlayer';
+import { canOpenScreenings } from '@/components/shell/nav';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -109,12 +110,14 @@ function VideoView({ video, startMs }: { video: VideoDetail; startMs: number | u
               </p>
             ) : null}
             <div className="flex flex-wrap gap-3">
-              <Button asChild>
-                <Link to={`/screenings/new?videos=${encodeURIComponent(video.id)}`}>
-                  <Share2 aria-hidden="true" />
-                  Share
-                </Link>
-              </Button>
+              {canOpenScreenings(me.data?.sections) ? (
+                <Button asChild>
+                  <Link to={`/screenings/new?videos=${encodeURIComponent(video.id)}`}>
+                    <Share2 aria-hidden="true" />
+                    Share
+                  </Link>
+                </Button>
+              ) : null}
               <ReelButton videoId={video.id} title={video.title} />
             </div>
           </header>

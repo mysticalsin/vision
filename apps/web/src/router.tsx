@@ -156,8 +156,14 @@ export const createRoutes = (client: QueryClient): RouteObject[] => [
           {
             path: 'bids',
             loader: () => assertSection(client, 'bid'),
+            errorElement: <RouteError />,
             lazy: async () => {
-              await assertSection(client, 'bid');
+              try {
+                await assertSection(client, 'bid');
+              } catch (error) {
+                if (error instanceof Response) return { Component: () => null };
+                throw error;
+              }
               return { Component: (await import('@/routes/bids')).default };
             },
           },

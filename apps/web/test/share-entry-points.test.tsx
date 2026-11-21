@@ -94,7 +94,8 @@ describe('share entry points', () => {
     await view.router.navigate(`/videos/${VIDEO}`);
     expect(await screen.findByRole('heading', { level: 1, name: TITLE })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Share' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add to reel' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove from reel' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '1 video in reel' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Create screening' })).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /Notifications/ }));

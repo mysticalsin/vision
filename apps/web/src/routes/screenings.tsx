@@ -7,6 +7,7 @@ import {
   STATUS_EMPTY,
   STATUS_TABS,
 } from '@/components/share/ShareTable';
+import { canOpenScreenings } from '@/components/shell/nav';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -45,12 +46,14 @@ export default function ScreeningsPage() {
             : 'The links you have shared, and who has watched them.'
         }
         actions={
-          <Button asChild>
-            <Link to="/screenings/new">
-              <Plus aria-hidden="true" />
-              New screening
-            </Link>
-          </Button>
+          canOpenScreenings(me?.sections) ? (
+            <Button asChild>
+              <Link to="/screenings/new">
+                <Plus aria-hidden="true" />
+                New screening
+              </Link>
+            </Button>
+          ) : null
         }
       />
 

@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
 export interface EmptyStateProps {
@@ -7,6 +7,8 @@ export interface EmptyStateProps {
   title: string;
   /** 1 when this title is the page heading. */
   level?: 1 | 2;
+  /** Move focus to the title after it mounts. The title is focusable but stays out of the tab order. */
+  focusTitle?: boolean;
   /** Say what happens next: empty states point at the next action. */
   description?: string;
   action?: ReactNode;
@@ -17,11 +19,18 @@ export function EmptyState({
   icon: Icon,
   title,
   level = 2,
+  focusTitle = false,
   description,
   action,
   className,
 }: EmptyStateProps) {
   const Title = level === 1 ? 'h1' : 'h2';
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!focusTitle) return;
+    const frame = requestAnimationFrame(() => titleRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [focusTitle]);
   return (
     <div
       className={cn(
@@ -34,7 +43,13 @@ export function EmptyState({
           <Icon className="size-6" aria-hidden="true" />
         </span>
       ) : null}
-      <Title className="text-lg font-medium text-heading">{title}</Title>
+      <Title
+        ref={titleRef}
+        tabIndex={focusTitle ? -1 : undefined}
+        className={cn('text-lg font-medium text-heading', focusTitle && 'outline-none')}
+      >
+        {title}
+      </Title>
       {description ? (
         <p className="mt-2 max-w-md text-sm text-muted-foreground">{description}</p>
       ) : null}

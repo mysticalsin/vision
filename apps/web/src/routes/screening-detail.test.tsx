@@ -303,11 +303,23 @@ describe('screening detail states', () => {
   it('sends a missing screening back to the list, without a retry alert', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input: RequestInfo | URL) =>
-        isQuestions(input)
+      vi.fn(async (input: RequestInfo | URL) => {
+        const path = String(input).split('?')[0] ?? '';
+        if (path.endsWith('/api/me')) {
+          return json({
+            user: {
+              id: 'u1',
+              email: 'mia@mantu.com',
+              name: 'Mia',
+              role: 'member',
+              sections: ['videos', 'shares'],
+            },
+          });
+        }
+        return isQuestions(input)
           ? json(noQuestions)
-          : json({ error: { code: 'not_found', message: 'Screening not found' } }, 404),
-      ),
+          : json({ error: { code: 'not_found', message: 'Screening not found' } }, 404);
+      }),
     );
     renderDetail();
     expect(
