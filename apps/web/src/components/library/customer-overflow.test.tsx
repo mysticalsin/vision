@@ -15,7 +15,7 @@ const video = {
   language: null,
   customers: [
     { id: 'a', name: 'Alpha' },
-    { id: 'b', name: 'Beta' },
+    { id: 'b', name: 'Cedar' },
     { id: 'd', name: 'Delta' },
   ],
   customerOverflow: 2,
@@ -30,7 +30,7 @@ describe('customer overflow', () => {
       vi.fn(async () => json({ error: { code: 'not_found', message: 'No' } }, 404)),
     );
     renderRoutes([{ path: '/', element: <Hero video={video} /> }], ['/']);
-    expect(await screen.findByText('Alpha, Beta, Delta, +2 more')).toBeInTheDocument();
+    expect(await screen.findByText('Alpha, Cedar, Delta, +2 more')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /\+2 more/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /customers\/more/ })).not.toBeInTheDocument();
   });

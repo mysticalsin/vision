@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { formatDate, formatDuration } from '@/lib/format';
 import { languageName } from '@/lib/language';
-import { customerLine, type VideoDetail } from '@/lib/library';
+import type { VideoDetail } from '@/lib/library';
 import { SECTION_LABEL } from './SectionCapsule';
 
 /** The video's facts as a definition list. Rows without a value are left out. */
@@ -22,7 +22,7 @@ export function MetaList({ video }: { video: VideoDetail }) {
             </span>
           ))}
           {(video.customerOverflow ?? 0) > 0 ? (
-            <span>{`, ${customerLine({ customers: [], customerOverflow: video.customerOverflow })}`}</span>
+            <span>{`, +${video.customerOverflow} more`}</span>
           ) : null}
         </>
       ),
