@@ -69,3 +69,4 @@ Each message writes one audit row. The next message past the limit is refused an
 - The confirmation row keeps a keyed hash of the sorted recipient list. It does not keep an address. The row is deleted when the send uses it, and an expired row is deleted on the next write.
 - The retention job deletes old audit rows, including `bid.send` and `bid.deleted`, on the same clock as the rest of the audit log.
 - Any person who holds `bid` can send a finished bid. This slice does not narrow that.
+- A send is one attempt. If the mailer fails, or the provider reports a timeout, the response is 503 and that attempt is not retried.

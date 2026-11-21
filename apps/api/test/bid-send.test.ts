@@ -512,4 +512,97 @@ describe('bid send', () => {
     expect(second.status).toBe(200);
     expect(sent).toHaveLength(2);
   });
+
+  it('pins the confirmation window at exactly 15 minutes', () => {
+    expect(BID_SEND_CONFIRM_TTL_MS).toBe(15 * 60 * 1000);
+  });
+
+  it('refuses a confirmation at the exact expiry instant', async () => {
+    const sent: { to: string }[] = [];
+    let now = 1_700_000_000_000;
+    const deps = testDeps({ clock: { now: () => now }, mailer: mailer(sent) });
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+    const { id } = await readyBid(app, admin.cookie);
+    const preview = await call(app, 'POST', `/api/bids/${id}/send/preview`, {
+      cookie: admin.cookie,
+      json: { recipients: ['buyer@test.invalid'] },
+    });
+    const body = (await preview.json()) as { confirmation: string; recipients: string[] };
+    now += 15 * 60 * 1000;
+    const expired = await call(app, 'POST', `/api/bids/${id}/send`, {
+      cookie: admin.cookie,
+      json: { confirmation: body.confirmation, recipients: body.recipients },
+    });
+    expect(expired.status).toBe(409);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('refuses a reviewer without the owner sections when the confirmation is for another bid', async () => {
+    const sent: { to: string }[] = [];
+    const deps = testDeps({ mailer: mailer(sent) });
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+    const first = await readyBid(app, admin.cookie);
+    const created = await app.request(`${ORIGIN}/api/bids`, {
+      method: 'POST',
+      headers: { ...csrfHeaders, Cookie: admin.cookie },
+      body: knowledgeForm(new TextEncoder().encode(RFP), 'rfp.txt', {
+        title: 'TEST send bid',
+        company: 'mantu',
+        context: CONTEXT,
+      }),
+    });
+    expect(created.status).toBe(201);
+    const other = (await created.json()) as {
+      bid: { id: string };
+      fields: { id: string; status: string }[];
+    };
+    const start = CONTEXT.indexOf('TEST value');
+    for (const field of other.fields) {
+      if (field.status === 'filled') continue;
+      const validated = await call(
+        app,
+        'POST',
+        `/api/bids/${other.bid.id}/fields/${field.id}/validate`,
+        {
+          cookie: admin.cookie,
+          json: {
+            value: 'TEST value',
+            citation: { type: 'context', start, end: start + 'TEST value'.length },
+          },
+        },
+      );
+      expect(validated.status, field.id).toBe(200);
+    }
+    const reviewer = await signedIn(deps, 'member');
+    await env.DB.prepare('DELETE FROM user_roles WHERE user_id = ?').bind(reviewer.user.id).run();
+    await env.DB.prepare(
+      'INSERT INTO user_roles (user_id, role_id, granted_by, granted_at) VALUES (?, ?, NULL, ?)',
+    )
+      .bind(reviewer.user.id, ROLE_IDS.reviewer, 1)
+      .run();
+    const preview = await call(app, 'POST', `/api/bids/${first.id}/send/preview`, {
+      cookie: reviewer.cookie,
+      json: { recipients: ['buyer@test.invalid'] },
+    });
+    expect(preview.status).toBe(200);
+    const body = (await preview.json()) as {
+      confirmation: string;
+      recipients: string[];
+      documentHash: string;
+    };
+    const otherPreview = await call(app, 'POST', `/api/bids/${other.bid.id}/send/preview`, {
+      cookie: reviewer.cookie,
+      json: { recipients: ['buyer@test.invalid'] },
+    });
+    const otherBody = (await otherPreview.json()) as { documentHash: string };
+    expect(otherBody.documentHash).toBe(body.documentHash);
+    const crossed = await call(app, 'POST', `/api/bids/${other.bid.id}/send`, {
+      cookie: reviewer.cookie,
+      json: { confirmation: body.confirmation, recipients: body.recipients },
+    });
+    expect(crossed.status).toBe(409);
+    expect(sent).toHaveLength(0);
+  });
 });

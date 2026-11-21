@@ -18,6 +18,7 @@ Devin or Sentinel sign-off: NOT RUN. Sentinel's debate on `776fac94` is CONSENSU
 - The confirmation row keeps a keyed SHA-256 of the sorted recipient list. It does not keep an address, and it does not keep the local part. The row is deleted when the send uses it. An expired row is deleted on the next write. Migration `0017` was amended before any remote apply.
 - The retention job deletes old audit rows, including `bid.send` and `bid.deleted`, on the same clock as the rest of the audit log.
 - Any person who holds `bid` can send a finished bid. This slice does not narrow that.
+- A send is one attempt. If the mailer fails, or the provider reports a timeout, the response is 503 and that attempt is not retried.
 
 The pessimist section names ten points. Each has an answer in `debate.md`. This record does not sign that section.
 

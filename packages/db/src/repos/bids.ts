@@ -149,9 +149,12 @@ export async function deleteBid(db: Db, existing: BidRow, audit: AuditEntry): Pr
   return changes > 0;
 }
 
-/** Drops confirmations whose time has passed. Called on write, so no separate job is required. */
+/**
+ * Drops confirmations whose time has passed. Called on write, so no separate job is required.
+ * The exact expiry instant is left for the strict `>` check, which refuses it.
+ */
 async function sweepExpiredConfirmations(db: Db, at: number): Promise<void> {
-  await db.delete(bidSendConfirmations).where(sql`${bidSendConfirmations.expiresAt} <= ${at}`);
+  await db.delete(bidSendConfirmations).where(sql`${bidSendConfirmations.expiresAt} < ${at}`);
 }
 
 function confirmationWhere(input: {
