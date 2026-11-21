@@ -20,6 +20,8 @@ const DAY = 86_400_000;
 const db = createDb(env.DB);
 const clock = { t: START, now: () => clock.t };
 const COOKIE = '__Host-vision_viewer';
+/** A well-formed viewer cookie that matches no session. It still has to be HMACed. */
+const FORGED_COOKIE = `${COOKIE}=${'a'.repeat(43)}`;
 const MASTER =
   '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH=2800000,RESOLUTION=1280x720\n720p/index.m3u8\n';
 
@@ -202,6 +204,25 @@ async function allowedAs(ctx: Ctx, token: string, email: string, existing?: stri
   });
   expect(res.status).toBe(200);
   return verified;
+}
+
+/** Counts D1 prepares during `work`, including session lookups, so a skipped branch cannot hide in the clock. */
+async function withPrepareCount<T>(
+  work: () => Promise<T>,
+): Promise<{ value: T; calls: number; sessionLookups: number }> {
+  const original = env.DB.prepare.bind(env.DB);
+  let calls = 0;
+  let sessionLookups = 0;
+  (env.DB as { prepare: (query: string) => ReturnType<typeof original> }).prepare = (query) => {
+    calls += 1;
+    if (query.includes('viewer_sessions')) sessionLookups += 1;
+    return original(query);
+  };
+  try {
+    return { value: await work(), calls, sessionLookups };
+  } finally {
+    env.DB.prepare = original;
+  }
 }
 
 const rows = async <T = Record<string, unknown>>(sql: string, ...binds: unknown[]) =>
@@ -905,7 +926,7 @@ describe('GET /reel', () => {
     expect((await req(ctx, 'GET', (await newShareToken()).token, '/reel')).status).toBe(410);
   });
 
-  it('answers unknown, revoked and expired tokens with the same status, body and headers', async () => {
+  it('answers unknown, revoked and expired tokens with the same status, body, headers and database work', async () => {
     const { ctx, share: revokedShare } = await standard({ expiresAt: START + DAY });
     await env.DB.prepare('UPDATE shares SET revoked_at = ? WHERE id = ?')
       .bind(START + 1, revokedShare.id)
@@ -914,32 +935,91 @@ describe('GET /reel', () => {
     const unknownToken = (await newShareToken()).token;
     const tokens = [unknownToken, revokedShare.token, expiredShare.token];
     const snapshot = async (token: string, method: 'GET' | 'POST', path: string) => {
-      const res = await req(ctx, method, token, path, {
-        ...(method === 'POST'
-          ? { json: { analytics: false, policyVersion: CONSENT_POLICY_VERSION } }
-          : {}),
+      const counted = await withPrepareCount(async () => {
+        const res = await req(ctx, method, token, path, {
+          cookie: FORGED_COOKIE,
+          ...(method === 'POST'
+            ? { json: { analytics: false, policyVersion: CONSENT_POLICY_VERSION } }
+            : {}),
+        });
+        const relevant = ['cache-control', 'content-type'].map(
+          (name) => `${name}: ${res.headers.get(name) ?? ''}`,
+        );
+        return {
+          status: res.status,
+          body: Buffer.from(await res.arrayBuffer()),
+          headers: relevant,
+        };
       });
-      const relevant = ['cache-control', 'content-type'].map(
-        (name) => `${name}: ${res.headers.get(name) ?? ''}`,
-      );
-      return { status: res.status, body: Buffer.from(await res.arrayBuffer()), headers: relevant };
+      return { ...counted.value, calls: counted.calls, sessionLookups: counted.sessionLookups };
     };
     for (const [method, path] of [
       ['GET', ''],
       ['GET', '/reel'],
       ['POST', '/consent'],
     ] as const) {
-      const [unknown, revoked, expired] = await Promise.all(
-        tokens.map((token) => snapshot(token, method, path)),
-      );
-      expect(revoked).toEqual(unknown);
-      expect(expired).toEqual(unknown);
+      // One token at a time: the prepare counter is process-wide.
+      const shots = [];
+      for (const token of tokens) shots.push(await snapshot(token, method, path));
+      const [unknownShot, revokedShot, expiredShot] = shots;
+      expect(revokedShot).toEqual(unknownShot);
+      expect(expiredShot).toEqual(unknownShot);
+      if (path === '/consent') expect(unknownShot?.sessionLookups).toBeGreaterThan(0);
     }
     const reel = await snapshot(unknownToken, 'GET', '/reel');
     const consent = await snapshot(unknownToken, 'POST', '/consent');
     expect(consent.status).toBe(reel.status);
     expect(consent.body).toEqual(reel.body);
     expect(consent.headers).toEqual(reel.headers);
+  });
+
+  it('gives live, dead and unknown tokens the same unauthenticated status, body shape and headers', async () => {
+    const { ctx, share: liveShare } = await standard();
+    const { share: deadShare } = await standard();
+    await env.DB.prepare('UPDATE shares SET revoked_at = ? WHERE id = ?')
+      .bind(START + 1, deadShare.id)
+      .run();
+    const unknownToken = (await newShareToken()).token;
+    const shapeOf = (body: Buffer): unknown => {
+      const walk = (value: unknown): unknown => {
+        if (Array.isArray(value)) return value.map(walk);
+        if (value !== null && typeof value === 'object') {
+          return Object.fromEntries(
+            Object.keys(value)
+              .sort()
+              .map((key) => [key, walk((value as Record<string, unknown>)[key])]),
+          );
+        }
+        return typeof value;
+      };
+      return walk(JSON.parse(body.toString('utf8')) as unknown);
+    };
+    const shoot = async (token: string, method: 'GET' | 'POST', path: string, cookie?: string) => {
+      const res = await req(ctx, method, token, path, {
+        ...(cookie ? { cookie } : {}),
+        ...(method === 'POST'
+          ? { json: { analytics: false, policyVersion: CONSENT_POLICY_VERSION } }
+          : {}),
+      });
+      const body = Buffer.from(await res.arrayBuffer());
+      const headers = [...res.headers.entries()]
+        .map(([name, value]) => `${name}: ${value}`)
+        .sort();
+      return { status: res.status, body, shape: shapeOf(body), headers };
+    };
+    for (const [method, path] of [
+      ['GET', ''],
+      ['GET', '/reel'],
+      ['POST', '/consent'],
+    ] as const) {
+      for (const cookie of [undefined, FORGED_COOKIE]) {
+        const live = await shoot(liveShare.token, method, path, cookie);
+        const dead = await shoot(deadShare.token, method, path, cookie);
+        const unknown = await shoot(unknownToken, method, path, cookie);
+        expect(dead).toEqual(live);
+        expect(unknown).toEqual(live);
+      }
+    }
   });
 
   it('refuses a session that has itself expired', async () => {
