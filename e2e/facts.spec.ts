@@ -1,11 +1,14 @@
-import type { Playwright } from '@playwright/test';
+import type { PlaywrightWorkerArgs } from '@playwright/test';
 import { ADMIN_STATE, expect, test } from './fixtures';
 import { expectNoSeriousViolations } from './helpers/a11y';
 import { deleteOwn, fixtureMark } from './helpers/fixture-mark';
 
 test.use({ storageState: ADMIN_STATE });
 
-async function adminApi(playwright: Playwright, baseURL: string | undefined) {
+async function adminApi(
+  playwright: PlaywrightWorkerArgs['playwright'],
+  baseURL: string | undefined,
+) {
   const origin = baseURL ?? '';
   return playwright.request.newContext({
     baseURL: origin,
