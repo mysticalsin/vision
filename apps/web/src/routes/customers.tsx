@@ -44,7 +44,7 @@ function useCustomerDirectory(q: string) {
     placeholderData: keepPreviousData,
   });
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
-  const total = query.data?.pages[0]?.total ?? 0;
+  const total = query.data?.pages.at(-1)?.total ?? 0;
   return { query, items, total };
 }
 
