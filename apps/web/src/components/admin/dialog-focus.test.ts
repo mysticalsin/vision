@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canTakeFocus, focusAfterRowRemove } from './dialog-focus';
+import { canTakeFocus, focusAfterRowRemove, resolveOpenerFocus } from './dialog-focus';
 
 function button(disabled = false) {
   const el = document.createElement('button');
@@ -55,5 +55,39 @@ describe('focusAfterRowRemove', () => {
     only.remove();
     opener.remove();
     add.remove();
+  });
+});
+
+describe('resolveOpenerFocus', () => {
+  function heading() {
+    const el = document.createElement('h2');
+    el.textContent = 'Customers';
+    document.body.append(el);
+    return el;
+  }
+
+  it('uses the opener when it can take focus', () => {
+    const opener = button();
+    const title = heading();
+    expect(resolveOpenerFocus(opener, [title])).toBe(opener);
+    opener.remove();
+    title.remove();
+  });
+
+  it('falls back to a heading when the opener is disconnected', () => {
+    const opener = button();
+    const title = heading();
+    opener.remove();
+    expect(resolveOpenerFocus(opener, [title])).toBe(title);
+    expect(document.activeElement).not.toBe(document.body);
+    title.remove();
+  });
+
+  it('falls back to a heading when the opener is disabled', () => {
+    const opener = button(true);
+    const title = heading();
+    expect(resolveOpenerFocus(opener, [title])).toBe(title);
+    opener.remove();
+    title.remove();
   });
 });

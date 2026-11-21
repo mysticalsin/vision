@@ -18,7 +18,12 @@ const EAST = 'East Focus';
 type Row = { id: string; name: string };
 
 function installCustomers(rows: Row[]) {
-  const live = [...rows];
+  const live = rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    aliases: [] as string[],
+    videoCount: 0,
+  }));
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -128,6 +133,21 @@ describe('add customer dialog focus', () => {
       expect(dialog.contains(document.activeElement)).toBe(true);
       expect(document.activeElement).not.toBe(behind);
     }
+  });
+
+  it('returns focus to Edit on the row when the edit dialog closes', async () => {
+    const user = userEvent.setup();
+    installCustomers([
+      { id: 'n', name: NORTH },
+      { id: 'w', name: WEST },
+    ]);
+    renderWithProviders(<CustomersTab />);
+    const editWest = await screen.findByRole('button', { name: `Edit ${WEST}` });
+    await user.click(editWest);
+    await screen.findByRole('dialog', { name: `Edit ${WEST}` });
+    await user.keyboard('{Escape}');
+    await expectFocus(() => editWest);
+    expect(document.activeElement).not.toBe(document.body);
   });
 });
 
