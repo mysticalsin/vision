@@ -93,21 +93,34 @@ describe('security headers', () => {
     for (const res of responses) expectSecurityHeaders(res);
   });
 
-  it.each(['/s/abc', '/api/public/x', '/s', '/api/public', '/assets/index-abc.css'])(
-    'sends Referrer-Policy: no-referrer on %s',
-    async (path) => {
-      const res = await testApp().request(`${ORIGIN}${path}`);
-      expectSecurityHeaders(res, 'no-referrer');
-    },
-  );
+  it.each([
+    '/s/abc',
+    '/api/public/x',
+    '/s',
+    '/api/public',
+    '/assets/index-abc.css',
+    '/sign-in/link',
+    `/sign-in/link/${'A'.repeat(43)}`,
+    `/api/auth/link/${'A'.repeat(43)}`,
+  ])('sends Referrer-Policy: no-referrer on %s', async (path) => {
+    const res = await testApp().request(`${ORIGIN}${path}`);
+    expectSecurityHeaders(res, 'no-referrer');
+  });
 
-  it.each(['/', '/library', '/api/ok', '/sample/abc', '/api/publicity', '/assetsx'])(
-    'keeps the default Referrer-Policy on %s',
-    async (path) => {
-      const res = await appWithRoutes().request(`${ORIGIN}${path}`);
-      expect(res.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
-    },
-  );
+  it.each([
+    '/',
+    '/library',
+    '/sign-in',
+    '/sign-in/linker',
+    '/api/ok',
+    '/api/auth/linker',
+    '/sample/abc',
+    '/api/publicity',
+    '/assetsx',
+  ])('keeps the default Referrer-Policy on %s', async (path) => {
+    const res = await appWithRoutes().request(`${ORIGIN}${path}`);
+    expect(res.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+  });
 });
 
 describe('security headers cannot be overridden downstream', () => {
@@ -501,5 +514,34 @@ describe('Cache-Control on /api', () => {
       new Response('x', { headers: { 'Cache-Control': 'max-age=31536000, immutable' } });
     const res = await testApp({}, { assets }).request(`${ORIGIN}/assets/app.js`);
     expect(res.headers.get('cache-control')).toBe('max-age=31536000, immutable');
+  });
+});
+
+describe('Cache-Control on the admin sign-in link page', () => {
+  const html = '<!doctype html><html><title>Vision</title></html>';
+  const assets = async () =>
+    new Response(html, {
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'Cache-Control': 'public, max-age=0',
+      },
+    });
+
+  it('replaces public max-age=0 with no-store on the confirm page', async () => {
+    const app = testApp({}, { assets });
+    const token = 'A'.repeat(43);
+    for (const path of [`/sign-in/link/${token}`, '/sign-in/link']) {
+      const res = await app.request(`${ORIGIN}${path}`);
+      expect(res.status, path).toBe(200);
+      expect(res.headers.get('content-type'), path).toContain('text/html');
+      expect(res.headers.get('cache-control'), path).toBe('no-store');
+      expect(res.headers.get('referrer-policy'), path).toBe('no-referrer');
+    }
+  });
+
+  it('leaves the ordinary sign-in shell on public max-age=0', async () => {
+    const res = await testApp({}, { assets }).request(`${ORIGIN}/sign-in`);
+    expect(res.headers.get('cache-control')).toBe('public, max-age=0');
+    expect(res.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
   });
 });
