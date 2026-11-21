@@ -609,6 +609,27 @@ function decodeUtf8(bytes: Uint8Array): string {
   }
 }
 
+/** A missing, negative, or non-finite value uses the default. A larger value is the default. */
+function tighten(value: number | undefined, fallback: number): number {
+  if (value === undefined || !Number.isFinite(value) || value < 0) return fallback;
+  return Math.min(value, fallback);
+}
+
+function clampDocxLimits(limits: ParserLimits): ParserLimits {
+  return {
+    maxBytes: tighten(limits.maxBytes, MAX_KNOWLEDGE_BYTES),
+    maxBlocks: tighten(limits.maxBlocks, OFFICE_READ_LIMITS.maxXmlMatches),
+    maxCharsPerPage: tighten(limits.maxCharsPerPage, OFFICE_READ_LIMITS.maxXmlChars),
+    maxPages: tighten(limits.maxPages, OFFICE_READ_LIMITS.maxPdfPages),
+    maxZipEntries: tighten(limits.maxZipEntries, OFFICE_READ_LIMITS.maxZipEntries),
+    maxZipUncompressed: tighten(limits.maxZipUncompressed, OFFICE_READ_LIMITS.maxZipUncompressed),
+    maxZipRatio: tighten(limits.maxZipRatio, OFFICE_READ_LIMITS.maxZipRatio),
+    maxZipNameBytes: tighten(limits.maxZipNameBytes, OFFICE_READ_LIMITS.maxZipNameBytes),
+    maxXmlChars: tighten(limits.maxXmlChars, OFFICE_READ_LIMITS.maxXmlChars),
+    maxImagePixels: tighten(limits.maxImagePixels, OFFICE_READ_LIMITS.maxImagePixels),
+  };
+}
+
 const DOCX_LIMITS: ParserLimits = {
   maxBytes: MAX_KNOWLEDGE_BYTES,
   maxBlocks: OFFICE_READ_LIMITS.maxXmlMatches,
@@ -703,13 +724,14 @@ function createTextParser(): FormatParser {
 }
 
 export function createDocxParser(limits: ParserLimits): FormatParser {
-  const office = officeOf(limits);
+  const clamped = clampDocxLimits(limits);
+  const office = officeOf(clamped);
   return {
     id: 'docx',
     version: '1.13.0',
     accepts: [DOCX],
     runtime: 'worker',
-    limits,
+    limits: clamped,
     async parse(bytes, ctx) {
       aborted(ctx.signal);
       const text = await extractDocx(bytes, office);

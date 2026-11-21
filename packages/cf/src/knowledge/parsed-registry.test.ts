@@ -59,4 +59,35 @@ describe('per-parser limits', () => {
     const parsed = await docxParser.parse(bytes, ctx);
     expect(parsed.markdown).toContain(PHRASE);
   });
+
+  it('clamps every limit so none is looser than the default', async () => {
+    const defaults = docxParser.limits;
+    const loose = createDocxParser({
+      maxBytes: defaults.maxBytes + 1,
+      maxBlocks: defaults.maxBlocks + 1,
+      maxCharsPerPage: defaults.maxCharsPerPage + 1,
+      maxPages: (defaults.maxPages ?? 0) + 1,
+      maxZipEntries: Number.POSITIVE_INFINITY,
+      maxZipUncompressed: 99_000_000,
+      maxZipRatio: -1,
+      maxZipNameBytes: 50_000,
+      maxXmlChars: 9_000_000,
+      maxImagePixels: 99_000_000,
+    });
+    expect(loose.limits.maxBytes).toBe(defaults.maxBytes);
+    expect(loose.limits.maxBlocks).toBe(defaults.maxBlocks);
+    expect(loose.limits.maxCharsPerPage).toBe(defaults.maxCharsPerPage);
+    expect(loose.limits.maxPages).toBe(defaults.maxPages);
+    expect(loose.limits.maxZipEntries).toBe(defaults.maxZipEntries);
+    expect(loose.limits.maxZipUncompressed).toBe(defaults.maxZipUncompressed);
+    expect(loose.limits.maxZipRatio).toBe(defaults.maxZipRatio);
+    expect(loose.limits.maxZipNameBytes).toBe(defaults.maxZipNameBytes);
+    expect(loose.limits.maxXmlChars).toBe(defaults.maxXmlChars);
+    expect(loose.limits.maxImagePixels).toBe(defaults.maxImagePixels);
+    const parsed = await loose.parse(docxFixture(), {
+      signal: new AbortController().signal,
+      sha256: 'ab'.repeat(32),
+    });
+    expect(parsed.markdown).toContain(PHRASE);
+  });
 });

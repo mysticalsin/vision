@@ -39,3 +39,15 @@ Installed, and left installed:
 ## Libraries
 
 No dependency was added or removed. OmniParse was not copied. The continuation step follows the design of Baidu Unlimited-OCR and carries that project's MIT notice. The TypeScript is original.
+
+## Hardening
+
+`toMarkdown` escapes HTML and markdown control characters, and it breaks a `javascript:` or `data:` scheme. A heading level is clamped to 1..6. The first heading is the only root. A table is a GFM pipe table with escaped cells. A blank page is a form feed, so the pages after it stay in place. The wrapped parsers still store the extractor string, so a word file that contains `<script>` keeps those characters.
+
+`createParserRegistry(...).parse` calls `rejectOverLimit`. A file over `maxBytes` is `too_large` and the parser is not called. Pages over `maxPages` are dropped and the document warns `pages_truncated`. Blocks over `maxBlocks`, or characters over `maxCharsPerPage` on a page, are trimmed and the document warns `output_capped`. A document inside the limits is returned as the parser produced it. `parseDocument` does not call this path.
+
+`createDocxParser` stores each limit at most as loose as the default. A tighter cap is kept. A negative or non-finite cap becomes the default. The zip reader uses those clamped numbers.
+
+`sniff` accepts a UTF-8 head that ends inside one character when the tail is a lead plus fewer than three continuation bytes. A head that is not UTF-8 is still `unreadable`.
+
+`mergeContinuations` links an explicit `continues` and, with union-find, a paragraph or table that runs from the bottom of one page onto the top of the next page of content. A blank page and a running header or footer stay, and they do not break that link. A later table loses a repeated header of at most five rows. Every box is clamped to 0..1000 and every span to 1..50. Running the merge again leaves the same blocks.
