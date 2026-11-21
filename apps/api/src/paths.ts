@@ -8,8 +8,26 @@ export const isInternalPath = (path: string) => startsWithSegment(path, '/intern
 /** Hashed build output. A missing file must not be replaced with the page. */
 export const isAssetPath = (path: string) => startsWithSegment(path, '/assets');
 
+/**
+ * The spelling the confirm-page gate compares. One percent-decode, then no trailing slash, then lower case.
+ * The URL parser can leave a segment encoded (`%6C` for `l`) and the client route is not the only caller.
+ */
+function canonicalSignInLinkPath(path: string): string {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    decoded = path;
+  }
+  const trimmed = decoded.length > 1 ? decoded.replace(/\/+$/, '') : decoded;
+  return trimmed.toLowerCase();
+}
+
 /** The admin confirm page. The single-use token is a path segment, so the document must not be referred or cached. */
-export const isSignInLinkPage = (path: string) => startsWithSegment(path, '/sign-in/link');
+export const isSignInLinkPage = (path: string) => {
+  const canonical = canonicalSignInLinkPath(path);
+  return canonical === '/sign-in/link' || canonical.startsWith('/sign-in/link/');
+};
 
 /**
  * Pages and endpoints whose URL carries a secret. Same-origin requests use this response's policy, so a confirm
