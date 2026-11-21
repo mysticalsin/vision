@@ -124,13 +124,48 @@ function agreed(
   return mismatch();
 }
 
-function isUtf8(bytes: Uint8Array): boolean {
+function decodesUtf8(bytes: Uint8Array): boolean {
   try {
     new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes);
     return true;
   } catch {
     return false;
   }
+}
+
+/** How many continuation bytes a lead needs. Zero means this byte is not a lead. */
+function continuationNeed(lead: number): number {
+  if ((lead & 0xe0) === 0xc0) return 1;
+  if ((lead & 0xf0) === 0xe0) return 2;
+  if ((lead & 0xf8) === 0xf0) return 3;
+  return 0;
+}
+
+/**
+ * A head may end inside one character. Drop that incomplete tail when it is a
+ * lead plus fewer than the three continuation bytes the longest character uses.
+ */
+function withoutIncompleteTail(bytes: Uint8Array): Uint8Array | null {
+  let end = bytes.length;
+  let continuations = 0;
+  while (continuations < 3 && end > 0) {
+    const byte = bytes[end - 1] ?? 0;
+    if ((byte & 0xc0) !== 0x80) break;
+    continuations += 1;
+    end -= 1;
+  }
+  if (end === 0) return null;
+  const lead = bytes[end - 1] ?? 0;
+  const need = continuationNeed(lead);
+  if (need === 0 || continuations >= need) return null;
+  return bytes.subarray(0, end - 1);
+}
+
+function isUtf8(bytes: Uint8Array): boolean {
+  if (decodesUtf8(bytes)) return true;
+  const trimmed = withoutIncompleteTail(bytes);
+  if (!trimmed) return false;
+  return decodesUtf8(trimmed);
 }
 
 /**
