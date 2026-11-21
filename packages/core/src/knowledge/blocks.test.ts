@@ -173,7 +173,8 @@ describe('toMarkdown', () => {
 });
 
 function title(id: string, level: number, text: string): Block {
-  return { id, page: 1, kind: 'title', level: level as Block['level'], text };
+  // The cast lets a test pass 0, 9, or NaN. The renderer has to clamp those.
+  return { id, page: 1, kind: 'title', level: level as 1, text };
 }
 
 function outlineLevels(markdown: string): number[] {
