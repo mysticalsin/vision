@@ -93,6 +93,8 @@ export function libraryRoutes(deps: AppDeps): Hono<AppEnv> {
   });
 
   app.get('/api/library/customers', async (c) => {
+    // Personal to the signed-in videos section. Do not let a shared cache store it.
+    c.header('Cache-Control', 'private, no-store');
     const q = parseQuery(c, CustomersQuery);
     const cursor = q.cursor ? library.decodeCustomerCursor(q.cursor) : undefined;
     if (q.cursor && !cursor) {
