@@ -5,6 +5,7 @@ import {
   assertCan,
   newId,
   parseUploadKey,
+  processingInstanceId,
   sourceFileKey,
   titleFromFilename,
   versionSourceKey,
@@ -237,6 +238,7 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
       at: now,
     };
     let result: { videoId: string; versionId: string } | { videoId: string; sourceId: string };
+    let startedWorkflow: { versionId: string; workflowId: string } | undefined;
     try {
       // Idempotent: when an earlier attempt already assembled the object (and then failed in the
       // database), the storage upload id is consumed, so go straight to recording it.
@@ -262,6 +264,7 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
         );
         result = { videoId: ids.videoId, sourceId: ids.sourceId };
       } else {
+        const workflowId = processingInstanceId(ids.versionId, now);
         const source = {
           videoId: ids.videoId,
           versionId: ids.versionId,
@@ -270,6 +273,7 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
           sourceName: upload.filename,
           createdBy: user.id,
           at: now,
+          workflowId,
           audit,
         };
         if (upload.videoId) await videos.addVersion(db, source);
@@ -280,23 +284,26 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
             synthetic: upload.synthetic,
           });
         result = { videoId: ids.videoId, versionId: ids.versionId };
+        startedWorkflow = { versionId: ids.versionId, workflowId };
       }
     } catch (err) {
       await uploads.releaseCompletion(db, upload.id);
       throw err;
     }
 
-    if ('versionId' in result) {
-      // Committed: from here a failure leaves the video and a clearly failed version, never a
-      // version stuck in 'processing' without a workflow.
-      let workflowId: string;
+    if (startedWorkflow) {
+      // The id is already on the version. A start failure leaves that version failed under the same id.
       try {
-        workflowId = await workflow.start(result.versionId);
+        await workflow.start(startedWorkflow.versionId, startedWorkflow.workflowId);
       } catch (err) {
-        await versions.markFailed(db, result.versionId, 'Processing could not be started');
+        await versions.markFailed(
+          db,
+          startedWorkflow.versionId,
+          'Processing could not be started',
+          startedWorkflow.workflowId,
+        );
         throw err;
       }
-      await versions.setWorkflowId(db, result.versionId, workflowId);
     }
     return c.json(result);
   });

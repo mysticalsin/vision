@@ -1313,11 +1313,13 @@ describe('reprocessing a failed version', () => {
 
     const res = await call(ctx.app, 'POST', path(videoId, versionId), { cookie: ctx.admin.cookie });
     expect(res.status).toBe(202);
+    const body = (await res.json()) as { workflowId: string };
+    expect(body.workflowId).toMatch(new RegExp(`^${versionId}-[0-9A-HJKMNP-TV-Z]{26}$`));
     expect(ctx.workflow.started).toEqual([versionId]);
     expect(await one('SELECT status, error, workflow_id FROM video_versions')).toEqual({
       status: 'processing',
       error: null,
-      workflow_id: `fake-wf-${versionId}`,
+      workflow_id: body.workflowId,
     });
     expect(await audits('version.reprocess')).toHaveLength(1);
 

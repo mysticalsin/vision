@@ -7,7 +7,6 @@ import {
   createPipelineStore,
   schema,
   users,
-  versions,
   videos,
   type Db,
 } from '../src/index.js';
@@ -62,6 +61,12 @@ async function seedVideo(videoStatus?: 'published' | 'archived') {
   return owner;
 }
 
+async function claim(run: string) {
+  await env.DB.prepare(`UPDATE video_versions SET workflow_id = ? WHERE id = ?`)
+    .bind(run, VERSION)
+    .run();
+}
+
 const row = async <T>(sql: string, ...binds: unknown[]) =>
   env.DB.prepare(sql)
     .bind(...binds)
@@ -95,10 +100,35 @@ describe('pipeline store: version and media', () => {
     expect(await store.getVersion('missing')).toBeNull();
   });
 
+  it('does not clear an error for a run that does not own the version', async () => {
+    await seedVideo();
+    await env.DB.prepare(
+      `UPDATE video_versions SET workflow_id = 'wf-2', error = 'keep' WHERE id = ?`,
+    )
+      .bind(VERSION)
+      .run();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(store.markProcessing(VERSION, 'wf-1')).resolves.toEqual({
+      ok: false,
+      reason: 'lost',
+    });
+    expect(warn).toHaveBeenCalledWith('pipeline.cas_lost', {
+      op: 'markProcessing',
+      versionId: VERSION,
+    });
+    expect(await row('SELECT status, error, workflow_id FROM video_versions')).toEqual({
+      status: 'processing',
+      error: 'keep',
+      workflow_id: 'wf-2',
+    });
+    warn.mockRestore();
+  });
+
   it('records media facts and clears a previous error when processing (re)starts', async () => {
     await seedVideo();
-    await store.markFailed(VERSION, 'Processing failed', NOW);
-    await store.markProcessing(VERSION);
+    await claim('wf-1');
+    await store.markFailed(VERSION, 'Processing failed', NOW, 'wf-1');
+    await store.markProcessing(VERSION, 'wf-1');
     await store.saveMedia(VERSION, {
       durationMs: 10_000,
       width: 854,
@@ -296,9 +326,10 @@ describe('pipeline store: ready and failed', () => {
   it('marks the version and a not-yet-published video needs_review and notifies active admins once', async () => {
     await seedVideo();
     const admins = await seedAdmins();
-    await store.markProcessing(VERSION);
-    await store.markReady(VERSION, NOW + 5);
-    await store.markReady(VERSION, NOW + 6);
+    await claim('wf-1');
+    await store.markProcessing(VERSION, 'wf-1');
+    await expect(store.markReady(VERSION, NOW + 5, 'wf-1')).resolves.toEqual({ ok: true });
+    await expect(store.markReady(VERSION, NOW + 6, 'wf-1')).resolves.toEqual({ ok: true });
 
     expect(await row('SELECT status FROM video_versions')).toEqual({ status: 'needs_review' });
     expect(await row('SELECT status FROM videos')).toEqual({ status: 'needs_review' });
@@ -312,7 +343,8 @@ describe('pipeline store: ready and failed', () => {
     async (status) => {
       await seedVideo(status);
       await seedAdmins();
-      await store.markReady(VERSION, NOW);
+      await claim('wf-1');
+      await store.markReady(VERSION, NOW, 'wf-1');
 
       expect(await row('SELECT status FROM video_versions')).toEqual({ status: 'needs_review' });
       expect(await row('SELECT status FROM videos')).toEqual({ status });
@@ -322,8 +354,9 @@ describe('pipeline store: ready and failed', () => {
   it('marks the version failed with the message and notifies admins once', async () => {
     await seedVideo();
     const admins = await seedAdmins();
-    await store.markFailed(VERSION, 'Processing failed in step analyze', NOW);
-    await store.markFailed(VERSION, 'Processing failed in step analyze', NOW);
+    await claim('wf-1');
+    await store.markFailed(VERSION, 'Processing failed in step analyze', NOW, 'wf-1');
+    await store.markFailed(VERSION, 'Processing failed in step analyze', NOW, 'wf-1');
 
     expect(await row('SELECT status, error FROM video_versions')).toEqual({
       status: 'failed',
@@ -352,16 +385,17 @@ describe('pipeline store: ready and failed', () => {
   it('notifies again for a failure after a reprocess (new workflow id), not for a repeat of the same run', async () => {
     await seedVideo();
     const admins = await seedAdmins();
-    await store.markFailed(VERSION, 'Processing failed', NOW);
+    await claim('wf-0');
+    await store.markFailed(VERSION, 'Processing failed', NOW, 'wf-0');
     await env.DB.prepare("UPDATE video_versions SET workflow_id = 'wf-1' WHERE id = ?")
       .bind(VERSION)
       .run();
-    await store.markFailed(VERSION, 'Processing failed', NOW);
-    await store.markFailed(VERSION, 'Processing failed', NOW);
+    await store.markFailed(VERSION, 'Processing failed', NOW, 'wf-1');
+    await store.markFailed(VERSION, 'Processing failed', NOW, 'wf-1');
     await env.DB.prepare("UPDATE video_versions SET workflow_id = 'wf-2' WHERE id = ?")
       .bind(VERSION)
       .run();
-    await store.markFailed(VERSION, 'Processing failed', NOW);
+    await store.markFailed(VERSION, 'Processing failed', NOW, 'wf-2');
     expect(await notified('version_failed')).toHaveLength(admins.length * 3);
   });
 
@@ -392,8 +426,14 @@ describe('pipeline store: ready and failed', () => {
   });
 
   it('ignores an unknown version', async () => {
-    await expect(store.markReady('missing', NOW)).resolves.toBeUndefined();
-    await expect(store.markFailed('missing', 'x', NOW)).resolves.toBeUndefined();
+    await expect(store.markReady('missing', NOW)).resolves.toEqual({
+      ok: false,
+      reason: 'missing',
+    });
+    await expect(store.markFailed('missing', 'x', NOW)).resolves.toEqual({
+      ok: false,
+      reason: 'missing',
+    });
   });
 
   it('does not let a publish that lands between the read and the write be overwritten', async () => {
@@ -420,6 +460,7 @@ describe('pipeline store: ready and failed', () => {
       },
     });
     const racing = createPipelineStore(wrapped as Db);
+    await claim('wf-1');
 
     publish = async () => {
       await env.DB.prepare(`UPDATE video_versions SET status = 'ready' WHERE id = ?`)
@@ -427,7 +468,7 @@ describe('pipeline store: ready and failed', () => {
         .run();
       await env.DB.prepare(`UPDATE videos SET status = 'published' WHERE id = ?`).bind(VIDEO).run();
     };
-    await racing.markReady(VERSION, NOW);
+    await racing.markReady(VERSION, NOW, 'wf-1');
     expect(await row<{ status: string }>('SELECT status FROM video_versions')).toEqual({
       status: 'ready',
     });
@@ -444,7 +485,7 @@ describe('pipeline store: ready and failed', () => {
         .bind(VERSION)
         .run();
     };
-    await racing.markFailed(VERSION, 'lost the race', NOW + 1);
+    await racing.markFailed(VERSION, 'lost the race', NOW + 1, 'wf-1');
     expect(await row<{ status: string }>('SELECT status FROM video_versions')).toEqual({
       status: 'ready',
     });
@@ -478,6 +519,7 @@ describe('pipeline store: ready and failed', () => {
   it('does not move the video to needs_review when the version compare-and-set matches nothing', async () => {
     await seedVideo();
     await seedAdmins();
+    await claim('wf-1');
     const racing = createPipelineStore(
       interruptNextBatch(async () => {
         await env.DB.prepare(
@@ -488,7 +530,14 @@ describe('pipeline store: ready and failed', () => {
       }),
     );
 
-    await racing.markReady(VERSION, NOW);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(racing.markReady(VERSION, NOW, 'wf-1')).resolves.toEqual({
+      ok: false,
+      reason: 'lost',
+    });
+    expect(warn).toHaveBeenCalledWith('pipeline.cas_lost', { op: 'markReady', versionId: VERSION });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('lost the race');
+    warn.mockRestore();
 
     expect(await row('SELECT status, error FROM video_versions')).toEqual({
       status: 'failed',
@@ -514,7 +563,13 @@ describe('pipeline store: ready and failed', () => {
       }),
     );
 
-    await racing.markFailed(VERSION, 'stale failure from wf-1', NOW);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(racing.markFailed(VERSION, 'stale failure from wf-1', NOW, 'wf-1')).resolves.toEqual(
+      { ok: false, reason: 'lost' },
+    );
+    expect(warn).toHaveBeenCalledWith('pipeline.cas_lost', { op: 'markFailed', versionId: VERSION });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('stale failure');
+    warn.mockRestore();
 
     expect(await row('SELECT status, error, workflow_id FROM video_versions')).toEqual({
       status: 'processing',
@@ -527,7 +582,13 @@ describe('pipeline store: ready and failed', () => {
   it('does not let an older run finish an attempt whose workflow id is still null', async () => {
     await seedVideo();
     await seedAdmins();
-    await store.markFailed(VERSION, 'stale failure from wf-1', NOW, 'wf-1');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(store.markFailed(VERSION, 'stale failure from wf-1', NOW, 'wf-1')).resolves.toEqual(
+      { ok: false, reason: 'lost' },
+    );
+    expect(warn).toHaveBeenCalledWith('pipeline.cas_lost', { op: 'markFailed', versionId: VERSION });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('stale failure');
+    warn.mockRestore();
 
     expect(await row('SELECT status, error, workflow_id FROM video_versions')).toEqual({
       status: 'processing',
@@ -540,7 +601,13 @@ describe('pipeline store: ready and failed', () => {
   it('does not let the new run finish first while its workflow id is still null', async () => {
     await seedVideo();
     await seedAdmins();
-    await store.markReady(VERSION, NOW, 'wf-2');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(store.markReady(VERSION, NOW, 'wf-2')).resolves.toEqual({
+      ok: false,
+      reason: 'lost',
+    });
+    expect(warn).toHaveBeenCalledWith('pipeline.cas_lost', { op: 'markReady', versionId: VERSION });
+    warn.mockRestore();
 
     expect(await row('SELECT status, error, workflow_id FROM video_versions')).toEqual({
       status: 'processing',
@@ -562,14 +629,13 @@ type AttemptState = {
   error: string | null;
 };
 
-/** A run may ready or fail the row when it owns the workflow id, or when no run has claimed it yet. */
+/** A run may ready or fail the row only when the stored workflow id is that run's id. */
 function owns(state: AttemptState, run: string): boolean {
-  return state.workflowId === null || state.workflowId === run;
+  return state.workflowId === run;
 }
 
 /**
- * One attempt starting is mark-processing plus storing its workflow id.
- * Reprocess clears the previous id first, which is what lets the next run claim the row.
+ * One attempt starting stores its workflow id in the same statement that sets processing.
  * A start does not replace a different run that is still processing.
  */
 function applyModel(state: AttemptState, op: AttemptOp): AttemptState {
@@ -628,19 +694,19 @@ describe('pipeline store: two attempts', () => {
     await env.DB.prepare(`UPDATE videos SET status = 'processing' WHERE id = ?`).bind(VIDEO).run();
   }
 
-  /** Begin this attempt: a failed version drops its old run id, then this run claims it if it can. */
+  /** Begin this attempt: one update sets processing and stores this run's workflow id. */
   async function start(run: string) {
-    const current = await row<{ status: string }>(
-      'SELECT status FROM video_versions WHERE id = ?',
-      VERSION,
-    );
-    if (current?.status === 'failed') {
-      await env.DB.prepare(`UPDATE video_versions SET workflow_id = NULL WHERE id = ?`)
-        .bind(VERSION)
-        .run();
-    }
-    await store.markProcessing(VERSION);
-    await versions.setWorkflowId(db, VERSION, run);
+    await env.DB.prepare(
+      `UPDATE video_versions
+       SET status = 'processing', error = NULL, workflow_id = ?
+       WHERE id = ?
+         AND (
+           status = 'failed'
+           OR (status = 'processing' AND (workflow_id IS NULL OR workflow_id = ?))
+         )`,
+    )
+      .bind(run, VERSION, run)
+      .run();
   }
 
   async function applyActual(op: AttemptOp, at: number) {

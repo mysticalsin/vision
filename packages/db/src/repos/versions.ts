@@ -24,7 +24,13 @@ export async function setWorkflowId(db: Db, id: string, workflowId: string): Pro
     );
 }
 
-export async function markFailed(db: Db, id: string, error: string): Promise<void> {
+/** Fails a version that is still processing. When `workflowId` is set, only that run is failed. */
+export async function markFailed(
+  db: Db,
+  id: string,
+  error: string,
+  workflowId?: string,
+): Promise<void> {
   const row = await findById(db, id);
   if (!row) return;
   const decision = decideVersion(row.status, 'fail', id);
@@ -32,5 +38,11 @@ export async function markFailed(db: Db, id: string, error: string): Promise<voi
   await db
     .update(videoVersions)
     .set({ status: decision.status, error })
-    .where(and(eq(videoVersions.id, id), eq(videoVersions.status, row.status)));
+    .where(
+      and(
+        eq(videoVersions.id, id),
+        eq(videoVersions.status, row.status),
+        workflowId === undefined ? undefined : eq(videoVersions.workflowId, workflowId),
+      ),
+    );
 }

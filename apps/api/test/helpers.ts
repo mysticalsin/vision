@@ -8,14 +8,14 @@ import type { AppDeps } from '../src/deps.js';
 
 export const ORIGIN = 'https://vision.test';
 
-/** A Workflow that records the versions it was asked to start (ids are `fake-wf-<versionId>`). */
+/** A Workflow that records the versions it was asked to start and echoes the caller's instance id. */
 export function recordingWorkflow(): Workflow & { started: string[] } {
   const started: string[] = [];
   return {
     started,
-    async start(versionId) {
+    async start(versionId, instanceId) {
       started.push(versionId);
-      return `fake-wf-${versionId}`;
+      return instanceId;
     },
   };
 }

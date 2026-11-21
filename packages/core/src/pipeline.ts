@@ -130,7 +130,10 @@ async function runSteps(deps: PipelineDeps, versionId: string, step: StepRunner)
       applyTransition(loadVersionProcessing(found.status), starting, deps.log);
       throw new NonRetryableStepError('Video version is not waiting to be processed');
     }
-    await store.markProcessing(versionId);
+    const started = await store.markProcessing(versionId, deps.runId);
+    if (!started.ok) {
+      throw new NonRetryableStepError('Video version is not waiting to be processed');
+    }
     return { videoId: found.videoId, sourceKey: found.sourceKey };
   });
   const { videoId } = version;
@@ -318,7 +321,12 @@ async function runSteps(deps: PipelineDeps, versionId: string, step: StepRunner)
     return { chunks: chunks.length };
   });
 
-  await step.do('ready', () => store.markReady(versionId, deps.clock.now(), deps.runId));
+  await step.do('ready', async () => {
+    const written = await store.markReady(versionId, deps.clock.now(), deps.runId);
+    if (!written.ok) {
+      throw new NonRetryableStepError('Video version is not waiting to be processed');
+    }
+  });
 }
 
 /** Marks the version failed (short, non-sensitive message) and notifies admins. Safe to run more than once. */

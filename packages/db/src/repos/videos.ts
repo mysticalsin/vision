@@ -129,6 +129,8 @@ export interface NewVersionSource {
   sourceName: string;
   createdBy: string;
   at: number;
+  /** Chosen before `workflow.start` and stored in this same insert. */
+  workflowId?: string;
   /** Written in the same atomic batch as the version, so there is never a version without its record. */
   audit?: AuditEntry;
 }
@@ -163,6 +165,7 @@ export async function createWithFirstVersion(db: Db, input: NewVideoWithVersion)
       sourceKey: input.sourceKey,
       sourceSize: input.sourceSize,
       sourceName: input.sourceName,
+      workflowId: input.workflowId,
       createdAt: input.at,
       createdBy: input.createdBy,
     }),
@@ -189,6 +192,7 @@ export async function addVersion(db: Db, input: NewVersionSource): Promise<numbe
       sourceKey: input.sourceKey,
       sourceSize: input.sourceSize,
       sourceName: input.sourceName,
+      workflowId: input.workflowId,
       createdAt: input.at,
       createdBy: input.createdBy,
     }),

@@ -7,6 +7,7 @@ import {
   PatchVideoBody,
   PublishVideoBody,
   PutVideoRightsBody,
+  processingInstanceId,
   resolveRightsGate,
   rightsVerdict,
   ROOM_SETTING_KEYS,
@@ -336,10 +337,12 @@ export function adminVideoRoutes(deps: AppDeps): Hono<AppEnv> {
     }
 
     const at = clock.now();
+    const workflowId = processingInstanceId(version.id, at);
     const started = await adminVideos.beginReprocess(
       db,
       video.id,
       version.id,
+      workflowId,
       at,
       auditFor(deps, c, {
         action: 'version.reprocess',
@@ -351,14 +354,12 @@ export function adminVideoRoutes(deps: AppDeps): Hono<AppEnv> {
     );
     if (!started) throw new AppError('conflict', 'Only a failed version can be reprocessed');
 
-    let workflowId: string;
     try {
-      workflowId = await workflow.start(version.id);
+      await workflow.start(version.id, workflowId);
     } catch (err) {
-      await versions.markFailed(db, version.id, 'Processing could not be started');
+      await versions.markFailed(db, version.id, 'Processing could not be started', workflowId);
       throw err;
     }
-    await versions.setWorkflowId(db, version.id, workflowId);
     return c.json({ versionId: version.id, status: 'processing', workflowId }, 202);
   });
 

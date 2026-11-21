@@ -457,7 +457,9 @@ describe('POST /api/admin/uploads/:id/complete (final cut)', () => {
       status: 'processing',
       sourceSize: 11,
       sourceName: 'Talk to Data.mp4',
-      workflowId: `fake-wf-${versionId}`,
+      workflowId: expect.stringMatching(
+        new RegExp(`^${versionId}-[0-9A-HJKMNP-TV-Z]{26}$`),
+      ),
       sourceKey: `videos/${videoId}/versions/${versionId}/source/Talk-to-Data.mp4`,
     });
     expect(ctx.workflow.started).toEqual([versionId]);
@@ -533,6 +535,9 @@ describe('POST /api/admin/uploads/:id/complete (final cut)', () => {
       number: 2,
       status: 'processing',
       videoId,
+      workflowId: expect.stringMatching(
+        new RegExp(`^${body.versionId}-[0-9A-HJKMNP-TV-Z]{26}$`),
+      ),
     });
     expect(await videos.findById(db, videoId)).toMatchObject({
       title: 'Existing',
@@ -627,7 +632,9 @@ describe('POST /api/admin/uploads/:id/complete (final cut)', () => {
     const { videoId, versionId } = (await retry.json()) as { videoId: string; versionId: string };
     expect(await videos.findById(db, videoId)).toMatchObject({ currentVersionId: versionId });
     expect(await versions.findById(db, versionId)).toMatchObject({
-      workflowId: `fake-wf-${versionId}`,
+      workflowId: expect.stringMatching(
+        new RegExp(`^${versionId}-[0-9A-HJKMNP-TV-Z]{26}$`),
+      ),
     });
     expect(await (await env.BUCKET.get(row?.['key'] as string))!.text()).toBe('hello world');
     expect(ctx.workflow.started).toEqual([versionId]);
@@ -688,8 +695,11 @@ describe('POST /api/admin/uploads/:id/complete (final cut)', () => {
     const version = await env.DB.prepare(
       'SELECT status, error, workflow_id FROM video_versions',
     ).first<Record<string, unknown>>();
-    expect(version).toMatchObject({ status: 'failed', workflow_id: null });
-    expect(version?.['error']).toBe('Processing could not be started');
+    expect(version).toMatchObject({
+      status: 'failed',
+      error: 'Processing could not be started',
+    });
+    expect(version?.['workflow_id']).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}-[0-9A-HJKMNP-TV-Z]{26}$/);
     expect(await count('videos')).toBe(1);
     expect(await audits('upload.complete')).toHaveLength(1);
     expect((await uploadRow(uploadId))?.['completed_at']).toBe(START);

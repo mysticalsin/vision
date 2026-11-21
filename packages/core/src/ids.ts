@@ -8,6 +8,19 @@ const RANDOM_LEN = 16;
  * Randomness comes from Web Crypto (available on Workers, Node 22 and browsers).
  * Not monotonic within one millisecond; ordering is by time only.
  */
+/** Cloudflare Workflows rejects an instance id longer than this. */
+const WORKFLOW_INSTANCE_LIMIT = 100;
+
+/**
+ * Instance id for one processing attempt. The caller stores it on the version in the same
+ * step that begins the attempt, then passes it to `workflow.start`.
+ */
+export function processingInstanceId(versionId: string, now: number = Date.now()): string {
+  const id = `${versionId}-${newId(now)}`;
+  if (id.length > WORKFLOW_INSTANCE_LIMIT) throw new Error('workflow instance id is too long');
+  return id;
+}
+
 export function newId(now: number = Date.now()): string {
   let time = '';
   let t = now;

@@ -20,8 +20,12 @@ export interface Mailer {
 }
 
 export interface Workflow {
-  /** Start the processing workflow for a video version; resolves to the workflow instance id. */
-  start(versionId: string): Promise<string>;
+  /**
+   * Start the processing workflow for a video version.
+   * `instanceId` is chosen by the caller and already stored on the version.
+   * Resolves to that instance id.
+   */
+  start(versionId: string, instanceId: string): Promise<string>;
 }
 
 /** What an object store knows about an object without reading its body. */
@@ -272,13 +276,22 @@ export interface NewChunk {
 }
 
 /**
+ * Outcome of one compare-and-set on a version.
+ * `missing` — no such version. `rejected` — the state machine refused the event.
+ * `lost` — the row no longer belongs to this run.
+ */
+export type PipelineWrite =
+  | { ok: true }
+  | { ok: false; reason: 'missing' | 'rejected' | 'lost' };
+
+/**
  * Persistence for the processing pipeline (D1 now). Every write is idempotent: running it again for the same
  * version leaves the same rows.
  */
 export interface PipelineStore {
   getVersion(versionId: string): Promise<PipelineVersion | null>;
-  /** Version status `processing`, error cleared. */
-  markProcessing(versionId: string): Promise<void>;
+  /** Version status `processing`, error cleared. Applies only when `workflow_id` is `runId`. */
+  markProcessing(versionId: string, runId?: string): Promise<PipelineWrite>;
   saveMedia(versionId: string, media: PipelineMedia): Promise<void>;
   /** Creates or replaces the version's analysis row. */
   saveAnalysis(versionId: string, analysis: AnalysisRecord, at: number): Promise<void>;
@@ -300,13 +313,14 @@ export interface PipelineStore {
   /**
    * Version `needs_review`; the video too unless it is published, archived or deleted. Notifies every active
    * admin (`version_ready`, payload {videoId, versionId}) once per version.
+   * Only the run whose id is already stored on the version can write this.
    */
-  markReady(versionId: string, at: number, runId?: string): Promise<void>;
+  markReady(versionId: string, at: number, runId?: string): Promise<PipelineWrite>;
   /**
    * Version `failed` with `error`; notifies every active admin (`version_failed`) once per version.
-   * When `runId` is set, a row claimed by a different workflow id is left unchanged.
+   * Only the run whose id is already stored on the version can write this.
    */
-  markFailed(versionId: string, error: string, at: number, runId?: string): Promise<void>;
+  markFailed(versionId: string, error: string, at: number, runId?: string): Promise<PipelineWrite>;
 }
 
 /** Verifies a Cloudflare Access assertion (a signed JWT) for one application audience. */
