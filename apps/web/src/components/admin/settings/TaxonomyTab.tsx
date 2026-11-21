@@ -205,7 +205,11 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const addFieldRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  const removeSnapshot = useRef<{ controls: HTMLElement[]; index: number } | null>(null);
+  const removeSnapshot = useRef<{
+    controls: HTMLElement[];
+    index: number;
+    opener: HTMLElement;
+  } | null>(null);
   const deleteSuccessor = useDialogSuccessor();
   const restoreRemoveFocus = kind === 'use_case';
 
@@ -350,7 +354,11 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
                       const controls = list
                         ? [...list.querySelectorAll<HTMLElement>('[data-taxonomy-remove]')]
                         : [];
-                      removeSnapshot.current = { controls, index: controls.indexOf(trigger) };
+                      removeSnapshot.current = {
+                        controls,
+                        index: controls.indexOf(trigger),
+                        opener: trigger,
+                      };
                     }
                     setRemoveError(null);
                     setRemoving(term);
@@ -394,6 +402,7 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
                     shot.index,
                     [addFieldRef.current, headingRef.current],
                     listRef.current,
+                    [shot.opener, listRef.current],
                   ),
                 );
               }

@@ -114,9 +114,15 @@ describe('add customer dialog focus', () => {
     const behind = await screen.findByLabelText('Search customers');
     await user.click(await screen.findByRole('button', { name: 'Add customer' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add a customer' });
-  const focusable = dialog.querySelectorAll<HTMLElement>(
-    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-  ).length;
+    await waitFor(() => {
+      expect(
+        behind.closest('[aria-hidden="true"]'),
+        'modal dialog hides the page behind',
+      ).not.toBeNull();
+    });
+    const focusable = dialog.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ).length;
     for (let step = 0; step < focusable + 4; step += 1) {
       await user.tab();
       expect(dialog.contains(document.activeElement)).toBe(true);
