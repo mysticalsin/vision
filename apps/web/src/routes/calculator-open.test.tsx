@@ -61,10 +61,13 @@ const ROOM = '/api/public/s/tok/room';
 const OPEN = '/api/public/s/tok/room/open';
 
 function calls(fetchMock: ReturnType<typeof stubApi>, path: string, method: 'GET' | 'POST') {
-  return fetchMock.mock.calls.filter((call) => {
+  const rows = fetchMock.mock.calls as unknown as readonly (readonly [
+    RequestInfo | URL,
+    { method?: string }?,
+  ])[];
+  return rows.filter((call) => {
     const url = String(call[0]).split('?')[0];
-    const init = call[1] as { method?: string } | undefined;
-    return url === path && (init?.method ?? 'GET') === method;
+    return url === path && (call[1]?.method ?? 'GET') === method;
   });
 }
 
