@@ -2,20 +2,27 @@
  * Render-blocking theme, linked after theme-init.js. The app bundle's stylesheet arrives
  * later, as a script-injected link. Until it does, color-scheme stays the initial `normal`
  * and a dark preference paints links #9e9eff on the white canvas (axe contrast 2.38).
- * These are the same tokens as tokens.css. Link colour is in the base layer so a utility
- * on a link still wins once the bundle loads. color-scheme stays outside every layer:
- * inside one, the used value stays `normal`.
+ * Background and link colour use the same values as tokens.css, inside the base layer, so
+ * the bundle's layered token still wins once it loads. color-scheme stays outside every
+ * layer: inside one, the used value stays `normal`.
  */
 html {
   color-scheme: light;
-  background: #f4f1f6;
 }
 html.dark {
   color-scheme: dark;
-  background: #17121a;
 }
 
 @layer base {
+  :root {
+    --background: #f4f1f6;
+  }
+  html.dark {
+    --background: #17121a;
+  }
+  html {
+    background: var(--background);
+  }
   a,
   a:link,
   a:visited {

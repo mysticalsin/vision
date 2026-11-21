@@ -61,9 +61,14 @@ export async function expectNoSeriousViolations(page: Page): Promise<void> {
   expect(found).toEqual([]);
 }
 
-/** The theme the test asked for is the one on the document: `data-theme` and the `dark` class. */
+/** The theme the test asked for is the one on the document: `data-theme`, the `dark` class, and computed `color-scheme`. */
 export async function expectTheme(page: Page, scheme: 'light' | 'dark'): Promise<void> {
   await expectThemeAttribute(page, scheme);
   const dark = scheme === 'dark';
   await expect(page.locator('html')).toHaveClass(dark ? /(^|\s)dark(\s|$)/ : /^(?!.*\bdark\b).*$/);
+  await expect
+    .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), {
+      timeout: 5_000,
+    })
+    .toBe(scheme);
 }
