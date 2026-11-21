@@ -281,7 +281,7 @@ test.describe('theme and layout', () => {
   });
 });
 
-test('sign-in applies the theme without an inline style the CSP would block', async ({ page }) => {
+test('sign-in sets color-scheme from script without a style-src violation', async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as unknown as { __csp: string[] };
     w.__csp = [];
@@ -294,13 +294,13 @@ test('sign-in applies the theme without an inline style the CSP would block', as
   const report = await page.evaluate(() => ({
     csp: (window as unknown as { __csp: string[] }).__csp,
     style: document.documentElement.getAttribute('style') ?? '',
+    inline: document.documentElement.style.colorScheme,
     scheme: getComputedStyle(document.documentElement).colorScheme,
   }));
+  // The property is set through the CSSOM. It shows up on the style attribute as a reflection, and
+  // that is not an inline stylesheet: style-src stays 'self' and nothing is refused.
   expect(report.csp).toEqual([]);
-  expect(report.style).not.toMatch(/color-scheme/i);
-  await expect
-    .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), {
-      timeout: 5_000,
-    })
-    .toMatch(/^(light|dark)$/);
+  expect(report.inline).toMatch(/^(light|dark)$/);
+  expect(report.style).toMatch(new RegExp(`color-scheme:\\s*${report.inline}`, 'i'));
+  expect(report.scheme).toBe(report.inline);
 });

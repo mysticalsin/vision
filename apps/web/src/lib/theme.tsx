@@ -35,6 +35,9 @@ function applyTheme(theme: Theme): boolean {
   const dark = theme === 'dark' || (theme === 'system' && systemQuery().matches);
   const root = document.documentElement;
   root.classList.toggle('dark', dark);
+  // In step with theme-init.js. The inline value wins over the stylesheet, so a later choice has to
+  // write it again or the scheme from first paint would stick. Same CSSOM assignment: not an inline sheet.
+  root.style.colorScheme = dark ? 'dark' : 'light';
   return dark;
 }
 

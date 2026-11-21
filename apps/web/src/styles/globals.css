@@ -219,7 +219,8 @@
   }
 }
 
-/* Outside the base layer so the used value is light or dark, not the unset "normal". */
+/* Outside the base layer so the used value is light or dark, not the unset "normal".
+   theme-init.js sets the same property before paint, for when this file does not load. */
 html {
   color-scheme: light;
 }
