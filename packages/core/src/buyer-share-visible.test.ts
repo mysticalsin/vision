@@ -49,6 +49,12 @@ describe('buyerShareStillOpen', () => {
       false,
     );
     expect(buyerShareStillOpen({ ...facts('external'), expiresAt: NOW }, 'off', NOW)).toBe(false);
+    expect(buyerShareStillOpen({ ...facts('external'), expiresAt: NOW + 1 }, 'off', NOW)).toBe(
+      true,
+    );
+    expect(buyerShareStillOpen({ ...facts('external'), expiresAt: NOW + 1 }, 'enforce', NOW)).toBe(
+      true,
+    );
     expect(buyerShareStillOpen({ ...facts('external'), reviewDueAt: NOW }, 'off', NOW)).toBe(false);
     expect(buyerShareStillOpen(facts('internal'), 'off', NOW)).toBe(false);
     expect(buyerShareStillOpen({ ...facts('external'), channels: ['meeting'] }, 'off', NOW)).toBe(

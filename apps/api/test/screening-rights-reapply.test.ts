@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { newId } from '@vision/core';
-import { createDb, videos } from '@vision/db';
+import { createDb, settingsRepo, videos } from '@vision/db';
 import { call, csrfHeaders, ORIGIN, signedIn, testApp, testDeps } from './helpers.js';
 
 /**
@@ -395,6 +395,94 @@ describe('existing screenings re-check rights', () => {
     );
     expect(memberGrant.status).toBe(200);
   });
+
+  const MASTER =
+    '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH=1200000,RESOLUTION=854x480\n480p/index.m3u8\n';
+  const RENDITION =
+    '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.000,\nseg_00000.ts\n#EXT-X-ENDLIST\n';
+
+  async function publishHls(videoId: string, versionId: string) {
+    const prefix = `videos/${videoId}/versions/${versionId}/hls/`;
+    await env.BUCKET.put(`${prefix}master.m3u8`, MASTER);
+    await env.BUCKET.put(`${prefix}480p/index.m3u8`, RENDITION);
+    await env.BUCKET.put(`${prefix}480p/seg_00000.ts`, 'SEG-SYNTHETIC');
+  }
+
+  it('stops a grant minted before a revoke from serving the manifest or a segment', async () => {
+    const ctx = await setup();
+    const hidden = await seedVideo(ctx, BLOCKED, POSTER);
+    await publishHls(hidden.videoId, hidden.versionId);
+    expect((await putFacts(ctx, hidden.videoId)).status).toBe(200);
+    const created = await createShare(ctx, [hidden.videoId]);
+    expect(created.res.status).toBe(201);
+    const cookie = await verifyBuyer(ctx, created.token);
+    const granted = await pub(
+      ctx,
+      'POST',
+      created.token,
+      `/videos/${hidden.videoId}/playback-grant`,
+      {
+        cookie,
+        json: {},
+      },
+    );
+    expect(granted.status).toBe(200);
+    const grant = ((await granted.json()) as { grant: string }).grant;
+    expect((await ctx.app.request(`${ORIGIN}/api/play/${grant}/master.m3u8`)).status).toBe(200);
+    expect((await ctx.app.request(`${ORIGIN}/api/play/${grant}/480p/seg_00000.ts`)).status).toBe(
+      200,
+    );
+
+    expect((await putFacts(ctx, hidden.videoId, { status: 'revoked' })).status).toBe(200);
+    expect((await ctx.app.request(`${ORIGIN}/api/play/${grant}/master.m3u8`)).status).toBe(404);
+    expect((await ctx.app.request(`${ORIGIN}/api/play/${grant}/480p/seg_00000.ts`)).status).toBe(
+      404,
+    );
+
+    const memberGrant = await call(
+      ctx.app,
+      'POST',
+      `/api/videos/${hidden.videoId}/playback-grant`,
+      {
+        cookie: ctx.member.cookie,
+        json: {},
+      },
+    );
+    expect(memberGrant.status).toBe(200);
+    const memberPlay = ((await memberGrant.json()) as { grant: string }).grant;
+    expect((await ctx.app.request(`${ORIGIN}/api/play/${memberPlay}/master.m3u8`)).status).toBe(
+      200,
+    );
+  }, 30_000);
+
+  it('reads the rights gate once across two segments', async () => {
+    const ctx = await setup();
+    const kept = await seedVideo(ctx, KEPT, 'POSTER-SYNTHETIC-KEPT');
+    await publishHls(kept.videoId, kept.versionId);
+    expect((await putFacts(ctx, kept.videoId)).status).toBe(200);
+    const created = await createShare(ctx, [kept.videoId]);
+    expect(created.res.status).toBe(201);
+    const cookie = await verifyBuyer(ctx, created.token);
+    const granted = await pub(
+      ctx,
+      'POST',
+      created.token,
+      `/videos/${kept.videoId}/playback-grant`,
+      {
+        cookie,
+        json: {},
+      },
+    );
+    const grant = ((await granted.json()) as { grant: string }).grant;
+    const gateReads = vi.spyOn(settingsRepo, 'get');
+    const first = await ctx.app.request(`${ORIGIN}/api/play/${grant}/480p/seg_00000.ts`);
+    const second = await ctx.app.request(`${ORIGIN}/api/play/${grant}/480p/seg_00000.ts`);
+    const reads = gateReads.mock.calls.filter((call) => call[1] === 'rightsGate').length;
+    gateReads.mockRestore();
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(reads).toBe(1);
+  }, 30_000);
 
   const closedWhenEnforced = [
     ['missing rights row', null],
