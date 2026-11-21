@@ -158,6 +158,18 @@ describe('customers directory', () => {
     ).toBe(true);
   });
 
+  it('tells a bid-only account that customers are out of reach', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        json({ error: { code: 'forbidden', message: 'You do not have access to do that.' } }, 403),
+      ),
+    );
+    renderCustomers();
+    expect(await screen.findByRole('heading', { name: /do not have access/i })).toBeInTheDocument();
+    expect(screen.queryByText(/check your connection/i)).not.toBeInTheDocument();
+  });
+
   it('shows an empty directory without pretending a search missed', async () => {
     mockDirectory(0);
     renderCustomers();
