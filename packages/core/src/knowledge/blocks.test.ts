@@ -84,4 +84,113 @@ describe('toMarkdown', () => {
     expect(markdown).not.toContain('<td>');
     expect(markdown).not.toContain('<th>');
   });
+
+  it('neutralizes link syntax, schemes, backticks and the other markdown controls', () => {
+    const markdown = toMarkdown(
+      doc([
+        {
+          id: 'p1-b1',
+          page: 1,
+          kind: 'text',
+          text: 'click [a](javascript:alert(1))',
+        },
+      ]),
+    );
+    expect(markdown).toBe('click \\[a\\]\\(javascript\\:alert\\(1\\)\\)');
+
+    const image = toMarkdown(
+      doc([
+        {
+          id: 'p1-b1',
+          page: 1,
+          kind: 'text',
+          text: '![x](data:text/html,hi)',
+        },
+      ]),
+    );
+    expect(image).toBe('\\!\\[x\\]\\(data\\:text/html,hi\\)');
+
+    const code = toMarkdown(doc([{ id: 'p1-b1', page: 1, kind: 'text', text: 'use `code`' }]));
+    expect(code).toBe('use \\`code\\`');
+
+    const controls = toMarkdown(doc([{ id: 'p1-b1', page: 1, kind: 'text', text: '*_#+-.{|}~' }]));
+    expect(controls).toBe('\\*\\_\\#\\+\\-\\.\\{\\|\\}\\~');
+
+    const broken = toMarkdown(
+      doc([
+        {
+          id: 'p1-b1',
+          page: 1,
+          kind: 'text',
+          text: 'java\nscript:alert(1) and DATA :text/plain,x',
+        },
+      ]),
+    );
+    expect(broken.toLowerCase()).not.toMatch(/j\s*a\s*v\s*a\s*s\s*c\s*r\s*i\s*p\s*t\s*:/);
+    expect(broken.toLowerCase()).not.toMatch(/d\s*a\s*t\s*a\s*:/);
+    expect(broken).toContain('javascript\\:');
+    expect(broken).toContain('data\\:');
+  });
+
+  it('renders a pipe table whose cells escape pipes, controls and schemes', () => {
+    const markdown = toMarkdown(
+      doc([table('p1-b1', 1, [[cell('a|b'), cell('javascript:alert(1)')]])]),
+    );
+    expect(markdown).toBe('| a\\|b | javascript\\:alert\\(1\\) |\n| --- | --- |');
+  });
+
+  it('clamps a heading to 1..6 and makes the first heading the only root', () => {
+    expect(toMarkdown(doc([title('h0', 0, 'Zero')]))).toBe('# Zero');
+    expect(toMarkdown(doc([title('h9', 9, 'Nine')]))).toBe('###### Nine');
+    expect(toMarkdown(doc([title('hn', Number.NaN, 'Bad')]))).toBe('# Bad');
+    expect(toMarkdown(doc([{ id: 'bare', page: 1, kind: 'title', text: 'Hello' }]))).toBe(
+      '# Hello',
+    );
+    expect(toMarkdown(doc([title('a', 2, 'A'), title('b', 1, 'B'), title('c', 1, 'C')]))).toBe(
+      '## A\n\n### B\n\n### C',
+    );
+    expect(toMarkdown(doc([title('a', 1, 'A'), title('b', 1, 'B')]))).toBe('# A\n\n## B');
+    expect(toMarkdown(doc([title('a', 9, 'A'), title('b', 8, 'B')]))).toBe('##### A\n\n###### B');
+    expect(toMarkdown(doc([title('a', 1, 'A'), title('b', 3, 'B')]))).toBe('# A\n\n### B');
+  });
+
+  it('keeps a single heading root for every clamped outline', () => {
+    let seed = 4;
+    const rnd = (n: number) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed % n;
+    };
+    for (let i = 0; i < 30; i += 1) {
+      const count = 1 + rnd(6);
+      const blocks = Array.from({ length: count }, (_, index) =>
+        title(`h${i}-${index}`, rnd(10) - 1, `H${index}`),
+      );
+      const levels = outlineLevels(toMarkdown(doc(blocks)));
+      expect(levels).toHaveLength(count);
+      expect(singleRoot(levels)).toBe(true);
+    }
+  });
 });
+
+function title(id: string, level: number, text: string): Block {
+  return { id, page: 1, kind: 'title', level: level as Block['level'], text };
+}
+
+function outlineLevels(markdown: string): number[] {
+  return markdown
+    .split('\n')
+    .map((line) => /^(#{1,6}) /.exec(line))
+    .filter((match): match is RegExpExecArray => match !== null)
+    .map((match) => match[1]?.length ?? 0);
+}
+
+function singleRoot(levels: number[]): boolean {
+  if (levels.length === 0) return true;
+  const root = levels[0];
+  if (root === undefined || root < 1 || root > 6) return false;
+  return (
+    levels.every((level) => level >= 1 && level <= 6) &&
+    levels.filter((level) => level === root).length === 1 &&
+    levels.slice(1).every((level) => level > root)
+  );
+}
