@@ -80,8 +80,15 @@ function renderRoom(node: ReactElement) {
 
 describe('calculator open on the buyer page', () => {
   it('records one open for the calculator, not for each room read or re-render', async () => {
+    let read = 0;
     const fetchMock = stubApi({
-      [ROOM]: () => json(calculator),
+      [ROOM]: () => {
+        read += 1;
+        return json({
+          ...calculator,
+          statement: read === 1 ? 'Synthetic statement' : 'Synthetic statement read again',
+        });
+      },
       [OPEN]: () => new Response(null, { status: 204 }),
     });
     const view = renderRoom(
@@ -111,6 +118,50 @@ describe('calculator open on the buyer page', () => {
       </ThemeProvider>,
     );
     await screen.findByRole('heading', { name: 'Problem' });
+    expect(calls(fetchMock, OPEN, 'POST')).toHaveLength(1);
+  });
+
+  it('does not record an open before analytics are allowed', async () => {
+    const fetchMock = stubApi({
+      [ROOM]: () => json(calculator),
+      [OPEN]: () => new Response(null, { status: 204 }),
+    });
+    const view = renderRoom(
+      <ScreeningRoom
+        token="tok"
+        reel={reel(null)}
+        onGone={() => undefined}
+        onSessionLost={() => undefined}
+      />,
+    );
+    expect(await screen.findByRole('heading', { name: 'Problem' })).toBeInTheDocument();
+    await waitFor(() => expect(calls(fetchMock, ROOM, 'GET').length).toBeGreaterThan(0));
+    expect(calls(fetchMock, OPEN, 'POST')).toHaveLength(0);
+    view.rerender(
+      <ThemeProvider>
+        <QueryClientProvider client={view.client}>
+          <ScreeningRoom
+            token="tok"
+            reel={reel(true)}
+            onGone={() => undefined}
+            onSessionLost={() => undefined}
+          />
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+    await waitFor(() => expect(calls(fetchMock, OPEN, 'POST')).toHaveLength(1));
+    view.rerender(
+      <ThemeProvider>
+        <QueryClientProvider client={view.client}>
+          <ScreeningRoom
+            token="tok"
+            reel={reel(true)}
+            onGone={() => undefined}
+            onSessionLost={() => undefined}
+          />
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
     expect(calls(fetchMock, OPEN, 'POST')).toHaveLength(1);
   });
 

@@ -214,6 +214,18 @@ export function ScreeningRoom({ token, reel, onGone, onSessionLost }: ScreeningR
   useEffect(() => {
     if (problem.error instanceof ApiError) lost(problem.error.status);
   }, [problem.error, lost]);
+  // One calculator open while analytics are allowed. A room read is not an open, and a
+  // repeat render does not send it again. A failed send is ignored so the calculator stays up.
+  const calculatorOpen = useRef<string | null>(null);
+  useEffect(() => {
+    if (!reporting) {
+      calculatorOpen.current = null;
+      return;
+    }
+    if (problem.data?.available !== true || calculatorOpen.current === token) return;
+    calculatorOpen.current = token;
+    void api(`${viewerBase(token)}/room/open`, { method: 'POST' }).catch(() => undefined);
+  }, [reporting, problem.data, token]);
   const refreshProblem = () => {
     void queryClient.invalidateQueries({ queryKey: ['problem-room', token] });
   };
