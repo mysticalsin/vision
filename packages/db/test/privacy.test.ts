@@ -754,4 +754,163 @@ describe('DSAR procedure', () => {
     ).toEqual({ email: 'kim.staff@example.test' });
     expect(await all('SELECT id FROM otp_challenges')).toEqual([{ id: `otp-${OTHER_STAFF}` }]);
   });
+
+  it('wraps the staff erasure SQL in a transaction', () => {
+    const fence = [...dsarDoc.matchAll(/```sql\n([\s\S]*?)```/g)]
+      .map((match) => match[1] ?? '')
+      .find((sql) => sql.includes('UPDATE users'));
+    expect(fence?.trimStart().startsWith('BEGIN')).toBe(true);
+    expect(fence?.trimEnd().endsWith('COMMIT;')).toBe(true);
+  });
+});
+
+const FAR = 'OTHER-PERSON-DATA';
+/** Spaces, so the address stays a whole address and the third-party token sits outside a 32-character window. */
+const FILLER = ' '.repeat(80);
+
+describe('export returns excerpts around the address', () => {
+  it('does not return the rest of a third-party share or chunk, and the procedure states the window', async () => {
+    await seedStaff('user-staff', 'staff@example.test');
+    const long = `${FAR} ${FILLER}${EMAIL}${FILLER} ${FAR}`;
+    await seedShare('S1', 'user-staff', long, long);
+    await seedViewer('VW1', 'S1', EMAIL);
+    await run(
+      `INSERT INTO knowledge_sources (id, tenant_id, adapter, name, created_at, created_by)
+       VALUES ('upload', 'local', 'upload', 'Upload', ?, 'user-staff')`,
+      NOW,
+    );
+    await run(
+      `INSERT INTO source_items (
+         id, tenant_id, source_id, adapter, kind, label, confidentiality, client, locator, title, author,
+         retrieved_at, retrieved_by, owner_user_id, content_sha256, rights, created_at, updated_at
+       ) VALUES (
+         'item-long', 'local', 'upload', 'upload', 'proposal', 'sales_knowledge', 'internal', ?,
+         '{"adapter":"upload","filename":"note.txt","mediaType":"text/plain","byteSize":12}',
+         ?, 'Pat', ?, 'user-staff', 'user-staff', ?, ?, ?, ?
+       )`,
+      long,
+      long,
+      NOW,
+      'abababababababababababababababababababababababababababababababab',
+      RIGHTS,
+      NOW,
+      NOW,
+    );
+    await run(
+      `INSERT INTO item_versions (id, tenant_id, item_id, content_sha256, byte_size, media_type, created_at, retrieved_at, retrieved_by)
+       VALUES ('ver-long', 'local', 'item-long', ?, 12, 'text/plain', ?, ?, 'user-staff')`,
+      'abababababababababababababababababababababababababababababababab',
+      NOW,
+      NOW,
+    );
+    await run(
+      `INSERT INTO knowledge_chunks (id, tenant_id, item_id, version_id, ordinal, heading, text, token_count)
+       VALUES ('chunk-long', 'local', 'item-long', 'ver-long', 0, ?, ?, 8)`,
+      long,
+      long,
+    );
+
+    const data = await privacy.exportFor(db, EMAIL);
+    const quoted = JSON.stringify({
+      shareTexts: data.shareTexts,
+      knowledgeChunks: data.knowledgeChunks,
+      sourceFields: data.sourceFields,
+      viewers: data.viewers,
+      shareRecipients: data.shareRecipients,
+    });
+    expect(quoted).not.toContain(FAR);
+    expect(quoted).toContain(EMAIL);
+    expect(data.shareTexts[0]?.message.startsWith('…')).toBe(true);
+    expect(data.knowledgeChunks[0]?.text.startsWith('…')).toBe(true);
+    expect(dsarDoc).toContain('32 characters on either side');
+    expect(dsarDoc).not.toContain('any stored text that quotes it');
+  });
+});
+
+describe('cheap stored names are covered, transcripts are not', () => {
+  it('redacts a filename, source file name, video title, customer name and version source name', async () => {
+    await seedStaff('user-staff', 'staff@example.test');
+    await run(
+      `INSERT INTO videos (id, title, status, created_at, updated_at) VALUES (?, ?, 'published', ?, ?)`,
+      'V-cheap',
+      `Demo for ${EMAIL}`,
+      NOW,
+      NOW,
+    );
+    await run(
+      `INSERT INTO video_versions (id, video_id, number, status, source_name, created_at)
+       VALUES ('VER-cheap', 'V-cheap', 1, 'ready', ?, ?)`,
+      `raw-${EMAIL}.mov`,
+      NOW,
+    );
+    await run(
+      `INSERT INTO video_analysis (version_id, transcript, created_at) VALUES ('VER-cheap', ?, ?)`,
+      JSON.stringify([{ startMs: 0, endMs: 1, text: `Spoken ${EMAIL}` }]),
+      NOW,
+    );
+    await run(
+      `INSERT INTO uploads (id, kind, key, filename, created_at) VALUES ('U-cheap', 'video', 'videos/V-cheap/source', ?, ?)`,
+      `report-${EMAIL}.pdf`,
+      NOW,
+    );
+    await run(
+      `INSERT INTO source_files (id, video_id, key, name, size, created_at) VALUES ('SF-cheap', 'V-cheap', 'sources/V-cheap/a', ?, 4, ?)`,
+      `pack-${EMAIL}.zip`,
+      NOW,
+    );
+    await run(
+      `INSERT INTO customers (id, name, aliases, created_at) VALUES ('C-cheap', ?, '[]', ?)`,
+      `${EMAIL} Ltd`,
+      NOW,
+    );
+    await run(
+      `INSERT INTO uploads (id, kind, key, filename, created_at) VALUES ('U-like', 'video', 'videos/like', ?, ?)`,
+      `report-${LOOKALIKE}.pdf`,
+      NOW,
+    );
+
+    await privacy.erase(db, EMAIL, auditEntry());
+
+    expect(await one<{ filename: string }>('SELECT filename FROM uploads WHERE id = ?', 'U-cheap')).toEqual({
+      filename: 'report-erased.pdf',
+    });
+    expect(await one<{ filename: string }>('SELECT filename FROM uploads WHERE id = ?', 'U-like')).toEqual({
+      filename: `report-${LOOKALIKE}.pdf`,
+    });
+    expect(await one<{ name: string }>('SELECT name FROM source_files WHERE id = ?', 'SF-cheap')).toEqual({
+      name: 'pack-erased.zip',
+    });
+    expect(await one<{ title: string }>('SELECT title FROM videos WHERE id = ?', 'V-cheap')).toEqual({
+      title: 'Demo for erased',
+    });
+    expect(await one<{ name: string }>('SELECT name FROM customers WHERE id = ?', 'C-cheap')).toEqual({
+      name: 'erased Ltd',
+    });
+    expect(
+      await one<{ source_name: string }>(
+        'SELECT source_name FROM video_versions WHERE id = ?',
+        'VER-cheap',
+      ),
+    ).toEqual({ source_name: 'raw-erased.mov' });
+    expect(
+      await one<{ transcript: string }>(
+        'SELECT transcript FROM video_analysis WHERE version_id = ?',
+        'VER-cheap',
+      ),
+    ).toEqual({
+      transcript: JSON.stringify([{ startMs: 0, endMs: 1, text: `Spoken ${EMAIL}` }]),
+    });
+  });
+});
+
+describe('address case', () => {
+  it('matches the lowercased address in a viewer row and in stored text', async () => {
+    await seedStaff('user-staff', 'staff@example.test');
+    await seedShare('S1', 'user-staff', `Notes for ${EMAIL}`, 'A note');
+    await seedViewer('VW1', 'S1', EMAIL);
+    const data = await privacy.exportFor(db, 'Ada.Viewer@Example.Test');
+    expect(data.viewers.map((row) => row.id)).toEqual(['VW1']);
+    expect(data.shareTexts.map((row) => row.id)).toEqual(['S1']);
+    expect(dsarDoc).toMatch(/lowercases the address/);
+  });
 });
