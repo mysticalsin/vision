@@ -45,7 +45,7 @@ Apache-2.0 and MIT can sit next to the rest of this repository.
 
 ## In-app reader
 
-A second reader, GLM-OCR through transformers.js 4.3.2, can run in the browser on the knowledge page. It is not the default. `OCR_ENGINE_FLAG` stays `tesseract` until a headed benchmark shows a lower character error rate and a lower word error rate than Tesseract on the synthetic pages in `scripts/ocr-benchmark/score.ts`. The Worker does not run either reader.
+A second reader, GLM-OCR through transformers.js 4.3.2, can run in the browser on the knowledge page. It is not the default. `onnxruntime-web` is overridden to 1.31.1. `OCR_ENGINE_FLAG` stays `tesseract` until a headed benchmark is run again on that runtime and shows a lower character error rate and a lower word error rate than Tesseract on the synthetic pages in `scripts/ocr-benchmark/score.ts`. The Worker does not run either reader.
 
 The weights and the layout file are pinned in `apps/web/src/lib/ocr/manifest.json` (repo, revision, path, bytes, sha256). The browser fetches them only after Allow, and only from `/models/...` on this origin. The ONNX Runtime loader and wasm are copied from the installed package into `/assets/ort` and are also loaded from this origin. A mismatched sha256 is refused and the read falls back to Tesseract. Nothing is written to the Cache API or IndexedDB. WebGPU with `shader-f16` is required. Without it, or if the read fails, Tesseract runs and the page says why.
 

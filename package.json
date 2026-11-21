@@ -26,6 +26,9 @@
     "deploy": "npm run build -w @vision/web && npm exec -w @vision/api -- wrangler deploy",
     "showcase": "node --import tsx scripts/showcase/capture.ts"
   },
+  "overrides": {
+    "onnxruntime-web": "1.31.1"
+  },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
     "@eslint/js": "^10.0.1",
