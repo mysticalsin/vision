@@ -26,7 +26,8 @@ function localD1(baseURL: string): string {
 
 /** A local-only statement. This is not a production flag. */
 function localSql(baseURL: string, sql: string): void {
-  const db = new DatabaseSync(localD1(baseURL));
+  // Wrangler holds the file while the page is open. Wait out that lock.
+  const db = new DatabaseSync(localD1(baseURL), { timeout: 5_000 });
   try {
     db.exec(sql);
   } finally {
@@ -40,7 +41,8 @@ async function outbox(request: APIRequestContext, email: string, since: number) 
   return (await res.json()) as { to: string; text: string }[];
 }
 
-async function readyBid(admin: APIRequestContext): Promise<string> {
+async function readyBid(admin: APIRequestContext): Promise<{ id: string; factIds: string[] }> {
+  const factIds: string[] = [];
   const context = 'Context: TEST value';
   for (const subject of ['legal_name', 'overview', 'certification']) {
     const value = subject === 'legal_name' ? 'TEST Mantu Group' : `TEST ${subject}`;
@@ -59,8 +61,11 @@ async function readyBid(admin: APIRequestContext): Promise<string> {
         reviewDueAt: 1_900_000_000_000,
       },
     });
+    // Another spec may already hold this subject. The draft still fills.
+    if (created.status() === 409) continue;
     expect(created.status()).toBe(201);
     const factId = ((await created.json()) as { fact: { id: string } }).fact.id;
+    factIds.push(factId);
     expect((await admin.post(`/api/bids/facts/${factId}/verify`)).status()).toBe(200);
   }
   const created = await admin.post('/api/bids', {
@@ -93,7 +98,12 @@ async function readyBid(admin: APIRequestContext): Promise<string> {
     });
     expect(validated.status(), field.id).toBe(200);
   }
-  return draft.bid.id;
+  return { id: draft.bid.id, factIds };
+}
+
+async function removeBid(admin: APIRequestContext, id: string, factIds: string[]) {
+  if (id) await admin.delete(`/api/bids/${id}`);
+  for (const factId of factIds) await admin.delete(`/api/bids/facts/${factId}`);
 }
 
 test('a send confirmation is single-use, and a different recipient list is refused', async ({
@@ -108,9 +118,10 @@ test('a send confirmation is single-use, and a different recipient list is refus
     storageState: ADMIN_STATE,
     extraHTTPHeaders: { 'X-Vision-Request': '1', Origin: origin },
   });
+  let id = '';
+  let factIds: string[] = [];
   try {
-    localSql(origin, 'DELETE FROM company_fact_revisions; DELETE FROM company_facts;');
-    const id = await readyBid(admin);
+    ({ id, factIds } = await readyBid(admin));
     await page.goto(`/bids/${id}`);
     await expect(
       page.getByRole('heading', { name: 'TEST refused send', exact: true }),
@@ -142,6 +153,7 @@ test('a send confirmation is single-use, and a different recipient list is refus
     expect(await outbox(admin, other, since)).toEqual([]);
     expect(await outbox(admin, buyer, since)).toHaveLength(1);
   } finally {
+    await removeBid(admin, id, factIds);
     await admin.dispose();
   }
 });
@@ -158,9 +170,10 @@ test('an expired confirmation is refused and nothing is mailed', async ({
     storageState: ADMIN_STATE,
     extraHTTPHeaders: { 'X-Vision-Request': '1', Origin: origin },
   });
+  let id = '';
+  let factIds: string[] = [];
   try {
-    localSql(origin, 'DELETE FROM company_fact_revisions; DELETE FROM company_facts;');
-    const id = await readyBid(admin);
+    ({ id, factIds } = await readyBid(admin));
     await page.goto(`/bids/${id}`);
     await page.locator('#bid-recipients').fill(buyer);
     const since = Date.now();
@@ -168,13 +181,16 @@ test('an expired confirmation is refused and nothing is mailed', async ({
     await expect(page.getByRole('button', { name: 'Send this' })).toBeVisible();
     try {
       localSql(origin, 'UPDATE bid_send_confirmations SET expires_at = 1');
-    } catch {
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '';
       // The pre-fix build has no confirmation table. The send below is still required to be refused.
+      if (!/no such table/i.test(message)) throw err;
     }
     await page.getByRole('button', { name: 'Send this' }).click();
     await expect(page.getByText('That confirmation was not accepted')).toBeVisible();
     expect(await outbox(admin, buyer, since)).toEqual([]);
   } finally {
+    await removeBid(admin, id, factIds);
     await admin.dispose();
   }
 });
@@ -191,9 +207,10 @@ test('a failed audit insert sends no mail and the page says so', async ({
     storageState: ADMIN_STATE,
     extraHTTPHeaders: { 'X-Vision-Request': '1', Origin: origin },
   });
+  let id = '';
+  let factIds: string[] = [];
   try {
-    localSql(origin, 'DELETE FROM company_fact_revisions; DELETE FROM company_facts;');
-    const id = await readyBid(admin);
+    ({ id, factIds } = await readyBid(admin));
     await page.goto(`/bids/${id}`);
     await page.locator('#bid-recipients').fill(buyer);
     const since = Date.now();
@@ -207,7 +224,11 @@ test('a failed audit insert sends no mail and the page says so', async ({
     await expect(page.getByText('That message was not sent')).toBeVisible();
     expect(await outbox(admin, buyer, since)).toEqual([]);
   } finally {
-    localSql(origin, 'DROP TRIGGER IF EXISTS fail_bid_send');
-    await admin.dispose();
+    try {
+      localSql(origin, 'DROP TRIGGER IF EXISTS fail_bid_send');
+    } finally {
+      await removeBid(admin, id, factIds);
+      await admin.dispose();
+    }
   }
 });
