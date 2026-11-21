@@ -25,7 +25,7 @@ import {
 import { errorMessage } from '@/lib/portal';
 import { ApiError } from '@/lib/api';
 
-/** Shown in the role editor. Win and loss stays hidden until a /winloss page exists. */
+/** Shown in the role editor. Win and loss is not granted: that page does not exist. */
 const offeredSections = SECTIONS.filter((section) => section !== 'winloss');
 
 function visibleSections(sections: readonly Section[]): Section[] {
@@ -432,7 +432,7 @@ function RolesTab() {
                     size="sm"
                     onClick={() => {
                       setEditing(role.id);
-                      setSections([...role.sections]);
+                      setSections(visibleSections(role.sections));
                       setReason('');
                     }}
                   >
@@ -458,11 +458,10 @@ function RolesTab() {
                   className="mt-4 grid gap-3"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    const kept = role.sections.filter((section) => section === 'winloss');
                     update.mutate(
                       {
                         id: role.id,
-                        sections: [...sections.filter((section) => section !== 'winloss'), ...kept],
+                        sections: sections.filter((section) => section !== 'winloss'),
                         reason,
                       },
                       {

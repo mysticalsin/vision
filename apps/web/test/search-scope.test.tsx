@@ -44,20 +44,21 @@ describe('search scope', () => {
       ],
       ['/'],
     );
-    expect(screen.getByRole('searchbox', { name: 'Search the library' })).toHaveAttribute(
-      'placeholder',
-      SCOPE,
-    );
+    const top = screen.getByRole('searchbox', { name: SCOPE });
+    expect(top).toHaveAttribute('placeholder', SCOPE);
+    expect(top).toHaveAttribute('aria-label', top.getAttribute('placeholder'));
+    expect(top.getAttribute('placeholder')).not.toMatch(/customer/i);
     cleanup();
 
     renderRoutes([{ path: '/search', element: <SearchPage /> }], ['/search']);
     expect(await screen.findByText(SCOPE)).toBeInTheDocument();
+    expect(screen.queryByText(/customer/i)).not.toBeInTheDocument();
     cleanup();
 
     renderWithProviders(<VideoPicker selected={[]} onAdd={() => undefined} />);
-    expect(screen.getByRole('searchbox', { name: 'Search the library' })).toHaveAttribute(
-      'placeholder',
-      SCOPE,
-    );
+    const picker = screen.getByRole('searchbox', { name: 'Search the library' });
+    expect(picker).toHaveAttribute('placeholder', SCOPE);
+    expect(picker.getAttribute('placeholder')).not.toMatch(/customer/i);
+    expect(screen.queryByText(/customer/i)).not.toBeInTheDocument();
   });
 });

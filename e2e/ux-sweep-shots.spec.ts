@@ -1,19 +1,14 @@
 import { mkdirSync } from 'node:fs';
 import { ADMIN_STATE, expect, test } from './fixtures';
 
-// Before/after shots for the copy sweep. The full suite skips this file.
-// QA_SHOTS=1 QA_PHASE=before|after playwright test e2e/ux-sweep-shots.spec.ts --project=chromium
-const phase = process.env['QA_PHASE'] === 'before' ? 'before' : 'after';
+// Copy-sweep screenshots. These are ordinary tests: the suite does not skip them.
 const shotDir = '/opt/cursor/artifacts';
 
 test.use({ storageState: ADMIN_STATE });
-test.beforeEach(({ browserName }) => {
-  test.skip(process.env['QA_SHOTS'] !== '1' || browserName !== 'chromium', 'chromium screenshots');
-});
 
 function shot(name: string) {
   mkdirSync(shotDir, { recursive: true });
-  return `${shotDir}/ux-${phase}-${name}.png`;
+  return `${shotDir}/ux-after-${name}.png`;
 }
 
 const libraryVideo = {
@@ -35,12 +30,8 @@ const shareId = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
 test('search placeholder', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
-  const box = page.getByRole('searchbox', { name: 'Search the library' });
-  if (phase === 'before') await expect(box).toHaveAttribute('placeholder', /people/i);
-  else {
-    await expect(box).toHaveAttribute('placeholder', /video/i);
-    await expect(box).not.toHaveAttribute('placeholder', /people/i);
-  }
+  const box = page.getByRole('searchbox', { name: 'Search videos and topics' });
+  await expect(box).toHaveAttribute('placeholder', 'Search videos and topics');
   await page.screenshot({ path: shot('search') });
 });
 
@@ -49,25 +40,16 @@ test('new screening empty state and invitation copy', async ({ page }) => {
   await page.route('**/api/library**', (route) =>
     route.fulfill({ json: { items: [libraryVideo], nextCursor: null } }),
   );
-  if (phase === 'after') {
-    await page.route('**/api/shares/delivery**', (route) =>
-      route.fulfill({ json: { mailer: 'disabled' } }),
-    );
-  }
+  await page.route('**/api/shares/delivery**', (route) =>
+    route.fulfill({ json: { mailer: 'disabled' } }),
+  );
   await page.goto('/screenings/new');
   await expect(page.getByText('Northwind freight story')).toBeVisible();
-  if (phase === 'before') {
-    await expect(
-      page.getByText('No videos yet. Search the library below to add the first one.'),
-    ).toBeVisible();
-    await expect(page.getByText(/gets the link by email/i)).toBeVisible();
-  } else {
-    await expect(
-      page.getByText('No videos yet. Search the library below to add the first one.'),
-    ).toHaveCount(0);
-    await expect(page.getByText(/email is off/i).first()).toBeVisible();
-    await expect(page.getByText(/gets the link by email/i)).toHaveCount(0);
-  }
+  await expect(
+    page.getByText('No videos yet. Search the library below to add the first one.'),
+  ).toHaveCount(0);
+  await expect(page.getByText(/email is off/i).first()).toBeVisible();
+  await expect(page.getByText(/gets the link by email/i)).toHaveCount(0);
   await page.screenshot({ path: shot('screening-new'), fullPage: true });
 });
 
@@ -76,7 +58,7 @@ test('synthetic upload label', async ({ page }) => {
   await page.goto('/admin/upload');
   const box = page.getByRole('checkbox', { name: /synthetic/i });
   await expect(box).toBeVisible();
-  if (phase === 'after') await expect(box).toHaveAccessibleName(/problem-room proof/i);
+  await expect(box).toHaveAccessibleName(/problem-room proof/i);
   await page.screenshot({ path: shot('upload') });
 });
 
@@ -84,20 +66,15 @@ test('roles hide win and loss', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1100 });
   await page.goto('/admin/access?tab=roles');
   await expect(page.getByText('Bid manager')).toBeVisible();
-  if (phase === 'before') await expect(page.getByText('Win and loss').first()).toBeVisible();
-  else await expect(page.getByText('Win and loss')).toHaveCount(0);
+  await expect(page.getByText('Win and loss')).toHaveCount(0);
   await page.screenshot({ path: shot('roles'), fullPage: true });
 });
 
 test('retention schedule copy', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/admin/privacy-security?part=retention');
-  if (phase === 'before') {
-    await expect(page.getByText(/daily scheduled job/i)).toBeVisible();
-  } else {
-    await expect(page.getByText(/do not schedule/i).first()).toBeVisible();
-    await expect(page.getByText(/daily scheduled job/i)).toHaveCount(0);
-  }
+  await expect(page.getByText(/do not schedule/i).first()).toBeVisible();
+  await expect(page.getByText(/daily scheduled job/i)).toHaveCount(0);
   await page.screenshot({ path: shot('retention'), fullPage: true });
 });
 
@@ -164,13 +141,8 @@ test('problem room empty approve', async ({ page }) => {
   const form = page.locator('section', { has: page.getByRole('button', { name: 'Approve' }) });
   await expect(form).toBeVisible();
   await page.getByRole('button', { name: 'Approve' }).click();
-  if (phase === 'before') {
-    await expect(form.getByRole('alert')).toHaveCount(0);
-    await expect(page.getByText('no rooms in this window').first()).toBeVisible();
-  } else {
-    await expect(form.getByRole('alert')).toBeVisible();
-    await expect(page.getByText('No rooms opened in this window.').first()).toBeVisible();
-  }
+  await expect(form.getByRole('alert')).toBeVisible();
+  await expect(page.getByText('No rooms opened in this window.').first()).toBeVisible();
   await page.screenshot({ path: shot('problem-room'), fullPage: true });
 });
 
@@ -179,8 +151,8 @@ test('unknown withdraw link', async ({ page }) => {
   await page.goto('/s/not-a-real-token');
   await expect(page.getByRole('heading', { name: 'This screening has ended' })).toBeVisible();
   await page.getByRole('button', { name: 'Withdraw' }).click();
-  if (phase === 'before') await expect(page.getByText('Your choice was not saved.')).toBeVisible();
-  else await expect(page.getByText('This link was not found.')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText('This screening has ended');
+  await expect(page.getByText('This link was not found.')).toHaveCount(0);
   await page.screenshot({ path: shot('withdraw') });
 });
 
@@ -247,10 +219,7 @@ test('screen evidence with no frame', async ({ page }) => {
   );
   await page.goto(`/admin/review/${videoId}`);
   await expect(page.getByRole('heading', { name: 'Northwind freight story' })).toBeVisible();
-  if (phase === 'before') await expect(page.getByText(/heard in speech/i)).toBeVisible();
-  else {
-    await expect(page.getByText('No frame: shown on screen')).toBeVisible();
-    await expect(page.getByText(/heard in speech/i)).toHaveCount(0);
-  }
+  await expect(page.getByText('No frame: shown on screen')).toBeVisible();
+  await expect(page.getByText(/heard in speech/i)).toHaveCount(0);
   await page.screenshot({ path: shot('evidence') });
 });

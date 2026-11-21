@@ -168,7 +168,7 @@ describe('batch guards keep the rows they claim to write', () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { role: { sections: string[] } };
     const stored = await sectionsOfRole(ROLE_IDS.admin);
-    expect(stored).toEqual([...SECTIONS].sort());
+    expect(stored).toEqual([...SECTIONS].filter((section) => section !== 'winloss').sort());
     expect([...body.role.sections].sort()).toEqual(stored);
     expect(await audits('role.sections_update', ROLE_IDS.admin)).toBe(1);
   });

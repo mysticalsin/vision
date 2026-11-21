@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSearch, useVideoList, type VideoCard } from '@/lib/library';
 import { MAX_REEL } from '@/lib/reel';
+import { SEARCH_SCOPE } from '@/lib/search-scope';
 
 /** Inline library search for the builder: the newest videos until you type, then search hits. */
 export function VideoPicker({
@@ -42,7 +43,7 @@ export function VideoPicker({
         <Input
           type="search"
           aria-label="Search the library"
-          placeholder="Search the library by title, customer or topic"
+          placeholder={SEARCH_SCOPE}
           value={text}
           onChange={(e) => setText(e.target.value)}
           className="pl-11"

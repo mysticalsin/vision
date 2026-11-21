@@ -7,16 +7,15 @@ import { clearViewerStorage } from '@/lib/viewer-storage';
 import { useConsentChoice } from '@/lib/viewer';
 
 function withdrawError(error: unknown): string {
-  if (error instanceof ApiError && (error.status === 404 || error.code === 'not_found')) {
-    return 'This link was not found.';
+  if (error instanceof ApiError && (error.status === 410 || error.code === 'gone')) {
+    return 'This screening has ended';
   }
   return 'Your choice was not saved.';
 }
 
 /**
- * Revoked, expired and ended links land here and stay indistinguishable. A token that matches no screening is
- * the exception: withdrawing then says the link was not found. The page still does not say who shared it or
- * what it held.
+ * Revoked, expired and unknown links land here and stay indistinguishable. Withdrawing says the screening
+ * has ended, the same words as the page, and does not say whether the token was ever real.
  */
 export function ScreeningEnded({ token }: { token: string }) {
   const choose = useConsentChoice(token);

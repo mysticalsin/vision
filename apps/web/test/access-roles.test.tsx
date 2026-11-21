@@ -1,3 +1,4 @@
+import { SECTIONS } from '@vision/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -55,10 +56,12 @@ describe('role sections', () => {
     const user = userEvent.setup();
     renderRoutes([{ path: '/admin/access', element: <AccessPage /> }], ['/admin/access?tab=roles']);
     await user.click(await screen.findByRole('button', { name: 'Sections' }));
-    expect(screen.queryByRole('checkbox', { name: 'Win and loss' })).not.toBeInTheDocument();
     const save = screen.getByRole('button', { name: 'Save sections' });
     const form = save.closest('form');
     if (!form) throw new Error('sections form missing');
+    const offered = within(form).getAllByRole('checkbox');
+    expect(offered).toHaveLength(SECTIONS.filter((section) => section !== 'winloss').length);
+    expect(within(form).queryByRole('checkbox', { name: 'Win and loss' })).not.toBeInTheDocument();
     await user.type(within(form).getByLabelText('Reason'), 'The page does not exist');
     await user.click(save);
     await waitFor(() => expect(puts).toHaveLength(1));

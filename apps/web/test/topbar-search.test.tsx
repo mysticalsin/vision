@@ -27,9 +27,9 @@ describe('library search box', () => {
       ],
       ['/'],
     );
-    const placeholder = screen
-      .getByRole('searchbox', { name: 'Search the library' })
-      .getAttribute('placeholder');
+    const box = screen.getByRole('searchbox', { name: 'Search videos and topics' });
+    expect(box).toHaveAttribute('aria-label', box.getAttribute('placeholder'));
+    const placeholder = box.getAttribute('placeholder');
     expect(placeholder ?? '').toMatch(/video/i);
     expect(placeholder ?? '').not.toMatch(/people/i);
   });

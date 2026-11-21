@@ -221,7 +221,7 @@ test.describe('sections', () => {
 test.describe('search', () => {
   test('finds the seeded videos from the top bar and highlights the match', async ({ page }) => {
     await page.goto('/customers');
-    const box = page.getByRole('searchbox', { name: 'Search the library' });
+    const box = page.getByRole('searchbox', { name: 'Search videos and topics' });
     await box.fill('invoice');
     await box.press('Enter');
     await expect(page).toHaveURL(/\/search\?q=invoice$/);

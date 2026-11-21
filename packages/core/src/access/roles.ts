@@ -110,17 +110,30 @@ export function hasSection(
 }
 
 /**
+ * Sections a role may hold, in the fixed order. Win and loss is dropped: that page does not exist,
+ * so a save or a union must not keep the grant.
+ */
+export function normaliseRoleSections(sections: readonly string[]): Section[] {
+  const held = new Set<string>();
+  for (const section of sections) {
+    if (section !== 'winloss' && SECTION_SET.has(section)) held.add(section);
+  }
+  return SECTIONS.filter((section) => section !== 'winloss' && held.has(section));
+}
+
+/** How many sections a role can hold. Admin keeps this many, and no more. */
+export const GRANTABLE_SECTION_COUNT = SECTIONS.filter((section) => section !== 'winloss').length;
+
+/**
  * Sections held across every role, in the fixed section order.
- * A name that is not a section is dropped.
+ * A name that is not a section is dropped, and so is win and loss.
  */
 export function unionSections(lists: readonly (readonly string[])[]): Section[] {
   const held = new Set<string>();
   for (const list of lists) {
-    for (const section of list) {
-      if (SECTION_SET.has(section)) held.add(section);
-    }
+    for (const section of normaliseRoleSections(list)) held.add(section);
   }
-  return SECTIONS.filter((section) => held.has(section));
+  return SECTIONS.filter((section) => section !== 'winloss' && held.has(section));
 }
 
 /** The legacy column still means Admin or Manager. Every other stored role stays a member. */

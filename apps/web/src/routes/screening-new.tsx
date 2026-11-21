@@ -1,6 +1,6 @@
-import { Plus, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { Clapperboard, Plus, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { CreatedScreening } from '@/components/share/CreatedScreening';
 import {
   describeExpiry,
@@ -15,8 +15,10 @@ import { VideoList } from '@/components/share/VideoList';
 import { VideoPicker } from '@/components/share/VideoPicker';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
+import { useMe } from '@/lib/auth';
 import { useVideoList, useVideoTitles } from '@/lib/library';
 import { MAX_REEL, reel } from '@/lib/reel';
 import {
@@ -99,6 +101,8 @@ export default function NewScreeningPage() {
   const [created, setCreated] = useState<CreatedShare | null>(null);
 
   const create = useCreateShare();
+  const me = useMe();
+  const canUpload = me.data?.sections?.includes('platform.admin') === true;
   const videos = useVideoTitles(ids);
   const catalogue = useVideoList({ limit: 1 });
   const libraryEmpty = catalogue.isSuccess && (catalogue.data?.items.length ?? 0) === 0;
@@ -216,11 +220,26 @@ export default function NewScreeningPage() {
                   onReorder={setIds}
                   onRemove={(id) => setIds((current) => current.filter((x) => x !== id))}
                 />
+              ) : libraryEmpty ? (
+                <EmptyState
+                  icon={Clapperboard}
+                  title="No videos yet"
+                  description={
+                    canUpload
+                      ? 'Upload a final-cut video, review what Vision detected, then publish it to the library.'
+                      : 'Videos appear here once an admin has published them.'
+                  }
+                  action={
+                    canUpload ? (
+                      <Button asChild>
+                        <Link to="/admin/upload">Upload a video</Link>
+                      </Button>
+                    ) : undefined
+                  }
+                />
               ) : (
                 <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-                  {libraryEmpty
-                    ? 'No videos yet. Search the library below to add the first one.'
-                    : 'Add a video from the library below.'}
+                  Add a video from the library below.
                 </p>
               )}
               {flagged.length > 0 ? (
@@ -246,7 +265,7 @@ export default function NewScreeningPage() {
                   ))}
                 </ul>
               ) : null}
-              {pickerOpen ? (
+              {libraryEmpty ? null : pickerOpen ? (
                 <VideoPicker
                   selected={ids}
                   onAdd={(id) =>
