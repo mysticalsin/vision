@@ -157,7 +157,7 @@ export interface CustomerPageQuery {
   /** Clamped to {@link CUSTOMER_PAGE_MAX}. Omitted means {@link CUSTOMER_PAGE_DEFAULT}. */
   limit?: number;
   cursor?: CustomerCursor;
-  /** Case-insensitive substring of the name. `%` and `_` match themselves. */
+  /** Substring of the name. Case and accents are ignored. `%`, `_` and `\\` match themselves. */
   q?: string;
 }
 
@@ -168,6 +168,79 @@ export interface CustomerPage {
 }
 
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+
+/** Accented letters folded before lower(), which in SQLite only changes ASCII A-Z. */
+const ACCENT_FOLDS: readonly [string, string][] = [
+  ['à', 'a'],
+  ['á', 'a'],
+  ['â', 'a'],
+  ['ä', 'a'],
+  ['ã', 'a'],
+  ['å', 'a'],
+  ['À', 'a'],
+  ['Á', 'a'],
+  ['Â', 'a'],
+  ['Ä', 'a'],
+  ['Ã', 'a'],
+  ['Å', 'a'],
+  ['è', 'e'],
+  ['é', 'e'],
+  ['ê', 'e'],
+  ['ë', 'e'],
+  ['È', 'e'],
+  ['É', 'e'],
+  ['Ê', 'e'],
+  ['Ë', 'e'],
+  ['ì', 'i'],
+  ['í', 'i'],
+  ['î', 'i'],
+  ['ï', 'i'],
+  ['Ì', 'i'],
+  ['Í', 'i'],
+  ['Î', 'i'],
+  ['Ï', 'i'],
+  ['ò', 'o'],
+  ['ó', 'o'],
+  ['ô', 'o'],
+  ['ö', 'o'],
+  ['õ', 'o'],
+  ['Ò', 'o'],
+  ['Ó', 'o'],
+  ['Ô', 'o'],
+  ['Ö', 'o'],
+  ['Õ', 'o'],
+  ['ù', 'u'],
+  ['ú', 'u'],
+  ['û', 'u'],
+  ['ü', 'u'],
+  ['Ù', 'u'],
+  ['Ú', 'u'],
+  ['Û', 'u'],
+  ['Ü', 'u'],
+  ['ç', 'c'],
+  ['Ç', 'c'],
+  ['ñ', 'n'],
+  ['Ñ', 'n'],
+  ['ý', 'y'],
+  ['Ý', 'y'],
+  ['ÿ', 'y'],
+];
+
+function foldSearch(value: string): string {
+  let out = value;
+  for (const [from, to] of ACCENT_FOLDS) out = out.replaceAll(from, to);
+  return out.toLowerCase();
+}
+
+function foldedCustomerName() {
+  // The letters are a fixed list, not user input, so they stay literals and the statement
+  // does not spend a bound parameter on each one (D1 allows 100).
+  let expr = sql`${customers.name}`;
+  for (const [from, to] of ACCENT_FOLDS) {
+    expr = sql`replace(${expr}, ${sql.raw(`'${from}'`)}, ${sql.raw(`'${to}'`)})`;
+  }
+  return sql`lower(${expr})`;
+}
 
 const pageLimit = (limit: number | undefined) =>
   Math.min(CUSTOMER_PAGE_MAX, Math.max(1, Math.floor(limit ?? CUSTOMER_PAGE_DEFAULT)));
@@ -212,7 +285,7 @@ export async function customersWithCounts(
   const limit = pageLimit(options.limit);
   const needle = options.q?.trim();
   const search = needle
-    ? sql`${customers.name} LIKE ${`%${escapeLike(needle)}%`} ESCAPE '\\'`
+    ? sql`${foldedCustomerName()} LIKE ${`%${escapeLike(foldSearch(needle))}%`} ESCAPE '\\'`
     : undefined;
   const cursor = options.cursor;
   const after = cursor
