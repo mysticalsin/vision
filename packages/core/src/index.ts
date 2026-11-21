@@ -63,4 +63,5 @@ export * from './knowledge/parsed.js';
 export * from './knowledge/registry.js';
 export * from './knowledge/blocks.js';
 export * from './knowledge/ocr-guards.js';
+export * from './knowledge/ocr-limits.js';
 export * from './knowledge/ocr-glm.js';

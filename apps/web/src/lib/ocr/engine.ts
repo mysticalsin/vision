@@ -6,9 +6,11 @@
 import {
   GLM_OCR_REVISION,
   OCR_ENGINE_FLAG,
+  OCR_MAX_PAGES,
   TESSERACT_VERSION,
   TRANSFORMERS_VERSION,
   glmBeatsTesseract,
+  imageExceedsOcrLimits,
   sha256HexBytes,
   toOcrDocument,
   type OcrBenchmarkScores,
@@ -32,6 +34,11 @@ export interface OcrInferResult {
   confidence: number | null;
 }
 
+export interface OcrReaderSession {
+  read(page: OcrPageInput): Promise<OcrInferResult>;
+  dispose(): Promise<void>;
+}
+
 export interface OcrEngineOptions {
   allowed: boolean;
   origin?: string;
@@ -43,6 +50,7 @@ export interface OcrEngineOptions {
   files?: readonly OcrModelFile[];
   fetchImpl?: typeof fetch;
   infer?: (page: OcrPageInput, models: ReadonlyMap<string, Uint8Array>) => Promise<OcrInferResult>;
+  loadReader?: () => Promise<OcrReaderSession>;
   recogniseTesseract?: (
     pages: readonly OcrPageInput[],
     signal: AbortSignal,
@@ -58,6 +66,8 @@ export type OcrEngineResult =
 const CANNOT_RUN = 'This browser cannot run the in-app reader.';
 const CHECKSUM = 'A model file did not match its checksum.';
 const FAILED = 'The in-app reader failed.';
+const TOO_LARGE = 'A page is too large to read.';
+const TOO_MANY = 'There are too many pages to read.';
 
 export interface EngineReview {
   kind: 'review';
@@ -139,14 +149,24 @@ export async function detectWebGpu(): Promise<boolean> {
   }
 }
 
-async function defaultInfer(
-  page: OcrPageInput,
+async function defaultReader(
   models: ReadonlyMap<string, Uint8Array>,
   origin: string,
   signal: AbortSignal,
-): Promise<OcrInferResult> {
-  const { inferOcrPage } = await import('./worker');
-  return inferOcrPage({ page: page.bytes, mediaType: page.mediaType, models, origin, signal });
+): Promise<OcrReaderSession> {
+  const { openOcrReader } = await import('./worker');
+  const reader = await openOcrReader({ models, origin, signal });
+  return {
+    read: (page) =>
+      reader.read({
+        page: page.bytes,
+        mediaType: page.mediaType,
+        models,
+        origin,
+        signal,
+      }),
+    dispose: () => reader.dispose(),
+  };
 }
 
 /**
@@ -180,6 +200,20 @@ export async function runOcrEngine(
   if (!options.allowed) {
     return { status: 'needs-allow', totalBytes: files.reduce((sum, file) => sum + file.bytes, 0) };
   }
+  if (pages.length > OCR_MAX_PAGES) {
+    return {
+      status: 'fallback',
+      reason: TOO_MANY,
+      document: await tesseractDocument(pages, options.recogniseTesseract, signal),
+    };
+  }
+  if (pages.some((page) => imageExceedsOcrLimits(page.bytes))) {
+    return {
+      status: 'fallback',
+      reason: TOO_LARGE,
+      document: await tesseractDocument(pages, options.recogniseTesseract, signal),
+    };
+  }
   const origin = options.origin ?? globalThis.location?.origin ?? '';
   try {
     const models = await loadOcrModels({
@@ -191,15 +225,29 @@ export async function runOcrEngine(
       onProgress: (progress) => options.onProgress?.({ phase: 'download', ...progress }),
     });
     const reads = [];
-    for (let index = 0; index < pages.length; index += 1) {
-      if (signal.aborted) return { status: 'cancelled' };
-      const page = pages[index];
-      if (!page) continue;
-      options.onProgress?.({ phase: 'read', page: index + 1, pages: pages.length });
-      const inferred = options.infer
-        ? await options.infer(page, models)
-        : await defaultInfer(page, models, origin, signal);
-      reads.push(inferred);
+    const injected = options.infer;
+    const reader = options.loadReader
+      ? await options.loadReader()
+      : injected
+        ? {
+            read: (page: OcrPageInput) => injected(page, models),
+            dispose: async () => undefined,
+          }
+        : await defaultReader(models, origin, signal);
+    try {
+      for (let index = 0; index < pages.length; index += 1) {
+        if (signal.aborted) return { status: 'cancelled' };
+        const page = pages[index];
+        if (!page) continue;
+        options.onProgress?.({ phase: 'read', page: index + 1, pages: pages.length });
+        reads.push(await reader.read(page));
+      }
+    } finally {
+      try {
+        await reader.dispose();
+      } catch {
+        // A finished read is kept even if release fails.
+      }
     }
     const bytes = concatBytes(pages.map((page) => page.bytes));
     return {

@@ -84,7 +84,16 @@ function headerValue(
 }
 
 /** A copy whose buffer is a plain ArrayBuffer, which `Response` accepts. */
-function responseBody(bytes: Uint8Array): ArrayBuffer {
+/** A whole view is the buffer we already verified. A range copies only itself. */
+export function responseBody(bytes: Uint8Array): ArrayBuffer {
+  const buffer = bytes.buffer;
+  if (
+    buffer instanceof ArrayBuffer &&
+    bytes.byteOffset === 0 &&
+    bytes.byteLength === buffer.byteLength
+  ) {
+    return buffer;
+  }
   const copy = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(copy).set(bytes);
   return copy;

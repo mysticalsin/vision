@@ -57,6 +57,7 @@ function pageBytes(page: Uint8Array | ArrayBuffer): Uint8Array {
 export function createOcrWorkerSession(options: OcrWorkerSessionOptions = {}) {
   let models: Map<string, Uint8Array> | null = null;
   let origin = '';
+  let reader: Promise<OcrReaderSession> | null = null;
   return {
     async handle(message: OcrWorkerRequest): Promise<OcrWorkerResponse> {
       if (message.type === 'load') {
@@ -78,7 +79,11 @@ export function createOcrWorkerSession(options: OcrWorkerSessionOptions = {}) {
           models,
           origin,
         };
-        const inferred = options.infer ? await options.infer(input) : await inferOcrPage(input);
+        const inferred = options.infer
+          ? await options.infer(input)
+          : await (reader ??= openOcrReader({ models, origin })).then((session) =>
+              session.read(input),
+            );
         return {
           type: 'page',
           text: inferred.text,
@@ -89,6 +94,11 @@ export function createOcrWorkerSession(options: OcrWorkerSessionOptions = {}) {
         const text = err instanceof Error ? err.message : 'The in-app reader failed.';
         return { type: 'error', message: text === '' ? 'The in-app reader failed.' : text };
       }
+    },
+    async dispose(): Promise<void> {
+      const opened = await reader;
+      reader = null;
+      await opened?.dispose();
     },
   };
 }
@@ -105,19 +115,65 @@ function asTensor(value: unknown): GeneratedTensor | null {
   return null;
 }
 
+interface OcrProcessor {
+  apply_chat_template: (...args: unknown[]) => unknown;
+  _call: (image: unknown, prompt: string) => Promise<Record<string, unknown>>;
+  batch_decode: (ids: unknown, options: { skip_special_tokens: boolean }) => string[];
+  dispose?: () => Promise<void> | void;
+}
+
+interface OcrModel {
+  generate: (inputs: Record<string, unknown>) => Promise<unknown>;
+  dispose?: () => Promise<void> | void;
+}
+
+export interface OcrTransformersModule {
+  env: {
+    allowRemoteModels: boolean;
+    allowLocalModels: boolean;
+    useBrowserCache: boolean;
+    useFS: boolean;
+    useFSCache: boolean;
+    useWasmCache: boolean;
+    remoteHost: string;
+    remotePathTemplate: string;
+    fetch: (input: string | URL, init?: RequestInit) => Promise<Response>;
+    backends: { onnx: { wasm?: { wasmPaths?: unknown } } };
+  };
+  AutoProcessor: {
+    from_pretrained: (id: string, options: { revision: string }) => Promise<OcrProcessor>;
+  };
+  AutoModelForImageTextToText: {
+    from_pretrained: (id: string, options: Record<string, unknown>) => Promise<OcrModel>;
+  };
+  RawImage: { fromBlob: (blob: Blob) => Promise<unknown> };
+}
+
+export interface OcrReaderSession {
+  read(input: OcrInferInput): Promise<{
+    text: string;
+    tokens: string[];
+    confidence: number | null;
+  }>;
+  dispose(): Promise<void>;
+}
+
 /**
- * Runs one page. Called only after the bytes are in memory. Confidence is null:
- * this model does not return a 0–100 score, so the page stays low.
+ * Loads the processor and the model once. `read` can run for every page.
+ * `dispose` releases both. Confidence stays null: this model has no 0–100 score.
  */
-export async function inferOcrPage(input: OcrInferInput): Promise<{
-  text: string;
-  tokens: string[];
-  confidence: number | null;
-}> {
-  if (input.signal?.aborted) throw new Error('cancelled');
-  const { env, AutoProcessor, AutoModelForImageTextToText, RawImage } =
-    await import('@huggingface/transformers');
-  const origin = input.origin.replace(/\/$/, '');
+export async function openOcrReader(options: {
+  origin: string;
+  models: ReadonlyMap<string, Uint8Array>;
+  signal?: AbortSignal;
+  module?: OcrTransformersModule;
+}): Promise<OcrReaderSession> {
+  if (options.signal?.aborted) throw new Error('cancelled');
+  const runtime =
+    options.module ??
+    ((await import('@huggingface/transformers')) as unknown as OcrTransformersModule);
+  const origin = options.origin.replace(/\/$/, '');
+  const { env } = runtime;
   env.allowRemoteModels = true;
   env.allowLocalModels = false;
   env.useBrowserCache = false;
@@ -127,44 +183,73 @@ export async function inferOcrPage(input: OcrInferInput): Promise<{
   env.remoteHost = origin;
   env.remotePathTemplate = 'models/{model}/{revision}/';
   configureOnnxWasm(env, origin);
-  const serve = verifiedModelFetch(input.models, origin);
-  env.fetch = (url, init) => serve(url, init as RequestInit | undefined);
-  const processor = await AutoProcessor.from_pretrained(MODEL_ID, { revision: GLM_OCR_REVISION });
-  const model = await AutoModelForImageTextToText.from_pretrained(MODEL_ID, {
+  const serve = verifiedModelFetch(options.models, origin);
+  env.fetch = (url, init) => serve(url, init);
+  const processor = await runtime.AutoProcessor.from_pretrained(MODEL_ID, {
     revision: GLM_OCR_REVISION,
-    dtype: 'q4f16',
-    device: 'webgpu',
   });
-  const page = new ArrayBuffer(input.page.byteLength);
-  new Uint8Array(page).set(input.page);
-  const image = await RawImage.fromBlob(new Blob([page], { type: input.mediaType }));
-  const prompt = processor.apply_chat_template(
-    [
-      {
-        role: 'user',
-        content: [
-          { type: 'image', image },
-          { type: 'text', text: PROMPT },
+  let model: OcrModel;
+  try {
+    model = await runtime.AutoModelForImageTextToText.from_pretrained(MODEL_ID, {
+      revision: GLM_OCR_REVISION,
+      dtype: 'q4f16',
+      device: 'webgpu',
+    });
+  } catch (err) {
+    await processor.dispose?.();
+    throw err;
+  }
+  return {
+    async read(input) {
+      if (input.signal?.aborted || options.signal?.aborted) throw new Error('cancelled');
+      const page = new ArrayBuffer(input.page.byteLength);
+      new Uint8Array(page).set(input.page);
+      const image = await runtime.RawImage.fromBlob(new Blob([page], { type: input.mediaType }));
+      const prompt = processor.apply_chat_template(
+        [
+          {
+            role: 'user',
+            content: [
+              { type: 'image', image },
+              { type: 'text', text: PROMPT },
+            ],
+          },
         ],
-      },
-    ],
-    { add_generation_prompt: true, tokenize: false },
-  );
-  const inputs: Record<string, unknown> = await processor._call(image, String(prompt));
-  const generated = await model.generate({
-    ...inputs,
-    max_new_tokens: OCR_PAGE_TOKEN_CAP,
-    do_sample: false,
-  });
-  const ids = asTensor(generated);
-  const promptLength = asTensor(inputs['input_ids'])?.dims.at(-1) ?? 0;
-  const sliced = ids ? ids.slice(null, [promptLength, null]) : null;
-  const decoded = sliced
-    ? processor.batch_decode(sliced as never, { skip_special_tokens: true })
-    : [];
-  const text = (decoded[0] ?? '').trim();
-  const tokens = text === '' ? [] : text.split(/\s+/);
-  return { text, tokens, confidence: null };
+        { add_generation_prompt: true, tokenize: false },
+      );
+      const inputs = await processor._call(image, String(prompt));
+      const generated = await model.generate({
+        ...inputs,
+        max_new_tokens: OCR_PAGE_TOKEN_CAP,
+        do_sample: false,
+      });
+      const ids = asTensor(generated);
+      const promptLength = asTensor(inputs['input_ids'])?.dims.at(-1) ?? 0;
+      const sliced = ids ? ids.slice(null, [promptLength, null]) : null;
+      const decoded = sliced ? processor.batch_decode(sliced, { skip_special_tokens: true }) : [];
+      const text = (decoded[0] ?? '').trim();
+      const tokens = text === '' ? [] : text.split(/\s+/);
+      return { text, tokens, confidence: null };
+    },
+    async dispose() {
+      await model.dispose?.();
+      await processor.dispose?.();
+    },
+  };
+}
+
+/** One page, then the session is released. Prefer `openOcrReader` for a document. */
+export async function inferOcrPage(input: OcrInferInput): Promise<{
+  text: string;
+  tokens: string[];
+  confidence: number | null;
+}> {
+  const reader = await openOcrReader(input);
+  try {
+    return await reader.read(input);
+  } finally {
+    await reader.dispose();
+  }
 }
 
 interface OcrWorkerScope {
@@ -182,10 +267,7 @@ function workerGlobal(): OcrWorkerScope | null {
 
 const worker = workerGlobal();
 if (worker) {
-  const session = createOcrWorkerSession({
-    fetchImpl: fetch,
-    infer: (input) => inferOcrPage(input),
-  });
+  const session = createOcrWorkerSession({ fetchImpl: fetch });
   worker.addEventListener('message', (event: MessageEvent<OcrWorkerRequest>) => {
     void session.handle(event.data).then((response) => {
       worker.postMessage(response);

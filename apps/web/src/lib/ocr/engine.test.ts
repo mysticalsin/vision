@@ -302,4 +302,88 @@ describe('runOcrEngine', () => {
     expect(markdown).not.toContain('](javascript:');
     expect(toReviewedText(result.document).text).toBe(markdown);
   });
+
+  it('refuses a page past the pixel or canvas limit before fetching', async () => {
+    const fetchImpl = vi.fn();
+    const infer = vi.fn();
+    const result = await runOcrEngine(
+      [
+        { bytes: png(5000, 10), mediaType: 'image/png' },
+        { bytes: png(3000, 2000), mediaType: 'image/png' },
+      ],
+      {
+        allowed: true,
+        origin: ORIGIN,
+        webgpu: true,
+        flag: 'glm',
+        benchmark: PASSED,
+        recogniseTesseract: tesseract('kept'),
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        infer,
+      },
+    );
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(infer).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ status: 'fallback', reason: 'A page is too large to read.' });
+  });
+
+  it('refuses more than 200 pages before fetching', async () => {
+    const fetchImpl = vi.fn();
+    const infer = vi.fn();
+    const result = await runOcrEngine(
+      Array.from({ length: 201 }, () => PAGE),
+      {
+        allowed: true,
+        origin: ORIGIN,
+        webgpu: true,
+        flag: 'glm',
+        benchmark: PASSED,
+        recogniseTesseract: tesseract('kept'),
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        infer,
+      },
+    );
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(infer).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      status: 'fallback',
+      reason: 'There are too many pages to read.',
+    });
+  });
+
+  it('loads the reader once for the document and disposes it', async () => {
+    const dispose = vi.fn(async () => undefined);
+    const read = vi.fn(async () => ({ text: 'line', tokens: ['line'], confidence: 95 }));
+    const loadReader = vi.fn(async () => ({ read, dispose }));
+    const infer = vi.fn(async () => ({ text: 'line', tokens: ['line'], confidence: 95 }));
+    const payload = new TextEncoder().encode('weights');
+    const result = await runOcrEngine([PAGE, PAGE], {
+      allowed: true,
+      origin: ORIGIN,
+      webgpu: true,
+      flag: 'glm',
+      benchmark: PASSED,
+      recogniseTesseract: tesseract(),
+      files: [await file(payload)],
+      fetchImpl: (async () => new Response(payload)) as unknown as typeof fetch,
+      infer,
+      loadReader,
+    });
+    expect(loadReader).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(infer).not.toHaveBeenCalled();
+    expect(result.status).toBe('done');
+  });
 });
+
+function png(width: number, height: number): Uint8Array {
+  const bytes = new Uint8Array(24);
+  bytes.set([137, 80, 78, 71, 13, 10, 26, 10]);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(8, 13);
+  bytes.set([73, 72, 68, 82], 12);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  return bytes;
+}
