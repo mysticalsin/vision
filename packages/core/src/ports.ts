@@ -301,9 +301,12 @@ export interface PipelineStore {
    * Version `needs_review`; the video too unless it is published, archived or deleted. Notifies every active
    * admin (`version_ready`, payload {videoId, versionId}) once per version.
    */
-  markReady(versionId: string, at: number): Promise<void>;
-  /** Version `failed` with `error`; notifies every active admin (`version_failed`) once per version. */
-  markFailed(versionId: string, error: string, at: number): Promise<void>;
+  markReady(versionId: string, at: number, runId?: string): Promise<void>;
+  /**
+   * Version `failed` with `error`; notifies every active admin (`version_failed`) once per version.
+   * When `runId` is set, a row claimed by a different workflow id is left unchanged.
+   */
+  markFailed(versionId: string, error: string, at: number, runId?: string): Promise<void>;
 }
 
 /** Verifies a Cloudflare Access assertion (a signed JWT) for one application audience. */

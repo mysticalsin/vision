@@ -6,7 +6,7 @@ import {
   type PipelineMedia,
   type PipelineStore,
 } from '@vision/core';
-import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { Db } from './client.js';
 import { decideVersion } from './version-transition.js';
 import { insertOnce } from './repos/notifications.js';
@@ -34,6 +34,28 @@ function slices<T>(items: readonly T[], size: number): T[][] {
 
 /** Video statuses that move to `needs_review` when a new version is ready (published, archived, deleted do not). */
 const REVIEWABLE_VIDEO_STATUSES = ['processing', 'needs_review'] as const;
+
+/**
+ * The run a ready or failure write is allowed to touch.
+ * A caller that names its run matches that workflow id. It may also match a row that had no id at
+ * read time and still has none (the id is stored just after the workflow starts). A caller that
+ * does not name a run matches only the id this read observed, so a reprocess that lands before the
+ * write does not match.
+ */
+function sameRun(runId: string | undefined, observed: string | null): SQL {
+  if (runId === undefined) {
+    return observed === null
+      ? isNull(videoVersions.workflowId)
+      : eq(videoVersions.workflowId, observed);
+  }
+  if (observed === null) {
+    return (
+      or(eq(videoVersions.workflowId, runId), isNull(videoVersions.workflowId)) ??
+      eq(videoVersions.workflowId, runId)
+    );
+  }
+  return eq(videoVersions.workflowId, runId);
+}
 
 /** The `PipelineStore` port over D1. D1 has no transactions: multi-row replacements go through `db.batch`. */
 export function createPipelineStore(db: Db): PipelineStore {
@@ -226,12 +248,13 @@ export function createPipelineStore(db: Db): PipelineStore {
       ]);
     },
 
-    async markReady(versionId, at) {
+    async markReady(versionId, at, runId?: string) {
       const [version] = await db
         .select({
           id: videoVersions.id,
           videoId: videoVersions.videoId,
           status: videoVersions.status,
+          workflowId: videoVersions.workflowId,
         })
         .from(videoVersions)
         .where(eq(videoVersions.id, versionId))
@@ -247,7 +270,15 @@ export function createPipelineStore(db: Db): PipelineStore {
         db
           .update(videoVersions)
           .set({ status: decision.status, error: null })
-          .where(and(eq(videoVersions.id, versionId), eq(videoVersions.status, version.status))),
+          .where(
+            and(
+              eq(videoVersions.id, versionId),
+              eq(videoVersions.status, version.status),
+              sameRun(runId, version.workflowId),
+            ),
+          ),
+        // The video follows only when the version update changed a row. A lost compare-and-set
+        // (the version failed, or another run claimed it) leaves the video where it was.
         db
           .update(videos)
           .set({ status: 'needs_review', updatedAt: at })
@@ -255,13 +286,14 @@ export function createPipelineStore(db: Db): PipelineStore {
             and(
               eq(videos.id, version.videoId),
               inArray(videos.status, [...REVIEWABLE_VIDEO_STATUSES]),
+              sql`changes() > 0`,
             ),
           ),
         ...inserts,
       ]);
     },
 
-    async markFailed(versionId, error, at) {
+    async markFailed(versionId, error, at, runId?: string) {
       const [version] = await db
         .select({
           id: videoVersions.id,
@@ -277,6 +309,8 @@ export function createPipelineStore(db: Db): PipelineStore {
       if (!decision.ok) return;
       // The workflow id is part of the dedupe key: a failure after a reprocess is a new run and notifies again.
       // The guard sees the status this batch wrote, so a lost race notifies nobody.
+      // The run guard is the same idea for the status write: a late failure from the previous
+      // workflow id must not match a version that is processing again under a new id.
       const wroteThisStatus = sql`EXISTS (SELECT 1 FROM video_versions WHERE id = ${version.id} AND status = ${decision.status})`;
       const inserts = await notifyAdmins(
         'version_failed',
@@ -289,7 +323,13 @@ export function createPipelineStore(db: Db): PipelineStore {
         db
           .update(videoVersions)
           .set({ status: decision.status, error })
-          .where(and(eq(videoVersions.id, versionId), eq(videoVersions.status, version.status))),
+          .where(
+            and(
+              eq(videoVersions.id, versionId),
+              eq(videoVersions.status, version.status),
+              sameRun(runId, version.workflowId),
+            ),
+          ),
         ...inserts,
       ]);
     },

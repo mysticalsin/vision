@@ -525,17 +525,6 @@ describe('pipeline store: ready and failed', () => {
   });
 });
 
-/**
- * Attempts call the store with the run id they believe they own. The cast keeps this file
- * typechecking before the store accepts that argument; a run id the store ignores is the bug.
- */
-type AttemptStore = {
-  markProcessing(versionId: string, runId?: string): Promise<void>;
-  markReady(versionId: string, at: number, runId?: string): Promise<void>;
-  markFailed(versionId: string, error: string, at: number, runId?: string): Promise<void>;
-};
-const attempts = store as unknown as AttemptStore;
-
 const RUN = ['wf-1', 'wf-2'] as const;
 type AttemptOp = { attempt: 0 | 1; kind: 'start' | 'ready' | 'fail' };
 
@@ -630,17 +619,17 @@ describe('pipeline store: two attempts', () => {
   async function applyActual(op: AttemptOp, at: number) {
     const run = RUN[op.attempt];
     if (op.kind === 'start') await start(run);
-    else if (op.kind === 'ready') await attempts.markReady(VERSION, at, run);
-    else await attempts.markFailed(VERSION, `failed ${run}`, at, run);
+    else if (op.kind === 'ready') await store.markReady(VERSION, at, run);
+    else await store.markFailed(VERSION, `failed ${run}`, at, run);
   }
 
   it('keeps a newer attempt processing when the attempt it replaced fails or finishes late', async () => {
     await seedVideo();
     await start('wf-1');
-    await attempts.markFailed(VERSION, 'attempt 1 failed', NOW, 'wf-1');
+    await store.markFailed(VERSION, 'attempt 1 failed', NOW, 'wf-1');
     await start('wf-2');
-    await attempts.markFailed(VERSION, 'stale', NOW + 1, 'wf-1');
-    await attempts.markReady(VERSION, NOW + 2, 'wf-1');
+    await store.markFailed(VERSION, 'stale', NOW + 1, 'wf-1');
+    await store.markReady(VERSION, NOW + 2, 'wf-1');
 
     expect(await row('SELECT status, error, workflow_id FROM video_versions')).toEqual({
       status: 'processing',
@@ -649,7 +638,7 @@ describe('pipeline store: two attempts', () => {
     });
     expect(await row('SELECT status FROM videos')).toEqual({ status: 'processing' });
 
-    await attempts.markReady(VERSION, NOW + 3, 'wf-2');
+    await store.markReady(VERSION, NOW + 3, 'wf-2');
     expect(await row('SELECT status, error FROM video_versions')).toEqual({
       status: 'needs_review',
       error: null,
@@ -659,41 +648,47 @@ describe('pipeline store: two attempts', () => {
 
   it('ends in the attempt-consistent state for every interleaving of start, ready and fail', async () => {
     await seedVideo();
-    let at = NOW;
-    for (const sequence of permutations(OPS)) {
-      await resetAttempt();
-      let model = INITIAL;
-      for (const op of sequence) {
-        at += 1;
-        model = applyModel(model, op);
-        await applyActual(op, at);
-      }
-      const actual = await row<{
-        status: string;
-        error: string | null;
-        workflow_id: string | null;
-        video_status: string;
-      }>(
-        `SELECT v.status AS status, v.error AS error, v.workflow_id AS workflow_id, d.status AS video_status
+    // Most interleavings hit a refused transition. That is the consistent outcome, not a failure.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      let at = NOW;
+      for (const sequence of permutations(OPS)) {
+        await resetAttempt();
+        let model = INITIAL;
+        for (const op of sequence) {
+          at += 1;
+          model = applyModel(model, op);
+          await applyActual(op, at);
+        }
+        const actual = await row<{
+          status: string;
+          error: string | null;
+          workflow_id: string | null;
+          video_status: string;
+        }>(
+          `SELECT v.status AS status, v.error AS error, v.workflow_id AS workflow_id, d.status AS video_status
            FROM video_versions v JOIN videos d ON d.id = v.video_id WHERE v.id = ?`,
-        VERSION,
-      );
-      const label = sequence.map((op) => `a${op.attempt + 1}:${op.kind}`).join(' ');
-      if (
-        actual?.status !== model.status ||
-        actual?.error !== model.error ||
-        actual?.workflow_id !== model.workflowId ||
-        actual?.video_status !== model.video
-      ) {
-        throw new Error(
-          `${label}\nactual ${JSON.stringify(actual)}\nmodel ${JSON.stringify({
-            status: model.status,
-            error: model.error,
-            workflow_id: model.workflowId,
-            video_status: model.video,
-          })}`,
+          VERSION,
         );
+        const label = sequence.map((op) => `a${op.attempt + 1}:${op.kind}`).join(' ');
+        if (
+          actual?.status !== model.status ||
+          actual?.error !== model.error ||
+          actual?.workflow_id !== model.workflowId ||
+          actual?.video_status !== model.video
+        ) {
+          throw new Error(
+            `${label}\nactual ${JSON.stringify(actual)}\nmodel ${JSON.stringify({
+              status: model.status,
+              error: model.error,
+              workflow_id: model.workflowId,
+              video_status: model.video,
+            })}`,
+          );
+        }
       }
+    } finally {
+      warn.mockRestore();
     }
   }, 120_000);
 });
