@@ -580,6 +580,25 @@ export const notifications = sqliteTable(
   (t) => [index('idx_notifications_user_id_read_at').on(t.userId, t.readAt, t.createdAt)],
 );
 
+/**
+ * One erase per address hash. Written before any other change. `r2_keys` is the object list captured
+ * then, so a retry does not have to rediscover it after redaction. `attempts` counts runs; the
+ * completion audit is a separate row, written once.
+ */
+export const privacyEraseJobs = sqliteTable(
+  'privacy_erase_jobs',
+  {
+    emailSha256: text('email_sha256').primaryKey(),
+    status: text('status', { enum: ['open', 'complete'] }).notNull(),
+    r2Keys: text('r2_keys', { mode: 'json' }).$type<string[]>().notNull(),
+    viewers: integer('viewers').notNull(),
+    attempts: integer('attempts').notNull(),
+    startedAt: integer('started_at').notNull(),
+    completedAt: integer('completed_at'),
+  },
+  (t) => [check('privacy_erase_jobs_status_check', sql`${t.status} IN ('open', 'complete')`)],
+);
+
 export const auditLog = sqliteTable(
   'audit_log',
   {

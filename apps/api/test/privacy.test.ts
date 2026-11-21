@@ -39,6 +39,7 @@ let admin: { cookie: string; user: { id: string } };
 let member: { cookie: string; user: { email: string } };
 
 const TABLES = [
+  'privacy_erase_jobs',
   'assumption_entries',
   'calculator_opens',
   'champion_briefs',

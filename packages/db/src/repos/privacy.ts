@@ -1,5 +1,11 @@
-import { knowledgeOriginalKey, knowledgeTextKey, UPLOAD_TENANT_ID } from '@vision/core';
-import { eq, inArray, or, sql, type AnyColumn, type SQL } from 'drizzle-orm';
+import {
+  knowledgeOriginalKey,
+  knowledgeTextKey,
+  sha256Hex,
+  stableId,
+  UPLOAD_TENANT_ID,
+} from '@vision/core';
+import { and, eq, inArray, or, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import {
   assumptionEntries,
@@ -11,6 +17,7 @@ import {
   knowledgeChunks,
   notifications,
   otpChallenges,
+  privacyEraseJobs,
   rateLimits,
   shareQuestions,
   shareRecipients,
@@ -21,7 +28,7 @@ import {
   viewerSessions,
   viewers,
 } from '../schema.js';
-import { auditInsert, type AuditEntry } from './audit.js';
+import type { AuditEntry } from './audit.js';
 
 /** What the erase writes in place of a person's address (and, for viewers, their domain). */
 export const ERASED = 'erased';
@@ -423,13 +430,101 @@ export async function exportFor(db: Db, email: string) {
   };
 }
 
+type EraseJob = {
+  emailSha256: string;
+  status: 'open' | 'complete';
+  r2Keys: string[];
+  viewers: number;
+  attempts: number;
+};
+
+async function loadJob(db: Db, hash: string): Promise<EraseJob | null> {
+  const [row] = await db
+    .select({
+      emailSha256: privacyEraseJobs.emailSha256,
+      status: privacyEraseJobs.status,
+      r2Keys: privacyEraseJobs.r2Keys,
+      viewers: privacyEraseJobs.viewers,
+      attempts: privacyEraseJobs.attempts,
+    })
+    .from(privacyEraseJobs)
+    .where(eq(privacyEraseJobs.emailSha256, hash));
+  if (!row) return null;
+  return { ...row, r2Keys: Array.isArray(row.r2Keys) ? row.r2Keys : [] };
+}
+
+/** Keys of uploaded objects whose extracted text or source fields quote the address. Captured before redaction. */
+async function captureObjectKeys(db: Db, email: string): Promise<string[]> {
+  const [chunks, sources] = await Promise.all([chunkTexts(db, email), sourceFields(db, email)]);
+  return knowledgeObjects(chunks, sources)
+    .flatMap((item) => item.keys)
+    .sort();
+}
+
 /**
- * Erases everything held about `email`. Returns how many viewer rows it anonymised.
+ * The open job for this address, created on the first run with the keys and viewer count taken before any
+ * redaction. A job that is already complete is returned as-is and its attempt counter is not bumped.
+ */
+async function resumeJob(db: Db, email: string, audit: AuditEntry): Promise<EraseJob> {
+  const hash = await sha256Hex(email);
+  const existing = await loadJob(db, hash);
+  if (existing?.status === 'complete') return existing;
+  if (!existing) {
+    const [counted] = await db.all<{ n: number }>(
+      sql`SELECT COUNT(*) AS n FROM viewers WHERE email = ${email}`,
+    );
+    await db
+      .insert(privacyEraseJobs)
+      .values({
+        emailSha256: hash,
+        status: 'open',
+        r2Keys: await captureObjectKeys(db, email),
+        viewers: counted?.n ?? 0,
+        attempts: 0,
+        startedAt: audit.at,
+      })
+      .onConflictDoNothing();
+  }
+  await db
+    .update(privacyEraseJobs)
+    .set({ attempts: sql`${privacyEraseJobs.attempts} + 1` })
+    .where(and(eq(privacyEraseJobs.emailSha256, hash), eq(privacyEraseJobs.status, 'open')));
+  const job = await loadJob(db, hash);
+  if (!job) throw new Error('privacy erase job missing');
+  return job;
+}
+
+/** One completion audit, in the same batch as marking the job complete. The id does not change between runs. */
+function completionWrite(db: Db, id: string, entry: AuditEntry, hash: string) {
+  return db
+    .insert(auditLog)
+    .select(
+      sql`SELECT ${id}, ${entry.actorType}, ${entry.actorId ?? null}, ${entry.action},
+          ${entry.targetType ?? null}, ${entry.targetId ?? null},
+          ${entry.metadata ? JSON.stringify(entry.metadata) : null}, ${entry.ipPrefix ?? null}, ${entry.at}
+          WHERE EXISTS (
+            SELECT 1 FROM privacy_erase_jobs WHERE email_sha256 = ${hash} AND status = 'open'
+          )`,
+    )
+    .onConflictDoNothing();
+}
+
+/**
+ * Erases everything held about `email`. Returns how many viewer rows that job was counted for, or 0 when
+ * the job was already complete.
  *
- * The `privacy.erase` audit row (which must not contain the address) is written first, on its own. If that
- * insert fails, nothing else runs. Notification deletes, audit rewrites, the outbox clear and the free-text
- * redactions are paged, and the viewer anonymisation is its own batch: one batch cannot grow with the number
- * of rows. A failure after the audit row is a partial erase that the audit already records. Retrying is safe.
+ * One `privacy_erase_jobs` row, keyed by the SHA-256 of the address, is written before any other change.
+ * It stores the R2 keys found at that moment and the viewer count. Later steps are safe to run again: a
+ * retry reads that row instead of scanning text that may already have been redacted. This function stores
+ * the keys and does not delete the objects (it has no bucket). The export lists the keys it can still see.
+ *
+ * `attempts` on the job goes up by one on every run of an open job, including a run that throws. That
+ * counter is not an audit row. The `privacy.erase` audit row is written once, in the same batch that marks
+ * the job complete, with an id fixed from the address hash. A thrown run leaves the job open and does not
+ * write that audit. A call that finds the job already complete returns without a second audit.
+ *
+ * Notification deletes, audit rewrites, the outbox clear and the free-text redactions are paged, and the
+ * viewer anonymisation is its own batch: one batch cannot grow with the number of rows.
  *
  * Viewer rows stay (same ids) with the address and domain replaced, so `view_stats` and every share total are
  * unchanged. Video transcripts are left as they are: they belong to the video, not the viewer. Their
@@ -437,15 +532,11 @@ export async function exportFor(db: Db, email: string) {
  * Their questions (with the answers given), assumption entries, calculator opens, champion briefs and consent
  * receipts are deleted too. Notifications that quote the address are deleted; audit metadata that quotes it is
  * rewritten in place. A screening title or message, knowledge chunk text and heading, and a source item's
- * author, client and title are rewritten the same way when they quote the address. R2 knowledge objects are
- * not reachable from here (no bucket); the export lists their keys.
- * Idempotent: a second run finds nothing to change.
+ * author, client and title are rewritten the same way when they quote the address.
  */
 export async function erase(db: Db, email: string, audit: AuditEntry): Promise<number> {
-  const [row] = await db.all<{ n: number }>(
-    sql`SELECT COUNT(*) AS n FROM viewers WHERE email = ${email}`,
-  );
-  await db.batch([auditInsert(db, audit)]);
+  const job = await resumeJob(db, email, audit);
+  if (job.status === 'complete') return 0;
   // Audit rows are kept (the log is a record) and rewritten in pages: one statement per row, at most PAGE rows
   // per batch, so a run costs about one query per matching row (such rows are rare: nothing writes addresses
   // into audit metadata today).
@@ -582,5 +673,16 @@ export async function erase(db: Db, email: string, audit: AuditEntry): Promise<n
     db.delete(otpChallenges).where(eq(otpChallenges.email, email)),
     db.delete(rateLimits).where(rateKeyMatches(email)),
   ]);
-  return row?.n ?? 0;
+  await db.batch([
+    completionWrite(db, await stableId(`privacy.erase:${job.emailSha256}`), audit, job.emailSha256),
+    db
+      .update(privacyEraseJobs)
+      .set({ status: 'complete', completedAt: audit.at })
+      .where(
+        and(eq(privacyEraseJobs.emailSha256, job.emailSha256), eq(privacyEraseJobs.status, 'open')),
+      ),
+  ]);
+  const finished = await loadJob(db, job.emailSha256);
+  if (finished?.status !== 'complete') throw new Error('privacy erase did not complete');
+  return job.viewers;
 }

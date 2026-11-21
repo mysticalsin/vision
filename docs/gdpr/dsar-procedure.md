@@ -46,7 +46,8 @@ The export holds that address's rows and any stored text that quotes it. It does
 
 What the erase does (`packages/db/src/repos/privacy.ts`):
 
-- Writes the `privacy.erase` audit row first. If that insert fails, nothing else changes. If a later step fails, the audit row is already there: retry the erase.
+- Writes one erase job, keyed by the SHA-256 of the address, before it changes anything else. The job stores the R2 keys found at that moment and how many viewer rows were counted. `attempts` on the job counts every run, including a run that stops.
+- Writes the `privacy.erase` audit row once, in the same step that marks the job complete. A run that stops leaves the job open and does not write that audit. Run the erase again: it continues the open job, and there is still one completion audit.
 - Replaces the address and domain in every screening they watched with `erased`.
 - Deletes their viewing timeline (`view_events`), sessions, sign-in codes, invitations and rate-limit counters naming them.
 - Deletes assumption entries, calculator opens and champion briefs for that viewer.
@@ -55,7 +56,7 @@ What the erase does (`packages/db/src/repos/privacy.ts`):
 - Rewrites a screening title or message (`shares.title`, `shares.message`) that quotes the address, and leaves the screening.
 - Rewrites knowledge chunk text and heading, and a knowledge item's author, client and title, the same way.
 - Keeps screening totals (`view_stats`: opens, plays, watch time) with no name attached. A video transcript is left unchanged on purpose: it belongs to the video, not to the viewer.
-- Is safe to run twice. A second run finds nothing to change.
+- A finished job is not run again. A second call after completion does not write another `privacy.erase` audit.
 
 Things it does not do:
 

@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:test';
-import { knowledgeOriginalKey, knowledgeTextKey } from '@vision/core';
+import { knowledgeOriginalKey, knowledgeTextKey, sha256Hex } from '@vision/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createDb, privacy, type AuditEntry } from '../src/index.js';
 
@@ -43,6 +43,7 @@ const one = async <T>(sql: string, ...binds: unknown[]) =>
 
 /** Tables a privacy test writes, children before parents. */
 const PRIVACY_TABLES = [
+  'privacy_erase_jobs',
   'knowledge_chunks',
   'item_versions',
   'source_items',
@@ -145,36 +146,37 @@ async function seedQuoted() {
   );
 }
 
-describe('erase commits the privacy.erase audit before any other write', () => {
-  it('writes nothing when that audit row cannot be stored', async () => {
+describe('erase writes the completion audit only when the job finishes', () => {
+  it('leaves the job open when the completion audit cannot be stored, then finishes on retry', async () => {
     await seedQuoted();
     await env.DB.exec(
       `CREATE TRIGGER fail_privacy_audit BEFORE INSERT ON audit_log WHEN NEW.action = 'privacy.erase' BEGIN SELECT RAISE(ABORT, 'audit down'); END`,
     );
     await expect(privacy.erase(db, EMAIL, auditEntry())).rejects.toThrow(/audit down/);
 
-    expect(await one<{ email: string }>('SELECT email FROM viewers WHERE id = ?', 'VW1')).toEqual({
-      email: EMAIL,
-    });
-    expect(
-      await one<{ payload: string }>('SELECT payload FROM notifications WHERE id = ?', 'N1'),
-    ).toEqual({
-      payload: JSON.stringify({ email: EMAIL }),
-    });
-    expect(
-      await one<{ metadata: string }>('SELECT metadata FROM audit_log WHERE id = ?', 'A1'),
-    ).toEqual({
-      metadata: JSON.stringify({ note: `to ${EMAIL}` }),
-    });
-    expect(await one<{ id: string }>('SELECT id FROM dev_outbox WHERE id = ?', 'M1')).toEqual({
-      id: 'M1',
-    });
     expect(
       await all<{ id: string }>(`SELECT id FROM audit_log WHERE action = 'privacy.erase'`),
     ).toEqual([]);
+    expect(
+      await one<{ status: string; attempts: number }>(
+        'SELECT status, attempts FROM privacy_erase_jobs',
+      ),
+    ).toEqual({ status: 'open', attempts: 1 });
+
+    await env.DB.exec('DROP TRIGGER IF EXISTS fail_privacy_audit');
+    await privacy.erase(db, EMAIL, auditEntry());
+    const rows = await all<{ metadata: string }>(
+      `SELECT metadata FROM audit_log WHERE action = 'privacy.erase'`,
+    );
+    expect(rows).toHaveLength(1);
+    expect(JSON.parse(rows[0]!.metadata)).toEqual({ emailSha256: 'synthetic-hash' });
+    expect(rows[0]!.metadata).not.toContain(EMAIL);
+    expect(await one<{ status: string }>('SELECT status FROM privacy_erase_jobs')).toEqual({
+      status: 'complete',
+    });
   });
 
-  it('keeps the privacy.erase audit when anonymising the viewer then fails', async () => {
+  it('writes no completion audit when anonymising the viewer fails', async () => {
     await seedQuoted();
     await env.DB.exec(
       `CREATE TRIGGER fail_privacy_viewer BEFORE UPDATE ON viewers BEGIN SELECT RAISE(ABORT, 'viewer down'); END`,
@@ -184,12 +186,19 @@ describe('erase commits the privacy.erase audit before any other write', () => {
     expect(await one<{ email: string }>('SELECT email FROM viewers WHERE id = ?', 'VW1')).toEqual({
       email: EMAIL,
     });
-    const rows = await all<{ metadata: string }>(
-      `SELECT metadata FROM audit_log WHERE action = 'privacy.erase'`,
-    );
-    expect(rows).toHaveLength(1);
-    expect(JSON.parse(rows[0]!.metadata)).toEqual({ emailSha256: 'synthetic-hash' });
-    expect(rows[0]!.metadata).not.toContain(EMAIL);
+    expect(
+      await all<{ id: string }>(`SELECT id FROM audit_log WHERE action = 'privacy.erase'`),
+    ).toEqual([]);
+    expect(
+      await one<{ status: string; attempts: number; viewers: number; emailSha256: string }>(
+        'SELECT status, attempts, viewers, email_sha256 AS emailSha256 FROM privacy_erase_jobs',
+      ),
+    ).toEqual({
+      status: 'open',
+      attempts: 1,
+      viewers: 1,
+      emailSha256: await sha256Hex(EMAIL),
+    });
   });
 });
 
@@ -220,6 +229,12 @@ describe('erase resumes after a kill', () => {
       `CREATE TRIGGER fail_privacy_viewer BEFORE UPDATE ON viewers BEGIN SELECT RAISE(ABORT, 'viewer down'); END`,
     );
     await expect(privacy.erase(db, EMAIL, auditEntry())).rejects.toThrow(/viewer down/);
+    expect(
+      await one<{ status: string; attempts: number; viewers: number }>(
+        'SELECT status, attempts, viewers FROM privacy_erase_jobs',
+      ),
+    ).toEqual({ status: 'open', attempts: 1, viewers: 1 });
+
     await env.DB.exec('DROP TRIGGER IF EXISTS fail_privacy_viewer');
     await privacy.erase(db, EMAIL, auditEntry());
 
@@ -227,6 +242,19 @@ describe('erase resumes after a kill', () => {
     expect(retried).toEqual(clean);
     expect(retried.completionAudits).toHaveLength(1);
     expect(retried.completionAudits[0]!.metadata).not.toContain(EMAIL);
+    expect(
+      await one<{ status: string; attempts: number }>(
+        'SELECT status, attempts FROM privacy_erase_jobs',
+      ),
+    ).toEqual({ status: 'complete', attempts: 2 });
+
+    await privacy.erase(db, EMAIL, auditEntry());
+    expect((await eraseEndState()).completionAudits).toEqual(clean.completionAudits);
+    expect(
+      await one<{ status: string; attempts: number }>(
+        'SELECT status, attempts FROM privacy_erase_jobs',
+      ),
+    ).toEqual({ status: 'complete', attempts: 2 });
   });
 });
 
