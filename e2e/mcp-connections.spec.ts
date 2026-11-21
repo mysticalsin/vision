@@ -119,11 +119,11 @@ test.describe('member', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible();
 
     await page.goto('/admin/integrations/mcp');
-    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'This section exists' })).toBeVisible();
     await expectTokenAbsent(page);
 
     await page.goto('/admin/privacy-security');
-    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'This section exists' })).toBeVisible();
     await expectTokenAbsent(page);
     expect(adminCalls).toEqual([]);
     await expect(nav(page).getByRole('link', { name: 'MCP Connections' })).toHaveCount(0);

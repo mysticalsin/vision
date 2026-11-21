@@ -24,8 +24,9 @@ function shot(name: string, scheme: string, width: number) {
 
 async function visibleRole(page: Page, email: string): Promise<string> {
   const row = page.getByRole('row').filter({ hasText: email });
-  if (await row.isVisible()) return (await row.getByRole('cell').first().innerText()).trim();
   const card = page.getByRole('listitem').filter({ hasText: email });
+  await expect(row.or(card)).toBeVisible();
+  if (await row.isVisible()) return (await row.getByRole('cell').first().innerText()).trim();
   return (await card.locator('p').nth(2).innerText()).trim();
 }
 
@@ -92,7 +93,7 @@ for (const { scheme, width, height } of SCREENS) {
             'A video is waiting for review. It appears in the library once it is published.',
           ),
         ).toBeVisible();
-        const review = page.getByRole('link', { name: 'Review queue' });
+        const review = page.getByRole('main').getByRole('link', { name: 'Review queue' });
         await expect(review).toHaveAttribute('href', '/admin/review');
         await expect(page.getByRole('link', { name: 'Upload a video' })).toHaveCount(0);
         await expect(page.getByText('Queued story')).toHaveCount(0);
@@ -132,7 +133,7 @@ for (const { scheme, width, height } of SCREENS) {
         await page.goto('/admin/users');
         await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible();
         await page.screenshot({ path: shot('o43-users', scheme, width) });
-        await expect(page.getByText(SENTENCE)).toBeVisible();
+        await expect(page.getByRole('main')).toContainText(SENTENCE);
         const staff = page.getByRole('link', {
           name: 'Settings, Privacy and security, Staff access',
         });
@@ -190,6 +191,7 @@ for (const { scheme, width, height } of SCREENS) {
           const rowLabel = await visibleRole(page, email);
           expect(beforeReload).toBe(rowLabel);
           expect(beforeReload).toBe('Manager');
+          await member.keyboard.press('Escape');
           await expectTheme(member, scheme);
           await expectNoSeriousViolations(member);
         } finally {

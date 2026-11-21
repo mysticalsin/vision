@@ -99,7 +99,7 @@ describe('privacy and security page', () => {
 
     const fetchMock = stubApi(signedInAs(MEMBER));
     renderRoutes(createRoutes, ['/admin/privacy-security']);
-    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'This section exists' })).toBeInTheDocument();
     expect(
       fetchMock.mock.calls
         .map(([input]) => String(input))

@@ -86,7 +86,7 @@ describe('<RequireAdmin>', () => {
   it('gives a member the not-found page instead of the admin area', async () => {
     stubApi(signedInAs(MEMBER));
     renderRoutes(routes, ['/admin']);
-    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'This section exists' })).toBeInTheDocument();
     expect(screen.queryByText('Admin area')).not.toBeInTheDocument();
   });
 

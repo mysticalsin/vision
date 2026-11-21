@@ -14,6 +14,7 @@ import {
 import { SheetTrigger } from '@/components/ui/sheet';
 import { toast } from '@/components/ui/toast';
 import { useMe, useSignOut } from '@/lib/auth';
+import { assignedRoleLabel } from '@/lib/roles';
 import { initialsOf } from '@/lib/format';
 import { NotificationsBell } from './NotificationsBell';
 import { ThemeToggle } from './ThemeToggle';
@@ -87,7 +88,7 @@ function AccountMenu() {
         <DropdownMenuLabel className="grid gap-0.5">
           <span className="truncate text-sm font-medium text-foreground">{user.name}</span>
           <span className="truncate font-normal">{user.email}</span>
-          <span className="font-normal capitalize">{user.role}</span>
+          <span className="font-normal">{assignedRoleLabel(user.roles)}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onSignOut}>

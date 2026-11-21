@@ -7,6 +7,8 @@ export interface StaffUser {
   role: Role;
   /** Sections granted by the user's roles. Access checks use this, not `role`. */
   sections: readonly string[];
+  /** Assigned role names, in the same order as the Users row. */
+  roles: readonly { id: string; name: string }[];
 }
 
 export interface Viewer {

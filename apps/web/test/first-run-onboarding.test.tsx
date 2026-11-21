@@ -105,10 +105,9 @@ describe('library empty state when a video is not published', () => {
         'A video is waiting for review. It appears in the library once it is published.',
       ),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Review queue' })).toHaveAttribute(
-      'href',
-      '/admin/review',
-    );
+    expect(
+      within(screen.getByRole('main')).getByRole('link', { name: 'Review queue' }),
+    ).toHaveAttribute('href', '/admin/review');
     expect(screen.queryByRole('heading', { name: 'No videos yet' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Upload a video' })).not.toBeInTheDocument();
     expect(screen.queryByText('Queued story')).not.toBeInTheDocument();
@@ -121,7 +120,9 @@ describe('library empty state when a video is not published', () => {
     });
     renderRoutes(createRoutes, ['/']);
     expect(await screen.findByRole('heading', { name: 'Waiting for review' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Review queue' })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('main')).getByRole('link', { name: 'Review queue' }),
+    ).toBeInTheDocument();
     expect(screen.queryByText('Still processing')).not.toBeInTheDocument();
   });
 
@@ -153,10 +154,10 @@ describe('how a second person joins', () => {
       '/api/admin/users': () => json({ items: [], nextCursor: null }),
     });
     renderRoutes(createRoutes, ['/admin/users']);
-    expect(await screen.findByText(SENTENCE)).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: 'Settings, Privacy and security, Staff access' }),
+      await screen.findByRole('link', { name: 'Settings, Privacy and security, Staff access' }),
     ).toHaveAttribute('href', STAFF_ACCESS);
+    expect(screen.getByRole('main')).toHaveTextContent(SENTENCE);
     expect(
       screen.queryByText('People appear here after their first sign-in.'),
     ).not.toBeInTheDocument();
@@ -168,11 +169,11 @@ describe('how a second person joins', () => {
       '/api/admin/users': () => json({ items: [CALLER], nextCursor: null }),
     });
     renderRoutes(createRoutes, ['/admin/users']);
-    expect(await screen.findByText(SENTENCE)).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: 'Settings, Privacy and security, Staff access' }),
+      await screen.findByRole('link', { name: 'Settings, Privacy and security, Staff access' }),
     ).toHaveAttribute('href', STAFF_ACCESS);
-    expect(screen.getByText(/\(you\)/)).toBeInTheDocument();
+    expect(screen.getByRole('main')).toHaveTextContent(SENTENCE);
+    expect(screen.getAllByText(/\(you\)/).length).toBeGreaterThan(0);
   });
 
   it('stays quiet once another person is on the list', async () => {
@@ -182,7 +183,7 @@ describe('how a second person joins', () => {
     });
     renderRoutes(createRoutes, ['/admin/users']);
     expect((await screen.findAllByText(NEW_MEMBER.email)).length).toBeGreaterThan(0);
-    expect(screen.queryByText(SENTENCE)).not.toBeInTheDocument();
+    expect(screen.getByRole('main')).not.toHaveTextContent(SENTENCE);
   });
 });
 

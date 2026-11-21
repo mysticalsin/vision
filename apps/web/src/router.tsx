@@ -68,8 +68,11 @@ async function assertSection(client: QueryClient, section: string): Promise<null
     queryFn: fetchMe,
     staleTime: 5 * 60_000,
   });
-  if (!me?.sections?.includes(section))
+  if (!me?.sections?.includes(section)) {
+    // A signed-out caller still gets a plain 404. A signed-in caller lacks a real section.
+    if (me) throw new Response(null, { status: 403, statusText: 'Forbidden' });
     throw new Response(null, { status: 404, statusText: 'Not Found' });
+  }
   return null;
 }
 

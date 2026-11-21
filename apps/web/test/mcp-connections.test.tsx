@@ -114,7 +114,7 @@ describe('MCP connections page', () => {
   it('answers a member with not-found and does not request connection data', async () => {
     const fetchMock = stubApi(signedInAs(MEMBER));
     renderRoutes(createRoutes, ['/admin/integrations/mcp']);
-    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'This section exists' })).toBeInTheDocument();
     const paths = fetchMock.mock.calls.map(([input]) => String(input));
     expect(paths.filter((path) => path.startsWith('/api/admin'))).toEqual([]);
   });

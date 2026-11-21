@@ -224,6 +224,7 @@ describe('GET /api/auth/link/:token', () => {
         name: 'Tony',
         role: 'admin',
         sections: expect.any(Array),
+        roles: [{ id: 'role_admin', name: 'Admin' }],
       },
     });
     expect((await users.findByEmail(db, 'tony@mantu.com'))?.lastLoginAt).toBe(START);

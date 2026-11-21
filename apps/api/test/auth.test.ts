@@ -121,6 +121,7 @@ const member: StaffUser = {
   name: null,
   role: 'member',
   sections: ['videos', 'shares'],
+  roles: [{ id: 'role_manager', name: 'Manager' }],
 };
 const admin: StaffUser = {
   id: 'u2',
@@ -128,6 +129,7 @@ const admin: StaffUser = {
   name: null,
   role: 'admin',
   sections: ['platform.admin'],
+  roles: [{ id: 'role_admin', name: 'Admin' }],
 };
 
 describe('auth guards (deny by default)', () => {
@@ -472,6 +474,7 @@ describe('POST /api/auth/otp/verify', () => {
         name: 'Tony Walteur',
         role: 'member',
         sections: ['videos', 'shares'],
+        roles: [{ id: ROLE_IDS.manager, name: 'Manager' }],
       },
     });
     const row = await users.findByEmail(db, 'tony.walteur@mantu.com');
@@ -677,6 +680,7 @@ describe('sessions: GET /api/me, expiry, sign-out', () => {
         name: 'Tony Walteur',
         role: 'member',
         sections: ['videos', 'shares'],
+        roles: [{ id: ROLE_IDS.manager, name: 'Manager' }],
       },
     });
     expect(res.headers.get('cache-control')).toBe('no-store');
