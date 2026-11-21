@@ -1169,6 +1169,33 @@ describe('erase job key is not a plain hash, and finished jobs age out', () => {
   });
 });
 
+describe('identity fold', () => {
+  it('matches a dotted capital I, a sharp S, a fullwidth letter, and ASCII', async () => {
+    await seedStaff('user-staff', 'staff@example.test');
+    await seedShare('S-i', 'user-staff', 'I', 'note');
+    await seedShare('S-ss', 'user-staff', 'SS', 'note');
+    await seedShare('S-fw', 'user-staff', 'FW', 'note');
+    await seedShare('S-ascii', 'user-staff', `Notes for ${EMAIL}`, 'note');
+    await seedViewer('VW-i', 'S-i', 'İ@example.test');
+    await seedViewer('VW-ss', 'S-ss', 'ẞ@example.test');
+    await seedViewer('VW-fw', 'S-fw', 'Ａ@example.test');
+    await seedViewer('VW-ascii', 'S-ascii', EMAIL);
+
+    expect((await privacy.exportFor(db, 'i\u0307@example.test')).viewers.map((row) => row.id)).toEqual([
+      'VW-i',
+    ]);
+    expect((await privacy.exportFor(db, 'ss@example.test')).viewers.map((row) => row.id)).toEqual([
+      'VW-ss',
+    ]);
+    expect((await privacy.exportFor(db, 'ａ@example.test')).viewers.map((row) => row.id)).toEqual([
+      'VW-fw',
+    ]);
+    expect(
+      (await privacy.exportFor(db, 'Ada.Viewer@Example.Test')).viewers.map((row) => row.id),
+    ).toEqual(['VW-ascii']);
+  });
+});
+
 describe('address case', () => {
   it('matches the lowercased address in a viewer row and in stored text', async () => {
     await seedStaff('user-staff', 'staff@example.test');
