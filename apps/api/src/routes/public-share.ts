@@ -11,7 +11,9 @@ import {
   enforceQuestionLimit,
   ViewerConsentBody,
   ViewerQuestionBody,
-  buyerShareVisible,
+  ASSUMPTION_ID_MAX,
+  ASSUMPTION_UNIT_MAX,
+  buyerShareStillOpen,
   enforceOtpVerifyLimit,
   enforceViewerEventLimit,
   enforceViewerOtpRequestLimits,
@@ -50,6 +52,7 @@ import { accessEmail } from '../access.js';
 import { afterResponse } from '../after-response.js';
 import type { AppDeps } from '../deps.js';
 import type { AppEnv } from '../types.js';
+import { loggableError } from '../middleware/errors.js';
 import { idParam, parseJson, parseOptionalJson } from '../validate.js';
 
 export const VIEWER_COOKIE = '__Host-vision_viewer';
@@ -143,14 +146,33 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
     }
   }
 
-  /** A room failure stays generic. Buyer content never reaches the log. */
+  /**
+   * What the server log keeps for a room failure. A query failure keeps the driver's message
+   * (table and constraint, no bound text). Any other error keeps its name and stack frames,
+   * not the free-text message, so buyer content stays out of the log. The client still sees
+   * only the internal code.
+   */
+  function roomFailureLog(err: unknown): string {
+    if (!(err instanceof Error)) return typeof err;
+    if (err.message.startsWith('Failed query:')) return loggableError(err);
+    const frames = (err.stack ?? '').split('\n').slice(1).join('\n');
+    return `${err.name}${frames ? `\n${frames}` : ''}`;
+  }
+
+  /** A room failure stays generic. Buyer content never reaches the client. */
   async function roomResult<T>(work: () => Promise<T>): Promise<T> {
     try {
       return await work();
     } catch (err) {
       if (err instanceof AppError) throw err;
+      console.error(`room failed: ${roomFailureLog(err)}`);
       throw new Error('room failed', { cause: err });
     }
+  }
+
+  /** Revoked, expired, stale, internal, and link-excluded stories are omitted. A missing record stays. */
+  function stillOpen(row: Parameters<typeof rooms.factsOf>[0] | null | undefined): boolean {
+    return buyerShareStillOpen(row ? rooms.factsOf(row) : null, clock.now());
   }
 
   app.get(`${base}/room`, async (c) => {
@@ -167,6 +189,26 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
         at: clock.now(),
         gate,
       });
+      return c.json(room);
+    });
+  });
+
+  /** An explicit open. A room read does not record one. */
+  app.post(`${base}/room/open`, async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return roomResult(async () => {
+      const { share, session } = await viewerContext(c);
+      if (session.email === 'erased' || session.email.startsWith('erased:')) {
+        throw new AppError('forbidden', 'This screening is unavailable');
+      }
+      await refuseIfDenied(session.viewerId);
+      const gate = resolveRightsGate(await settingsRepo.get(db, ROOM_SETTING_KEYS.rightsGate));
+      const room = await problemRoom.roomFor(db, {
+        shareId: share.id,
+        viewerId: session.viewerId,
+        at: clock.now(),
+        gate,
+      });
       if (room.available && analyticsAllowed(await rooms.latestConsent(db, session.viewerId))) {
         await problemRoom.markOpen(db, {
           shareId: share.id,
@@ -174,7 +216,7 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
           at: clock.now(),
         });
       }
-      return c.json(room);
+      return c.body(null, 204);
     });
   });
 
@@ -188,7 +230,11 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
       await refuseIfDenied(session.viewerId);
       const body = await parseJson(
         c,
-        z.object({ assumptionId: z.string(), value: z.number(), unit: z.string() }),
+        z.object({
+          assumptionId: z.string().trim().min(1).max(ASSUMPTION_ID_MAX),
+          value: z.number(),
+          unit: z.string().trim().min(1).max(ASSUMPTION_UNIT_MAX),
+        }),
       );
       await problemRoom.saveRoomAssumption(db, {
         shareId: share.id,
@@ -210,7 +256,13 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
         throw new AppError('forbidden', 'This screening is unavailable');
       }
       await refuseIfDenied(session.viewerId);
-      const body = await parseJson(c, z.object({ body: z.string().min(1).max(4000) }));
+      const body = await parseJson(c, z.object({ body: z.string().trim().min(1).max(4000) }));
+      const existing = (await problemRoom.briefsFor(db, share.id)).find(
+        (row) => row.viewerId === session.viewerId,
+      );
+      if (existing?.status === 'released') {
+        throw new AppError('conflict', 'This brief has been released');
+      }
       await problemRoom.saveBrief(db, {
         shareId: share.id,
         viewerId: session.viewerId,
@@ -228,7 +280,7 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
       state: 'active',
       sender: { name: share.senderName },
       title: share.title,
-      itemCount: await viewers.countBuyerVisibleItems(db, share.id),
+      itemCount: await buyerVisibleCount(share.id),
       expiresAt: share.expiresAt,
       access: { limited: share.domainLock !== null && share.domainLock.length > 0 },
     });
@@ -404,6 +456,16 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
 
   // ------------------------------------------------------------ the screening room
 
+  /** Stories on this link that rights still allow a buyer to see, including one that is no longer published. */
+  async function buyerVisibleCount(shareId: string): Promise<number> {
+    const items = await viewers.reelOf(db, shareId);
+    const rights = await rooms.rightsFor(
+      db,
+      items.map((item) => item.videoId),
+    );
+    return items.filter((item) => stillOpen(rights.get(item.videoId))).length;
+  }
+
   app.get(`${base}/reel`, async (c) => {
     const { share, session } = await viewerContext(c);
     const token = c.req.param('token');
@@ -428,8 +490,8 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
         policyVersion: CONSENT_POLICY_VERSION,
       },
       items: items.flatMap((i) => {
-        // Internal is omitted, not marked unavailable: the page must not say the story was here.
-        if (!buyerShareVisible(rights.get(i.videoId)?.audience ?? null)) return [];
+        // Rights that no longer allow a link omit the story. The page must not say it was here.
+        if (!stillOpen(rights.get(i.videoId))) return [];
         // Re-checked on every read: the create-time check was not atomic and videos are archived or deleted later.
         const available = i.status === 'published' && i.durationMs !== null;
         return [
@@ -448,17 +510,19 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
   });
 
   /**
-   * The share's video with a published version a buyer may still see, or a plain 404. An internal audience
-   * uses that same 404: not a 403, and not a different body from a video the link does not contain.
+   * The share's video with a published version a buyer may still see, or a plain 404. A story whose
+   * rights no longer allow a link uses that same 404: not a 403, and not a different body from a video
+   * the link does not contain.
    */
   async function playableItem(shareId: string, videoId: string) {
     const item = await viewers.itemOf(db, shareId, videoId);
+    const rights = item ? await rooms.rightsOf(db, videoId) : null;
     if (
       !item ||
       item.status !== 'published' ||
       item.versionId === null ||
       item.durationMs === null ||
-      !buyerShareVisible(item.audience)
+      !stillOpen(rights)
     ) {
       throw new AppError('not_found', 'Video not available');
     }
@@ -602,8 +666,8 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
     return c.json({
       items: items.map((q) => {
         const shown = presentQuestion(q);
-        // The buyer's own words stay. The story's title does not, once it is internal.
-        if (q.videoId && !buyerShareVisible(rights.get(q.videoId)?.audience ?? null)) {
+        // The buyer's own words stay. The story's title does not, once rights no longer allow the link.
+        if (q.videoId && !stillOpen(rights.get(q.videoId))) {
           return { ...shown, videoId: null, videoTitle: null };
         }
         return shown;
@@ -617,7 +681,8 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
     const body = await parseJson(c, ViewerQuestionBody);
     if (body.videoId !== undefined) {
       const item = await viewers.itemOf(db, share.id, body.videoId);
-      if (!item || !buyerShareVisible(item.audience)) {
+      const rights = item ? await rooms.rightsOf(db, body.videoId) : null;
+      if (!item || !stillOpen(rights)) {
         throw new AppError('validation', 'That video is not in this screening');
       }
     }

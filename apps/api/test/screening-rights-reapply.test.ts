@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { newId, newShareToken } from '@vision/core';
+import { newId } from '@vision/core';
 import { createDb, videos } from '@vision/db';
 import { call, csrfHeaders, ORIGIN, signedIn, testApp, testDeps } from './helpers.js';
 
@@ -113,7 +113,7 @@ async function seedVideo(ctx: Ctx, title: string, poster: string) {
 type RightsOver = {
   status?: 'unreviewed' | 'cleared' | 'illustrative' | 'revoked';
   audience?: 'internal' | 'named_client' | 'external' | null;
-  channels?: ('link' | 'email' | 'meeting')[];
+  channels?: readonly ('link' | 'email' | 'meeting')[];
   expiresAt?: number | null;
   reviewDueAt?: number | null;
 };

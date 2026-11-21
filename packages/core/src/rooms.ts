@@ -73,8 +73,8 @@ export function buyerShareVisible(audience: RightsAudience | null | undefined): 
  * Whether a story may be put on a screening link at `now`. A missing record is `unreviewed`. Revoked, expired,
  * stale, internal-only and link-excluded stories are blocked whatever the gate: those are facts an owner recorded.
  * `unreviewed` is blocked only when the gate is `enforce`.
- * Internal-only is also refused at view time on a link that already exists (`buyerShareVisible`). The other blocks
- * are judged when the link is created and are not applied again while that link is open.
+ * Revoked, expired, stale, internal-only, and link-excluded stories are applied again when a buyer opens a
+ * link that already exists (`buyerShareStillOpen`). Unreviewed stays a create-time decision.
  */
 export function rightsVerdict(
   facts: RightsFacts | null,
@@ -98,6 +98,16 @@ export function rightsVerdict(
   }
   if (status === 'unreviewed' && gate === 'enforce') return verdict('unreviewed');
   return verdict(null);
+}
+
+/**
+ * Whether a story may still be shown on a screening link that already exists, at `now`.
+ * Revoked, expired, stale, internal-only, and link-excluded stories are hidden. A missing
+ * record stays visible. Unreviewed is not re-judged: the gate is decided when the link is
+ * created. The share rows stay, so clearing the block shows the same link.
+ */
+export function buyerShareStillOpen(facts: RightsFacts | null, now: number): boolean {
+  return rightsVerdict(facts, 'off', now).block === null;
 }
 
 /** A gate as typed or stored: case and surrounding space do not matter. Anything that is not text stays as it is. */
