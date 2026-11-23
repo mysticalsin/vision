@@ -75,6 +75,8 @@ test('picker, paste, drop and a rejected file', async ({ page }) => {
     buffer: Buffer.from(`Northwind keeps the regional proposal ${stamp} picker\n`),
   });
   await expect(page.getByText(`picker-${stamp}.txt`)).toBeVisible();
+  await expect(page.getByText('Ready').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Uploaded').first()).toBeVisible();
 
   await page.getByLabel('Paste').fill(`Northwind keeps the regional proposal ${stamp} paste`);
@@ -97,14 +99,18 @@ test('picker, paste, drop and a rejected file', async ({ page }) => {
     mimeType: 'text/plain',
     buffer: Buffer.alloc(0),
   });
-  await expect(page.getByText('That file is empty')).toBeVisible();
+  const empty = page.getByRole('listitem').filter({ hasText: 'empty.txt' });
+  await empty.getByRole('button', { name: 'Save' }).click();
+  await expect(empty.getByText('That file is empty')).toBeVisible();
 
   await picker.setInputFiles({
     name: 'note.html',
     mimeType: 'text/html',
     buffer: Buffer.from('<p>Northwind</p>'),
   });
-  await expect(page.getByText('That file type is not supported')).toBeVisible();
+  const html = page.getByRole('listitem').filter({ hasText: 'note.html' });
+  await html.getByRole('button', { name: 'Save' }).click();
+  await expect(html.getByText('That file type is not supported')).toBeVisible();
 });
 
 test('a scan is reviewed before it is saved', async ({ page }) => {
