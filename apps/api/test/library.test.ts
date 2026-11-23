@@ -990,7 +990,7 @@ describe('HLS manifests', () => {
     expect((await play(ctx, `/api/play/${body.grant}/720p/index.m3u8`)).status).toBe(403);
   });
 
-  it('characterization: disabling the user closes the manifest and leaves the current segment', async () => {
+  it('disabling the user closes the manifest and the segment', async () => {
     const ctx = await setup();
     const v = await seedVideo(ctx);
     const { body } = await grantFor(ctx, v.videoId);
@@ -1002,7 +1002,7 @@ describe('HLS manifests', () => {
       .bind(START, ctx.member.user.id)
       .run();
     expect((await play(ctx, master)).status).toBe(403);
-    expect((await play(ctx, segment)).status).toBe(200);
+    expect((await play(ctx, segment)).status).toBe(403);
   });
 
   it('characterization: a viewer grant with no screening is refused', async () => {
@@ -1242,14 +1242,14 @@ describe('HLS segments', () => {
     }
   });
 
-  it('serves segments on the grant alone, without a database check', async () => {
+  it('refuses a segment once the video is archived, and after the grant expires', async () => {
     const ctx = await setup();
     const v = await seedVideo(ctx, { title: 'Alpha' });
     const { body } = await grantFor(ctx, v.videoId);
     await env.DB.prepare(`UPDATE videos SET status = 'archived' WHERE id = ?`)
       .bind(v.videoId)
       .run();
-    expect((await play(ctx, segment(body.grant))).status).toBe(200);
+    expect((await play(ctx, segment(body.grant))).status).toBe(403);
     clock.t = START + 301_000;
     expect((await play(ctx, segment(body.grant))).status).toBe(403);
   });

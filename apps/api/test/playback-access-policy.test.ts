@@ -5,9 +5,9 @@ import { createDb, schema, shares, videos } from '@vision/db';
 import { ORIGIN, signedIn, testApp, testDeps } from './helpers.js';
 
 /**
- * Playback, rendition, and segment bytes are decided by `decideAccess`.
- * These tests are written against the routes that still use `authorizeSubject`
- * and `authorizeAdminPreview` and skip the live check on segments.
+ * Master, rendition, and segment bytes are decided by `decideAccess`.
+ * A denial is 403. A published prefix mismatch is 404. A bad path is 400
+ * only after that decision allows the request.
  */
 
 const START = 1_700_000_000_000;
@@ -166,7 +166,7 @@ async function expectDecision(
       });
     }
     if (res.status === 200 && route.kind === 'segment') {
-      expect.soft(await res.text(), route.kind).toContain('SEG-');
+      expect.soft(new TextDecoder().decode(await res.arrayBuffer()), route.kind).toContain('SEG-');
     }
   }
 }

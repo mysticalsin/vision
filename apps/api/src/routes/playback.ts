@@ -1,9 +1,11 @@
 import {
   AppError,
+  decideAccess,
+  deriveLifecycle,
+  readObjectBytes,
   rewriteManifest,
   verifyGrant,
-  readObjectBytes,
-  shareState,
+  type AccessRequest,
   type GrantClaims,
 } from '@vision/core';
 import { adminVideos, library, users, viewers } from '@vision/db';
@@ -20,11 +22,12 @@ const RENDITION_PLAYLIST_URI = /^\d{3,4}p\/index\.m3u8$/;
 const hlsBase = (claims: GrantClaims) =>
   `videos/${claims.videoId}/versions/${claims.versionId}/hls/`;
 
+type PlaybackFacts = Omit<AccessRequest, 'action' | 'inputValid'>;
+
 /**
- * HLS playback through the Worker. Authentication is the grant in the URL alone (no cookie), so staff and the
- * external viewers of Screenings use the same routes. Manifests re-check the database on every fetch (they are
- * fetched once per grant refresh, so revoking access takes effect within one grant lifetime); segments, the hot
- * path, check only the signature and expiry.
+ * HLS playback through the Worker. Authentication is the grant in the URL alone (no cookie).
+ * Master, rendition, and segment each load the live row and ask `decideAccess`. A bad signature
+ * stays on `verifyGrant` and keeps its own 403.
  */
 export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -40,60 +43,117 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
     return claims;
   }
 
-  /**
-   * Who may keep playing. User grants need a user who still exists and is not disabled. Viewer grants need their
-   * Screening to be live (it exists, is not revoked, has not expired) and still to list this video, and the viewer
-   * to belong to it; the published-version check is `authorizeManifest`'s. A viewer grant without a share is
-   * never honoured. Segments are not checked here: after a revoke or expiry, playback already under way ends
-   * when the grant expires (at most `PLAYBACK_GRANT_TTL_SECONDS`, 5 minutes by default; longer for native HLS).
-   */
-  async function authorizeSubject(claims: GrantClaims): Promise<void> {
+  async function loadPlayback(claims: GrantClaims): Promise<PlaybackFacts> {
     const [kind, subjectId] = claims.sub.split(':');
-    if (kind === 'user' && subjectId) {
-      const user = await users.findById(db, subjectId);
-      if (user && user.disabledAt === null) return;
-    }
-    if (kind === 'viewer' && subjectId && claims.shareId) {
-      const share = await viewers.grantContext(db, {
-        shareId: claims.shareId,
-        viewerId: subjectId,
-        videoId: claims.videoId,
+    const published = await library.findPublished(db, claims.videoId);
+    const publishedHere = published !== null && published.version.id === claims.versionId;
+    const preview = publishedHere
+      ? null
+      : await adminVideos.findVersionWithVideo(db, claims.versionId);
+    const base = hlsBase(claims);
+    const publishedPrefix =
+      published !== null && published.version.id === claims.versionId
+        ? published.version.hlsPrefix
+        : null;
+
+    if (kind === 'viewer' && subjectId) {
+      const share = claims.shareId
+        ? await viewers.grantContext(db, {
+            shareId: claims.shareId,
+            viewerId: subjectId,
+            videoId: claims.videoId,
+          })
+        : null;
+      const lifecycle = deriveLifecycle({
+        subject: 'viewer',
+        email: null,
+        disabledAt: null,
+        viewerPresent: share !== null,
+        share,
+        now: clock.now(),
+        domainLock: null,
+        invited: false,
+        shareListsVideo: share !== null,
+        videoPublished: publishedHere,
+        adminPreview: false,
       });
-      if (share && shareState(share, clock.now()) === 'active') return;
+      return {
+        caller: { kind: 'viewer', id: subjectId },
+        lifecycle,
+        tenantId: claims.videoId,
+        resourceTenant: claims.videoId,
+        visible: lifecycle === 'active',
+        prefixMatches: publishedPrefix === base,
+        adminPreview: false,
+        published: publishedHere,
+        deleted: false,
+        hasPrefix: true,
+        playable: publishedHere,
+        knowledgePresent: false,
+        ownerId: null,
+        confidentiality: null,
+      };
     }
+
+    const user = kind === 'user' && subjectId ? await users.findById(db, subjectId) : null;
+    const previewEligible =
+      user !== null &&
+      user.disabledAt === null &&
+      user.role === 'admin' &&
+      preview !== null &&
+      preview.version.videoId === claims.videoId &&
+      preview.videoStatus !== 'deleted';
+    const lifecycle = deriveLifecycle({
+      subject: user ? 'staff' : 'absent',
+      email: user?.email ?? null,
+      disabledAt: user?.disabledAt ?? null,
+      viewerPresent: false,
+      share: null,
+      now: clock.now(),
+      domainLock: null,
+      invited: false,
+      shareListsVideo: false,
+      videoPublished: publishedHere,
+      adminPreview: previewEligible,
+    });
+    return {
+      caller: user
+        ? {
+            kind: 'staff',
+            id: user.id,
+            role: user.role,
+            actualAdmin: user.role === 'admin',
+          }
+        : { kind: 'grant', verified: true },
+      lifecycle,
+      tenantId: claims.videoId,
+      resourceTenant: publishedHere ? claims.videoId : (preview?.version.videoId ?? null),
+      visible: publishedHere ? lifecycle === 'active' : previewEligible && lifecycle === 'active',
+      prefixMatches: publishedHere
+        ? publishedPrefix === base
+        : preview !== null && preview.version.hlsPrefix === base,
+      adminPreview: previewEligible,
+      published: publishedHere,
+      deleted: preview?.videoStatus === 'deleted',
+      hasPrefix: true,
+      playable: publishedHere,
+      knowledgePresent: false,
+      ownerId: null,
+      confidentiality: null,
+    };
+  }
+
+  async function authorizePlayback(
+    claims: GrantClaims,
+    action: 'play.manifest' | 'play.segment',
+    inputValid: boolean,
+    invalidMessage: string,
+  ): Promise<void> {
+    const decision = decideAccess({ ...(await loadPlayback(claims)), action, inputValid });
+    if (decision.outcome === 'allow') return;
+    if (decision.outcome === 'invalid') throw new AppError('validation', invalidMessage);
+    if (decision.outcome === 'not_found') throw new AppError('not_found', 'Not found');
     throw new AppError('forbidden', 'Playback is no longer available');
-  }
-
-  /**
-   * The grant is honoured for the video's current published version while the video is published. The one other
-   * case is an admin previewing a version that is not (or no longer) the published one.
-   */
-  async function authorizeManifest(claims: GrantClaims): Promise<void> {
-    const found = await library.findPublished(db, claims.videoId);
-    if (!found || found.version.id !== claims.versionId) {
-      await authorizeAdminPreview(claims);
-      return;
-    }
-    await authorizeSubject(claims);
-    if (found.version.hlsPrefix !== hlsBase(claims)) throw new AppError('not_found', 'Not found');
-  }
-
-  /** A user grant for any processed version of a live video, honoured only while that user is an active admin. */
-  async function authorizeAdminPreview(claims: GrantClaims): Promise<void> {
-    const [kind, userId] = claims.sub.split(':');
-    const user = kind === 'user' && userId ? await users.findById(db, userId) : null;
-    if (!user || user.disabledAt !== null || user.role !== 'admin') {
-      throw new AppError('forbidden', 'Playback is no longer available');
-    }
-    const found = await adminVideos.findVersionWithVideo(db, claims.versionId);
-    if (
-      !found ||
-      found.videoStatus === 'deleted' ||
-      found.version.videoId !== claims.videoId ||
-      found.version.hlsPrefix !== hlsBase(claims)
-    ) {
-      throw new AppError('forbidden', 'Playback is no longer available');
-    }
   }
 
   async function serveManifest(
@@ -113,7 +173,7 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
 
   app.get('/api/play/:grant/master.m3u8', async (c) => {
     const claims = await grantOf(c);
-    await authorizeManifest(claims);
+    await authorizePlayback(claims, 'play.manifest', true, 'Invalid rendition');
     const grant = c.req.param('grant');
     return serveManifest(c, claims, 'master.m3u8', (uri) => {
       // Only the ladder's own playlists may appear; anything else (an absolute URL, a path out of the video) is a
@@ -127,8 +187,12 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
   app.get('/api/play/:grant/:rendition/index.m3u8', async (c) => {
     const claims = await grantOf(c);
     const rendition = c.req.param('rendition');
-    if (!RENDITION.test(rendition)) throw new AppError('validation', 'Invalid rendition');
-    await authorizeManifest(claims);
+    await authorizePlayback(
+      claims,
+      'play.manifest',
+      RENDITION.test(rendition),
+      'Invalid rendition',
+    );
     const grant = c.req.param('grant');
     return serveManifest(c, claims, `${rendition}/index.m3u8`, (uri) => {
       if (!SEGMENT.test(uri)) throw new Error('rendition manifest holds an unexpected URI');
@@ -140,10 +204,13 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
     const claims = await grantOf(c);
     const rendition = c.req.param('rendition');
     const segment = c.req.param('segment');
-    // Exact shapes only: whatever the router decoded, nothing but digits, `p`, `seg_`, `.ts` reaches the key.
-    if (!RENDITION.test(rendition) || !SEGMENT.test(segment)) {
-      throw new AppError('validation', 'Invalid segment path');
-    }
+    // Exact shapes only, and only after decideAccess allows. A withdrawn grant is 403 for a bad name.
+    await authorizePlayback(
+      claims,
+      'play.segment',
+      RENDITION.test(rendition) && SEGMENT.test(segment),
+      'Invalid segment path',
+    );
     const key = `${hlsBase(claims)}${rendition}/${segment}`;
     const headers = {
       'Content-Type': 'video/mp2t',
