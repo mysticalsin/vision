@@ -36,6 +36,7 @@ import {
   type Res,
   type Server,
 } from './lib/harness.ts';
+import { screeningMessageIsInert, screeningMessageWithheld } from './lib/inert-message.ts';
 import { runLiveChecks } from './live-checks.ts';
 
 const args = process.argv.slice(2);
@@ -172,6 +173,8 @@ async function headers(w: World): Promise<void> {
     /src="(\/assets\/[^"]+\.js)"/.exec((await anon.get('/')).text)?.[1] ?? '/assets/none.js';
   const paths: [string, string][] = [
     ['/', 'SPA shell'],
+    ['/knowledge', 'knowledge shell'],
+    ['/assets/tesseract/worker.min.js', 'recognition worker'],
     ['/sign-in', 'SPA route'],
     [asset, 'static asset'],
     ['/api/me', '401 JSON'],
@@ -186,9 +189,15 @@ async function headers(w: World): Promise<void> {
     const h = r.headers;
     const csp = String(h['content-security-policy'] ?? '');
     const scriptSrc = /script-src ([^;]*)/.exec(csp)?.[1] ?? '';
+    const mayCompile =
+      p === '/knowledge' ||
+      p.startsWith('/knowledge/') ||
+      p === '/assets/tesseract' ||
+      p.startsWith('/assets/tesseract/');
     const good =
       /default-src 'self'/.test(csp) &&
-      scriptSrc === "'self'" &&
+      // wasm compile is on the knowledge shell and the recognition worker. JavaScript eval stays closed.
+      scriptSrc === (mayCompile ? "'self' 'wasm-unsafe-eval'" : "'self'") &&
       /frame-ancestors 'none'/.test(csp) &&
       /object-src 'none'/.test(csp) &&
       /base-uri 'none'/.test(csp) &&
@@ -2295,14 +2304,17 @@ async function injection(w: World, browser: boolean): Promise<void> {
     message: `${XSS.join('\n')}`.slice(0, 1900),
   });
   const landing = await new Actor(w.base, freshIp()).get(`/api/public/s/${messageShare.token}`);
-  const l = landing.json as { title: string; message: string };
+  // The message is withheld until the viewer verifies. The inert-JSON proof is on the reel.
+  const viewer = await signInViewer(w.base, messageShare.token, 'plain.recipient@client.test');
+  const reel = await viewer.get(`/api/public/s/${messageShare.token}/reel`);
   check(
     'H1.b',
     'xss',
-    'the landing API returns the payload as an inert JSON string with a JSON content type and nosniff',
-    /^application\/json/.test(String(landing.headers['content-type'])) &&
+    'the verified screening returns the payload as an inert JSON string with a JSON content type and nosniff, and the unverified landing does not include the message',
+    screeningMessageIsInert(reel) &&
+      /^application\/json/.test(String(landing.headers['content-type'])) &&
       landing.headers['x-content-type-options'] === 'nosniff' &&
-      l.message.includes('<img src=x'),
+      screeningMessageWithheld(landing.json),
     'high',
   );
 

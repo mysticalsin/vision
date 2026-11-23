@@ -1,3 +1,4 @@
+import '../zod-jitless.js';
 import { z } from 'zod';
 import { IdSchema } from './common.js';
 
@@ -27,6 +28,8 @@ export const CreateUploadBody = z
     contentType: z.string().max(255).transform(mediaType),
     /** Final: replace this video (new version). Source: the video the file belongs to (required). */
     videoId: IdSchema.optional(),
+    /** Origin flag for a story this upload creates. Omitted means not synthetic. */
+    synthetic: z.boolean().optional(),
   })
   .superRefine((v, ctx) => {
     if (v.kind === 'final' && !FINAL_TYPES.has(v.contentType)) {
@@ -47,9 +50,10 @@ export const CreateUploadBody = z
       });
     }
   })
-  .transform((v) =>
-    v.kind === 'source' && v.contentType === ''
-      ? { ...v, contentType: 'application/octet-stream' }
-      : v,
-  );
+  .transform((v) => ({
+    ...v,
+    contentType:
+      v.kind === 'source' && v.contentType === '' ? 'application/octet-stream' : v.contentType,
+    synthetic: v.synthetic ?? false,
+  }));
 export type CreateUploadBody = z.infer<typeof CreateUploadBody>;

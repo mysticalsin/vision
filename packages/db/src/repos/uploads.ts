@@ -21,10 +21,17 @@ export interface NewUpload {
   partSize: number;
   createdBy: string;
   createdAt: number;
+  /** True only for the upload that creates a synthetic story. */
+  synthetic?: boolean;
 }
 
 export async function create(db: Db, input: NewUpload): Promise<void> {
-  await db.insert(uploads).values({ ...input, parts: [], completedAt: null });
+  await db.insert(uploads).values({
+    ...input,
+    synthetic: input.synthetic === true,
+    parts: [],
+    completedAt: null,
+  });
 }
 
 export async function findById(db: Db, id: string): Promise<Upload | null> {

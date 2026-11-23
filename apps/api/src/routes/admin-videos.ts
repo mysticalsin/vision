@@ -38,7 +38,7 @@ export function adminVideoRoutes(deps: AppDeps): Hono<AppEnv> {
 
   const actor = (c: Context<AppEnv>, action: Action) => {
     const user = currentUser(c);
-    assertCan(user.role, action);
+    assertCan(user, action);
     return user;
   };
 

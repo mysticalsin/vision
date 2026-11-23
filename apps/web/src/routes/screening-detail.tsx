@@ -1,10 +1,13 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Flag, MonitorPlay } from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { CopyShareLink } from '@/components/share/CopyLink';
+import { ProblemStaff } from '@/components/share/ProblemStaff';
 import { QuestionQueue } from '@/components/share/QuestionQueue';
 import { ExtendMenu, RevokeButton } from '@/components/share/ShareActions';
 import { ShareStats } from '@/components/share/ShareStats';
+import { RoomMetric } from '@/components/share/RoomMetric';
 import { FlaggedBadge, StatusBadge } from '@/components/share/StatusBadge';
 import { Timeline } from '@/components/share/Timeline';
 import { VideoCompletion } from '@/components/share/VideoCompletion';
@@ -13,9 +16,9 @@ import { When } from '@/components/share/When';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ApiError } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { formatDate } from '@/lib/format';
-import { useShare, type ShareDetail } from '@/lib/shares';
+import { SHARES_KEY, useShare, type ShareDetail } from '@/lib/shares';
 
 function DetailSkeleton() {
   return (
@@ -93,6 +96,7 @@ function RefreshError({
 function DetailView({ data }: { data: ShareDetail }) {
   const { share, items, viewers, totals, timeline } = data;
   const heading = useRef<HTMLHeadingElement>(null);
+  const queryClient = useQueryClient();
   const live = share.status !== 'revoked';
   // The count leaves out people who declined tracking. The list does not, so a lone decliner is not "nobody".
   const unseen = viewers.length === 0 && timeline.length === 0;
@@ -168,7 +172,32 @@ function DetailView({ data }: { data: ShareDetail }) {
       ) : null}
 
       <div className="grid grid-cols-1 gap-10">
+        {live ? (
+          <ProblemStaff
+            videos={items.map((item) => ({ videoId: item.videoId, title: item.title }))}
+            briefs={data.briefs ?? []}
+            onApprove={(input) => {
+              void api(`/api/shares/${share.id}/problem-template`, {
+                method: 'POST',
+                body: input,
+              }).then(() => queryClient.invalidateQueries({ queryKey: SHARES_KEY }));
+            }}
+            onBind={(videoId) => {
+              void api(`/api/shares/${share.id}/problem-proof`, {
+                method: 'POST',
+                body: { videoId },
+              }).then(() => queryClient.invalidateQueries({ queryKey: SHARES_KEY }));
+            }}
+            onRelease={(viewerId) => {
+              void api(`/api/shares/${share.id}/briefs/${viewerId}/release`, {
+                method: 'POST',
+                body: {},
+              }).then(() => queryClient.invalidateQueries({ queryKey: SHARES_KEY }));
+            }}
+          />
+        ) : null}
         <ShareStats totals={totals} completion={totals.averageCompletion} />
+        {data.problemMetric ? <RoomMetric metric={data.problemMetric} /> : null}
 
         {share.message ? (
           <Panel title="Message">
@@ -226,6 +255,7 @@ export default function ScreeningDetailPage() {
       const failure = (
         <EmptyState
           icon={MonitorPlay}
+          level={missing ? 1 : 2}
           title={missing ? 'Screening not found' : 'Could not load this screening'}
           description={
             missing

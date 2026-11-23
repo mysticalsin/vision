@@ -46,9 +46,10 @@ function phaseOf(item: UploadItem): UploadPhase {
 export function useUploads(options: {
   kind: UploadKind;
   videoId?: string | undefined;
+  synthetic?: boolean | undefined;
   onDone?: ((result: UploadResult, file: File) => void) | undefined;
 }) {
-  const { kind, videoId } = options;
+  const { kind, videoId, synthetic } = options;
   const client = useQueryClient();
   const [items, setItems] = useState<UploadItem[]>([]);
   const uploads = useRef(new Map<string, MultipartUpload>());
@@ -70,6 +71,7 @@ export function useUploads(options: {
         file: item.file,
         kind,
         videoId,
+        synthetic,
         onProgress: (progress) => patch(item.id, { state: progress.state, progress }),
       });
       uploads.current.set(item.id, upload);
@@ -89,7 +91,7 @@ export function useUploads(options: {
         },
       );
     },
-    [client, kind, videoId, patch],
+    [client, kind, videoId, synthetic, patch],
   );
 
   // Start queued files while fewer than the limit are running.

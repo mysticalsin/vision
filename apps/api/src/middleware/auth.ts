@@ -1,4 +1,4 @@
-import { AppError } from '@vision/core';
+import { AppError, hasSection } from '@vision/core';
 import type { Context, MiddlewareHandler } from 'hono';
 import type { AppEnv, StaffUser } from '../types.js';
 
@@ -8,11 +8,32 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
-/** Every /api/admin/* route inherits this (mounted in createApp); the role is checked server-side. */
+/** The path without a query, so a `?` cannot extend a section prefix. */
+function adminPathname(path: string): string {
+  const query = path.indexOf('?');
+  return query === -1 ? path : path.slice(0, query);
+}
+
+/** True for the path itself or a child segment, never for a longer sibling name. */
+function isSegment(path: string, prefix: string): boolean {
+  return path === prefix || path.startsWith(`${prefix}/`);
+}
+
+/** The section a path under /api/admin requires. Knowledge and Access are not platform admin. */
+function sectionForAdminPath(path: string): string {
+  const pathname = adminPathname(path);
+  if (path.startsWith('/api/admin/access')) return 'access.admin';
+  if (isSegment(pathname, '/api/admin/knowledge')) return 'knowledge';
+  return 'platform.admin';
+}
+
+/** Admin routes check a section. Access and Knowledge are separate from the rest of the admin area. */
 export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
   const user = c.var.user;
   if (!user) throw new AppError('unauthenticated', 'Sign in required');
-  if (user.role !== 'admin') throw new AppError('forbidden', 'Admin access required');
+  if (!hasSection(user.sections, sectionForAdminPath(c.req.path))) {
+    throw new AppError('forbidden', 'Admin access required');
+  }
   await next();
 };
 

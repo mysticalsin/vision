@@ -10,7 +10,7 @@ import {
   type Mailer,
 } from '@vision/core';
 import { createDb, notifications, schema, videos } from '@vision/db';
-import { call, signedIn, testApp, testDeps } from './helpers.js';
+import { call, signedIn, testApp, testConfig, testDeps } from './helpers.js';
 
 const START = 1_700_000_000_000;
 const DAY = 86_400_000;
@@ -28,6 +28,13 @@ beforeEach(async () => {
       'view_events',
       'view_stats',
       'viewer_sessions',
+      'assumption_entries',
+      'calculator_opens',
+      'champion_briefs',
+      'buyer_content_clock',
+      'proof_bindings',
+      'problem_templates',
+      'share_questions',
       'viewers',
       'share_recipients',
       'share_items',
@@ -191,6 +198,24 @@ describe('POST /api/shares', () => {
     clock.t = START + 3_600_000;
     const later = await reSignIn(ctx, ctx.member);
     expect((await create(ctx, later, { ...base, videoIds: [v] })).status).toBe(201);
+  });
+
+  it('counts two addresses as one bucket for the same user, and a second user as another', async () => {
+    const ctx = await setup({ config: testConfig({ ENVIRONMENT: 'e2e' }) });
+    const v = await seedVideo(ctx);
+    const post = (cookie: string, ip: string) =>
+      call(ctx.app, 'POST', '/api/shares', {
+        cookie,
+        json: { ...base, videoIds: [v] },
+        headers: { 'CF-Connecting-IP': ip },
+      });
+    for (let i = 0; i < 30; i += 1) {
+      expect((await post(ctx.member.cookie, '203.0.113.10')).status).toBe(201);
+    }
+    const sameUserOtherIp = await post(ctx.member.cookie, '198.51.100.20');
+    expect(sameUserOtherIp.status).toBe(429);
+    expect(await sameUserOtherIp.json()).toMatchObject({ error: { code: 'rate_limited' } });
+    expect((await post(ctx.other.cookie, '203.0.113.10')).status).toBe(201);
   });
 
   it('creates a share: url carries the token, only its SHA-256 is stored, expiry is exactly now + 30 days', async () => {
@@ -689,6 +714,7 @@ describe('GET /api/shares/:id', () => {
       {
         email: 'jane@client.com',
         origin: 'invited',
+        id: expect.any(String),
         opens: 2,
         plays: 1,
         watchedMs: 40_000,
@@ -699,6 +725,7 @@ describe('GET /api/shares/:id', () => {
       {
         email: 'bob@other.com',
         origin: 'forward',
+        id: expect.any(String),
         opens: 1,
         plays: 1,
         watchedMs: 5_000,

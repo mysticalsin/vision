@@ -209,7 +209,7 @@ The pipeline that turns an upload into a reviewed, searchable video:
 npm install
 npm run build && npm run dev   # http://localhost:8787, fake AI and media, codes in the dev outbox
 npm test                       # unit and integration tests, every workspace
-npm run e2e                    # Chromium and WebKit, local servers
+npm run e2e                    # Chromium and WebKit. On Linux, install WebKit's codecs first (see CONTRIBUTING.md)
 npm run deploy                 # admins only: builds the web app and deploys to Cloudflare
 ```
 

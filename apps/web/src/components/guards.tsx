@@ -45,11 +45,15 @@ export function RequireUser({ children }: { children?: ReactNode }) {
 }
 
 /**
- * Admin-only routes. Members get the not-found page, so the area does not reveal itself.
- * The API enforces the role again on every /api/admin route; this guard is only the interface.
+ * Admin-only routes. Anyone without platform.admin gets the not-found page, so the area does not reveal itself.
+ * The API enforces the section again on every /api/admin route; this guard is only the interface.
  */
-export function RequireAdmin({ children }: { children?: ReactNode }) {
+export function RequireSection({ section, children }: { section: string; children?: ReactNode }) {
   const me = useMe();
-  if (me.data?.role !== 'admin') return <NotFoundPage embedded />;
+  if (!me.data?.sections?.includes(section)) return <NotFoundPage embedded />;
   return children ?? <Outlet />;
+}
+
+export function RequireAdmin({ children }: { children?: ReactNode }) {
+  return <RequireSection section="platform.admin">{children}</RequireSection>;
 }

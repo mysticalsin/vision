@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   type AnySQLiteColumn,
+  check,
   index,
   integer,
   primaryKey,
@@ -13,8 +14,17 @@ import {
   QUESTION_STATUSES,
   RIGHTS_AUDIENCES,
   RIGHTS_STATUSES,
+  type Confidentiality,
+  type ConnectionStatus,
+  type DataSource,
+  type KnowledgeAdapter,
+  type KnowledgeKind,
+  type KnowledgeLocator,
   type RightsChannel,
+  type RightsFacts,
   type Role,
+  type ServerType,
+  type StoredUse,
 } from '@vision/core';
 import {
   ACTOR_TYPES,
@@ -40,7 +50,8 @@ import {
  * Conventions: text ULID primary keys, integer epoch-millisecond timestamps,
  * booleans as integer 0/1, JSON as text. No SQL defaults for time or ids: callers pass them in.
  *
- * `search_fts` (FTS5) is deliberately NOT declared here; see migrations/0002_fts.sql.
+ * `search_fts` and `knowledge_fts` (FTS5) are deliberately NOT declared here; see migrations/0002_fts.sql
+ * and migrations/0011_knowledge.sql.
  */
 
 const id = () => text('id').primaryKey();
@@ -183,6 +194,8 @@ export const videos = sqliteTable(
     publishedAt: integer('published_at'),
     archivedAt: integer('archived_at'),
     createdBy: text('created_by'),
+    /** Server-set. Existing stories stay 0. A client boolean is never written here. */
+    synthetic: integer('synthetic', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [
     index('idx_videos_status_published_at').on(t.status, t.publishedAt),
@@ -190,6 +203,7 @@ export const videos = sqliteTable(
     index('idx_videos_service_line_id').on(t.serviceLineId),
     index('idx_videos_offer_id').on(t.offerId),
     index('idx_videos_owner_user_id').on(t.ownerUserId),
+    check('videos_synthetic_check', sql`${t.synthetic} IN (0, 1)`),
     index('idx_videos_current_version_id').on(t.currentVersionId),
     index('idx_videos_published_version_id').on(t.publishedVersionId),
   ],
@@ -352,6 +366,8 @@ export const uploads = sqliteTable(
     /** Set while a completion is in progress. Null when the upload is open or the claim was released. */
     claimedAt: integer('claimed_at'),
     completedAt: integer('completed_at'),
+    /** Set when this upload creates a story. A new version does not change the story. */
+    synthetic: integer('synthetic', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [
     index('idx_uploads_video_id').on(t.videoId),
@@ -634,6 +650,93 @@ export const searchChunks = sqliteTable(
   ],
 );
 
+// ---------------------------------------------------------------- MCP connections
+
+export const mcpAllowlist = sqliteTable('mcp_allowlist', {
+  origin: text('origin').primaryKey(),
+  createdAt: integer('created_at').notNull(),
+  createdBy: text('created_by')
+    .notNull()
+    .references(() => users.id),
+});
+
+export const mcpConnections = sqliteTable(
+  'mcp_connections',
+  {
+    id: id(),
+    name: text('name').notNull().unique(),
+    description: text('description').notNull(),
+    serverType: text('server_type').$type<ServerType>().notNull(),
+    serverUrl: text('server_url').notNull(),
+    authMethod: text('auth_method').notNull(),
+    status: text('status').$type<ConnectionStatus>().notNull(),
+    active: integer('active', { mode: 'boolean' }).notNull(),
+    permission: text('permission').notNull(),
+    clientFacingAllowed: integer('client_facing_allowed', { mode: 'boolean' })
+      .notNull()
+      .default(false),
+    dataSources: text('data_sources', { mode: 'json' })
+      .$type<DataSource[]>()
+      .notNull()
+      .default(jsonDefault('[]')),
+    allowedUses: text('allowed_uses', { mode: 'json' })
+      .$type<StoredUse[]>()
+      .notNull()
+      .default(jsonDefault('[]')),
+    responsibleUserId: text('responsible_user_id')
+      .notNull()
+      .references(() => users.id),
+    credentialCiphertext: text('credential_ciphertext'),
+    credentialSetAt: integer('credential_set_at'),
+    credentialSetBy: text('credential_set_by').references(() => users.id),
+    lastSuccessAt: integer('last_success_at'),
+    lastRequestAt: integer('last_request_at'),
+    lastErrorClass: text('last_error_class'),
+    tools: text('tools', { mode: 'json' }).$type<string[]>().notNull().default(jsonDefault('[]')),
+    createdAt: integer('created_at').notNull(),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id),
+    updatedAt: integer('updated_at').notNull(),
+    updatedBy: text('updated_by')
+      .notNull()
+      .references(() => users.id),
+  },
+  (t) => [
+    index('idx_mcp_connections_status').on(t.status),
+    index('idx_mcp_connections_responsible_user_id').on(t.responsibleUserId),
+    check(
+      'mcp_connections_status_check',
+      sql`${t.status} IN ('not_connected', 'connected', 'connection_error', 'expired_credentials', 'disabled')`,
+    ),
+    check(
+      'mcp_connections_server_type_check',
+      sql`${t.serverType} IN ('outline', 'http', 'other')`,
+    ),
+  ],
+);
+
+export const mcpTestResults = sqliteTable(
+  'mcp_test_results',
+  {
+    id: id(),
+    connectionId: text('connection_id')
+      .notNull()
+      .references(() => mcpConnections.id, { onDelete: 'cascade' }),
+    actorId: text('actor_id')
+      .notNull()
+      .references(() => users.id),
+    startedAt: integer('started_at').notNull(),
+    elapsedMs: integer('elapsed_ms').notNull(),
+    outcome: text('outcome').notNull(),
+    toolCount: integer('tool_count').notNull(),
+    toolNames: text('tool_names', { mode: 'json' }).$type<string[]>().notNull(),
+    attribution: text('attribution', { mode: 'json' }).$type<unknown>().notNull(),
+    errorClass: text('error_class'),
+  },
+  (t) => [index('idx_mcp_test_results_connection_started').on(t.connectionId, t.startedAt)],
+);
+
 /** Development-only mail outbox (the dev Mailer adapter writes here). */
 export const devOutbox = sqliteTable(
   'dev_outbox',
@@ -646,4 +749,372 @@ export const devOutbox = sqliteTable(
     createdAt: integer('created_at').notNull(),
   },
   (t) => [index('idx_dev_outbox_created_at').on(t.createdAt)],
+);
+
+/** One problem template per screening. `synthetic` is set by the server, never by a client field. */
+export const problemTemplates = sqliteTable(
+  'problem_templates',
+  {
+    id: id(),
+    shareId: text('share_id')
+      .notNull()
+      .references(() => shares.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    problemStatement: text('problem_statement').notNull(),
+    assumptions: text('assumptions').notNull(),
+    synthetic: integer('synthetic', { mode: 'boolean' }).notNull(),
+    status: text('status', { enum: ['draft', 'approved'] })
+      .notNull()
+      .default('draft'),
+    approvedBy: text('approved_by').references(() => users.id, { onDelete: 'set null' }),
+    approvedAt: integer('approved_at'),
+    firstStoredAt: integer('first_stored_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('problem_templates_share_id_unique').on(t.shareId),
+    check('problem_templates_synthetic_check', sql`${t.synthetic} IN (0, 1)`),
+    check('problem_templates_status_check', sql`${t.status} IN ('draft', 'approved')`),
+  ],
+);
+
+export const proofBindings = sqliteTable(
+  'proof_bindings',
+  {
+    id: id(),
+    templateId: text('template_id')
+      .notNull()
+      .references(() => problemTemplates.id, { onDelete: 'cascade' }),
+    videoId: text('video_id')
+      .notNull()
+      .references(() => videos.id, { onDelete: 'cascade' }),
+    boundBy: text('bound_by').references(() => users.id, { onDelete: 'set null' }),
+    boundAt: integer('bound_at').notNull(),
+    firstStoredAt: integer('first_stored_at').notNull(),
+  },
+  (t) => [uniqueIndex('proof_bindings_template_id_unique').on(t.templateId)],
+);
+
+export const assumptionEntries = sqliteTable(
+  'assumption_entries',
+  {
+    id: id(),
+    shareId: text('share_id')
+      .notNull()
+      .references(() => shares.id, { onDelete: 'cascade' }),
+    viewerId: text('viewer_id')
+      .notNull()
+      .references(() => viewers.id, { onDelete: 'cascade' }),
+    assumptionId: text('assumption_id').notNull(),
+    value: real('value').notNull(),
+    unit: text('unit').notNull(),
+    firstStoredAt: integer('first_stored_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('assumption_entries_buyer_assumption').on(t.shareId, t.viewerId, t.assumptionId),
+    index('idx_assumption_entries_viewer_id').on(t.viewerId),
+  ],
+);
+
+export const calculatorOpens = sqliteTable(
+  'calculator_opens',
+  {
+    shareId: text('share_id')
+      .notNull()
+      .references(() => shares.id, { onDelete: 'cascade' }),
+    viewerId: text('viewer_id')
+      .notNull()
+      .references(() => viewers.id, { onDelete: 'cascade' }),
+    firstStoredAt: integer('first_stored_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.shareId, t.viewerId] }),
+    index('idx_calculator_opens_viewer_id').on(t.viewerId),
+  ],
+);
+
+export const championBriefs = sqliteTable(
+  'champion_briefs',
+  {
+    id: id(),
+    shareId: text('share_id')
+      .notNull()
+      .references(() => shares.id, { onDelete: 'cascade' }),
+    viewerId: text('viewer_id')
+      .notNull()
+      .references(() => viewers.id, { onDelete: 'cascade' }),
+    status: text('status', { enum: ['draft', 'released'] })
+      .notNull()
+      .default('draft'),
+    body: text('body').notNull(),
+    firstStoredAt: integer('first_stored_at').notNull(),
+    releasedBy: text('released_by').references(() => users.id, { onDelete: 'set null' }),
+    releasedAt: integer('released_at'),
+  },
+  (t) => [
+    uniqueIndex('champion_briefs_buyer').on(t.shareId, t.viewerId),
+    index('idx_champion_briefs_viewer_id').on(t.viewerId),
+    check('champion_briefs_status_check', sql`${t.status} IN ('draft', 'released')`),
+  ],
+);
+
+export const roles = sqliteTable(
+  'roles',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    system: integer('system', { mode: 'boolean' }).notNull(),
+    createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedBy: text('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('roles_name_unique').on(t.name),
+    check('roles_system_check', sql`${t.system} IN (0, 1)`),
+  ],
+);
+
+export const roleSections = sqliteTable(
+  'role_sections',
+  {
+    roleId: text('role_id')
+      .notNull()
+      .references(() => roles.id, { onDelete: 'cascade' }),
+    section: text('section').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.roleId, t.section] }),
+    check(
+      'role_sections_section_check',
+      sql`${t.section} IN ('videos', 'shares', 'bid', 'bid.qualify', 'bid.solution', 'bid.pricing', 'bid.pricing.approve', 'bid.drafting', 'bid.reviews', 'bid.approve', 'winloss', 'knowledge', 'access.admin', 'platform.admin')`,
+    ),
+  ],
+);
+
+export const userRoles = sqliteTable(
+  'user_roles',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    roleId: text('role_id')
+      .notNull()
+      .references(() => roles.id, { onDelete: 'cascade' }),
+    grantedBy: text('granted_by').references(() => users.id, { onDelete: 'set null' }),
+    grantedAt: integer('granted_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.roleId] }),
+    index('idx_user_roles_role_id').on(t.roleId),
+  ],
+);
+
+export const accessRegionMap = sqliteTable(
+  'access_region_map',
+  {
+    mappingVersion: integer('mapping_version').notNull(),
+    kind: text('kind').notNull(),
+    value: text('value').notNull(),
+    region: text('region').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.mappingVersion, t.kind, t.value] }),
+    check('access_region_map_kind_check', sql`${t.kind} IN ('location', 'team', 'powerbi')`),
+  ],
+);
+
+export const accessScopes = sqliteTable('access_scopes', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  regions: text('regions', { mode: 'json' }).$type<'all' | string[]>().notNull(),
+  director: integer('director', { mode: 'boolean' }).notNull(),
+  computedAt: integer('computed_at').notNull(),
+  expiresAt: integer('expires_at').notNull(),
+});
+
+export const scopeDecisions = sqliteTable(
+  'scope_decisions',
+  {
+    id: id(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    inputs: text('inputs', { mode: 'json' }).$type<unknown>().notNull(),
+    mappingVersion: integer('mapping_version').notNull(),
+    result: text('result', { mode: 'json' }).$type<unknown>().notNull(),
+    reason: text('reason'),
+    computedAt: integer('computed_at').notNull(),
+  },
+  (t) => [index('idx_scope_decisions_user').on(t.userId, t.computedAt)],
+);
+
+export const scopeReviews = sqliteTable(
+  'scope_reviews',
+  {
+    id: id(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    reason: text('reason').notNull(),
+    status: text('status', { enum: ['open', 'resolved'] }).notNull(),
+    exceptionRegions: text('exception_regions', { mode: 'json' }).$type<string[] | null>(),
+    exceptionExpiresAt: integer('exception_expires_at'),
+    resolvedBy: text('resolved_by').references(() => users.id, { onDelete: 'set null' }),
+    resolutionReason: text('resolution_reason'),
+    createdAt: integer('created_at').notNull(),
+    resolvedAt: integer('resolved_at'),
+  },
+  (t) => [
+    index('idx_scope_reviews_user').on(t.userId, t.status),
+    uniqueIndex('scope_reviews_one_open')
+      .on(t.userId, t.reason)
+      .where(sql`${t.status} = 'open'`),
+    check('scope_reviews_status_check', sql`${t.status} IN ('open', 'resolved')`),
+  ],
+);
+
+/** Content-free first-seen key. No value, unit, body, or brief text. */
+export const buyerContentClock = sqliteTable(
+  'buyer_content_clock',
+  {
+    kind: text('kind').notNull(),
+    key: text('key').notNull(),
+    firstStoredAt: integer('first_stored_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.kind, t.key] }),
+    check(
+      'buyer_content_clock_kind_check',
+      sql`${t.kind} IN ('entry', 'open', 'brief', 'question')`,
+    ),
+  ],
+);
+
+// ---------------------------------------------------------------- knowledge
+// `knowledge_fts` (FTS5) is deliberately not declared here; see migrations/0011_knowledge.sql.
+
+export const knowledgeSources = sqliteTable(
+  'knowledge_sources',
+  {
+    id: id(),
+    tenantId: text('tenant_id').notNull(),
+    adapter: text('adapter').$type<KnowledgeAdapter>().notNull(),
+    name: text('name').notNull(),
+    createdAt: integer('created_at').notNull(),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id),
+  },
+  (t) => [
+    uniqueIndex('uq_knowledge_sources_tenant_adapter').on(t.tenantId, t.adapter, t.name),
+    index('idx_knowledge_sources_tenant').on(t.tenantId),
+    check('knowledge_sources_adapter_check', sql`${t.adapter} IN ('upload', 'mcp', 'graph')`),
+  ],
+);
+
+export const sourceItems = sqliteTable(
+  'source_items',
+  {
+    id: id(),
+    tenantId: text('tenant_id').notNull(),
+    sourceId: text('source_id')
+      .notNull()
+      .references(() => knowledgeSources.id),
+    adapter: text('adapter').$type<KnowledgeAdapter>().notNull(),
+    kind: text('kind').$type<KnowledgeKind>().notNull(),
+    label: text('label').$type<DataSource>().notNull(),
+    confidentiality: text('confidentiality').$type<Confidentiality>().notNull(),
+    region: text('region'),
+    client: text('client'),
+    sector: text('sector'),
+    year: integer('year'),
+    locator: text('locator', { mode: 'json' }).$type<KnowledgeLocator>().notNull(),
+    title: text('title').notNull(),
+    webUrl: text('web_url'),
+    author: text('author'),
+    sourceModifiedAt: integer('source_modified_at'),
+    retrievedAt: integer('retrieved_at').notNull(),
+    retrievedBy: text('retrieved_by')
+      .notNull()
+      .references(() => users.id),
+    ownerUserId: text('owner_user_id')
+      .notNull()
+      .references(() => users.id),
+    contentSha256: text('content_sha256').notNull(),
+    rights: text('rights', { mode: 'json' }).$type<RightsFacts>().notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('uq_source_items_owner_sha').on(t.tenantId, t.ownerUserId, t.contentSha256),
+    index('idx_source_items_source').on(t.sourceId),
+    index('idx_source_items_owner').on(t.ownerUserId),
+    index('idx_source_items_filters').on(t.tenantId, t.kind, t.label, t.region, t.year),
+    check('source_items_adapter_check', sql`${t.adapter} IN ('upload', 'mcp', 'graph')`),
+    check(
+      'source_items_kind_check',
+      sql`${t.kind} IN ('proposal', 'success_story', 'rfp', 'company_fact', 'crm_record', 'other')`,
+    ),
+    check(
+      'source_items_label_check',
+      sql`${t.label} IN ('sales_knowledge', 'client_references', 'case_studies', 'recruitment', 'internal_processes', 'project_records', 'marketing', 'confidential_customer')`,
+    ),
+    check(
+      'source_items_confidentiality_check',
+      sql`${t.confidentiality} IN ('internal', 'named_client', 'external')`,
+    ),
+    check(
+      'source_items_year_check',
+      sql`${t.year} IS NULL OR (${t.year} >= 1900 AND ${t.year} <= 2100)`,
+    ),
+  ],
+);
+
+export const itemVersions = sqliteTable(
+  'item_versions',
+  {
+    id: id(),
+    tenantId: text('tenant_id').notNull(),
+    itemId: text('item_id')
+      .notNull()
+      .references(() => sourceItems.id, { onDelete: 'cascade' }),
+    contentSha256: text('content_sha256').notNull(),
+    byteSize: integer('byte_size').notNull(),
+    mediaType: text('media_type').notNull(),
+    createdAt: integer('created_at').notNull(),
+    retrievedAt: integer('retrieved_at').notNull(),
+    retrievedBy: text('retrieved_by')
+      .notNull()
+      .references(() => users.id),
+  },
+  (t) => [
+    uniqueIndex('uq_item_versions_item_sha').on(t.itemId, t.contentSha256),
+    index('idx_item_versions_item').on(t.itemId, t.createdAt),
+    check('item_versions_byte_size_check', sql`${t.byteSize} >= 0`),
+  ],
+);
+
+/** Chunks of one item version. Mirrored into `knowledge_fts` by triggers (migration 0011). */
+export const knowledgeChunks = sqliteTable(
+  'knowledge_chunks',
+  {
+    id: id(),
+    tenantId: text('tenant_id').notNull(),
+    itemId: text('item_id')
+      .notNull()
+      .references(() => sourceItems.id, { onDelete: 'cascade' }),
+    versionId: text('version_id')
+      .notNull()
+      .references(() => itemVersions.id, { onDelete: 'cascade' }),
+    ordinal: integer('ordinal').notNull(),
+    heading: text('heading'),
+    text: text('text').notNull(),
+    tokenCount: integer('token_count').notNull(),
+  },
+  (t) => [
+    uniqueIndex('uq_knowledge_chunks_version_ordinal').on(t.versionId, t.ordinal),
+    index('idx_knowledge_chunks_item').on(t.itemId),
+    index('idx_knowledge_chunks_tenant').on(t.tenantId),
+  ],
 );

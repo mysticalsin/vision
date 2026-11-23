@@ -14,7 +14,7 @@ export function adminAnalyticsRoutes(deps: AppDeps): Hono<AppEnv> {
   const { db, clock } = deps;
 
   app.get('/api/admin/analytics', async (c) => {
-    assertCan(currentUser(c).role, 'audit.read');
+    assertCan(currentUser(c), 'audit.read');
     const { days } = parseQuery(c, AnalyticsQuery);
     const now = clock.now();
     // `since` is this many 24-hour days before the request. Viewers and forwards are first

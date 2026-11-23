@@ -64,6 +64,15 @@ export const audioKey = (videoId: string, versionId: string, n: number) =>
 export const analysisKey = (videoId: string, versionId: string) =>
   `${versionPrefix(videoId, versionId)}/analysis/media.json`;
 
+/** Original bytes of an uploaded knowledge item. The tenant for an upload is `local`. */
+export const knowledgeOriginalKey = (itemId: string) => `knowledge/local/${itemId}/original`;
+
+/** Extracted plain text for that item. */
+export const knowledgeTextKey = (itemId: string) => `knowledge/local/${itemId}/text.md`;
+
+/** Every object stored for one knowledge item. */
+export const knowledgeItemPrefix = (itemId: string) => `knowledge/local/${itemId}/`;
+
 /** An admin-only raw/source file attached to a video. */
 export const sourceFileKey = (videoId: string, sourceId: string, filename: string) =>
   `sources/${videoId}/${sourceId}/${safeFilename(filename)}`;

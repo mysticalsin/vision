@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { newId } from '@vision/core';
+import { CONSENT_POLICY_VERSION, newId } from '@vision/core';
 import { createDb, videos } from '@vision/db';
 import { call, signedIn, testApp, testDeps } from './helpers.js';
 
@@ -15,6 +15,14 @@ beforeEach(async () => {
       'audit_log',
       'view_events',
       'view_stats',
+      'viewer_consents',
+      'assumption_entries',
+      'calculator_opens',
+      'champion_briefs',
+      'buyer_content_clock',
+      'proof_bindings',
+      'problem_templates',
+      'share_questions',
       'viewers',
       'share_items',
       'shares',
@@ -210,6 +218,46 @@ describe('GET /api/admin/analytics', () => {
     expect(wide.totals.screeningsCreated).toBe(3);
     expect(wide.totals.forwards).toBe(2);
     expect(wide.totals.plays).toBe(4);
+  });
+
+  it('leaves a denied or withdrawn forward out of the count and the recent list', async () => {
+    const ctx = await setup();
+    const a = await video(ctx, 'Alpha');
+    const recent = NOW - DAY;
+    const shareId = await share(ctx.admin.user.id, 'For Acme', [a], recent);
+    await viewer(shareId, 'kept@elsewhere.org', 'forward', recent);
+    const denied = await viewer(shareId, 'no@secret.example', 'forward', recent + 1000);
+    const withdrawn = await viewer(shareId, 'later@secret.example', 'forward', recent + 2000);
+    await env.DB.prepare(
+      `INSERT INTO viewer_consents (id, viewer_id, analytics, policy_version, decided_at)
+       VALUES (?, ?, 0, ?, ?)`,
+    )
+      .bind(newId(recent + 1000), denied, CONSENT_POLICY_VERSION, recent + 1000)
+      .run();
+    await env.DB.prepare(
+      `INSERT INTO viewer_consents (id, viewer_id, analytics, policy_version, decided_at)
+       VALUES (?, ?, 1, ?, ?), (?, ?, 0, ?, ?)`,
+    )
+      .bind(
+        newId(recent + 2000),
+        withdrawn,
+        CONSENT_POLICY_VERSION,
+        recent + 2000,
+        newId(recent + 3000),
+        withdrawn,
+        CONSENT_POLICY_VERSION,
+        recent + 3000,
+      )
+      .run();
+
+    const body = await json(
+      await call(ctx.app, 'GET', '/api/admin/analytics?days=30', { cookie: ctx.admin.cookie }),
+    );
+    expect(body.totals.forwards).toBe(1);
+    expect(body.recentForwards).toEqual([
+      expect.objectContaining({ domain: 'elsewhere.org', shareId }),
+    ]);
+    expect(JSON.stringify(body)).not.toContain('secret.example');
   });
 
   it('counts the returned window from since to now, both ends included', async () => {

@@ -218,7 +218,13 @@ describe('GET /api/auth/link/:token', () => {
 
     const me = await app.request(`${ORIGIN}/api/me`, { headers: { Cookie: cookie } });
     expect(await me.json()).toEqual({
-      user: { id: expect.any(String), email: 'tony@mantu.com', name: 'Tony', role: 'admin' },
+      user: {
+        id: expect.any(String),
+        email: 'tony@mantu.com',
+        name: 'Tony',
+        role: 'admin',
+        sections: expect.any(Array),
+      },
     });
     expect((await users.findByEmail(db, 'tony@mantu.com'))?.lastLoginAt).toBe(START);
 

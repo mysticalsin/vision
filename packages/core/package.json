@@ -13,6 +13,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "franc": "^6.2.0",
     "zod": "^4.6.7"
   }
 }

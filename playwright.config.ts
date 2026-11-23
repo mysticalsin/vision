@@ -40,13 +40,14 @@ export default defineConfig({
     { name: 'setup', testMatch: /auth\.setup\.ts/, use: { baseURL: origin(SERVERS.chromium) } },
     {
       name: 'chromium',
-      testIgnore: /auth\.setup\.ts/,
+      // helpers/*.test.ts are vitest checks, not browser specs.
+      testIgnore: [/auth\.setup\.ts/, /helpers\/.*\.test\.ts/],
       dependencies: ['setup'],
       use: { ...devices['Desktop Chrome'], baseURL: origin(SERVERS.chromium) },
     },
     {
       name: 'webkit',
-      testIgnore: /auth\.setup\.ts/,
+      testIgnore: [/auth\.setup\.ts/, /helpers\/.*\.test\.ts/],
       dependencies: ['setup'],
       use: { ...devices['Desktop Safari'], baseURL: origin(SERVERS.webkit) },
     },

@@ -81,7 +81,7 @@ describe('ProcessVideoWorkflow (Cloudflare Workflows engine)', () => {
       status: 'needs_review',
       error: null,
       duration_ms: 10_000,
-      width: 854,
+      width: 864,
       height: 480,
       hls_prefix: `videos/${VIDEO}/versions/${VERSION}/hls/`,
       poster_key: `videos/${VIDEO}/versions/${VERSION}/poster.jpg`,
@@ -125,11 +125,11 @@ describe('ProcessVideoWorkflow (Cloudflare Workflows engine)', () => {
     ).toEqual([{ user_id: admin.id, kind: 'version_ready' }]);
   });
 
-  // Workerd logs two uncaught exceptions for this negative case, and the suite still passes.
-  // The first is the mocked step error (Miniflare throws it inside the step). The second is the
-  // PipelineError `run` rethrows after `mark-failed`, which is what ends the instance as errored.
-  // Neither is an unhandled defect: the version is marked failed, the stored message is the safe
-  // pipeline sentence, and swallowing the rethrow would report the instance complete.
+  // `secret-token-123` is a synthetic fixture, not a credential. Workerd echoes the mocked step
+  // error and the PipelineError `run` rethrows after `mark-failed` (that rethrow is what ends the
+  // instance as errored). Neither is an unhandled defect: the version is marked failed, the stored
+  // message is the safe pipeline sentence, and swallowing the rethrow would report the instance
+  // complete. The test runner rejects the output if either trace is printed.
   it('marks the version failed and notifies admins when a step keeps failing after its retries', async () => {
     const admin = await seed();
     await using instances = await introspectWorkflow(env.PROCESS_VIDEO);

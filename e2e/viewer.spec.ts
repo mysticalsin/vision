@@ -1,6 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import type { APIRequestContext, Browser, Page, Request } from '@playwright/test';
 import { ADMIN_STATE, expect, readCode, signInNewMember, test, uniqueEmail } from './fixtures';
+import {
+  elementFullscreenShimInstalled,
+  installElementFullscreenShim,
+} from './helpers/element-fullscreen';
 import { seedPublishedVideo } from './helpers/seed';
 import { expectNoSeriousViolations } from './helpers/a11y';
 
@@ -94,6 +98,13 @@ async function enterRoom(page: Page, token: string, email: string, title = TITLE
   await typeCode(page, await requestCode(page, email));
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
   await expect(page.getByRole('group', { name: /video player/i })).toBeVisible();
+}
+
+async function browserStores(page: Page) {
+  return page.evaluate(() => ({
+    local: Object.keys(localStorage).sort(),
+    session: Object.keys(sessionStorage).sort(),
+  }));
 }
 
 /** Optional watch analytics wait for the viewer's choice: tests that read reported events choose Allow. */
@@ -238,6 +249,78 @@ test.describe('landing and verification', () => {
     await staff.context.close();
   });
 
+  test('saves nothing in the browser before Allow', async ({ page }) => {
+    const share = await createShare([ids.one], `Storage before ${tag}`);
+    await enterRoom(page, share.token, share.invited, TITLES.one);
+    await play(page);
+    await expect.poll(() => time(page), { timeout: 15_000 }).toBeGreaterThan(1);
+    expect(await browserStores(page)).toEqual({ local: [], session: [] });
+    const viewer = (await page.context().cookies()).find((c) => c.name === '__Host-vision_viewer');
+    expect(viewer?.httpOnly).toBe(true);
+  });
+
+  test('a Deny or a withdrawal clears viewer storage and keeps the viewer cookie', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('vision-theme', 'dark');
+      localStorage.setItem('vision.uploads', '{}');
+      sessionStorage.setItem('vision.watched', '{"seed":{"ratio":1,"done":true}}');
+      sessionStorage.setItem('vision.reel', '["seed"]');
+    });
+    const share = await createShare([ids.one], `Storage deny ${tag}`);
+    await enterRoom(page, share.token, share.invited, TITLES.one);
+    await page.getByRole('button', { name: 'No, thanks' }).click();
+    await expect(page.getByRole('button', { name: 'Allow', exact: true })).toBeVisible();
+    await expect.poll(() => browserStores(page)).toEqual({ local: [], session: [] });
+
+    await page.getByRole('button', { name: 'Allow', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Withdraw' })).toBeVisible();
+    await play(page);
+    await expect.poll(() => time(page), { timeout: 15_000 }).toBeGreaterThan(1);
+    await expect.poll(async () => (await browserStores(page)).session).toContain('vision.watched');
+    await page.getByRole('button', { name: 'Withdraw' }).click();
+    await expect.poll(() => browserStores(page)).toEqual({ local: [], session: [] });
+    const viewer = (await page.context().cookies()).find((c) => c.name === '__Host-vision_viewer');
+    expect(viewer?.httpOnly).toBe(true);
+  });
+
+  test('a viewer withdraws consent and can allow it again', async ({ page }) => {
+    test.setTimeout(120_000);
+    const sent: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().endsWith('/events')) sent.push(r.postData() ?? '');
+    });
+    const share = await createShare([ids.one], `Withdrawal ${tag}`);
+    await enterRoom(page, share.token, share.invited);
+    await expect(page.getByText('You can withdraw this at any time.')).toBeVisible();
+    expect(sent).toEqual([]);
+    await allowAnalytics(page);
+
+    await expect(page.getByRole('button', { name: 'Withdraw' })).toBeVisible();
+    await play(page);
+    await expect.poll(() => time(page), { timeout: 15_000 }).toBeGreaterThan(1);
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await expect.poll(() => sent.some((body) => body.includes('"progress"'))).toBe(true);
+    const recorded = sent.length;
+
+    // A resume is not a new play, so this watches the request log: nothing leaves while withdrawn.
+    await page.getByRole('button', { name: 'Withdraw' }).click();
+    await expect(page.getByRole('button', { name: 'Allow', exact: true })).toBeVisible();
+    await play(page);
+    await expect.poll(() => time(page), { timeout: 15_000 }).toBeGreaterThan(2);
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    expect(sent).toHaveLength(recorded);
+
+    await page.getByRole('button', { name: 'Allow', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Withdraw' })).toBeVisible();
+    const mark = time(page);
+    await play(page);
+    await expect.poll(() => time(page), { timeout: 15_000 }).toBeGreaterThan(await mark);
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await expect.poll(() => sent.length).toBeGreaterThan(recorded);
+  });
+
   test('a forwarded email verifies and is recorded as forwarded', async ({ page, browser }) => {
     const colleague = uniqueEmail('colleague');
     await enterRoom(page, main.token, colleague);
@@ -310,7 +393,10 @@ test.describe('the room', () => {
     browserName,
   }) => {
     test.setTimeout(120_000);
-    test.skip(browserName === 'webkit', 'headless WebKit has no element fullscreen to keep');
+    // Installed for a browser whose element fullscreen does not work. The browser's own method
+    // runs first, and the stand-in takes over only when that call fails. The player's container
+    // is still what stays fullscreen across the next video.
+    await installElementFullscreenShim(page);
     const reports: { videoId: string; type: string }[] = [];
     page.on('request', (r) => {
       if (r.method() === 'POST' && r.url().endsWith('/events')) {
@@ -322,6 +408,9 @@ test.describe('the room', () => {
     const player = page.getByRole('group', { name: /video player/i });
     await page.getByRole('button', { name: 'Fullscreen' }).click();
     await expect(player).toHaveAttribute('data-fullscreen', 'true');
+    if (browserName === 'chromium') {
+      expect(await elementFullscreenShimInstalled(page)).toBe(false);
+    }
     await play(page);
 
     // Up next lives inside the fullscreen container, so it is on screen, and Cancel has focus.

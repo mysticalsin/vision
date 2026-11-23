@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { chapterAt } from '@/components/player/Chapters';
 import { formatClock } from '@/components/player/time';
 import {
@@ -8,6 +9,7 @@ import {
   type PlayerHandle,
 } from '@/components/player/VisionPlayer';
 import { ConsentChoice } from '@/components/viewer/ConsentChoice';
+import { ProblemRoom, type ProblemRoomPayload } from '@/components/viewer/ProblemRoom';
 import { Playlist } from '@/components/viewer/Playlist';
 import { QuestionsPanel } from '@/components/viewer/QuestionsPanel';
 import { SenderCard } from '@/components/viewer/SenderCard';
@@ -26,6 +28,7 @@ import {
   type Reel,
   type ReelItem,
 } from '@/lib/viewer';
+import { clearViewerStorage, setViewerPersistence } from '@/lib/viewer-storage';
 
 export interface ScreeningRoomProps {
   token: string;
@@ -198,6 +201,35 @@ export function ScreeningRoom({ token, reel, onGone, onSessionLost }: ScreeningR
   );
   // Optional analytics leave the browser only when allowed (the server drops them otherwise anyway).
   const reporting = analyticsOn(reel.consent);
+  const choice = reel.consent?.analytics;
+  useEffect(() => {
+    setViewerPersistence(choice === true);
+    if (choice === false) clearViewerStorage();
+  }, [choice]);
+  const queryClient = useQueryClient();
+  const problem = useQuery({
+    queryKey: ['problem-room', token],
+    queryFn: () => api<ProblemRoomPayload>(`${viewerBase(token)}/room`),
+  });
+  useEffect(() => {
+    if (problem.error instanceof ApiError) lost(problem.error.status);
+  }, [problem.error, lost]);
+  const refreshProblem = () => {
+    void queryClient.invalidateQueries({ queryKey: ['problem-room', token] });
+  };
+  const saveAssumption = useMutation({
+    mutationFn: (input: { assumptionId: string; value: number; unit: string }) =>
+      api(`${viewerBase(token)}/room/assumptions`, { method: 'POST', body: input }),
+    onSuccess: refreshProblem,
+  });
+  const saveBrief = useMutation({
+    mutationFn: (body: string) =>
+      api(`${viewerBase(token)}/room/brief`, { method: 'POST', body: { body } }),
+    onSuccess: refreshProblem,
+  });
+  const saveError =
+    (saveAssumption.error instanceof ApiError ? saveAssumption.error.message : null) ??
+    (saveBrief.error instanceof ApiError ? saveBrief.error.message : null);
   const report = useCallback(
     (videoId: string, event: Parameters<typeof sendViewerEvent>[2]) => {
       if (!reporting) return;
@@ -243,7 +275,7 @@ export function ScreeningRoom({ token, reel, onGone, onSessionLost }: ScreeningR
     <ViewerShell
       privacyHref={`/s/${token}/privacy`}
       headerEnd={
-        <p className="hidden min-w-0 items-center gap-2 text-sm text-white/75 sm:flex">
+        <p className="flex min-w-0 max-w-full items-center gap-2 text-sm text-white/75">
           <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-yellow" />
           <span className="truncate">Watching as {reel.viewerEmail}</span>
         </p>
@@ -253,46 +285,20 @@ export function ScreeningRoom({ token, reel, onGone, onSessionLost }: ScreeningR
         ref={room}
         className="mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-[minmax(0,1fr)] content-start gap-10 px-4 pb-12 sm:px-8 lg:grid-cols-[minmax(0,1200px)_minmax(19rem,23rem)] lg:justify-center lg:gap-10 xl:px-12"
       >
-        {current ? (
-          <Stage
-            token={token}
-            item={current}
-            position={index + 1}
-            total={total}
-            watermarkText={reel.watermark ? reel.viewerEmail : undefined}
-            autoPlay={autoplayId === current.videoId}
-            onEvent={onEvent}
-            onGrantError={grantError}
-            overlay={
-              <>
-                {/* Always present and empty until needed, so a screen reader hears the change once. Inside the
-                    player, which is all that is on screen (and in the accessibility tree) in fullscreen. */}
-                <p role="status" aria-live="polite" className="sr-only">
-                  {upNext
-                    ? `Up next: ${upNext.title}. It plays in ${UP_NEXT_SECONDS} seconds. Cancel is focused.`
-                    : ''}
-                </p>
-                {upNext ? (
-                  <UpNext
-                    key={upNext.videoId}
-                    next={upNext}
-                    onPlay={() => select(upNext.videoId)}
-                    onCancel={() => setUpNext(null)}
-                  />
-                ) : null}
-              </>
-            }
-          />
-        ) : (
-          <div className="grid content-start gap-3 rounded-3xl border border-white/10 bg-white/5 p-8">
-            <h1 className="text-3xl font-bold text-white">These videos are no longer available</h1>
-            <p className="text-white/75">Ask {reel.sender.name} for an updated screening.</p>
+        {problem.data?.available ? (
+          <div className="order-1 lg:col-span-2">
+            <ProblemRoom
+              room={problem.data}
+              onSaveAssumption={(input) => saveAssumption.mutate(input)}
+              onSaveBrief={(body) => saveBrief.mutate(body)}
+              saveError={saveError}
+            />
           </div>
-        )}
+        ) : null}
 
         <aside
           aria-label="Playlist, sender and questions"
-          className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-6"
+          className="order-3 grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-6 lg:col-start-2 lg:row-start-2"
         >
           {reel.consent ? (
             <ConsentChoice token={token} consent={reel.consent} senderName={reel.sender.name} />
@@ -314,6 +320,47 @@ export function ScreeningRoom({ token, reel, onGone, onSessionLost }: ScreeningR
           />
           <QuestionsPanel token={token} current={current} />
         </aside>
+
+        <div className="order-2 lg:col-start-1 lg:row-start-2">
+          {current ? (
+            <Stage
+              token={token}
+              item={current}
+              position={index + 1}
+              total={total}
+              watermarkText={reel.watermark ? reel.viewerEmail : undefined}
+              autoPlay={autoplayId === current.videoId}
+              onEvent={onEvent}
+              onGrantError={grantError}
+              overlay={
+                <>
+                  {/* Always present and empty until needed, so a screen reader hears the change once. Inside the
+                    player, which is all that is on screen (and in the accessibility tree) in fullscreen. */}
+                  <p role="status" aria-live="polite" className="sr-only">
+                    {upNext
+                      ? `Up next: ${upNext.title}. It plays in ${UP_NEXT_SECONDS} seconds. Cancel is focused.`
+                      : ''}
+                  </p>
+                  {upNext ? (
+                    <UpNext
+                      key={upNext.videoId}
+                      next={upNext}
+                      onPlay={() => select(upNext.videoId)}
+                      onCancel={() => setUpNext(null)}
+                    />
+                  ) : null}
+                </>
+              }
+            />
+          ) : (
+            <div className="grid content-start gap-3 rounded-3xl border border-white/10 bg-white/5 p-8">
+              <h1 className="text-3xl font-bold text-white">
+                These videos are no longer available
+              </h1>
+              <p className="text-white/75">Ask {reel.sender.name} for an updated screening.</p>
+            </div>
+          )}
+        </div>
       </div>
     </ViewerShell>
   );

@@ -1,3 +1,4 @@
+import { SECTIONS } from '@vision/core';
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import type { ReactElement } from 'react';
@@ -23,8 +24,21 @@ export function stubApi(handlers: Record<string, () => Response | Promise<Respon
   return fetchMock;
 }
 
-export const signedInAs = (user: typeof MEMBER | typeof ADMIN) => ({
-  '/api/me': () => json({ user }),
+export const signedInAs = (
+  user: (typeof MEMBER | typeof ADMIN) & { sections?: readonly string[] },
+) => ({
+  '/api/me': () =>
+    json({
+      user: {
+        ...user,
+        sections:
+          'sections' in user && user.sections
+            ? user.sections
+            : user.role === 'admin'
+              ? [...SECTIONS]
+              : ['videos', 'shares'],
+      },
+    }),
   '/api/notifications': () => json({ items: [], nextCursor: null }),
 });
 

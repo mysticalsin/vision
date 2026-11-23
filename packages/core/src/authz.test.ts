@@ -10,7 +10,7 @@ const MEMBER_ALLOWED: readonly Action[] = [
 ];
 
 describe('ACTIONS', () => {
-  it('lists exactly the fifteen policy actions', () => {
+  it('lists every policy action', () => {
     expect([...ACTIONS].sort()).toEqual(
       [
         'video.read_published',
@@ -28,6 +28,14 @@ describe('ACTIONS', () => {
         'audit.read',
         'privacy.manage',
         'settings.write',
+        'proposal.create',
+        'proposal.read',
+        'proposal.export',
+        'proposal.share',
+        'proposal.approve_price',
+        'outcomes.record',
+        'winloss.read',
+        'access.review',
       ].sort(),
     );
   });
@@ -78,6 +86,7 @@ describe('assertCan', () => {
       expect(err).toBeInstanceOf(AppError);
       expect((err as AppError).code).toBe('forbidden');
       expect((err as AppError).status).toBe(403);
+      expect((err as AppError).message).not.toMatch(/user\.manage|video\.write/);
     }
   });
 });

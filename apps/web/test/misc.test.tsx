@@ -101,7 +101,7 @@ describe('route table', () => {
     stubApi(signedInAs({ id: '2', email: 'a@mantu.com', name: 'A', role: 'admin' }));
     renderRoutes(createRoutes, ['/']);
     expect(await screen.findByRole('link', { name: 'Upload' })).toBeInTheDocument();
-    expect(screen.getByText('Admin', { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText('Admin', { exact: true })).not.toBeInTheDocument();
   });
 
   it('answers a member opening an admin page with not-found and requests nothing under /api/admin', async () => {

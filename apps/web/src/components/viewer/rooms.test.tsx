@@ -62,28 +62,60 @@ describe('ConsentChoice', () => {
     const yes = within(region).getByRole('button', { name: 'Allow' });
     expect(no.className).toBe(yes.className);
     expect(region).toHaveTextContent('you can still watch every video and ask questions');
+    expect(region).toHaveTextContent('You can withdraw this at any time.');
     await user.click(no);
     await waitFor(() =>
       expect(posted).toEqual([{ analytics: false, policyVersion: 'viewer-analytics-v1' }]),
     );
   });
 
-  it('shows nothing once a choice exists or when consent is not required', () => {
+  it('shows nothing when consent is not required', () => {
     const { container } = renderWithProviders(
-      <>
-        <ConsentChoice
-          token={TOKEN}
-          senderName="S"
-          consent={{ required: true, analytics: false, policyVersion: 'v' }}
-        />
-        <ConsentChoice
-          token={TOKEN}
-          senderName="S"
-          consent={{ required: false, analytics: null, policyVersion: 'v' }}
-        />
-      </>,
+      <ConsentChoice
+        token={TOKEN}
+        senderName="S"
+        consent={{ required: false, analytics: null, policyVersion: 'v' }}
+      />,
     );
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('keeps a one-click way to withdraw or allow again, with no extra copy', async () => {
+    const posted: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        posted.push(JSON.parse(String(init?.body)));
+        const body = posted.at(-1) as { analytics: boolean };
+        return json({ analytics: body.analytics, policyVersion: 'viewer-analytics-v1' });
+      }),
+    );
+    const user = userEvent.setup();
+    const allowed = renderWithProviders(
+      <ConsentChoice
+        token={TOKEN}
+        senderName="Sam Seller"
+        consent={{ required: true, analytics: true, policyVersion: 'viewer-analytics-v1' }}
+      />,
+    );
+    expect(screen.queryByRole('region', { name: 'Share how you watch?' })).toBeNull();
+    expect(screen.queryByText(/you can still watch/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Withdraw' }));
+    allowed.unmount();
+    renderWithProviders(
+      <ConsentChoice
+        token={TOKEN}
+        senderName="Sam Seller"
+        consent={{ required: true, analytics: false, policyVersion: 'viewer-analytics-v1' }}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Allow' }));
+    await waitFor(() =>
+      expect(posted).toEqual([
+        { analytics: false, policyVersion: 'viewer-analytics-v1' },
+        { analytics: true, policyVersion: 'viewer-analytics-v1' },
+      ]),
+    );
   });
 });
 

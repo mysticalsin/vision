@@ -15,9 +15,31 @@ export function ConsentChoice({
   senderName: string;
 }) {
   const choose = useConsentChoice(token);
-  if (!consent.required || consent.analytics !== null) return null;
+  if (!consent.required) return null;
   const pick = (analytics: boolean) =>
     choose.mutate({ analytics, policyVersion: consent.policyVersion });
+  // A saved choice stays changeable. One button, the opposite of the current choice, and no second explanation.
+  if (consent.analytics !== null) {
+    const next = !consent.analytics;
+    return (
+      <div className="grid justify-start gap-2">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          loading={choose.isPending}
+          onClick={() => pick(next)}
+        >
+          {consent.analytics ? 'Withdraw' : 'Allow'}
+        </Button>
+        {choose.isError ? (
+          <p role="alert" className="text-sm text-danger">
+            Your choice was not saved.
+          </p>
+        ) : null}
+      </div>
+    );
+  }
   return (
     <section
       aria-labelledby="consent-title"
@@ -28,7 +50,8 @@ export function ConsentChoice({
       </h2>
       <p className="text-sm text-white/80">
         With your permission, {senderName} sees which videos you opened and how far you watched.
-        Saying no changes nothing else: you can still watch every video and ask questions.
+        Saying no changes nothing else: you can still watch every video and ask questions. You can
+        withdraw this at any time.
       </p>
       <div className="grid grid-cols-2 gap-3">
         <Button

@@ -182,7 +182,7 @@ test.describe('admin', () => {
   test('an admin sees the Admin section and the admin pages', async ({ page }) => {
     await page.goto('/');
     const nav = page.getByRole('navigation', { name: 'Primary' });
-    await expect(nav.getByText('Admin', { exact: true })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Users' })).toBeVisible();
     await nav.getByRole('link', { name: 'Users' }).click();
     await expect(page).toHaveURL('/admin/users');
     await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible();
@@ -298,5 +298,9 @@ test('sign-in applies the theme without an inline style the CSP would block', as
   }));
   expect(report.csp).toEqual([]);
   expect(report.style).not.toMatch(/color-scheme/i);
-  expect(report.scheme === 'light' || report.scheme === 'dark').toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), {
+      timeout: 5_000,
+    })
+    .toMatch(/^(light|dark)$/);
 });

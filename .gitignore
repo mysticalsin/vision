@@ -1,4 +1,6 @@
 node_modules/
+# Language files are fetched by scripts/fetch-tessdata.mjs. Do not commit them.
+apps/web/public/assets/tesseract/
 .cache/
 dist/
 .wrangler/

@@ -169,7 +169,9 @@ export function useViewerMeta() {
   return useQuery({
     queryKey: ['viewer', 'meta'],
     queryFn: () =>
-      api<{ privacyContactEmail: string; authProvider?: AuthProvider }>('/api/public/meta'),
+      api<{ privacyContactEmail: string; authProvider?: AuthProvider; retentionMonths?: number }>(
+        '/api/public/meta',
+      ),
     retry: false,
     staleTime: Infinity,
   });

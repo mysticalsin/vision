@@ -135,6 +135,8 @@ export interface NewVersionSource {
 
 export interface NewVideoWithVersion extends NewVersionSource {
   title: string;
+  /** Origin flag. Absent stays not synthetic. A later version does not carry this. */
+  synthetic?: boolean;
 }
 
 /**
@@ -151,6 +153,7 @@ export async function createWithFirstVersion(db: Db, input: NewVideoWithVersion)
       createdAt: input.at,
       updatedAt: input.at,
       createdBy: input.createdBy,
+      synthetic: input.synthetic === true,
     }),
     db.insert(videoVersions).values({
       id: input.versionId,

@@ -1,3 +1,4 @@
+import '../zod-jitless.js';
 import { z } from 'zod';
 import type { Analysis, AnalysisVocab, NewTermKind } from './types.js';
 

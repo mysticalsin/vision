@@ -13,7 +13,7 @@ export function adminAnalysisRoutes(deps: AppDeps): Hono<AppEnv> {
   const { db, clock, ai, search } = deps;
 
   app.patch('/api/admin/versions/:versionId/analysis', async (c) => {
-    assertCan(currentUser(c).role, 'video.write');
+    assertCan(currentUser(c), 'video.write');
     const found = await adminVideos.findVersionWithVideo(db, idParam(c, 'versionId'));
     if (!found || found.videoStatus === 'deleted') throw new AppError('not_found', 'Not found');
     const { version } = found;

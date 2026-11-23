@@ -36,10 +36,10 @@ let clock = 1_700_000_000_000;
 const tick = () => (clock += 1000);
 
 describe('upload claim migration', () => {
-  it('is applied as 0008_upload_claim, then 0009_pending_upload_abort', () => {
+  it('is applied as 0012_upload_claim, then 0013_pending_upload_abort', () => {
     const names = (env.TEST_MIGRATIONS as { name: string }[]).map((migration) => migration.name);
-    const claim = names.findIndex((name) => name.startsWith('0008_upload_claim'));
-    const abort = names.findIndex((name) => name.startsWith('0009_pending_upload_abort'));
+    const claim = names.findIndex((name) => name.startsWith('0012_upload_claim'));
+    const abort = names.findIndex((name) => name.startsWith('0013_pending_upload_abort'));
     expect(claim).toBeGreaterThanOrEqual(0);
     expect(abort).toBeGreaterThan(claim);
     expect(names.some((name) => name.includes('0007_upload_claim'))).toBe(false);
@@ -265,6 +265,37 @@ describe('videos: creating from an upload', () => {
       sourceName: 'a.mp4',
       workflowId: null,
     });
+  });
+
+  it('stores the synthetic flag only when the story is created with it', async () => {
+    const u = await seedUser();
+    const marked = newId(tick());
+    const markedVersion = newId(tick());
+    await videos.createWithFirstVersion(db, {
+      ...base(u.id, marked, markedVersion),
+      title: 'Test story',
+      synthetic: true,
+    });
+    expect(
+      (
+        await env.DB.prepare('SELECT synthetic FROM videos WHERE id = ?')
+          .bind(marked)
+          .first<{ synthetic: number }>()
+      )?.synthetic,
+    ).toBe(1);
+
+    const plain = newId(tick());
+    await videos.createWithFirstVersion(db, {
+      ...base(u.id, plain, newId(tick())),
+      title: 'Real story',
+    });
+    expect(
+      (
+        await env.DB.prepare('SELECT synthetic FROM videos WHERE id = ?')
+          .bind(plain)
+          .first<{ synthetic: number }>()
+      )?.synthetic,
+    ).toBe(0);
   });
 
   it('writes nothing when the version cannot be inserted', async () => {

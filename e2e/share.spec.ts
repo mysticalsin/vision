@@ -236,9 +236,9 @@ test.describe('my screenings and analytics', () => {
     await expect(forwarded).toContainText('mantu.com');
 
     // Per-video completion and the timeline, newest first.
-    await expect(
-      page.getByRole('img', { name: new RegExp(`${TITLES.named}: \\d+%`) }),
-    ).toBeVisible();
+    const completion = page.getByRole('img', { name: new RegExp(`${TITLES.named}: \\d+%`) });
+    await completion.scrollIntoViewIfNeeded();
+    await expect(completion).toBeVisible();
     const timeline = page.getByRole('list', { name: 'Activity' });
     await expect(timeline.getByRole('listitem').first()).toContainText(created.invitee);
 

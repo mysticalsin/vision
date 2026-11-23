@@ -1,9 +1,10 @@
 import { Clapperboard, TriangleAlert } from 'lucide-react';
-import { Link } from 'react-router';
+import { Link, Navigate } from 'react-router';
 import { Hero, HeroSkeleton } from '@/components/library/Hero';
 import { RailSkeleton, VideoRail } from '@/components/library/Rail';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { firstPlace } from '@/components/shell/nav';
 import { useMe } from '@/lib/auth';
 import { useTaxonomy, useVideoList, type ListOptions, type Term } from '@/lib/library';
 
@@ -36,13 +37,18 @@ function ServiceLineRail({ term }: { term: Term }) {
 /** The library: the latest video as a featured hero, then rails by recency, service line and section. */
 export default function HomePage() {
   const me = useMe();
-  const latest = useVideoList({ limit: 1 });
-  const taxonomy = useTaxonomy();
+  const sections = me.data?.sections ?? [];
+  const library = { enabled: sections.includes('videos') };
+  const place = me.data && !library.enabled ? firstPlace(sections) : null;
+  const latest = useVideoList({ limit: 1 }, library.enabled);
+  const taxonomy = useTaxonomy(library.enabled);
   const featured = latest.data?.items[0];
 
   let top;
-  if (latest.isPending) {
+  if (me.isPending || (library.enabled && latest.isPending)) {
     top = <HeroSkeleton />;
+  } else if (!library.enabled) {
+    top = null;
   } else if (latest.isError) {
     top = (
       <EmptyState
@@ -58,12 +64,12 @@ export default function HomePage() {
         icon={Clapperboard}
         title="No videos yet"
         description={
-          me.data?.role === 'admin'
+          me.data?.sections?.includes('platform.admin')
             ? 'Upload a final-cut video, review what Vision detected, then publish it to the library.'
             : 'Videos appear here once an admin has published them.'
         }
         action={
-          me.data?.role === 'admin' ? (
+          me.data?.sections?.includes('platform.admin') ? (
             <Button asChild>
               <Link to="/admin/upload">Upload a video</Link>
             </Button>
@@ -75,11 +81,22 @@ export default function HomePage() {
     top = <Hero video={featured} />;
   }
 
+  // A person without the library is sent to their first section, such as /bids.
+  if (place) return <Navigate to={place} replace />;
+
   return (
     <>
-      <h1 className="sr-only">Library</h1>
-      {top}
-      {featured ? (
+      <h1 className="sr-only">{library.enabled ? 'Library' : 'No access yet'}</h1>
+      {!library.enabled && me.data ? (
+        <EmptyState
+          icon={Clapperboard}
+          title="No access yet"
+          description="Ask an admin to assign you a role."
+        />
+      ) : (
+        top
+      )}
+      {library.enabled && featured ? (
         <div className="mt-12 grid gap-10">
           <ListRail title="Latest" options={{}} skip={1} />
           {(taxonomy.data?.serviceLines ?? []).map((term) => (

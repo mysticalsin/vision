@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CONSENT_POLICY_VERSION, newId, newShareToken } from '@vision/core';
+import { CONSENT_POLICY_VERSION, newId, newShareToken, sha256Hex } from '@vision/core';
 import { createDb, shares, videos } from '@vision/db';
 import { call, csrfHeaders, ORIGIN, signedIn, testApp, testDeps } from './helpers.js';
 
@@ -32,6 +32,12 @@ beforeEach(async () => {
       'view_events',
       'view_stats',
       'viewer_sessions',
+      'assumption_entries',
+      'calculator_opens',
+      'champion_briefs',
+      'buyer_content_clock',
+      'proof_bindings',
+      'problem_templates',
       'viewers',
       'share_recipients',
       'share_items',
@@ -492,6 +498,13 @@ describe('domain lock: no way to tell who is on the list', () => {
   const NEUTRAL =
     'If this address can view this link, a code is on its way. Otherwise ask the person who shared it.';
   const TABLES = [
+    'assumption_entries',
+    'calculator_opens',
+    'champion_briefs',
+    'buyer_content_clock',
+    'proof_bindings',
+    'problem_templates',
+    'share_questions',
     'viewers',
     'viewer_sessions',
     'otp_challenges',
@@ -901,6 +914,45 @@ describe('essential access and optional analytics', () => {
     stats: await count('SELECT COUNT(*) AS n FROM view_stats'),
   });
 
+  /** The denial's audit row. The hash is not the viewer id, and the email is not stored. */
+  const expectErasureAudit = async (
+    email: string,
+    at: number,
+    counts: { viewEvents: number; viewStats: number },
+  ) => {
+    const viewer = await env.DB.prepare('SELECT id FROM viewers WHERE email = ?')
+      .bind(email)
+      .first<{ id: string }>();
+    const hash = await sha256Hex(viewer?.id ?? '');
+    const rows = await env.DB.prepare(
+      `SELECT actor_type, actor_id, target_type, target_id, metadata, created_at
+       FROM audit_log WHERE action = 'viewer.watch_erasure'`,
+    ).all<{
+      actor_type: string;
+      actor_id: string;
+      target_type: string;
+      target_id: string;
+      metadata: string;
+      created_at: number;
+    }>();
+    expect(rows.results).toHaveLength(1);
+    const row = rows.results[0];
+    expect(row).toMatchObject({
+      actor_type: 'viewer',
+      actor_id: hash,
+      target_type: 'viewer',
+      target_id: hash,
+      created_at: at,
+    });
+    expect(hash).not.toBe(viewer?.id);
+    expect(JSON.parse(row?.metadata ?? '{}')).toEqual({
+      viewerIdHash: hash,
+      viewEvents: counts.viewEvents,
+      viewStats: counts.viewStats,
+    });
+    expect(JSON.stringify(rows.results)).not.toContain(email);
+  };
+
   it('asks every viewer and records nothing optional before a choice, while the access record is kept', async () => {
     const ctx = await setup();
     const { videoId } = await seedVideo(ctx);
@@ -977,6 +1029,9 @@ describe('essential access and optional analytics', () => {
         .status,
     ).toBe(204);
     expect(await optional()).toEqual({ events: 0, stats: 0 });
+    await expectErasureAudit(BUYER, START, { viewEvents: 0, viewStats: 0 });
+    expect((await choose(ctx, share.token, buyer, false)).status).toBe(200);
+    await expectErasureAudit(BUYER, START, { viewEvents: 0, viewStats: 0 });
     expect(
       (await pub(ctx, 'POST', share.token, `/videos/${videoId}/playback-grant`, { cookie: buyer }))
         .status,
@@ -991,7 +1046,7 @@ describe('essential access and optional analytics', () => {
     ).toBe(201);
   });
 
-  it('follows the latest choice: Allow then Decline stops recording, and each choice is kept', async () => {
+  it('follows the latest choice: Allow then Decline erases the play, and each choice is kept', async () => {
     const ctx = await setup();
     const { videoId } = await seedVideo(ctx);
     const share = await seedShare(ctx, [videoId]);
@@ -1004,8 +1059,166 @@ describe('essential access and optional analytics', () => {
     clock.t = START + 1000;
     await choose(ctx, share.token, buyer, false);
     await post();
-    expect(await optional()).toEqual({ events: 1, stats: 1 });
+    expect(await optional()).toEqual({ events: 0, stats: 0 });
     expect(await count('SELECT COUNT(*) AS n FROM viewer_consents')).toBe(2);
+    await expectErasureAudit(BUYER, START + 1000, { viewEvents: 1, viewStats: 1 });
+  });
+
+  it('records a withdrawal as a new receipt and leaves the earlier one unchanged', async () => {
+    const ctx = await setup();
+    const { videoId } = await seedVideo(ctx);
+    const share = await seedShare(ctx, [videoId]);
+    const buyer = await verifyAs(ctx, share.token, BUYER);
+    await choose(ctx, share.token, buyer, true);
+    await pub(ctx, 'POST', share.token, '/events', { cookie: buyer, json: event(videoId) });
+    const before = await env.DB.prepare(
+      'SELECT id, analytics, policy_version, decided_at FROM viewer_consents',
+    ).all<{ id: string; analytics: number; policy_version: string; decided_at: number }>();
+
+    clock.t = START + 1000;
+    expect((await choose(ctx, share.token, buyer, false)).status).toBe(200);
+    expect(
+      (await pub(ctx, 'POST', share.token, '/events', { cookie: buyer, json: event(videoId) }))
+        .status,
+    ).toBe(204);
+    expect(await optional()).toEqual({ events: 0, stats: 0 });
+
+    const after = await env.DB.prepare(
+      'SELECT id, analytics, policy_version, decided_at FROM viewer_consents ORDER BY decided_at, id',
+    ).all<{ id: string; analytics: number; policy_version: string; decided_at: number }>();
+    expect(after.results).toHaveLength(2);
+    expect(after.results[0]).toEqual(before.results[0]);
+    expect(after.results[1]).toMatchObject({
+      analytics: 0,
+      policy_version: CONSENT_POLICY_VERSION,
+      decided_at: START + 1000,
+    });
+  });
+
+  it('does not store another receipt when the same choice is posted again', async () => {
+    const ctx = await setup();
+    const { videoId } = await seedVideo(ctx);
+    const share = await seedShare(ctx, [videoId]);
+    const buyer = await verifyAs(ctx, share.token, BUYER);
+    const first = await choose(ctx, share.token, buyer, true);
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({
+      analytics: true,
+      policyVersion: CONSENT_POLICY_VERSION,
+    });
+
+    clock.t = START + 1000;
+    const again = await choose(ctx, share.token, buyer, true);
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual({
+      analytics: true,
+      policyVersion: CONSENT_POLICY_VERSION,
+    });
+    expect(await count('SELECT COUNT(*) AS n FROM viewer_consents')).toBe(1);
+    expect(
+      await env.DB.prepare('SELECT decided_at FROM viewer_consents').first<{
+        decided_at: number;
+      }>(),
+    ).toEqual({ decided_at: START });
+  });
+
+  it('limits consent posts per viewer and keeps the usual rate-limit response', async () => {
+    const ctx = await setup();
+    const { videoId } = await seedVideo(ctx);
+    const share = await seedShare(ctx, [videoId]);
+    const buyer = await verifyAs(ctx, share.token, BUYER);
+    // Identical allows still count. They stay inside the same hour and do not add rows.
+    for (let i = 0; i < 30; i += 1) {
+      clock.t = START + i;
+      const res = await choose(ctx, share.token, buyer, true);
+      expect(res.status, `allow ${i}`).toBe(200);
+    }
+    clock.t = START + 30;
+    const over = await choose(ctx, share.token, buyer, true);
+    expect(over.status).toBe(429);
+    expect(over.headers.get('retry-after')).toBe('3600');
+    expect(await over.json()).toMatchObject({
+      error: { code: 'rate_limited', message: 'Too many requests' },
+    });
+    expect(await count('SELECT COUNT(*) AS n FROM viewer_consents')).toBe(1);
+
+    const colleague = await verifyAs(ctx, share.token, COLLEAGUE);
+    expect((await choose(ctx, share.token, colleague, true)).status).toBe(200);
+
+    clock.t = START + 60 * 60 * 1000;
+    expect((await choose(ctx, share.token, buyer, true)).status).toBe(200);
+  });
+
+  it('stores a withdrawal after the hourly allow limit is spent', async () => {
+    const ctx = await setup();
+    const { videoId } = await seedVideo(ctx);
+    const share = await seedShare(ctx, [videoId]);
+    const buyer = await verifyAs(ctx, share.token, BUYER);
+    for (let i = 0; i < 30; i += 1) {
+      clock.t = START + i;
+      const res = await choose(ctx, share.token, buyer, true);
+      expect(res.status, `allow ${i}`).toBe(200);
+    }
+    clock.t = START + 30;
+    const deny = await choose(ctx, share.token, buyer, false);
+    expect(deny.status).toBe(200);
+    expect(await deny.json()).toEqual({
+      analytics: false,
+      policyVersion: CONSENT_POLICY_VERSION,
+    });
+    const rows = await env.DB.prepare(
+      'SELECT analytics, decided_at FROM viewer_consents ORDER BY decided_at, id',
+    ).all<{ analytics: number; decided_at: number }>();
+    expect(rows.results).toEqual([
+      { analytics: 1, decided_at: START },
+      { analytics: 0, decided_at: START + 30 },
+    ]);
+    expect((await choose(ctx, share.token, buyer, true)).status).toBe(429);
+  });
+
+  it("a withdrawal erases that viewer's watch history and leaves the other viewer's", async () => {
+    const ctx = await setup();
+    const { videoId } = await seedVideo(ctx);
+    const share = await seedShare(ctx, [videoId]);
+    const buyer = await verifyAs(ctx, share.token, BUYER);
+    const colleague = await verifyAs(ctx, share.token, COLLEAGUE);
+    const historyFor = (email: string) =>
+      Promise.all([
+        count(
+          `SELECT COUNT(*) AS n FROM view_events e JOIN viewers v ON v.id = e.viewer_id WHERE v.email = ?`,
+          email,
+        ),
+        count(
+          `SELECT COUNT(*) AS n FROM view_stats s JOIN viewers v ON v.id = s.viewer_id WHERE v.email = ?`,
+          email,
+        ),
+      ]).then(([events, stats]) => ({ events, stats }));
+
+    await choose(ctx, share.token, buyer, true);
+    await choose(ctx, share.token, colleague, true);
+    await pub(ctx, 'POST', share.token, '/events', { cookie: buyer, json: event(videoId) });
+    await pub(ctx, 'POST', share.token, '/events', { cookie: colleague, json: event(videoId) });
+    expect(
+      (
+        await pub(ctx, 'POST', share.token, '/questions', {
+          cookie: buyer,
+          json: { body: 'Please keep this question' },
+        })
+      ).status,
+    ).toBe(201);
+    clock.t = START + 1000;
+    expect((await choose(ctx, share.token, buyer, false)).status).toBe(200);
+
+    expect(await historyFor(BUYER)).toEqual({ events: 0, stats: 0 });
+    expect(await historyFor(COLLEAGUE)).toEqual({ events: 1, stats: 1 });
+    await expectErasureAudit(BUYER, START + 1000, { viewEvents: 1, viewStats: 1 });
+    expect(await count('SELECT COUNT(*) AS n FROM share_questions')).toBe(1);
+    expect(
+      (await pub(ctx, 'POST', share.token, '/events', { cookie: buyer, json: event(videoId) }))
+        .status,
+    ).toBe(204);
+    expect(await historyFor(BUYER)).toEqual({ events: 0, stats: 0 });
+    expect(await historyFor(COLLEAGUE)).toEqual({ events: 1, stats: 1 });
   });
 
   it('keeps one viewer’s Allow to that viewer', async () => {
@@ -1019,6 +1232,9 @@ describe('essential access and optional analytics', () => {
     expect(await optional()).toEqual({ events: 0, stats: 0 });
     await pub(ctx, 'POST', share.token, '/events', { cookie: buyer, json: event(videoId) });
     expect(await optional()).toEqual({ events: 1, stats: 1 });
+    expect(
+      await count(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'viewer.watch_erasure'`),
+    ).toBe(0);
   });
 
   it('a leftover consent-mode setting cannot switch optional analytics on without a choice', async () => {

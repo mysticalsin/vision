@@ -83,7 +83,7 @@ Vision has no passwords. Staff and customers prove an email address with a one-t
 | 5.3.1 | Output encoding for the context | Pass | React text rendering only; `dangerouslySetInnerHTML` banned by Semgrep rule. `H3.a`, `H3.b`: seven payloads in titles, messages, customer names rendered on 12 pages in a real browser, none executed, all shown as literal text. |
 | 5.3.3 | Context-aware escaping against XSS | Pass | As above, plus emails (`H1.c`). |
 | 5.3.4 | Parameterised queries or ORM | Pass | Drizzle and bound parameters; `vision-sql-raw-non-literal` and `vision-d1-prepare-interpolation` rules. `H2.a`, `H2.b`: 340 injection strings, no 5xx, no database text. FTS5 input is tokenised and quoted (`H2.c`). |
-| 5.3.6 | JavaScript injection | Pass | CSP `script-src 'self'`. |
+| 5.3.6 | JavaScript injection | Pass | CSP `script-src 'self'`, plus `'wasm-unsafe-eval'` only on the knowledge page and the Tesseract worker. That token compiles the self-hosted Tesseract wasm. It does not allow JavaScript eval. |
 | 5.3.8 | OS command injection | Pass | The media container calls ffmpeg with argument lists, never a shell; `-protocol_whitelist file,pipe` (`F1.e`). |
 | 5.3.9 | Local and remote file inclusion | Pass | Keys are built from validated ids; `E1.a`, `E2.d`: 22 segment and 13 storage traversal variants. |
 | 5.4.x | Memory-safe code | Accepted | The Worker is memory-safe. The media container parses untrusted video with native ffmpeg inside a non-root container with no credentials. Risk R-08. |
@@ -122,7 +122,7 @@ Vision has no passwords. Staff and customers prove an email address with a one-t
 | 8.3.2 | Users can get and delete their data | Pass | Privacy export and erase (admin-run DSAR, `docs/gdpr/dsar-procedure.md`). |
 | 8.3.3 | Clear statement of how personal data is used | Fixed | F-06: the notice claimed a browser type that is not stored and omitted the forwarded-link record and sender notice. Regression: `viewer-components.test.tsx`. |
 | 8.3.4 | Sensitive data classified and protected | Pass | `docs/gdpr/` (records, retention, processors). |
-| 8.3.5 | Access to sensitive data audited | Pass | `source.download`, `share.link_view`, `privacy.export`, `privacy.erase`, `viewer.verify`. |
+| 8.3.5 | Access to sensitive data audited | Pass | `source.download`, `share.link_view`, `privacy.export`, `privacy.erase`, `viewer.verify`, `viewer.watch_erasure` (viewer id hash, deleted counts, time). |
 | 8.3.7 | Sensitive data encrypted or hashed with approved algorithms | Pass | Screening links sealed with AES-GCM (random IV); codes and session ids as HMAC-SHA256. Tokens hashed with SHA-256 for lookup. |
 | 8.3.8 | Retention and purge of personal data | Fixed | F-05: viewers and invite lists outlived the 24-month promise. Daily job now anonymises and deletes them (`privacy.test.ts`, `retention.test.ts`). |
 
@@ -183,7 +183,7 @@ Vision has no passwords. Staff and customers prove an email address with a one-t
 | 14.3.2 | Debug modes off in production | Pass | `ENVIRONMENT=production` refuses fake providers, `dev-outbox` and non-https origin; dev routes are not mounted. |
 | 14.3.3 | No version disclosure in headers | Pass | ZAP 10036, 10037 pass; `Server` is Cloudflare's. |
 | 14.4.1 | Content-Type with charset on every response | Pass | HTML `text/html; charset=utf-8`; JSON is `application/json`. ZAP 90011 passes. |
-| 14.4.3 | Content Security Policy | Pass | `A1.*`: `script-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`. Two relaxations the UI stack needs (`style-src-attr 'unsafe-inline'`, `worker-src blob:`) are accepted: no script runs from them. Zero CSP violations while rendering 12 pages (`H3.c`). |
+| 14.4.3 | Content Security Policy | Pass | `A1.*`: `script-src 'self'` on public pages, and `script-src 'self' 'wasm-unsafe-eval'` on the knowledge page and the Tesseract worker. `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`. The wasm token compiles Tesseract and does not allow JavaScript eval. Two other relaxations the UI stack needs (`style-src-attr 'unsafe-inline'`, `worker-src blob:`) are accepted: no script runs from them. |
 | 14.4.4 | `X-Content-Type-Options: nosniff` | Pass | `A1.*`. |
 | 14.4.5 | HSTS | Pass | Two years, `includeSubDomains`. |
 | 14.4.6 | Referrer-Policy | Pass | `no-referrer` on pages that carry tokens; `strict-origin-when-cross-origin` elsewhere. |

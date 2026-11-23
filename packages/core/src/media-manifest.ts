@@ -1,3 +1,4 @@
+import './zod-jitless.js';
 import { z } from 'zod';
 
 const ms = z.number().int().nonnegative();

@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query';
 import type { RightsBlock, RightsStatus } from '@vision/core';
 import { useEffect } from 'react';
+import { toast } from '@/components/ui/toast';
 import { api } from './api';
 import { useAdminMutation } from './admin';
 
@@ -135,7 +136,6 @@ export interface PlatformSettings {
   retentionMonths: number;
   rightsGate?: 'off' | 'enforce';
   aiProvider: string;
-  demoAiBanner: boolean;
 }
 
 export const useSettings = () =>
@@ -145,9 +145,17 @@ export const useSettings = () =>
   });
 
 export const useSaveRetention = () =>
-  useAdminMutation((retentionMonths: number) =>
-    api<PlatformSettings>('/api/admin/settings', { method: 'PUT', body: { retentionMonths } }),
-  );
+  useAdminMutation(async (retentionMonths: number) => {
+    const saved = await api<PlatformSettings>('/api/admin/settings', {
+      method: 'PUT',
+      body: { retentionMonths },
+    });
+    // Fired from the request, not from the form's onSuccess: saving remounts the form
+    // when the settings query updates, and that remount can drop the later callback.
+    const unit = retentionMonths === 1 ? 'month' : 'months';
+    toast.success({ title: `Retention set to ${retentionMonths} ${unit}` });
+    return saved;
+  });
 
 export interface RoomPolicy {
   rightsGate: 'off' | 'enforce';
@@ -201,6 +209,7 @@ export interface StaffRow {
   email: string;
   name: string;
   role: 'admin' | 'member';
+  roles?: { id: string; name: string }[];
   createdAt: number;
   lastLoginAt: number | null;
   disabledAt: number | null;

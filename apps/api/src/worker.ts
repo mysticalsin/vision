@@ -4,14 +4,25 @@ import {
   ContainerMediaJobs,
   createMailer,
   FakeAi,
+  FakeMcpTransport,
   FakeMediaJobs,
+  FetchMcpTransport,
   MemorySearchIndex,
   ProcessVideoWorkflowBase,
   R2Storage,
   VectorizeSearchIndex,
   WorkersAi,
 } from '@vision/cf';
-import type { Ai, Clock, MediaJobs, PipelineDeps, SearchIndex, Storage } from '@vision/core';
+import { RetentionAuditError, retentionPurgeMode, retentionSkipReason } from '@vision/core';
+import type {
+  Ai,
+  Clock,
+  McpTransport,
+  MediaJobs,
+  PipelineDeps,
+  SearchIndex,
+  Storage,
+} from '@vision/core';
 import {
   createDb,
   createOtpStore,
@@ -27,6 +38,7 @@ import { systemClock } from './deps.js';
 import { httpsRedirect } from './https.js';
 import type { Env } from './env.js';
 import { runScheduled } from './scheduled.js';
+import { recomputeAll } from './access-scope.js';
 import type { AppEnv } from './types.js';
 
 export { VisionMedia } from '@vision/cf';
@@ -40,6 +52,12 @@ function createMedia(env: Env, config: AppConfig, storage: Storage, clock: Clock
     appOrigin: config.appOrigin,
     clock,
   });
+}
+
+function createMcp(config: AppConfig): McpTransport {
+  if (config.environment === 'development' || config.environment === 'e2e')
+    return new FakeMcpTransport();
+  return new FetchMcpTransport();
 }
 
 function createAi(env: Env, config: AppConfig): Ai {
@@ -101,6 +119,8 @@ function buildApp(env: Env): Hono<AppEnv> {
       media: createMedia(env, config, storage, clock),
       ai: createAi(env, config),
       search: createSearch(env, config),
+      mcp: createMcp(config),
+      ...(env.RETENTION_PURGE !== undefined ? { retentionPurge: env.RETENTION_PURGE } : {}),
       ...(config.auth.provider === 'cloudflare-access'
         ? {
             accessVerifier: new CloudflareAccessVerifier({
@@ -125,21 +145,48 @@ export default {
   fetch: (request, env, ctx) =>
     httpsRedirect(request, env.ENVIRONMENT) ?? appFor(env).fetch(request, env, ctx),
 
-  // Daily cron (wrangler.jsonc): purges data past retention. The run outlives the handler via waitUntil.
+  // Daily cron (wrangler.jsonc). The handler returns the same promise it passes to
+  // waitUntil, so the event stays open until the audit row is written.
   scheduled: (_controller, env, ctx) => {
     const { db, clock, storage } = createPlatform(env);
-    ctx.waitUntil(
-      runScheduled(
-        {
-          store: createRetentionStore(db),
-          storage,
-          log: (event, data) => {
-            const write = event === 'retention.uploadAbortFailed' ? console.warn : console.log;
-            write(event, JSON.stringify(data));
-          },
-        },
-        clock,
-      ),
-    );
+    const mode = retentionPurgeMode(env.RETENTION_PURGE);
+    const run = (async () => {
+      if (mode === 'off') {
+        console.log(
+          'retention.skipped',
+          JSON.stringify({ reason: retentionSkipReason(env.RETENTION_PURGE) }),
+        );
+      } else {
+        const dryRun = mode === 'dry-run';
+        try {
+          await runScheduled(
+            {
+              store: createRetentionStore(db, { dryRun }),
+              ...(dryRun ? {} : { storage }),
+              dryRun,
+              log: (event, data) => {
+                const write =
+                  event === 'retention.audit_failed'
+                    ? console.error
+                    : event === 'retention.uploadAbortFailed'
+                      ? console.warn
+                      : console.log;
+                write(event, JSON.stringify(data));
+              },
+            },
+            clock,
+          );
+        } catch (err) {
+          if (err instanceof RetentionAuditError) {
+            await recomputeAll({ db, clock });
+            throw err;
+          }
+          throw err;
+        }
+      }
+      await recomputeAll({ db, clock });
+    })();
+    ctx.waitUntil(run);
+    return run;
   },
 } satisfies ExportedHandler<Env>;

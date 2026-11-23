@@ -16,7 +16,7 @@ Create the local secrets file (git-ignored) and the local database, build the we
 
 ```bash
 cd apps/api
-{ for n in OTP_PEPPER SESSION_PEPPER PLAYBACK_SECRET MEDIA_SECRET MEDIA_TOKEN_SECRET SHARE_LINK_KEY; do echo "$n=$(openssl rand -base64 48)"; done; echo "BOOTSTRAP_ADMIN_EMAIL=you@mantu.com"; } > .dev.vars.dev
+{ for n in OTP_PEPPER SESSION_PEPPER PLAYBACK_SECRET MEDIA_SECRET MEDIA_TOKEN_SECRET SHARE_LINK_KEY MCP_CREDENTIAL_KEY; do echo "$n=$(openssl rand -base64 48)"; done; echo "BOOTSTRAP_ADMIN_EMAIL=you@mantu.com"; } > .dev.vars.dev
 npx wrangler d1 migrations apply DB --local --env dev
 cd ../..
 npm run build
@@ -28,6 +28,8 @@ npm run dev
 Sign in: enter that address, then read the code from the dev outbox at <http://localhost:8787/api/dev/outbox?to=you@mantu.com>. The first sign-in with `BOOTSTRAP_ADMIN_EMAIL` creates the admin.
 
 Use Chrome or Firefox for local development. The session cookie is `Secure`, and Safari refuses it from a plain `http` origin. The end-to-end suite runs over https for that reason.
+
+`vite dev` in `apps/web` injects inline style elements for the dev server. Production responses stay on `style-src 'self'` and do not allow those elements. Do not add `'unsafe-inline'` to `style-src` so the dev server and production look the same. `style-src-attr` is a separate directive.
 
 No Cloudflare account is needed: local development uses fake AI and media providers and an in-database email outbox. The npm cache is kept in `.cache/npm` inside the repository (see `.npmrc`). It is git-ignored.
 
@@ -70,7 +72,12 @@ If you changed the UI, or anything a browser test can see, also run the end-to-e
 
 ```bash
 npx playwright install chromium webkit   # once
+# The preflight checks that system GStreamer can decode H.264/AAC (avc1.640016, mp4a.40.2)
+# through any plugin. It does not skip tests. The install commands below are a known-good way to get that.
+npx playwright install-deps webkit
+sudo apt-get install -y gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad
 npm run e2e                              # Chromium and WebKit, each with its own local server and database
+npm run e2e:ci                           # the same, with the codec preflight, no retries, two workers
 ```
 
 CI does not run the e2e suite: it needs wrangler and two browsers, which is too heavy for every push. That makes your local run the gate. Do not skip it for UI work.

@@ -8,6 +8,8 @@ MEDIA_SECRET=
 MEDIA_TOKEN_SECRET=
 # Seals share links at rest so their creator can copy them again.
 SHARE_LINK_KEY=
+# Seals MCP connection tokens at rest. Generate a value; do not commit one.
+MCP_CREDENTIAL_KEY=
 BOOTSTRAP_ADMIN_EMAIL=you@mantu.com
 
 # Where viewers send privacy requests (shown on screening pages). Optional; default privacy@mantu.com.

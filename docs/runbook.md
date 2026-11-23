@@ -56,6 +56,7 @@ Wrangler deploys a new Worker version with the new value. Values are at least 32
 | `SHARE_LINK_KEY` | Almost never | **Stored links become unrecoverable.** The "Copy link" button can no longer show the link of existing screenings. The links themselves still work for recipients (lookup is by hash). Creators must create a new screening to get a copyable link. Rotating is irreversible: only do it after a confirmed compromise of the key. |
 | `MEDIA_TOKEN_SECRET` | Suspected token leak | Tokens for jobs in flight stop working, so those jobs fail. Rotate when no video is processing, then reprocess any failure. |
 | `MEDIA_SECRET` | Suspected leak between Worker and container | The Worker and the container must agree. A running container keeps its old value until it restarts (it sleeps after 15 minutes idle). Rotate when nothing is processing, then wait 15 minutes or redeploy. A mismatch shows as a job status of `unknown`. |
+| `MCP_CREDENTIAL_KEY` | Suspected leak of a stored MCP token | Stored connection tokens can no longer be opened. Replace each token in MCP Connections. The connections stay; the secret value is not recoverable from D1. |
 | `BOOTSTRAP_ADMIN_EMAIL` | The bootstrap person leaves | See above. |
 
 Check afterwards: `npx wrangler secret list`, sign in, play a video.
@@ -141,7 +142,7 @@ Where to look in the product:
 - **Audit log**: every admin and sharing action.
 - **Analytics**: global dashboard.
 
-In the Cloudflare dashboard, Workers observability shows errors and CPU time, and the Workflows and Containers pages show instances. Set an alert on Worker error rate if the account allows it.
+In the Cloudflare dashboard, Workers observability shows errors and CPU time, and the Workflows and Containers pages show instances. The Worker error-rate alert must be on so a failed retention run, including `retention.overdue`, shows up. This repository does not configure that alert: `apps/api/wrangler.jsonc` and the CI workflows do not define one. Set it on the Cloudflare account. Tail `retention` around 03:00 UTC as well.
 
 Daily check, two minutes: Worker errors, failed videos, the retention run (`retention.done` in the tail around 03:00 UTC).
 
@@ -155,7 +156,7 @@ npx wrangler d1 time-travel info vision --timestamp 2026-11-04T09:00:00Z      # 
 npx wrangler d1 time-travel restore vision --timestamp 2026-11-04T09:00:00Z
 ```
 
-A restore replaces the whole database with its state at that time. Everything newer is lost, including sign-ins, tracking events, and privacy erasures. After a restore, repeat any erasure completed since the restore point ([gdpr/dsar-procedure.md](gdpr/dsar-procedure.md)).
+A restore replaces the whole database with its state at that time. Everything newer is lost, including sign-ins, tracking events, and privacy erasures. D1 Time Travel keeps that history for 30 days, and a live delete does not remove the backup copy. Apply the buyer-content purge again, and apply every erasure completed since the bookmark again, before the restored database is served ([gdpr/dsar-procedure.md](gdpr/dsar-procedure.md)). The daily job also runs at 03:00 UTC, which deletes buyer questions, calculator entries, and champion-brief text older than 90 days.
 
 Migrations also take a backup before they apply (`d1 migrations apply`).
 

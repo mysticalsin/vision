@@ -1,13 +1,13 @@
-import { useSearchParams } from 'react-router';
+import { Navigate, useSearchParams } from 'react-router';
 import { AiTab } from '@/components/admin/settings/AiTab';
 import { CustomersTab } from '@/components/admin/settings/CustomersTab';
-import { DomainsTab } from '@/components/admin/settings/DomainsTab';
 import { IgnoredTab } from '@/components/admin/settings/IgnoredTab';
-import { RetentionTab } from '@/components/admin/settings/RetentionTab';
 import { RoomPolicyTab } from '@/components/admin/settings/RoomPolicyTab';
 import { TaxonomyTab } from '@/components/admin/settings/TaxonomyTab';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import McpConnectionsPage from '@/routes/admin/integrations-mcp';
+import PrivacySecurityPage from '@/routes/admin/privacy-security';
 
 const TABS = [
   { value: 'service-lines', label: 'Service lines' },
@@ -15,9 +15,9 @@ const TABS = [
   { value: 'use-cases', label: 'Use cases' },
   { value: 'customers', label: 'Customers' },
   { value: 'not-a-customer', label: 'Not a customer' },
-  { value: 'domains', label: 'Sign-in domains' },
   { value: 'rooms', label: 'Screening rooms' },
-  { value: 'retention', label: 'Retention' },
+  { value: 'integrations', label: 'Integrations' },
+  { value: 'privacy', label: 'Privacy and security' },
   { value: 'ai', label: 'AI provider' },
 ] as const;
 
@@ -28,13 +28,19 @@ const isTab = (v: string | null): v is TabValue => TABS.some((t) => t.value === 
 export default function SettingsPage() {
   const [params, setParams] = useSearchParams();
   const tabParam = params.get('tab');
+  if (tabParam === 'domains') {
+    return <Navigate to="/admin/settings?tab=privacy&part=staff-access" replace />;
+  }
+  if (tabParam === 'retention') {
+    return <Navigate to="/admin/settings?tab=privacy&part=retention" replace />;
+  }
   const tab: TabValue = isTab(tabParam) ? tabParam : 'service-lines';
 
   return (
     <>
       <PageHeader
         title="Settings"
-        description="Service lines, customers, who can sign in, and how long records are kept."
+        description="Service lines, customers, screening rooms, integrations, privacy, and the AI provider."
       />
       <Tabs
         value={tab}
@@ -85,14 +91,14 @@ export default function SettingsPage() {
         <TabsContent value="not-a-customer">
           <IgnoredTab />
         </TabsContent>
-        <TabsContent value="domains">
-          <DomainsTab />
-        </TabsContent>
         <TabsContent value="rooms">
           <RoomPolicyTab />
         </TabsContent>
-        <TabsContent value="retention">
-          <RetentionTab />
+        <TabsContent value="integrations">
+          <McpConnectionsPage headingLevel={2} />
+        </TabsContent>
+        <TabsContent value="privacy">
+          <PrivacySecurityPage headingLevel={2} />
         </TabsContent>
         <TabsContent value="ai">
           <AiTab />

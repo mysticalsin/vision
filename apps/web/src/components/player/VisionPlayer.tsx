@@ -18,7 +18,7 @@ import { Controls } from './Controls';
 import { PlaybackTracker, type PlayerEvent } from './events';
 import type { GrantSource } from './grant-loader';
 import { Watermark } from './Watermark';
-import { usePlayerEngine, type PlayerErrorKind } from './use-player-engine';
+import { usePlayerEngine, type PlayerErrorKind, type ResumeHold } from './use-player-engine';
 import { usePlayheadWatchdog } from './use-playhead-watchdog';
 import { useVideoState } from './use-video-state';
 
@@ -118,9 +118,10 @@ export function VisionPlayer({
 }: VisionPlayerProps) {
   const container = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
-  const engine = usePlayerEngine(video, source, startAtMs, sourceKey);
+  const resumeHold = useRef<ResumeHold>({ cancelled: false, pending: false });
+  const engine = usePlayerEngine(video, source, startAtMs, sourceKey, resumeHold);
   const state = useVideoState(video);
-  usePlayheadWatchdog(video);
+  usePlayheadWatchdog(video, resumeHold);
 
   const onTimeRef = useRef(onTime);
   onTimeRef.current = onTime;
@@ -136,6 +137,8 @@ export function VisionPlayer({
   useEffect(() => {
     const el = video.current;
     if (!el) return;
+    el.setAttribute('disablepictureinpicture', '');
+    el.setAttribute('disableremoteplayback', '');
     // One tracker per video: swapping videos flushes the old one under the old key and starts a fresh count.
     const tracker = new PlaybackTracker(
       (e) => {
@@ -241,6 +244,8 @@ export function VisionPlayer({
   };
   const seekTo = (seconds: number) => {
     const el = video.current;
+    // A chapter, transcript or keyboard seek wins over a start time that has not landed yet.
+    resumeHold.current.cancelled = true;
     if (el)
       el.currentTime = clamp(seconds, 0, Number.isFinite(el.duration) ? el.duration : seconds);
   };
@@ -374,7 +379,7 @@ export function VisionPlayer({
           tabIndex={-1}
           aria-hidden="true"
           onClick={togglePlay}
-          className="absolute left-1/2 top-1/2 z-[15] grid size-20 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-purple/90 text-white shadow-pop backdrop-blur transition-transform duration-200 ease-out hover:scale-105 motion-reduce:transition-none"
+          className="absolute left-1/2 top-1/2 z-[15] grid size-20 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-purple/90 text-white shadow-pop backdrop-blur transition-transform duration-200 ease-out hover:scale-105 motion-reduce:transition-none max-sm:hidden"
         >
           <Play className="ml-1 size-9" fill="currentColor" aria-hidden="true" />
         </button>

@@ -1,3 +1,4 @@
+import '../zod-jitless.js';
 import { z } from 'zod';
 import { CursorSchema } from './admin.js';
 import { IdSchema } from './common.js';

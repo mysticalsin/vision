@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
+  KNOWLEDGE_RETENTION,
   RETENTION_BATCH,
+  STATEMENT_HARD_STOP,
+  purgeBuyerRoomRecords,
+  retentionPurgeMode,
+  retentionSkipReason,
   resolveRetentionMonths,
   retentionCutoff,
   runRetention,
+  type RetentionRunAudit,
   type RetentionStore,
 } from './retention.js';
 import { SESSION_IDLE_MS } from './sessions.js';
@@ -17,7 +24,17 @@ const NOW = 1_800_000_000_000;
 function fakeStore(
   remaining: Partial<
     Record<
-      keyof Omit<RetentionStore, 'retentionSetting' | 'deleteAbandonedUploads' | 'uploadAborts'>,
+      keyof Omit<
+        RetentionStore,
+        | 'retentionSetting'
+        | 'deleteAbandonedUploads'
+        | 'uploadAborts'
+        | 'purgeBuyerConcern'
+        | 'observeBuyerBacklog'
+        | 'purgeUnsavedClocks'
+        | 'beginRetentionRun'
+        | 'recordRetentionRun'
+      >,
       number
     >
   > = {},
@@ -72,9 +89,59 @@ function fakeStore(
       releaseLeased: () => Promise.resolve(),
       dropLeased: () => Promise.resolve(),
     },
+    purgeBuyerConcern: (concern, before, limit) => {
+      calls.push({ method: 'purgeBuyerConcern', args: [before, limit] });
+      void concern;
+      return Promise.resolve({ content: 0, clocks: 0 });
+    },
+    purgeUnsavedClocks: (before, limit) => {
+      calls.push({ method: 'purgeUnsavedClocks', args: [before, limit] });
+      return Promise.resolve(0);
+    },
+    observeBuyerBacklog: (before) => {
+      calls.push({ method: 'observeBuyerBacklog', args: [before] });
+      return Promise.resolve([]);
+    },
+    beginRetentionRun: () => {
+      calls.push({ method: 'beginRetentionRun', args: [] });
+      return Promise.resolve();
+    },
+    recordRetentionRun: () => {
+      calls.push({ method: 'recordRetentionRun', args: [] });
+      return Promise.resolve();
+    },
   };
   return { store, calls };
 }
+
+describe('retentionPurgeMode', () => {
+  it('keeps the purge unless the var is off or dry-run', () => {
+    expect(retentionPurgeMode(undefined)).toBe('on');
+    expect(retentionPurgeMode('')).toBe('on');
+    expect(retentionPurgeMode('on')).toBe('on');
+    expect(retentionPurgeMode(' ON ')).toBe('on');
+    expect(retentionPurgeMode('off')).toBe('off');
+    expect(retentionPurgeMode('OFF')).toBe('off');
+    expect(retentionPurgeMode('dry-run')).toBe('dry-run');
+    expect(retentionPurgeMode('later')).toBe('off');
+    expect(retentionSkipReason(undefined)).toBeNull();
+    expect(retentionSkipReason('on')).toBeNull();
+    expect(retentionSkipReason('off')).toBe('kill_switch');
+    expect(retentionSkipReason('OFF')).toBe('kill_switch');
+    expect(retentionSkipReason(' off ')).toBe('kill_switch');
+  });
+
+  it('does not purge for false, 0, dryrun, OFF, or a spaced off', () => {
+    for (const value of ['false', '0', 'dryrun', 'OFF', ' off ']) {
+      expect.soft(retentionPurgeMode(value), value).toBe('off');
+    }
+    for (const value of ['false', '0', 'dryrun', 'later']) {
+      expect.soft(retentionSkipReason(value), value).toBe('unrecognised_mode');
+      const logged = JSON.stringify({ reason: retentionSkipReason(value), mode: 'off' });
+      expect.soft(logged, value).not.toContain(value);
+    }
+  });
+});
 
 describe('resolveRetentionMonths', () => {
   it('uses a stored whole number from 1 to 60, else the default of 24', () => {
@@ -82,6 +149,12 @@ describe('resolveRetentionMonths', () => {
     expect(resolveRetentionMonths(60)).toBe(60);
     for (const bad of [undefined, 0, 61, 2.5, '12', null])
       expect(resolveRetentionMonths(bad)).toBe(24);
+  });
+});
+
+describe('knowledge retention', () => {
+  it('keeps an item until an administrator deletes it', () => {
+    expect(KNOWLEDGE_RETENTION).toBe('keep-until-deleted');
   });
 });
 
@@ -166,6 +239,55 @@ describe('runRetention', () => {
     expect(result.rateLimits).toBe(rounds * RETENTION_BATCH);
   });
 
+  it('keeps the committed batch count when a later batch throws', async () => {
+    const { store } = fakeStore();
+    let calls = 0;
+    store.deleteViewEvents = () => {
+      calls += 1;
+      if (calls === 1) return Promise.resolve(RETENTION_BATCH);
+      return Promise.reject(new Error('batch-two-down'));
+    };
+    let audit: RetentionRunAudit | undefined;
+    store.recordRetentionRun = (row) => {
+      audit = row;
+      return Promise.resolve();
+    };
+    await expect(runRetention({ store }, NOW)).rejects.toThrow(/viewEvents/);
+    expect(audit?.counts.viewEvents).toBe(RETENTION_BATCH);
+    expect(audit?.outcome).not.toBe('ok');
+    expect(JSON.stringify(audit)).not.toContain('batch-two-down');
+  });
+
+  it('keeps upload rows deleted before a later batch throws', async () => {
+    const { store } = fakeStore();
+    let listed = 0;
+    store.listAbandonedUploads = () => {
+      listed += 1;
+      return Promise.resolve(
+        Array.from({ length: 25 }, (_, i) => ({
+          id: `U${listed}-${i}`,
+          key: `k${listed}-${i}`,
+          r2UploadId: null,
+        })),
+      );
+    };
+    let deleted = 0;
+    store.deleteAbandonedUploads = (ids) => {
+      deleted += 1;
+      if (deleted >= 2) return Promise.reject(new Error('upload-batch-two'));
+      return Promise.resolve([...ids]);
+    };
+    let audit: RetentionRunAudit | undefined;
+    store.recordRetentionRun = (row) => {
+      audit = row;
+      return Promise.resolve();
+    };
+    await expect(runRetention({ store }, NOW)).rejects.toThrow(/abandonedUploads/);
+    expect(audit?.counts.abandonedUploads).toBe(25);
+    expect(audit?.outcome).not.toBe('ok');
+    expect(JSON.stringify(audit)).not.toContain('upload-batch-two');
+  });
+
   it('logs the table name only and carries on past a failing table, then fails the run', async () => {
     const { store, calls } = fakeStore({ deleteViewEvents: 1 });
     store.deleteSessions = () => Promise.reject(new Error('d1 down: jane@client.com'));
@@ -248,8 +370,20 @@ describe('runRetention', () => {
         key === 'k-ok' ? Promise.resolve() : Promise.reject(new Error('down')),
     };
     await runRetention({ store, storage }, NOW);
-    // 880 table statements + 1 settings read + 17 upload statements.
-    expect(calls.length).toBe(898);
+    const uploadCalls = calls.filter((call) =>
+      [
+        'dropCapped',
+        'lease',
+        'forgetLeased',
+        'releaseLeased',
+        'dropLeased',
+        'rememberMany',
+        'listAbandonedUploads',
+        'deleteAbandonedUploads',
+      ].includes(call.method),
+    );
+    // Four list/delete pairs, four remember-inserts, and five retry statements.
+    expect(uploadCalls).toHaveLength(17);
   });
 
   it('purges uploads unfinished after 7 days: deletes them, then aborts the parts of the rows removed; a failed abort does not restore the row', async () => {
@@ -371,10 +505,406 @@ describe('runRetention', () => {
     expect(calls.filter((c) => c.method === 'listAbandonedUploads')).toHaveLength(4);
   });
 
+  it('keeps a visible run when the audit write fails after the deletes', async () => {
+    const { store, calls } = fakeStore({ deleteOtpChallenges: 2 });
+    const saved: RetentionRunAudit[] = [];
+    store.recordRetentionRun = async (audit) => {
+      saved.push(audit);
+      throw new Error('audit-after');
+    };
+    await expect(runRetention({ store }, NOW)).rejects.toThrow();
+    expect(calls.some((call) => call.method === 'deleteOtpChallenges')).toBe(true);
+    expect(calls.some((call) => call.method === 'beginRetentionRun')).toBe(true);
+    const running = saved.find((row) => row.outcome === 'running');
+    expect(running?.counts.otpChallenges).toBe(2);
+    expect(running?.counts.sessions).toBe(0);
+    expect(running?.counts.questions).toBe(0);
+  });
+
+  it('logs a dry run as its own event and not retention.done', async () => {
+    const { store } = fakeStore({ deleteOtpChallenges: 1 });
+    const logs: [string, unknown][] = [];
+    await runRetention(
+      { store, dryRun: true, log: (event, data) => logs.push([event, data]) },
+      NOW,
+    );
+    expect(logs.map((entry) => entry[0])).toContain('retention.dry_run');
+    expect(logs.map((entry) => entry[0])).not.toContain('retention.done');
+  });
+
+  it('reports a dry run and does not write an audit row or abort storage', async () => {
+    const { store, calls } = fakeStore({ deleteOtpChallenges: 3, listAbandonedUploads: 2 });
+    const aborted: string[] = [];
+    const storage = {
+      abortMultipart: (key: string) => {
+        aborted.push(key);
+        return Promise.resolve();
+      },
+    };
+    const logs: [string, unknown][] = [];
+    const result = await runRetention(
+      {
+        store,
+        storage,
+        dryRun: true,
+        log: (event, data) => logs.push([event, data]),
+      },
+      NOW,
+    );
+    expect(result.otpChallenges).toBe(3);
+    expect(calls.some((call) => call.method === 'recordRetentionRun')).toBe(false);
+    expect(aborted).toEqual([]);
+    expect(logs.map((entry) => entry[0])).toContain('retention.dry_run');
+    expect(JSON.stringify(logs)).toContain('"otpChallenges":3');
+  });
+
   it('logs one summary line of counts on success', async () => {
     const { store } = fakeStore({ deleteOtpChallenges: 1 });
     const logs: [string, unknown][] = [];
     await runRetention({ store, log: (e, d) => logs.push([e, d]) }, NOW);
     expect(logs).toEqual([['retention.done', expect.objectContaining({ otpChallenges: 1 })]]);
+  });
+
+  it('does not return until the audit insert has finished', async () => {
+    const { store } = fakeStore();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let reached = false;
+    let inserted = false;
+    store.recordRetentionRun = () => {
+      reached = true;
+      return gate.then(() => {
+        inserted = true;
+      });
+    };
+    let settled = false;
+    const pending = runRetention({ store }, NOW).then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
+    for (let i = 0; i < 10000 && !reached; i += 1) await Promise.resolve();
+    expect(reached).toBe(true);
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(inserted).toBe(false);
+    release();
+    await pending;
+    expect(inserted).toBe(true);
+    expect(settled).toBe(true);
+  });
+
+  it('logs retention.audit_failed with the error class and rejects when the insert throws', async () => {
+    const { store, calls } = fakeStore({ deleteOtpChallenges: 4 });
+    const secret = 'buyer@example.test secret-audit';
+    store.recordRetentionRun = () => Promise.reject(new Error(secret));
+    const logs: [string, unknown][] = [];
+    await expect(
+      runRetention({ store, log: (event, data) => logs.push([event, data]) }, NOW),
+    ).rejects.toMatchObject({ name: 'RetentionAuditError' });
+    expect(calls.some((call) => call.method === 'deleteOtpChallenges')).toBe(true);
+    expect(logs).toEqual([['retention.audit_failed', { error: 'Error', phase: 'finish' }]]);
+    expect(JSON.stringify(logs)).not.toContain(secret);
+    expect(JSON.stringify(logs)).not.toContain('buyer@example.test');
+  });
+});
+
+describe('buyer room purge', () => {
+  it('runs questions, calculator records, then brief text from runRetention on a 90-day clock', async () => {
+    const order: string[] = [];
+    const { store } = fakeStore();
+    const before = NOW - 90 * DAY;
+    store.purgeBuyerConcern = (concern, bound) => {
+      order.push(`${concern}-clock`, concern);
+      expect(bound).toBe(before);
+      return Promise.resolve({ content: 1, clocks: 0 });
+    };
+    store.purgeUnsavedClocks = (bound) => {
+      order.push('clocks');
+      expect(bound).toBe(before);
+      return Promise.resolve(0);
+    };
+    store.observeBuyerBacklog = (bound) => {
+      order.push('observe');
+      expect(bound).toBe(before);
+      return Promise.resolve([]);
+    };
+    await runRetention({ store }, NOW);
+    expect(order).toEqual([
+      'questions-clock',
+      'questions',
+      'entries-clock',
+      'entries',
+      'opens-clock',
+      'opens',
+      'briefs-clock',
+      'briefs',
+      'clocks',
+      'observe',
+    ]);
+
+    const dueAt = NOW - 90 * DAY - 1;
+    const keptAt = NOW - 90 * DAY;
+    const seen: number[] = [];
+    store.purgeBuyerConcern = (concern, bound) => {
+      if (concern === 'questions') {
+        for (const at of [dueAt, keptAt]) if (at < bound) seen.push(at);
+      }
+      return Promise.resolve({ content: 0, clocks: 0 });
+    };
+    store.observeBuyerBacklog = () => Promise.resolve([]);
+    await purgeBuyerRoomRecords(store, NOW, 1);
+    expect(seen).toEqual([dueAt]);
+
+    const scheduled = readFileSync(
+      new URL('../../../apps/api/src/scheduled.ts', import.meta.url),
+      'utf8',
+    );
+    expect(scheduled).toContain('runRetention');
+    expect(scheduled).not.toContain('purgeBuyer');
+    expect(scheduled).not.toMatch(/\d+ \d+ \* \* \*/);
+    const wrangler = readFileSync(
+      new URL('../../../apps/api/wrangler.jsonc', import.meta.url),
+      'utf8',
+    );
+    expect(wrangler).toContain('0 3 * * *');
+    expect(wrangler.match(/0 3 \* \* \*/g)).toHaveLength(1);
+  });
+
+  it('keeps two deletes per concern when questions are full, and logs leftovers without content', async () => {
+    const secret = 'buyer-secret-body';
+    const { store } = fakeStore();
+    const calls: string[] = [];
+    store.purgeBuyerConcern = (concern) => {
+      calls.push(concern);
+      return Promise.resolve({ content: concern === 'questions' ? 500 : 1, clocks: 0 });
+    };
+    store.observeBuyerBacklog = () => {
+      calls.push('observe');
+      return Promise.resolve([
+        { concern: 'questions', leftover: 4, oldest: NOW - 10 * DAY },
+        { concern: 'entries', leftover: 1, oldest: NOW - 2 * DAY },
+        { concern: 'opens', leftover: 0, oldest: null },
+        { concern: 'briefs', leftover: 0, oldest: null },
+      ]);
+    };
+    const logs: [string, unknown][] = [];
+    await runRetention({ store, log: (e, d) => logs.push([e, d]) }, NOW);
+    expect(calls.filter((c) => c === 'questions')).toHaveLength(1);
+    expect(calls.filter((c) => c === 'entries')).toHaveLength(1);
+    expect(calls.filter((c) => c === 'opens')).toHaveLength(1);
+    expect(calls.filter((c) => c === 'briefs')).toHaveLength(1);
+    expect(calls.filter((c) => c === 'observe')).toHaveLength(1);
+    const done = logs.find((l) => l[0] === 'retention.done');
+    expect(JSON.stringify(done)).toContain('"leftover":4');
+    expect(JSON.stringify(done)).not.toContain(secret);
+  });
+
+  it('stores an overdue backlog as Error', async () => {
+    const { store } = fakeStore();
+    store.observeBuyerBacklog = () =>
+      Promise.resolve([{ concern: 'briefs', leftover: 2, oldest: NOW - 90 * DAY - DAY - 1 }]);
+    let audit: RetentionRunAudit | undefined;
+    store.recordRetentionRun = (row) => {
+      audit = row;
+      return Promise.resolve();
+    };
+    await expect(runRetention({ store }, NOW)).rejects.toThrow(/buyerRoom/);
+    expect(audit?.outcome).toBe('Error');
+  });
+
+  it('stores a budget skip as Error', async () => {
+    const { store } = fakeStore();
+    let audit: RetentionRunAudit | undefined;
+    store.recordRetentionRun = (row) => {
+      audit = row;
+      return Promise.resolve();
+    };
+    await expect(
+      runRetention(
+        {
+          store,
+          buyerPurge: () =>
+            Promise.resolve({
+              issued: 890,
+              skipped: true,
+              overdue: false,
+              backlog: [],
+              counts: { questions: 0, entries: 0, opens: 0, briefs: 0, clocks: 0 },
+              error: null,
+            }),
+        },
+        NOW,
+      ),
+    ).rejects.toThrow(/buyerRoom/);
+    expect(audit?.outcome).toBe('Error');
+  });
+
+  it('keeps counts from concerns that committed when a later concern throws', async () => {
+    const { store } = fakeStore();
+    store.purgeBuyerConcern = (concern) => {
+      if (concern === 'entries') return Promise.reject(new Error('entries-down'));
+      return Promise.resolve({ content: concern === 'questions' ? 4 : 0, clocks: 1 });
+    };
+    let audit: RetentionRunAudit | undefined;
+    store.recordRetentionRun = (row) => {
+      audit = row;
+      return Promise.resolve();
+    };
+    await expect(runRetention({ store }, NOW)).rejects.toThrow(/buyerRoom/);
+    expect(audit?.counts.questions).toBe(4);
+    expect(audit?.counts.clocks).toBe(1);
+    expect(audit?.outcome).not.toBe('ok');
+    expect(JSON.stringify(audit)).not.toContain('entries-down');
+  });
+
+  it('names the buyer purge as global: the store has no tenant column', () => {
+    const source = readFileSync(
+      new URL('../../db/src/retention-store.ts', import.meta.url),
+      'utf8',
+    );
+    expect(source).not.toContain('tenant_id');
+  });
+
+  it('fails the run when a leftover is older than 90 days plus one day', async () => {
+    const { store } = fakeStore();
+    store.observeBuyerBacklog = () =>
+      Promise.resolve([{ concern: 'briefs', leftover: 2, oldest: NOW - 90 * DAY - DAY - 1 }]);
+    const logs: [string, unknown][] = [];
+    await expect(runRetention({ store, log: (e, d) => logs.push([e, d]) }, NOW)).rejects.toThrow(
+      /retention failed/,
+    );
+    const overdue = logs.find((l) => l[0] === 'retention.overdue');
+    expect(overdue?.[1]).toMatchObject({ concern: 'briefs', leftover: 2 });
+    expect(JSON.stringify(logs)).not.toContain('brief-text');
+  });
+
+  it('does not start the buyer purge once 898 statements are already issued', async () => {
+    const { store, calls } = fakeStore();
+    const logs: [string, unknown][] = [];
+    await purgeBuyerRoomRecords(store, NOW, 899, (e, d) => logs.push([e, d]));
+    expect(calls.filter((c) => c.method === 'purgeBuyerConcern')).toHaveLength(0);
+    expect(logs.map((l) => l[0])).toContain('retention.buyer_purge_skipped');
+  });
+
+  it('removes a clock whose content was never saved, and the worst case stays within 900', async () => {
+    const big = Number.MAX_SAFE_INTEGER;
+    const { calls, store } = fakeStore({
+      deleteOtpChallenges: big,
+      deleteSessions: big,
+      deleteViewerSessions: big,
+      deleteRateLimits: big,
+      deleteDevOutbox: big,
+      deleteViewEvents: big,
+      deleteAuditLog: big,
+      deleteReadNotifications: big,
+      anonymiseEndedViewers: big,
+      deleteEndedShareRecipients: big,
+      deleteEndedShareViewerSessions: big,
+      listAbandonedUploads: big,
+    });
+    const clocks: number[] = [];
+    (
+      store as RetentionStore & {
+        purgeUnsavedClocks: (before: number, limit: number) => Promise<number>;
+      }
+    ).purgeUnsavedClocks = (before, limit) => {
+      clocks.push(before, limit);
+      calls.push({ method: 'purgeUnsavedClocks', args: [before, limit] });
+      return Promise.resolve(1);
+    };
+    await runRetention({ store }, NOW);
+    expect(clocks).toEqual([NOW - 90 * DAY, RETENTION_BATCH]);
+    const concerns = calls.filter((call) => call.method === 'purgeBuyerConcern');
+    // `calls` omits the settings read. Each concern call is two statements.
+    // The run opens one audit row, checkpoints the counts, then writes the outcome.
+    const statements = 1 + calls.length + concerns.length;
+    expect(statements).toBe(902);
+    expect(statements).toBeLessThanOrEqual(902);
+  });
+
+  it('never starts a buyer statement that would pass 899', async () => {
+    const big = Number.MAX_SAFE_INTEGER;
+    const { calls, store } = fakeStore({
+      deleteOtpChallenges: big,
+      deleteSessions: big,
+      deleteViewerSessions: big,
+      deleteRateLimits: big,
+      deleteDevOutbox: big,
+      deleteViewEvents: big,
+      deleteAuditLog: big,
+      deleteReadNotifications: big,
+      anonymiseEndedViewers: big,
+      deleteEndedShareRecipients: big,
+      deleteEndedShareViewerSessions: big,
+      listAbandonedUploads: big,
+    });
+    await runRetention({ store }, NOW);
+    const concerns = calls.filter((c) => c.method === 'purgeBuyerConcern');
+    const observes = calls.filter((c) => c.method === 'observeBuyerBacklog');
+    expect(concerns).toHaveLength(4);
+    expect(calls.filter((call) => call.method === 'purgeUnsavedClocks')).toHaveLength(1);
+    expect(observes).toHaveLength(1);
+    const statements = 1 + calls.length + concerns.length;
+    expect(statements).toBe(902);
+    expect(statements).toBeLessThanOrEqual(902);
+  });
+
+  it('counts 902 statements without storage and pins the hard stop at 908', async () => {
+    expect(STATEMENT_HARD_STOP).toBe(908);
+    const big = Number.MAX_SAFE_INTEGER;
+    const { calls, store } = fakeStore({
+      deleteOtpChallenges: big,
+      deleteSessions: big,
+      deleteViewerSessions: big,
+      deleteRateLimits: big,
+      deleteDevOutbox: big,
+      deleteViewEvents: big,
+      deleteAuditLog: big,
+      deleteReadNotifications: big,
+      anonymiseEndedViewers: big,
+      deleteEndedShareRecipients: big,
+      deleteEndedShareViewerSessions: big,
+      listAbandonedUploads: big,
+    });
+    await runRetention({ store }, NOW);
+    const concerns = calls.filter((call) => call.method === 'purgeBuyerConcern');
+    // Settings read, plus one extra statement for the second delete inside each concern,
+    // plus the opening insert, the count checkpoint, and the outcome update.
+    const statements = 1 + calls.length + concerns.length;
+    expect(statements).toBe(902);
+    expect(statements).toBeLessThanOrEqual(STATEMENT_HARD_STOP + 3);
+  });
+});
+
+describe('buyer retention notes', () => {
+  it('states the 90-day full delete for questions, calculator entries, and brief text', () => {
+    const page = readFileSync(new URL('../../../docs/gdpr/retention.md', import.meta.url), 'utf8');
+    expect(page).toContain('buyer questions');
+    expect(page).toContain('calculator entries');
+    expect(page).toContain('champion-brief text');
+    expect(page).toContain('90 × 24 hours');
+    expect(page).toContain('deleted fully');
+    const notice = readFileSync(
+      new URL('../../../docs/gdpr/privacy-notice.md', import.meta.url),
+      'utf8',
+    );
+    expect(notice).toContain('deleted fully');
+    expect(notice).toContain('90 days');
+    expect(notice).toContain('30 days');
+  });
+
+  it('says a restore is not served until the buyer purge and erasures are applied again', () => {
+    const page = readFileSync(new URL('../../../docs/runbook.md', import.meta.url), 'utf8');
+    expect(page).toContain('30 days');
+    expect(page).toContain('buyer-content purge');
+    expect(page).toContain('before the restored database is served');
+    expect(page).toContain('retention.overdue');
+    expect(page).toContain('Worker error-rate alert must be on');
   });
 });

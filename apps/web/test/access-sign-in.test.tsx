@@ -55,7 +55,7 @@ describe('staff sign-in page', () => {
     renderRoutes(createRoutes, ['/sign-in?next=%2Fcustomers']);
     const button = await screen.findByRole('button', { name: 'Sign in with email code' });
     expect(
-      screen.getByText("We'll email you a 6-digit code (from Cloudflare) to confirm it's you."),
+      screen.getByText("We'll email you a 6-digit code to confirm it's you."),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText('Work email')).not.toBeInTheDocument();
     await userEvent.setup().click(button);
@@ -114,9 +114,7 @@ describe('screening landing', () => {
     renderRoutes(createRoutes, ['/s/tok']);
     const button = await screen.findByRole('button', { name: 'Verify my email' });
     expect(
-      screen.getByText(
-        "You'll get a 6-digit code by email (sent by Cloudflare, our security partner).",
-      ),
+      screen.getByText("You'll get a 6-digit code by email to confirm it's you."),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText('Email address')).not.toBeInTheDocument();
     await userEvent.setup().click(button);

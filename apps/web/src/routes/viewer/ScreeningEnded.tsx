@@ -1,11 +1,17 @@
+import { CONSENT_POLICY_VERSION } from '@vision/core';
 import { VideoOff } from 'lucide-react';
 import { ViewerShell } from '@/components/viewer/ViewerShell';
+import { Button } from '@/components/ui/button';
+import { clearViewerStorage } from '@/lib/viewer-storage';
+import { useConsentChoice } from '@/lib/viewer';
 
 /**
  * Every dead link lands here: revoked, expired, ended, never existed. It says nothing else, so it cannot be used
- * to find out which of those it was, who shared it or what it held.
+ * to find out which of those it was, who shared it or what it held. Withdraw still posts the denial, for a viewer
+ * who kept their cookie.
  */
-export function ScreeningEnded() {
+export function ScreeningEnded({ token }: { token: string }) {
+  const choose = useConsentChoice(token);
   return (
     <ViewerShell>
       <div className="grid flex-1 place-items-center px-6 pb-24 text-center">
@@ -20,6 +26,25 @@ export function ScreeningEnded() {
           <p className="text-balance text-lg text-white/75">
             Ask the person who shared it for a new link.
           </p>
+          <Button
+            type="button"
+            variant="secondary"
+            loading={choose.isPending}
+            onClick={() =>
+              choose.mutate(
+                { analytics: false, policyVersion: CONSENT_POLICY_VERSION },
+                { onSuccess: () => clearViewerStorage() },
+              )
+            }
+          >
+            Withdraw
+          </Button>
+          {choose.isSuccess ? <p>Tracking is withdrawn.</p> : null}
+          {choose.isError ? (
+            <p role="alert" className="text-sm text-danger">
+              Your choice was not saved.
+            </p>
+          ) : null}
         </div>
       </div>
     </ViewerShell>

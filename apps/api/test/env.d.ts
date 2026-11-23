@@ -1,4 +1,9 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
+
+declare module '*.sql?raw' {
+  const content: string;
+  export default content;
+}
 import type { D1Migration } from 'cloudflare:test';
 import type { Env as VisionEnv } from '../src/env.js';
 

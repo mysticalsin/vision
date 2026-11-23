@@ -1,23 +1,24 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { ComponentType } from 'react';
-import { createBrowserRouter, type RouteObject } from 'react-router';
+import { Navigate, createBrowserRouter, useSearchParams, type RouteObject } from 'react-router';
 import { fetchMe } from '@/lib/auth';
 import { ME_KEY } from '@/lib/query';
-import { RequireAdmin, RequireUser, Splash } from '@/components/guards';
+import { RequireAdmin, RequireSection, RequireUser, Splash } from '@/components/guards';
 import { AppShell } from '@/components/shell/AppShell';
+import { installStaleChunkReload, loadDefault } from '@/lib/stale-chunk';
 import { NotFoundPage } from '@/routes/not-found';
 import RouteError from '@/routes/route-error';
 
 /** A page in its own lazily loaded module (default export). */
 const lazyPage = (path: string, load: () => Promise<{ default: ComponentType }>): RouteObject => ({
   path,
-  lazy: async () => ({ Component: (await load()).default }),
+  lazy: () => loadDefault(load),
 });
 
 const staffPages = (): RouteObject[] => [
   {
     index: true,
-    lazy: async () => ({ Component: (await import('@/routes/home')).default }),
+    lazy: () => loadDefault(() => import('@/routes/home')),
   },
   lazyPage('customers', () => import('@/routes/customers')),
   lazyPage('customers/:id', () => import('@/routes/customer')),
@@ -33,7 +34,7 @@ const staffPages = (): RouteObject[] => [
 const adminPages = (): RouteObject[] => [
   {
     index: true,
-    lazy: async () => ({ Component: (await import('@/routes/admin/dashboard')).default }),
+    lazy: () => loadDefault(() => import('@/routes/admin/dashboard')),
   },
   lazyPage('upload', () => import('@/routes/admin/upload')),
   lazyPage('review', () => import('@/routes/admin/review-queue')),
@@ -44,32 +45,42 @@ const adminPages = (): RouteObject[] => [
   lazyPage('analytics', () => import('@/routes/admin/analytics')),
   lazyPage('users', () => import('@/routes/admin/users')),
   lazyPage('settings', () => import('@/routes/admin/settings')),
+  {
+    path: 'integrations/mcp',
+    Component: () => <Navigate to="/admin/settings?tab=integrations" replace />,
+  },
+  {
+    path: 'privacy-security',
+    Component: function PrivacyRedirect() {
+      const [params] = useSearchParams();
+      const next = new URLSearchParams(params);
+      next.set('tab', 'privacy');
+      return <Navigate to={`/admin/settings?${next.toString()}`} replace />;
+    },
+  },
   lazyPage('audit', () => import('@/routes/admin/audit')),
   lazyPage('privacy', () => import('@/routes/admin/privacy')),
 ];
 
-/**
- * Admin routes answer a 404 to anyone else before any admin module or data loads: the area does not reveal
- * itself, and nothing under /api/admin is requested for a member. (The API enforces the role regardless.)
- */
-async function assertAdmin(client: QueryClient): Promise<null> {
+async function assertSection(client: QueryClient, section: string): Promise<null> {
   const me = await client.ensureQueryData({
     queryKey: ME_KEY,
     queryFn: fetchMe,
     staleTime: 5 * 60_000,
   });
-  if (me?.role !== 'admin') throw new Response(null, { status: 404, statusText: 'Not Found' });
+  if (!me?.sections?.includes(section))
+    throw new Response(null, { status: 404, statusText: 'Not Found' });
   return null;
 }
 
-/** The loader runs in parallel with lazy modules, so each admin page checks the role before loading its code. */
-function gateLazy(route: RouteObject, client: QueryClient): RouteObject {
+/** The loader runs in parallel with lazy modules, so each admin page checks the section before loading its code. */
+function gateLazy(route: RouteObject, client: QueryClient, section: string): RouteObject {
   const load = route.lazy as (() => Promise<Partial<RouteObject>>) | undefined;
   if (!load) return route;
   return {
     ...route,
     lazy: async () => {
-      await assertAdmin(client);
+      await assertSection(client, section);
       return load();
     },
   } as RouteObject;
@@ -78,7 +89,7 @@ function gateLazy(route: RouteObject, client: QueryClient): RouteObject {
 export const createRoutes = (client: QueryClient): RouteObject[] => [
   {
     path: '/sign-in',
-    lazy: async () => ({ Component: (await import('@/routes/sign-in')).default }),
+    lazy: () => loadDefault(() => import('@/routes/sign-in')),
     HydrateFallback: Splash,
     errorElement: <RouteError />,
   },
@@ -86,14 +97,14 @@ export const createRoutes = (client: QueryClient): RouteObject[] => [
     // Case-sensitive on purpose: share tokens are case-sensitive and `/S/...` must not open a screening.
     path: '/s/:token',
     caseSensitive: true,
-    lazy: async () => ({ Component: (await import('@/routes/viewer')).default }),
+    lazy: () => loadDefault(() => import('@/routes/viewer')),
     HydrateFallback: Splash,
     errorElement: <RouteError />,
   },
   {
     path: '/s/:token/privacy',
     caseSensitive: true,
-    lazy: async () => ({ Component: (await import('@/routes/viewer/ScreeningPrivacy')).default }),
+    lazy: () => loadDefault(() => import('@/routes/viewer/ScreeningPrivacy')),
     HydrateFallback: Splash,
     errorElement: <RouteError />,
   },
@@ -107,11 +118,49 @@ export const createRoutes = (client: QueryClient): RouteObject[] => [
         children: [
           ...staffPages(),
           {
-            path: 'admin',
-            element: <RequireAdmin />,
-            loader: () => assertAdmin(client),
+            path: 'bids',
+            loader: () => assertSection(client, 'bid'),
+            lazy: async () => {
+              await assertSection(client, 'bid');
+              return { Component: (await import('@/routes/bids')).default };
+            },
+          },
+          {
+            path: 'knowledge',
+            element: <RequireSection section="knowledge" />,
             errorElement: <RouteError />,
-            children: adminPages().map((route) => gateLazy(route, client)),
+            children: [
+              {
+                index: true,
+                lazy: () => loadDefault(() => import('@/routes/admin/knowledge')),
+              },
+              {
+                path: ':id',
+                lazy: () => loadDefault(() => import('@/routes/admin/knowledge-item')),
+              },
+            ],
+          },
+          {
+            path: 'admin',
+            children: [
+              {
+                element: <RequireAdmin />,
+                loader: () => assertSection(client, 'platform.admin'),
+                errorElement: <RouteError />,
+                children: adminPages().map((route) => gateLazy(route, client, 'platform.admin')),
+              },
+              {
+                path: 'access',
+                element: <RequireSection section="access.admin" />,
+                errorElement: <RouteError />,
+                children: [
+                  {
+                    index: true,
+                    lazy: () => loadDefault(() => import('@/routes/admin/access')),
+                  },
+                ],
+              },
+            ],
           },
         ],
       },
@@ -123,4 +172,7 @@ export const createRoutes = (client: QueryClient): RouteObject[] => [
   },
 ];
 
-export const createAppRouter = (client: QueryClient) => createBrowserRouter(createRoutes(client));
+export const createAppRouter = (client: QueryClient) => {
+  installStaleChunkReload();
+  return createBrowserRouter(createRoutes(client));
+};

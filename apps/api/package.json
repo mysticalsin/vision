@@ -12,7 +12,7 @@
     "predev": "npm run build -w @vision/web",
     "dev": "wrangler dev --env dev",
     "typecheck": "tsc --noEmit -p .",
-    "test": "vitest run --passWithNoTests",
+    "test": "node --import tsx scripts/check-test-output.ts",
     "admin:signin-link": "node --import tsx scripts/admin-signin-link.ts"
   },
   "dependencies": {

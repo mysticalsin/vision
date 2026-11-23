@@ -3,6 +3,27 @@ import { fileURLToPath } from 'node:url';
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
 import { defineConfig } from 'vitest/config';
 
+// Workerd prints a handled workflow rejection as an info log (workers-sdk#16887).
+// These two are the failure test's own step error and the rethrow that ends the instance.
+const handledWorkflowFailure = (text: string) =>
+  text.includes('uncaught exception') &&
+  (text.includes('secret-token-123') ||
+    text.includes('PipelineError: Processing failed in step analyze'));
+const stdoutWrite = process.stdout.write.bind(process.stdout);
+process.stdout.write = ((
+  chunk: string | Uint8Array,
+  encoding?: BufferEncoding | ((err?: Error | null) => void),
+  callback?: (err?: Error | null) => void,
+) => {
+  const text = typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8');
+  const done = typeof encoding === 'function' ? encoding : callback;
+  if (handledWorkflowFailure(text)) {
+    done?.();
+    return true;
+  }
+  return stdoutWrite(chunk, encoding as BufferEncoding, callback);
+}) as typeof process.stdout.write;
+
 const dir = path.dirname(fileURLToPath(import.meta.url));
 
 // Tests run inside workerd. `wrangler.test.jsonc` mirrors the `dev` environment of
@@ -25,6 +46,7 @@ export default defineConfig(async () => {
             MEDIA_SECRET: 'test-media-secret-0123456789abcdef0123456789abc',
             SHARE_LINK_KEY: 'test-share-link-key-0123456789abcdef0123456789',
             MEDIA_TOKEN_SECRET: 'test-media-token-secret-0123456789abcdef012345',
+            MCP_CREDENTIAL_KEY: 'test-mcp-credential-key-0123456789abcdef0123',
             BOOTSTRAP_ADMIN_EMAIL: 'admin@mantu.com',
           },
         },

@@ -1,7 +1,11 @@
 import { eq, inArray, or, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import {
+  assumptionEntries,
   auditLog,
+  buyerContentClock,
+  calculatorOpens,
+  championBriefs,
   devOutbox,
   notifications,
   otpChallenges,
@@ -317,6 +321,16 @@ export async function erase(db: Db, email: string, audit: AuditEntry): Promise<n
   );
 
   await db.batch([
+    // Clocks first, while the content rows still name the keys. Then the content.
+    db.delete(buyerContentClock).where(sql`
+      (kind = 'question' AND key IN (SELECT viewer_id || ':' || id FROM share_questions WHERE viewer_id IN ${viewerIds(email)}))
+      OR (kind = 'entry' AND key IN (SELECT share_id || ':' || viewer_id || ':' || assumption_id FROM assumption_entries WHERE viewer_id IN ${viewerIds(email)}))
+      OR (kind = 'open' AND key IN (SELECT share_id || ':' || viewer_id FROM calculator_opens WHERE viewer_id IN ${viewerIds(email)}))
+      OR (kind = 'brief' AND key IN (SELECT share_id || ':' || viewer_id FROM champion_briefs WHERE viewer_id IN ${viewerIds(email)}))
+    `),
+    db.delete(assumptionEntries).where(sql`${assumptionEntries.viewerId} IN ${viewerIds(email)}`),
+    db.delete(calculatorOpens).where(sql`${calculatorOpens.viewerId} IN ${viewerIds(email)}`),
+    db.delete(championBriefs).where(sql`${championBriefs.viewerId} IN ${viewerIds(email)}`),
     // Children first: these select by the viewers' address, which the update below replaces.
     db.delete(viewEvents).where(sql`${viewEvents.viewerId} IN ${viewerIds(email)}`),
     db.delete(viewerSessions).where(sql`${viewerSessions.viewerId} IN ${viewerIds(email)}`),

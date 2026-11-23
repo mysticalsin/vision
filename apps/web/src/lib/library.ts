@@ -110,11 +110,12 @@ export function useVideoGrid(options: ListOptions) {
   return { ...query, items: query.data?.pages.flatMap((p) => p.items) ?? [] };
 }
 
-export const useTaxonomy = () =>
+export const useTaxonomy = (enabled = true) =>
   useQuery({
     queryKey: ['library', 'taxonomy'],
     queryFn: ({ signal }) => api<Taxonomy>('/api/taxonomy', { signal }),
     staleTime: 5 * 60_000,
+    enabled,
   });
 
 export const useCustomers = () =>

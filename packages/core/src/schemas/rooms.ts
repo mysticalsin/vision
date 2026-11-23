@@ -1,4 +1,13 @@
+import '../zod-jitless.js';
 import { z } from 'zod';
+import {
+  ASSUMPTION_ID_MAX,
+  ASSUMPTION_NAME_MAX,
+  ASSUMPTION_UNIT_MAX,
+  TEMPLATE_ASSUMPTIONS_MAX,
+  TEMPLATE_NAME_MAX,
+  TEMPLATE_STATEMENT_MAX,
+} from '../problem-room.js';
 import {
   ANSWER_MAX,
   CONSENT_POLICY_VERSION,
@@ -74,6 +83,22 @@ export const AnswerQuestionBody = z.object({
   answer: z.string().trim().min(1, 'Write an answer').max(ANSWER_MAX),
 });
 export type AnswerQuestionBody = z.infer<typeof AnswerQuestionBody>;
+
+const TemplateAssumption = z.object({
+  id: z.string().trim().min(1).max(ASSUMPTION_ID_MAX),
+  name: z.string().trim().min(1).max(ASSUMPTION_NAME_MAX),
+  unit: z.string().trim().min(1).max(ASSUMPTION_UNIT_MAX),
+  min: z.number().finite(),
+  max: z.number().finite(),
+});
+
+/** One screening's problem. The list and each text field are capped. */
+export const ProblemTemplateBody = z.object({
+  name: z.string().trim().min(1).max(TEMPLATE_NAME_MAX),
+  statement: z.string().trim().min(1).max(TEMPLATE_STATEMENT_MAX),
+  assumptions: z.array(TemplateAssumption).min(1).max(TEMPLATE_ASSUMPTIONS_MAX),
+});
+export type ProblemTemplateBody = z.infer<typeof ProblemTemplateBody>;
 
 /** The viewer's choice about optional analytics, for the policy version they were shown. */
 export const ViewerConsentBody = z.object({

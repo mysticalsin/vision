@@ -13,6 +13,7 @@ const VALID = {
   MEDIA_SECRET: 'm'.repeat(32),
   MEDIA_TOKEN_SECRET: 't'.repeat(32),
   SHARE_LINK_KEY: 'l'.repeat(32),
+  MCP_CREDENTIAL_KEY: 'k'.repeat(32),
   BOOTSTRAP_ADMIN_EMAIL: 'Admin@Mantu.com',
 };
 
@@ -35,6 +36,7 @@ describe('loadConfig', () => {
         mediaSecret: 'm'.repeat(32),
         mediaTokenSecret: 't'.repeat(32),
         shareLinkKey: 'l'.repeat(32),
+        mcpCredentialKey: 'k'.repeat(32),
         bootstrapAdminEmail: 'admin@mantu.com',
       },
     });
@@ -74,6 +76,39 @@ describe('loadConfig', () => {
     expect(loadConfig({ ...VALID, APP_ORIGIN: 'http://localhost:8787/' }).appOrigin).toBe(
       'http://localhost:8787',
     );
+  });
+
+  it('boots without MCP_CREDENTIAL_KEY and treats a short one like a missing key', () => {
+    const rest: Record<string, string> = { ...VALID };
+    delete rest['MCP_CREDENTIAL_KEY'];
+    expect(loadConfig(rest).secrets.mcpCredentialKey).toBeNull();
+    const short = 'too-short';
+    const loaded = loadConfig({ ...VALID, MCP_CREDENTIAL_KEY: short });
+    expect(loaded.secrets.mcpCredentialKey).toBeNull();
+    expect(JSON.stringify(loaded)).not.toContain(short);
+  });
+
+  it('treats MCP_CREDENTIAL_KEY equal to SHARE_LINK_KEY as a missing key, without echoing either', () => {
+    const shared = 'same-key-value-0123456789abcdef0';
+    const loaded = loadConfig({ ...VALID, MCP_CREDENTIAL_KEY: shared, SHARE_LINK_KEY: shared });
+    expect(loaded.secrets.mcpCredentialKey).toBeNull();
+    expect(loaded.secrets.shareLinkKey).toBe(shared);
+  });
+
+  it('treats whitespace and encoding variants of the other secrets as a missing MCP key', () => {
+    const share = 'l'.repeat(32);
+    const padded = loadConfig({ ...VALID, MCP_CREDENTIAL_KEY: ` \n${share} ` });
+    expect(padded.secrets.mcpCredentialKey).toBeNull();
+    expect(JSON.stringify(padded)).not.toContain(` \n${share} `);
+    const pepper = 'o'.repeat(32);
+    const samePepper = loadConfig({ ...VALID, MCP_CREDENTIAL_KEY: pepper });
+    expect(samePepper.secrets.mcpCredentialKey).toBeNull();
+    const encoded = btoa(share);
+    const asEncoded = loadConfig({ ...VALID, MCP_CREDENTIAL_KEY: encoded });
+    expect(asEncoded.secrets.mcpCredentialKey).toBeNull();
+    expect(JSON.stringify(asEncoded)).not.toContain(encoded);
+    const spacedDistinct = loadConfig({ ...VALID, MCP_CREDENTIAL_KEY: `  ${'k'.repeat(32)}\n` });
+    expect(spacedDistinct.secrets.mcpCredentialKey).toBe('k'.repeat(32));
   });
 
   it('fails loudly naming every missing secret, never a value', () => {

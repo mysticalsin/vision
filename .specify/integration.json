@@ -1,0 +1,8 @@
+{
+  "version": "1.4.0",
+  "integration_state_schema": 1,
+  "installed_integrations": [],
+  "integration_settings": {},
+  "integration": "cursor-agent",
+  "default_integration": "cursor-agent"
+}

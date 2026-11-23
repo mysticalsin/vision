@@ -39,5 +39,12 @@ declare class TextDecoder {
 declare class URL {
   constructor(input: string, base?: string);
   readonly protocol: string;
+  readonly username: string;
+  readonly password: string;
   readonly hostname: string;
+  readonly origin: string;
+  readonly pathname: string;
+  readonly search: string;
+  readonly hash: string;
+  readonly href: string;
 }

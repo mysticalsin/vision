@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { viewStats } from '../schema.js';
 
@@ -28,16 +28,18 @@ export interface ViewStatDelta {
  * through `upsertViewStat`), so concurrent heartbeats cannot lose updates: counters add, `max_position_ms` and
  * `last_at` take the maximum, `completed` latches.
  */
-export function viewStatUpsert(db: Db, key: ViewStatKey, delta: ViewStatDelta) {
+export function viewStatUpsert(db: Db, key: ViewStatKey, delta: ViewStatDelta, when: SQL) {
   const opens = delta.opens ?? 0;
   const plays = delta.plays ?? 0;
   const watchedMs = delta.watchedMs ?? 0;
   const maxPositionMs = delta.positionMs ?? 0;
   const completed = delta.completed ?? false;
-
+  // No selected row means no insert and no conflict update. `when` is required so a caller cannot skip it.
   return db
     .insert(viewStats)
-    .values({ ...key, opens, plays, watchedMs, maxPositionMs, completed, lastAt: delta.at })
+    .select(
+      sql`select ${key.shareId}, ${key.viewerId}, ${key.videoId}, ${opens}, ${plays}, ${watchedMs}, ${maxPositionMs}, ${completed ? 1 : 0}, ${delta.at} where ${when}`,
+    )
     .onConflictDoUpdate({
       target: [viewStats.shareId, viewStats.viewerId, viewStats.videoId],
       set: {
@@ -55,8 +57,9 @@ export async function upsertViewStat(
   db: Db,
   key: ViewStatKey,
   delta: ViewStatDelta,
+  when: SQL,
 ): Promise<void> {
-  await viewStatUpsert(db, key, delta);
+  await viewStatUpsert(db, key, delta, when);
 }
 
 export async function get(db: Db, key: ViewStatKey): Promise<ViewStat | null> {

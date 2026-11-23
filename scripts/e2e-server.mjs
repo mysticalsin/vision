@@ -56,6 +56,7 @@ if (!existsSync(varsFile)) {
       `MEDIA_SECRET=${secret()}`,
       `MEDIA_TOKEN_SECRET=${secret()}`,
       `SHARE_LINK_KEY=${secret()}`,
+      `MCP_CREDENTIAL_KEY=${secret()}`,
       `BOOTSTRAP_ADMIN_EMAIL=${ADMIN_EMAIL}`,
       '',
     ].join('\n'),
@@ -66,6 +67,9 @@ if (!existsSync(varsFile)) {
 // A secrets file written before a variable existed gets the new one appended (existing values stay valid).
 if (!/^SHARE_LINK_KEY=/m.test(readFileSync(varsFile, 'utf8'))) {
   appendFileSync(varsFile, `SHARE_LINK_KEY=${randomBytes(32).toString('base64url')}\n`);
+}
+if (!/^MCP_CREDENTIAL_KEY=/m.test(readFileSync(varsFile, 'utf8'))) {
+  appendFileSync(varsFile, `MCP_CREDENTIAL_KEY=${randomBytes(32).toString('base64url')}\n`);
 }
 
 if (process.env.E2E_SKIP_BUILD !== '1') run('npm', ['run', 'build', '-w', '@vision/web'], root);

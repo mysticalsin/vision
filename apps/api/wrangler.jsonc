@@ -9,7 +9,8 @@
   //
   // Secrets are never listed here. Production: `wrangler secret put <NAME>`.
   // Local dev: `.dev.vars.dev` (see `.dev.vars.example`). Required secrets:
-  // OTP_PEPPER, SESSION_PEPPER, PLAYBACK_SECRET, MEDIA_SECRET, MEDIA_TOKEN_SECRET, SHARE_LINK_KEY, BOOTSTRAP_ADMIN_EMAIL.
+  // OTP_PEPPER, SESSION_PEPPER, PLAYBACK_SECRET, MEDIA_SECRET, MEDIA_TOKEN_SECRET, SHARE_LINK_KEY,
+  // MCP_CREDENTIAL_KEY, BOOTSTRAP_ADMIN_EMAIL.
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "vision",
   "main": "src/worker.ts",
@@ -65,6 +66,8 @@
 
   "vars": {
     "ENVIRONMENT": "production",
+    // RETENTION_PURGE is an optional plain var, not a binding. Leave it unset to run the purge.
+    // "off" skips the scheduled purge and logs retention.skipped. "dry-run" counts and deletes nothing.
     // The account workers.dev URL (no custom domain yet).
     "APP_ORIGIN": "https://vision.tony-walteur.workers.dev",
     "AI_PROVIDER": "workers-ai",

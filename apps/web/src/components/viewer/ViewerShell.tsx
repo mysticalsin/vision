@@ -19,7 +19,7 @@ export interface ViewerShellProps {
 export function ViewerShell({ children, headerEnd, privacyHref, className }: ViewerShellProps) {
   return (
     <Backdrop>
-      <header className="flex items-center justify-between gap-4 px-4 py-6 sm:px-8 sm:py-8 xl:px-12">
+      <header className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-6 sm:px-8 sm:py-8 xl:px-12">
         <Lockup tone="white" />
         {headerEnd}
       </header>

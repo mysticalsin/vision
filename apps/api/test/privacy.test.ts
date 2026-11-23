@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runRetention, safeFilename, sha256Hex, versionSourceKey } from '@vision/core';
-import { createDb, createRetentionStore, privacy } from '@vision/db';
+import { createDb, createRetentionStore, privacy, problemRoom } from '@vision/db';
 import { call, signedIn, testApp, testDeps } from './helpers.js';
 
 type Export = Record<string, unknown> & {
@@ -39,6 +39,13 @@ let admin: { cookie: string; user: { id: string; email: string } };
 let member: { cookie: string; user: { id: string; email: string } };
 
 const TABLES = [
+  'assumption_entries',
+  'calculator_opens',
+  'champion_briefs',
+  'buyer_content_clock',
+  'proof_bindings',
+  'problem_templates',
+  'share_questions',
   'notifications',
   'audit_log',
   'dev_outbox',
@@ -278,9 +285,11 @@ describe('retention job (D1)', () => {
     expect((await all<{ id: string }>('SELECT id FROM view_events')).map((r) => r.id)).toEqual([
       'NEW',
     ]);
-    expect((await all<{ id: string }>('SELECT id FROM audit_log')).map((r) => r.id)).toEqual([
+    const auditLeft = await all<{ id: string; action: string }>('SELECT id, action FROM audit_log');
+    expect(auditLeft.filter((row) => row.action !== 'retention.run').map((row) => row.id)).toEqual([
       'ANEW',
     ]);
+    expect(auditLeft.filter((row) => row.action === 'retention.run')).toHaveLength(1);
     expect(await all('SELECT opens, plays, watched_ms FROM view_stats')).toEqual([
       { opens: 7, plays: 3, watched_ms: 9000 },
     ]);
@@ -297,9 +306,11 @@ describe('retention job (D1)', () => {
     );
     await runRetention({ store: createRetentionStore(db) }, NOW);
     await run(`DELETE FROM settings WHERE key = 'retentionMonths'`);
-    expect((await all<{ id: string }>('SELECT id FROM audit_log')).map((r) => r.id)).toEqual([
+    const auditLeft = await all<{ id: string; action: string }>('SELECT id, action FROM audit_log');
+    expect(auditLeft.filter((row) => row.action !== 'retention.run').map((row) => row.id)).toEqual([
       'A5',
     ]);
+    expect(auditLeft.filter((row) => row.action === 'retention.run')).toHaveLength(1);
   });
 
   it('purges uploads never completed after 7 days, with their storage upload, and keeps the rest', async () => {
@@ -1044,5 +1055,263 @@ describe('forms an address can take in stored text', () => {
     expect(Math.max(...sizes)).toBeLessThanOrEqual(15);
     expect(sizes.length).toBeGreaterThan(5); // the deletes were split into pages
     batch.mockRestore();
+  });
+});
+
+const BUYER = 'buyer@example.test';
+const SECRET_BODY = 'synthetic question about a delay';
+const SECRET_ANSWER = 'synthetic answer for the buyer';
+const SECRET_BRIEF = 'synthetic brief the buyer can share internally';
+
+describe('buyer content purge and erasure', () => {
+  beforeEach(seed);
+  const audit = {
+    actorType: 'user' as const,
+    actorId: 'staff',
+    action: 'privacy.erase',
+    at: NOW,
+    metadata: { viewers: 1 },
+  };
+
+  async function seedBuyerContent() {
+    await run(
+      `INSERT INTO viewers (id, share_id, email, domain, origin, first_verified_at, last_seen_at)
+       VALUES ('VW-B', 'S1', ?, 'example.test', 'invited', 10, 20)`,
+      BUYER,
+    );
+    const old = NOW - 90 * DAY - 1000;
+    const young = NOW - DAY;
+    await run(
+      `INSERT INTO share_questions (id, share_id, viewer_id, body, status, answer, created_at)
+       VALUES ('Q-OLD', 'S1', 'VW-B', ?, 'resolved', ?, ?), ('Q-NEW', 'S1', 'VW-B', ?, 'open', NULL, ?)`,
+      SECRET_BODY,
+      SECRET_ANSWER,
+      old,
+      SECRET_BODY,
+      young,
+    );
+    await run(
+      `INSERT INTO assumption_entries (id, share_id, viewer_id, assumption_id, value, unit, first_stored_at)
+       VALUES ('A-OLD', 'S1', 'VW-B', 'days', 14, 'days', ?), ('A-NEW', 'S1', 'VW-B', 'hours', 3, 'hours', ?)`,
+      old,
+      young,
+    );
+    await run(
+      `INSERT INTO calculator_opens (share_id, viewer_id, first_stored_at) VALUES ('S1', 'VW-B', ?)`,
+      old,
+    );
+    await run(
+      `INSERT INTO champion_briefs (id, share_id, viewer_id, status, body, first_stored_at)
+       VALUES ('B-OLD', 'S1', 'VW-B', 'draft', ?, ?)`,
+      SECRET_BRIEF,
+      old,
+    );
+    for (const [kind, key, at] of [
+      ['question', 'VW-B:Q-OLD', old],
+      ['question', 'VW-B:Q-NEW', young],
+      ['entry', 'S1:VW-B:days', old],
+      ['entry', 'S1:VW-B:hours', young],
+      ['open', 'S1:VW-B', old],
+      ['brief', 'S1:VW-B', old],
+    ] as const) {
+      await run(
+        `INSERT INTO buyer_content_clock (kind, key, first_stored_at) VALUES (?, ?, ?)`,
+        kind,
+        key,
+        at,
+      );
+    }
+  }
+
+  it('deletes due buyer content and leaves a younger row, without echoing it', async () => {
+    await seedBuyerContent();
+    const ftsBefore = await count('search_fts');
+    const logs: [string, unknown][] = [];
+    await runRetention({ store: createRetentionStore(db), log: (e, d) => logs.push([e, d]) }, NOW);
+
+    expect(await all(`SELECT id FROM share_questions`)).toEqual([{ id: 'Q-NEW' }]);
+    expect(
+      await all(
+        `SELECT id FROM share_questions INDEXED BY idx_share_questions_share_id_created_at WHERE share_id = 'S1'`,
+      ),
+    ).toEqual([{ id: 'Q-NEW' }]);
+    expect(
+      await all(
+        `SELECT id FROM share_questions INDEXED BY idx_share_questions_viewer_id WHERE viewer_id = 'VW-B'`,
+      ),
+    ).toEqual([{ id: 'Q-NEW' }]);
+    expect(await all(`SELECT id FROM assumption_entries`)).toEqual([{ id: 'A-NEW' }]);
+    expect(await count('calculator_opens')).toBe(0);
+    expect(await all(`SELECT id FROM champion_briefs`)).toEqual([]);
+    expect(await all(`SELECT key FROM buyer_content_clock ORDER BY key`)).toEqual([
+      { key: 'S1:VW-B:hours' },
+      { key: 'VW-B:Q-NEW' },
+    ]);
+    expect(await count('search_fts')).toBe(ftsBefore);
+    const ftsSql = await all<{ sql: string }>(
+      `SELECT sql AS sql FROM sqlite_master WHERE name = 'search_fts'`,
+    );
+    expect(ftsSql[0]?.sql ?? '').not.toContain('assumption_entries');
+    expect(ftsSql[0]?.sql ?? '').not.toContain('champion_briefs');
+    const text = JSON.stringify(logs);
+    expect(text).not.toContain(SECRET_BODY);
+    expect(text).not.toContain(SECRET_ANSWER);
+    expect(text).not.toContain(SECRET_BRIEF);
+    expect(text).not.toContain('"value":14');
+  });
+
+  it('erases buyer content before day 90, and a later purge does not recreate it', async () => {
+    await seedBuyerContent();
+    await run(`UPDATE assumption_entries SET first_stored_at = ?`, NOW - DAY);
+    await run(`UPDATE champion_briefs SET first_stored_at = ?`, NOW - DAY);
+    await run(`UPDATE calculator_opens SET first_stored_at = ?`, NOW - DAY);
+    await run(`UPDATE share_questions SET created_at = ?`, NOW - DAY);
+    await run(`UPDATE buyer_content_clock SET first_stored_at = ?`, NOW - DAY);
+    await privacy.erase(db, BUYER, audit);
+    expect(await count('assumption_entries')).toBe(0);
+    expect(await count('calculator_opens')).toBe(0);
+    expect(await count('champion_briefs')).toBe(0);
+    expect(await count('share_questions')).toBe(0);
+    expect(await count('buyer_content_clock')).toBe(0);
+    await runRetention({ store: createRetentionStore(db) }, NOW);
+    expect(await count('assumption_entries')).toBe(0);
+    expect(await count('champion_briefs')).toBe(0);
+  });
+
+  it('keeps a save in flight from recreating purged or erased content', async () => {
+    await seedBuyerContent();
+    const batches: number[] = [];
+    const orig = env.DB.batch.bind(env.DB);
+    const spy = vi.spyOn(env.DB, 'batch').mockImplementation(async (stmts) => {
+      batches.push(stmts.length);
+      return orig(stmts);
+    });
+    await runRetention({ store: createRetentionStore(db) }, NOW);
+    spy.mockRestore();
+    expect(batches.some((n) => n >= 2)).toBe(true);
+
+    const saved = await problemRoom.saveAssumption(db, {
+      shareId: 'S1',
+      viewerId: 'VW-B',
+      assumptionId: 'days',
+      value: 15,
+      unit: 'days',
+      min: 0,
+      max: 90,
+      at: NOW,
+    });
+    expect(saved.firstStoredAt).toBe(NOW);
+
+    await privacy.erase(db, BUYER, audit);
+    await expect(
+      problemRoom.saveAssumption(db, {
+        shareId: 'S1',
+        viewerId: 'VW-B',
+        assumptionId: 'days',
+        value: 16,
+        unit: 'days',
+        min: 0,
+        max: 90,
+        at: NOW + 5,
+      }),
+    ).rejects.toThrow();
+    expect(await count('assumption_entries')).toBe(0);
+    expect(await all(`SELECT key FROM buyer_content_clock WHERE key LIKE '%VW-B%'`)).toEqual([]);
+  });
+
+  async function retentionAudits() {
+    return all<{
+      action: string;
+      actor_type: string;
+      actor_id: string | null;
+      target_id: string | null;
+      ip_prefix: string | null;
+      metadata: string;
+    }>(
+      `SELECT action, actor_type, actor_id, target_id, ip_prefix, metadata
+       FROM audit_log WHERE action = 'retention.run'`,
+    );
+  }
+
+  it('records one audit row of counts after a successful run, not one per buyer', async () => {
+    await seedBuyerContent();
+    const old = NOW - 90 * DAY - 1000;
+    await run(
+      `INSERT INTO viewers (id, share_id, email, domain, origin, first_verified_at, last_seen_at)
+       VALUES ('VW-C', 'S1', 'other@example.test', 'example.test', 'forward', 10, 20)`,
+    );
+    await run(
+      `INSERT INTO share_questions (id, share_id, viewer_id, body, status, answer, created_at)
+       VALUES ('Q-OLD-C', 'S1', 'VW-C', ?, 'open', NULL, ?)`,
+      SECRET_BODY,
+      old,
+    );
+    await run(
+      `INSERT INTO buyer_content_clock (kind, key, first_stored_at) VALUES ('question', 'VW-C:Q-OLD-C', ?)`,
+      old,
+    );
+    await runRetention({ store: createRetentionStore(db), clock: { now: () => NOW + 2500 } }, NOW);
+    const rows = await retentionAudits();
+    expect(rows).toHaveLength(1);
+    const row = rows[0]!;
+    expect(row.actor_type).toBe('system');
+    expect(row.actor_id).toBeNull();
+    expect(row.target_id).toBeNull();
+    expect(row.ip_prefix).toBeNull();
+    const metadata = JSON.parse(row.metadata) as {
+      startedAt: number;
+      endedAt: number;
+      outcome: string;
+      counts: Record<string, number>;
+    };
+    expect(Object.keys(metadata).sort()).toEqual(['counts', 'endedAt', 'outcome', 'startedAt']);
+    expect(metadata.startedAt).toBe(NOW);
+    expect(metadata.endedAt).toBe(NOW + 2500);
+    expect(metadata.outcome).toBe('ok');
+    expect(metadata.counts).toMatchObject({
+      questions: 2,
+      entries: 1,
+      opens: 1,
+      briefs: 1,
+      clocks: 5,
+    });
+    const text = JSON.stringify(row);
+    expect(text).not.toContain(BUYER);
+    expect(text).not.toContain('other@example.test');
+    expect(text).not.toContain('VW-B');
+    expect(text).not.toContain('VW-C');
+    expect(text).not.toContain(SECRET_BODY);
+    expect(text).not.toContain(SECRET_ANSWER);
+    expect(text).not.toContain(SECRET_BRIEF);
+  });
+
+  it('records an error class when a delete fails, and does not store the message', async () => {
+    await seedBuyerContent();
+    await run(
+      `INSERT INTO sessions (id_hash, user_id, created_at, last_seen_at, expires_at)
+       VALUES ('expired-session', ?, 1, 1, 1)`,
+      admin.user.id,
+    );
+    await run(
+      `CREATE TRIGGER fail_sessions BEFORE DELETE ON sessions
+       BEGIN SELECT RAISE(ABORT, 'buyer@example.test VW-B secret-body'); END`,
+    );
+    try {
+      await expect(
+        runRetention({ store: createRetentionStore(db), clock: { now: () => NOW + 1000 } }, NOW),
+      ).rejects.toThrow(/retention failed/);
+      const rows = await retentionAudits();
+      expect(rows).toHaveLength(1);
+      const metadata = JSON.parse(rows[0]!.metadata) as { outcome: string };
+      expect(metadata.outcome).toMatch(/^[A-Za-z_$][A-Za-z0-9_$]*$/);
+      expect(metadata.outcome).not.toBe('ok');
+      const text = JSON.stringify(rows[0]);
+      expect(text).not.toContain('buyer@example.test');
+      expect(text).not.toContain('VW-B');
+      expect(text).not.toContain('secret-body');
+      expect(text).not.toContain(SECRET_BODY);
+    } finally {
+      await run('DROP TRIGGER IF EXISTS fail_sessions');
+    }
   });
 });

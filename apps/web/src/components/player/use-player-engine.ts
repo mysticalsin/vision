@@ -12,6 +12,15 @@ import Hls, { type Level } from 'hls.js';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { ApiError } from '@/lib/api';
 import { GrantManager, createGrantLoader, type GrantSource } from './grant-loader';
+import { forwardBufferSeconds, resumeStep, resumeTargetSeconds } from './resume-seek';
+
+/** Shared with the playhead watchdog: a resume that has not landed yet must not be snapped away. */
+export interface ResumeHold {
+  /** A viewer seek happened, so the original start must not be applied. */
+  cancelled: boolean;
+  /** True from the start of a resume until the playhead has landed or the resume was cancelled. */
+  pending: boolean;
+}
 
 export type { PlayerErrorKind };
 
@@ -60,6 +69,8 @@ export function usePlayerEngine(
   source: GrantSource,
   startAtMs = 0,
   sourceKey = '',
+  /** Set `cancelled` when the viewer seeks, so a pending start time is not applied later. */
+  resumeHold?: RefObject<ResumeHold>,
 ) {
   const [machine, setMachine] = useState<PlayerEngineState>(initialPlayerEngine);
   const [attempt, setAttempt] = useState(0);
@@ -79,9 +90,15 @@ export function usePlayerEngine(
   useEffect(() => {
     const el = video.current;
     if (!el) return;
+    if (resumeHold) {
+      resumeHold.current.cancelled = false;
+      // Stays set through a `direct` seek. The watchdog stands down until this clears.
+      resumeHold.current.pending = resumeAt.current > 0;
+    }
     let cancelled = false;
     let manager: GrantManager | null = null;
     let hls: Hls | null = null;
+    let removePlace = () => {};
     const apply = (event: PlayerEngineEvent) => {
       setMachine((current) => {
         const next = applyTransition(
@@ -97,6 +114,8 @@ export function usePlayerEngine(
 
     const fail = (error: PlayerErrorKind) => {
       if (cancelled) return;
+      // The resume will not land. The watchdog may nudge again.
+      if (resumeHold) resumeHold.current.pending = false;
       resumeAt.current = el.currentTime || resumeAt.current;
       hls?.stopLoad();
       apply({ type: 'fail', error });
@@ -105,6 +124,7 @@ export function usePlayerEngine(
     const useHls = Hls.isSupported();
     const native = !useHls && el.canPlayType(NATIVE_HLS) !== '';
     if (!useHls && !native) {
+      if (resumeHold) resumeHold.current.pending = false;
       apply({ type: 'unsupported' });
       return;
     }
@@ -129,25 +149,112 @@ export function usePlayerEngine(
         if (native) {
           // Native HLS: the long grant is in the address, so this one is visible to the browser's own player.
           el.src = url;
-          el.addEventListener(
-            'loadedmetadata',
-            () => {
-              if (start > 0) el.currentTime = start;
-              if (!cancelled) apply({ type: 'manifest', levels: [] });
-            },
-            { once: true },
-          );
-          el.addEventListener('error', () => fail('media'), { once: true });
+          const onMeta = () => {
+            el.removeEventListener('loadedmetadata', onMeta);
+            if (resumeHold) resumeHold.current.pending = false;
+            // A viewer seek, or a source swap that already removed this listener, wins.
+            if (!resumeHold?.current.cancelled && start > 0) el.currentTime = start;
+            if (!cancelled) apply({ type: 'manifest', levels: [] });
+          };
+          const onError = () => {
+            el.removeEventListener('loadedmetadata', onMeta);
+            el.removeEventListener('error', onError);
+            fail('media');
+          };
+          el.addEventListener('loadedmetadata', onMeta);
+          el.addEventListener('error', onError);
+          removePlace = () => {
+            el.removeEventListener('loadedmetadata', onMeta);
+            el.removeEventListener('error', onError);
+          };
           return;
         }
 
         hls = new Hls({
           loader: createGrantLoader(grants, Hls.DefaultConfig.loader),
-          startPosition: start > 0 ? start : -1,
+          // The resume position is applied by `place` below, after the segments it needs
+          // have finished loading. `startPosition` seeks in the same turn as the next request.
+          startPosition: -1,
           capLevelToPlayerSize: true,
         });
-        hlsRef.current = hls;
+        const session = hls;
+        hlsRef.current = session;
         let recovered = false;
+        const inflight = new Set<string>();
+        let placed = start <= 0;
+        let directed = false;
+        const ranges = () => {
+          const buffered: Array<[number, number]> = [];
+          for (let i = 0; i < el.buffered.length; i++)
+            buffered.push([el.buffered.start(i) ?? 0, el.buffered.end(i) ?? 0]);
+          return buffered;
+        };
+        const place = () => {
+          if (cancelled || placed || start <= 0) return;
+          const level = session.levels?.[session.loadLevel >= 0 ? session.loadLevel : 0];
+          const duration = Number.isFinite(el.duration) ? el.duration : 0;
+          const target = resumeTargetSeconds({ startSeconds: start, durationSeconds: duration });
+          const action = resumeStep({
+            startSeconds: start,
+            durationSeconds: duration,
+            readyState: el.readyState,
+            seeking: el.seeking,
+            inflight: inflight.size,
+            buffered: ranges(),
+            currentTime: el.currentTime,
+            cancelled: resumeHold?.current.cancelled ?? false,
+            directed,
+            // A start inside this horizon is fetched from 0. Only a start past it needs
+            // the idle playhead move; doing that earlier seeks onto a segment still in flight.
+            // hls.js sizes the horizon from maxBitrate (the peak), not the playlist bandwidth.
+            forwardSeconds: forwardBufferSeconds(level?.maxBitrate ?? level?.bitrate ?? 0, {
+              maxBufferLength: session.config.maxBufferLength,
+              maxMaxBufferLength: session.config.maxMaxBufferLength,
+              maxBufferSize: session.config.maxBufferSize,
+            }),
+          });
+          if (action === 'done') {
+            placed = true;
+            // Landed, or the viewer cancelled. The watchdog may nudge again.
+            if (resumeHold) resumeHold.current.pending = false;
+            return;
+          }
+          if (action === 'wait') return;
+          // `direct` and `seek` both assign currentTime while nothing is in flight.
+          // Inside the buffered range that lands the playhead. Past the forward buffer
+          // it is what makes hls.js request the later segment. `pending` stays set
+          // across that far seek so the watchdog cannot snap it back to the start gap.
+          // A viewer seek sets `resumeHold.cancelled` first, so this assignment is not
+          // repeated over theirs.
+          if (action === 'direct') directed = true;
+          else {
+            placed = true;
+            if (resumeHold) resumeHold.current.pending = false;
+          }
+          el.currentTime = target;
+        };
+        const fragKey = (frag: { sn: number | 'initSegment'; type?: string; level?: number }) =>
+          `${frag.type ?? 'main'}:${frag.level ?? 0}:${frag.sn}`;
+        hls.on(Hls.Events.FRAG_LOADING, (_e, data) => {
+          inflight.add(fragKey(data.frag));
+        });
+        hls.on(Hls.Events.FRAG_LOADED, (_e, data) => {
+          inflight.delete(fragKey(data.frag));
+          place();
+        });
+        hls.on(Hls.Events.FRAG_BUFFERED, () => place());
+        hls.on(Hls.Events.FRAG_LOAD_EMERGENCY_ABORTED, (_e, data) => {
+          inflight.delete(fragKey(data.frag));
+          place();
+        });
+        el.addEventListener('loadedmetadata', place);
+        el.addEventListener('progress', place);
+        el.addEventListener('seeked', place);
+        removePlace = () => {
+          el.removeEventListener('loadedmetadata', place);
+          el.removeEventListener('progress', place);
+          el.removeEventListener('seeked', place);
+        };
         hls.on(Hls.Events.MANIFEST_PARSED, (_e, data) => {
           if (cancelled) return;
           const levels = data.levels.map((l: Level, index: number) => ({
@@ -161,7 +268,12 @@ export function usePlayerEngine(
           if (!cancelled) apply({ type: 'level', active: data.level });
         });
         hls.on(Hls.Events.ERROR, (_e, data) => {
-          if (!data.fatal) return;
+          if (data.frag) inflight.delete(fragKey(data.frag));
+          // The failed request is no longer in flight, so a resume waiting on it can proceed.
+          if (!data.fatal) {
+            place();
+            return;
+          }
           if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) {
             recovered = true;
             hls?.recoverMediaError();
@@ -181,6 +293,7 @@ export function usePlayerEngine(
 
     return () => {
       cancelled = true;
+      removePlace();
       document.removeEventListener('visibilitychange', onVisible);
       manager?.destroy();
       hls?.destroy();

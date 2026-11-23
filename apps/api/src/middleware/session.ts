@@ -5,8 +5,10 @@ import {
   revokeSession,
   type SessionDeps,
 } from '@vision/core';
+import { access } from '@vision/db';
 import type { Context, MiddlewareHandler } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
+import { ensureScope } from '../access-scope.js';
 import type { AppDeps } from '../deps.js';
 import type { AppEnv } from '../types.js';
 
@@ -29,7 +31,10 @@ export function loadSession(deps: AppDeps): MiddlewareHandler<AppEnv> {
     const cookie = getCookie(c, SESSION_COOKIE);
     if (cookie) {
       const principal = await resolveSession(sessionDeps(deps), cookie);
-      if (principal) c.set('user', principal.user);
+      if (principal) {
+        const sections = await access.sectionsForUser(deps.db, principal.user.id);
+        c.set('user', { ...principal.user, sections });
+      }
     }
     await next();
   };
@@ -54,6 +59,11 @@ export async function startSession(
     ...COOKIE_FLAGS,
     maxAge: SESSION_ABSOLUTE_MS / 1000,
   });
+  try {
+    await ensureScope(deps, userId);
+  } catch {
+    // Sign-in still completes. An expired scope is denied when it is read.
+  }
 }
 
 /** Signs out: deletes the presented session row and expires the cookie. Safe without a session. */

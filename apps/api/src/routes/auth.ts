@@ -13,12 +13,20 @@ import {
   verifyOtp,
   type OtpDeps,
 } from '@vision/core';
-import { adminLinks, allowedDomains, isUniqueViolation, recordAudit, users } from '@vision/db';
+import {
+  adminLinks,
+  allowedDomains,
+  access,
+  isUniqueViolation,
+  recordAudit,
+  users,
+} from '@vision/db';
 import { Hono, type Context } from 'hono';
 import { accessEmail, safeNext } from '../access.js';
+import { ensureScope } from '../access-scope.js';
 import { afterResponse } from '../after-response.js';
 import type { AppDeps } from '../deps.js';
-import { requireUser } from '../middleware/auth.js';
+import { currentUser, requireUser } from '../middleware/auth.js';
 import { endSession, startSession } from '../middleware/session.js';
 import type { AppEnv } from '../types.js';
 import { parseJson } from '../validate.js';
@@ -149,7 +157,10 @@ export function authRoutes(deps: AppDeps): Hono<AppEnv> {
     await users.markSignedIn(deps.db, user.id, deps.clock.now());
     await recordSignIn(c, deps, user, 'otp');
     await startSession(c, deps, user.id);
-    return c.json({ user: { id: user.id, email: user.email, name: user.name, role: user.role } });
+    const sections = await access.sectionsForUser(deps.db, user.id);
+    return c.json({
+      user: { id: user.id, email: user.email, name: user.name, role: user.role, sections },
+    });
   });
 
   // Single-use link minted by an operator (scripts/admin-signin-link.ts). It is a browser
@@ -215,6 +226,11 @@ export function authRoutes(deps: AppDeps): Hono<AppEnv> {
   });
 
   app.get('/api/me', requireUser, (c) => c.json({ user: c.var.user }));
+
+  app.get('/api/me/scope', requireUser, async (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json(await ensureScope(deps, currentUser(c).id));
+  });
 
   return app;
 }

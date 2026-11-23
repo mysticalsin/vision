@@ -2,6 +2,7 @@ import {
   applyTransition,
   loadQuestionThread,
   newId,
+  sha256Hex,
   OPEN_QUESTIONS_PER_VIEWER,
   transitionQuestionThread,
   type ConsentReceipt,
@@ -9,14 +10,21 @@ import {
   type RightsFacts,
   type TransitionLog,
 } from '@vision/core';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import {
+  assumptionEntries,
   auditLog,
+  buyerContentClock,
+  calculatorOpens,
+  championBriefs,
   shareQuestions,
   shareRecipients,
+  shares,
   videoRights,
   videos,
+  viewEvents,
+  viewStats,
   viewerConsents,
   viewers,
 } from '../schema.js';
@@ -258,11 +266,105 @@ export async function recordConsent(
   db: Db,
   input: { viewerId: string; analytics: boolean; policyVersion: string; at: number },
 ): Promise<void> {
-  await db.insert(viewerConsents).values({
+  const current = await latestConsent(db, input.viewerId);
+  // A repeat of the current receipt is not a new decision. Past rows are never updated.
+  if (current?.policyVersion === input.policyVersion && current.analytics === input.analytics)
+    return;
+  const receipt = db.insert(viewerConsents).values({
     id: newId(input.at),
     viewerId: input.viewerId,
     analytics: input.analytics,
     policyVersion: input.policyVersion,
     decidedAt: input.at,
   });
+  // Allow only appends the receipt. A denial appends it, records the erasure, replaces this
+  // viewer's earlier visit time with the deny time, and deletes the watch history and this
+  // viewer's calculator entries, open marks, brief text, and those clocks, in one batch.
+  // Question rows stay for the 90-day purge. The receipt is first, so a play in the gap cannot
+  // write those rows back. The visit-time write is before the deletes: if a later statement fails,
+  // the time, the receipt and the audit roll back together, and a retry is not treated as a repeat.
+  if (input.analytics) {
+    await receipt;
+    return;
+  }
+  const viewerIdHash = await sha256Hex(input.viewerId);
+  await db.batch([
+    receipt,
+    auditInsert(db, {
+      actorType: 'viewer',
+      actorId: viewerIdHash,
+      action: 'viewer.watch_erasure',
+      targetType: 'viewer',
+      targetId: viewerIdHash,
+      metadataSql: sql`(SELECT json_object(
+        'viewerIdHash', ${viewerIdHash},
+        'viewEvents', (SELECT COUNT(*) FROM view_events WHERE viewer_id = ${input.viewerId}),
+        'viewStats', (SELECT COUNT(*) FROM view_stats WHERE viewer_id = ${input.viewerId})
+      ))`,
+      at: input.at,
+    }),
+    db.update(viewers).set({ lastSeenAt: input.at }).where(eq(viewers.id, input.viewerId)),
+    db.delete(viewEvents).where(eq(viewEvents.viewerId, input.viewerId)),
+    db.delete(viewStats).where(eq(viewStats.viewerId, input.viewerId)),
+    db.delete(buyerContentClock).where(sql`
+      (kind = 'entry' AND key IN (
+        SELECT share_id || ':' || viewer_id || ':' || assumption_id
+        FROM assumption_entries WHERE viewer_id = ${input.viewerId}
+      ))
+      OR (kind = 'open' AND key IN (
+        SELECT share_id || ':' || viewer_id FROM calculator_opens WHERE viewer_id = ${input.viewerId}
+      ))
+      OR (kind = 'brief' AND key IN (
+        SELECT share_id || ':' || viewer_id FROM champion_briefs WHERE viewer_id = ${input.viewerId}
+      ))
+    `),
+    db.delete(assumptionEntries).where(eq(assumptionEntries.viewerId, input.viewerId)),
+    db.delete(calculatorOpens).where(eq(calculatorOpens.viewerId, input.viewerId)),
+    db.delete(championBriefs).where(eq(championBriefs.viewerId, input.viewerId)),
+  ]);
+}
+
+export async function listConsentReceipts(
+  db: Db,
+  f: { limit: number; cursor?: { at: number; id: string } },
+) {
+  const rows = await db
+    .select({
+      id: viewerConsents.id,
+      decidedAt: viewerConsents.decidedAt,
+      analytics: viewerConsents.analytics,
+      policyVersion: viewerConsents.policyVersion,
+      viewerId: viewerConsents.viewerId,
+      shareId: viewers.shareId,
+      shareTitle: shares.title,
+      email: viewers.email,
+    })
+    .from(viewerConsents)
+    .innerJoin(viewers, eq(viewers.id, viewerConsents.viewerId))
+    .innerJoin(shares, eq(shares.id, viewers.shareId))
+    .where(
+      f.cursor
+        ? or(
+            lt(viewerConsents.decidedAt, f.cursor.at),
+            and(eq(viewerConsents.decidedAt, f.cursor.at), lt(viewerConsents.id, f.cursor.id)),
+          )
+        : undefined,
+    )
+    .orderBy(desc(viewerConsents.decidedAt), desc(viewerConsents.id))
+    .limit(f.limit + 1);
+  const items = rows.slice(0, f.limit).map((row) => ({
+    id: row.id,
+    decidedAt: row.decidedAt,
+    analytics: row.analytics,
+    policyVersion: row.policyVersion,
+    viewerId: row.viewerId,
+    shareId: row.shareId,
+    shareTitle: row.shareTitle,
+    ...(row.email ? { email: row.email } : {}),
+  }));
+  const last = items[items.length - 1];
+  return {
+    items,
+    nextCursor: rows.length > f.limit && last ? { at: last.decidedAt, id: last.id } : null,
+  };
 }

@@ -2,11 +2,12 @@ import {
   AppError,
   AuditListQuery,
   assertCan,
+  hasSection,
   PageQuery,
   PatchUserBody,
   type AuditAction,
 } from '@vision/core';
-import { adminUsers, users } from '@vision/db';
+import { adminUsers, users, access } from '@vision/db';
 import { Hono } from 'hono';
 import { auditFor } from '../admin-audit.js';
 import type { AppDeps } from '../deps.js';
@@ -20,21 +21,32 @@ export function adminUserRoutes(deps: AppDeps): Hono<AppEnv> {
   const { db, clock } = deps;
 
   app.get('/api/admin/users', async (c) => {
-    assertCan(currentUser(c).role, 'user.manage');
+    assertCan(currentUser(c), 'user.manage');
     const q = parseQuery(c, PageQuery);
     const cursor = parseCursor(q.cursor);
     const page = await adminUsers.listUsers(db, { limit: q.limit, ...(cursor ? { cursor } : {}) });
-    return c.json({ items: page.items, nextCursor: cursorOf(page.nextCursor) });
+    const roles = await access.rolesForUsers(
+      db,
+      page.items.map((item) => item.id),
+    );
+    return c.json({
+      items: page.items.map((item) => ({ ...item, roles: roles.get(item.id) ?? [] })),
+      nextCursor: cursorOf(page.nextCursor),
+    });
   });
 
   app.patch('/api/admin/users/:id', async (c) => {
     const me = currentUser(c);
-    assertCan(me.role, 'user.manage');
+    assertCan(me, 'user.manage');
     const target = await users.findById(db, idParam(c, 'id'));
     if (!target) throw new AppError('not_found', 'User not found');
     const body = await parseJson(c, PatchUserBody);
     if (body.disabled === true && target.id === me.id) {
       throw new AppError('conflict', 'You cannot disable your own account');
+    }
+
+    if (body.role !== undefined && !hasSection(me.sections, 'access.admin')) {
+      throw new AppError('forbidden', 'You do not have access to do that.');
     }
 
     const at = clock.now();
@@ -57,6 +69,8 @@ export function adminUserRoutes(deps: AppDeps): Hono<AppEnv> {
         ...(body.disabled === undefined ? {} : { disabled: body.disabled }),
       },
       at,
+      me.id,
+      deps.config.secrets.bootstrapAdminEmail,
       audits,
       (shareId) =>
         auditFor(deps, c, {
@@ -67,8 +81,11 @@ export function adminUserRoutes(deps: AppDeps): Hono<AppEnv> {
           at,
         }),
     );
-    if (outcome === 'last_admin') {
+    if (outcome === 'last_admin' || outcome === 'protected') {
       throw new AppError('conflict', 'There must be at least one active admin');
+    }
+    if (outcome === 'forbidden') {
+      throw new AppError('forbidden', 'You do not have access to do that.');
     }
     const updated = await users.findById(db, target.id);
     return c.json({
@@ -83,7 +100,7 @@ export function adminUserRoutes(deps: AppDeps): Hono<AppEnv> {
   });
 
   app.get('/api/admin/audit', async (c) => {
-    assertCan(currentUser(c).role, 'audit.read');
+    assertCan(currentUser(c), 'audit.read');
     const q = parseQuery(c, AuditListQuery);
     const cursor = parseCursor(q.cursor);
     const page = await adminUsers.listAudit(db, {

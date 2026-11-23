@@ -7,17 +7,22 @@ import { requireAdmin } from './middleware/auth.js';
 import { jsonNotFound, onError } from './middleware/errors.js';
 import { loadSession } from './middleware/session.js';
 import { securityHeaders } from './middleware/security-headers.js';
-import { isApiPath, isInternalPath, isPlayPath } from './paths.js';
+import { isApiPath, isAssetPath, isInternalPath, isPlayPath } from './paths.js';
 import { adminAnalysisRoutes } from './routes/admin-analysis.js';
 import { adminAnalyticsRoutes } from './routes/admin-analytics.js';
 import { adminPrivacyRoutes } from './routes/admin-privacy.js';
+import { adminPrivacySecurityRoutes } from './routes/admin-privacy-security.js';
+import { adminConnectionRoutes } from './routes/admin-connections.js';
+import { adminKnowledgeRoutes } from './routes/admin-knowledge.js';
 import { adminReviewRoutes } from './routes/admin-review.js';
 import { adminSettingsRoutes } from './routes/admin-settings.js';
 import { adminSourceRoutes } from './routes/admin-sources.js';
 import { adminTaxonomyRoutes } from './routes/admin-taxonomy.js';
 import { adminUploadRoutes } from './routes/admin-uploads.js';
+import { adminAccessRoutes } from './routes/admin-access.js';
 import { adminUserRoutes } from './routes/admin-users.js';
 import { adminVideoRoutes } from './routes/admin-videos.js';
+import { bidRoutes } from './routes/bids.js';
 import { authRoutes } from './routes/auth.js';
 import { devRoutes } from './routes/dev.js';
 import { internalStorageRoutes } from './routes/internal-storage.js';
@@ -34,12 +39,25 @@ import type { AppEnv } from './types.js';
  * parse whatever an anonymous client posts. Upload parts stream up to 50 MiB and carry their own exact limit.
  */
 export const MAX_JSON_BODY_BYTES = 64 * 1024;
+/** 25 MiB file plus a small multipart envelope. The handler still refuses a file over 25 MiB. */
+const KNOWLEDGE_BODY_BYTES = 25 * 1024 * 1024 + 64 * 1024;
 const UPLOAD_PART_PATH = /^\/api\/admin\/uploads\/[^/]+\/parts\/[^/]+$/;
+const KNOWLEDGE_UPLOAD_PATH = '/api/admin/knowledge/items';
 const jsonBodyLimit = bodyLimit({
   maxSize: MAX_JSON_BODY_BYTES,
   onError: (c) =>
     c.json({ error: { code: 'payload_too_large', message: 'Request body is too large' } }, 413),
 });
+const knowledgeBodyLimit = bodyLimit({
+  maxSize: KNOWLEDGE_BODY_BYTES,
+  onError: (c) => c.json({ error: { code: 'validation', message: 'That file is too large' } }, 400),
+});
+
+/** A missing hashed file comes back as the page (status 200, HTML) or as a 404 page. Neither may be cached or executed. */
+function isPageFallback(asset: Response): boolean {
+  if (asset.status === 404) return true;
+  return (asset.headers.get('content-type') ?? '').toLowerCase().includes('text/html');
+}
 
 export interface AppOptions {
   /** Serves the SPA and other static files for non-API GET/HEAD requests (the Worker's ASSETS binding). */
@@ -53,9 +71,13 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): Hono<AppEnv>
   app.use('*', securityHeaders);
   app.use('*', requestContext);
   app.use('*', csrf);
-  app.use('/api/*', (c, next) =>
-    c.req.method === 'PUT' && UPLOAD_PART_PATH.test(c.req.path) ? next() : jsonBodyLimit(c, next),
-  );
+  app.use('/api/*', (c, next) => {
+    if (c.req.method === 'PUT' && UPLOAD_PART_PATH.test(c.req.path)) return next();
+    if (c.req.method === 'POST' && c.req.path === KNOWLEDGE_UPLOAD_PATH) {
+      return knowledgeBodyLimit(c, next);
+    }
+    return jsonBodyLimit(c, next);
+  });
   const session = loadSession(deps);
   app.use('/api/*', (c, next) => (isPlayPath(c.req.path) ? next() : session(c, next)));
   // Every admin route, present and future, requires the admin role before its handler runs.
@@ -71,7 +93,12 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): Hono<AppEnv>
   app.route('/', adminAnalyticsRoutes(deps));
   app.route('/', adminTaxonomyRoutes(deps));
   app.route('/', adminUserRoutes(deps));
+  app.route('/', adminAccessRoutes(deps));
+  app.route('/', bidRoutes());
   app.route('/', adminSettingsRoutes(deps));
+  app.route('/', adminConnectionRoutes(deps));
+  app.route('/', adminKnowledgeRoutes(deps));
+  app.route('/', adminPrivacySecurityRoutes(deps));
   app.route('/', adminPrivacyRoutes(deps));
   app.route('/', libraryRoutes(deps));
   app.route('/', shareRoutes(deps));
@@ -83,12 +110,18 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): Hono<AppEnv>
     app.route('/', devRoutes(deps));
   }
 
-  app.notFound((c) => {
+  app.notFound(async (c) => {
     const isStaticRequest =
       !isApiPath(c.req.path) &&
       !isInternalPath(c.req.path) &&
       (c.req.method === 'GET' || c.req.method === 'HEAD');
-    return options.assets && isStaticRequest ? options.assets(c.req.raw) : jsonNotFound(c);
+    if (!(options.assets && isStaticRequest)) return jsonNotFound(c);
+    const asset = await options.assets(c.req.raw);
+    // The asset host answers a missing hashed file with the page, so the browser tries to run HTML as a script.
+    if (isAssetPath(c.req.path) && isPageFallback(asset)) {
+      return c.text('Not found', 404, { 'Cache-Control': 'no-store' });
+    }
+    return asset;
   });
 
   return app;

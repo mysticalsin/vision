@@ -1,6 +1,11 @@
 import { mkdirSync } from 'node:fs';
 import { type APIRequestContext, type Page } from '@playwright/test';
 import { ADMIN_EMAIL, ADMIN_STATE, expect, test } from './fixtures';
+import {
+  pictureInPictureBlocked,
+  pictureInPictureRefused,
+  remotePlaybackBlocked,
+} from './helpers/media-locks';
 import { seedPublishedVideo } from './helpers/seed';
 
 // The e2e Worker issues playback grants that live 10 s (PLAYBACK_GRANT_TTL_SECONDS in wrangler.jsonc, env e2e) and
@@ -20,6 +25,7 @@ declare global {
   interface Window {
     __events: PlayerEvent[];
     __csp: string[];
+    __pipRefusal: string | undefined;
   }
 }
 
@@ -237,10 +243,26 @@ test('offers no way to download the video', async ({ page }) => {
   const facts = await video(page).evaluate((v: HTMLVideoElement) => {
     const ctx = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
     v.dispatchEvent(ctx);
+    const webkit = v as HTMLVideoElement & {
+      webkitSupportsPresentationMode?: (mode: string) => boolean;
+    };
+    const webkitPresentationMode =
+      typeof webkit.webkitSupportsPresentationMode === 'function' &&
+      webkit.webkitSupportsPresentationMode('picture-in-picture');
     return {
       controlsList: v.getAttribute('controlslist'),
-      pip: v.disablePictureInPicture,
-      remote: v.disableRemotePlayback,
+      pip: {
+        disablePictureInPicture: v.disablePictureInPicture as boolean | undefined,
+        attribute: v.getAttribute('disablepictureinpicture'),
+        requestPictureInPicture: typeof v.requestPictureInPicture === 'function',
+        pictureInPictureEnabled: 'pictureInPictureEnabled' in document,
+        webkitPresentationMode,
+      },
+      remote: {
+        disableRemotePlayback: v.disableRemotePlayback as boolean | undefined,
+        attribute: v.getAttribute('disableremoteplayback'),
+        remote: 'remote' in v,
+      },
       hasControls: v.hasAttribute('controls'),
       contextMenuPrevented: ctx.defaultPrevented,
       src: v.currentSrc,
@@ -249,8 +271,35 @@ test('offers no way to download the video', async ({ page }) => {
   });
   expect(facts.controlsList).toContain('nodownload');
   expect(facts.controlsList).toContain('noremoteplayback');
-  expect(facts.pip).toBe(true);
-  expect(facts.remote).toBe(true);
+  expect(pictureInPictureBlocked(facts.pip)).toBe(true);
+  expect(remotePlaybackBlocked(facts.remote)).toBe(true);
+  if (facts.pip.requestPictureInPicture) {
+    await video(page).evaluate((v: HTMLVideoElement) => {
+      v.addEventListener(
+        'click',
+        () => {
+          void v.requestPictureInPicture().then(
+            () => {
+              window.__pipRefusal = 'entered';
+            },
+            (error: unknown) => {
+              const caught = error as DOMException;
+              window.__pipRefusal = `${caught.name}\n${caught.message}`;
+            },
+          );
+        },
+        { once: true },
+      );
+    });
+    await video(page).click({ force: true });
+    await expect.poll(() => page.evaluate(() => window.__pipRefusal)).toBeTruthy();
+    const refused = await page.evaluate(() => window.__pipRefusal ?? '');
+    const breakAt = refused.indexOf('\n');
+    const name = breakAt === -1 ? refused : refused.slice(0, breakAt);
+    const message = breakAt === -1 ? '' : refused.slice(breakAt + 1);
+    expect(name).toBe('InvalidStateError');
+    expect(pictureInPictureRefused(name, message)).toBe(true);
+  }
   expect(facts.hasControls).toBe(false);
   expect(facts.contextMenuPrevented).toBe(true);
   // Media Source Extensions play from a blob: there is no media URL to save.

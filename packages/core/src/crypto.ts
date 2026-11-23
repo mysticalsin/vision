@@ -49,6 +49,13 @@ export async function sha256Hex(message: string): Promise<string> {
   return toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(message))));
 }
 
+/** SHA-256 of raw bytes, lowercase hex. A copy is hashed so a view of a larger buffer is not over-read. */
+export async function sha256HexBytes(bytes: Uint8Array): Promise<string> {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', copy)));
+}
+
 async function hmacSha256(secret: string, message: string): Promise<Uint8Array> {
   const key = await crypto.subtle.importKey(
     'raw',

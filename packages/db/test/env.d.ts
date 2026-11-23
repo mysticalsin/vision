@@ -6,6 +6,8 @@ declare global {
     interface Env {
       DB: D1Database;
       TEST_MIGRATIONS: D1Migration[];
+      TEST_SQL_0010_UP: string;
+      TEST_SQL_0010_DOWN: string;
     }
   }
 }

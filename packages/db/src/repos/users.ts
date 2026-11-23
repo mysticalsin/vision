@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
-import { newId, normalizeEmail, type Role } from '@vision/core';
+import { newId, normalizeEmail, ROLE_IDS, type Role } from '@vision/core';
 import type { Db } from '../client.js';
-import { users } from '../schema.js';
+import { userRoles, users } from '../schema.js';
 
 export type User = typeof users.$inferSelect;
 
@@ -20,7 +20,15 @@ export async function create(db: Db, input: NewUser): Promise<User> {
     role: input.role,
     createdAt: input.createdAt,
   };
-  await db.insert(users).values(row);
+  await db.batch([
+    db.insert(users).values(row),
+    db.insert(userRoles).values({
+      userId: row.id,
+      roleId: input.role === 'admin' ? ROLE_IDS.admin : ROLE_IDS.manager,
+      grantedBy: null,
+      grantedAt: input.createdAt,
+    }),
+  ]);
   return findByIdOrThrow(db, row.id);
 }
 

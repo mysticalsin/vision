@@ -14,7 +14,7 @@ export function adminSourceRoutes(deps: AppDeps): Hono<AppEnv> {
 
   app.get('/api/admin/sources/:id/download', async (c) => {
     const user = currentUser(c);
-    assertCan(user.role, 'source.read');
+    assertCan(user, 'source.read');
     const source = await sourceFiles.findById(deps.db, idParam(c, 'id'));
     if (!source) throw new AppError('not_found', 'Source file not found');
     const object = await deps.storage.get(source.key);
@@ -45,7 +45,7 @@ export function adminSourceRoutes(deps: AppDeps): Hono<AppEnv> {
 
   app.delete('/api/admin/sources/:id', async (c) => {
     const user = currentUser(c);
-    assertCan(user.role, 'source.write');
+    assertCan(user, 'source.write');
     const source = await sourceFiles.findById(deps.db, idParam(c, 'id'));
     if (!source) throw new AppError('not_found', 'Source file not found');
     const at = deps.clock.now();

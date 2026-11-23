@@ -7,7 +7,8 @@ export type ErrorCode =
   | 'rate_limited'
   | 'gone'
   | 'length_required'
-  | 'payload_too_large';
+  | 'payload_too_large'
+  | 'unavailable';
 
 export const ERROR_STATUS: Readonly<Record<ErrorCode, number>> = {
   unauthenticated: 401,
@@ -19,6 +20,7 @@ export const ERROR_STATUS: Readonly<Record<ErrorCode, number>> = {
   gone: 410,
   length_required: 411,
   payload_too_large: 413,
+  unavailable: 503,
 };
 
 /** Domain error; adapters map `status` to the transport (HTTP) response. */

@@ -1,3 +1,4 @@
+import '../zod-jitless.js';
 import { z } from 'zod';
 import { MAX_RETENTION_MONTHS, MIN_RETENTION_MONTHS } from '../audit.js';
 import { EmailSchema, IdSchema } from './common.js';

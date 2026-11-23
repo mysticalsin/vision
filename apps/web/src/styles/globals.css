@@ -28,17 +28,12 @@
 
 @layer base {
   html {
-    color-scheme: light;
     scrollbar-gutter: stable;
     font-family: var(--font-sans);
     background: var(--background);
     color: var(--foreground);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
-  }
-  /* Set by src/lib/remove-scroll.tsx while a dialog, sheet or menu is open. */
-  html.dark {
-    color-scheme: dark;
   }
   html.vx-scroll-locked {
     overflow: hidden;
@@ -61,7 +56,10 @@
   h3 {
     font-weight: 500;
   }
-  a {
+  a,
+  a:link,
+  a:visited {
+    /* The dark-scheme default (#9e9eff) fails on white. The token is the link colour. */
     color: var(--link);
   }
   ::selection {
@@ -219,6 +217,14 @@
   .vx-shake {
     animation: vx-shake 320ms ease-in-out;
   }
+}
+
+/* Outside the base layer so the used value is light or dark, not the unset "normal". */
+html {
+  color-scheme: light;
+}
+html.dark {
+  color-scheme: dark;
 }
 
 @media (prefers-reduced-motion: reduce) {

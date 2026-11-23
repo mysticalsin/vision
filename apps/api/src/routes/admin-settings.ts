@@ -30,17 +30,16 @@ export function adminSettingsRoutes(deps: AppDeps): Hono<AppEnv> {
       retentionMonths,
       rightsGate: resolveRightsGate(rightsGate),
       aiProvider: config.aiProvider,
-      demoAiBanner: config.aiProvider === 'workers-ai',
     };
   }
 
   app.get('/api/admin/settings', async (c) => {
-    assertCan(currentUser(c).role, 'settings.write');
+    assertCan(currentUser(c), 'settings.write');
     return c.json(await view());
   });
 
   app.put('/api/admin/settings', async (c) => {
-    assertCan(currentUser(c).role, 'settings.write');
+    assertCan(currentUser(c), 'settings.write');
     const body = await parseJson(c, PutSettingsBody);
     const before = await view();
     await settingsRepo.put(
@@ -60,7 +59,7 @@ export function adminSettingsRoutes(deps: AppDeps): Hono<AppEnv> {
 
   /** The screening room policy: the rights gate for new links. Watch analytics always wait for the viewer's choice. */
   app.put('/api/admin/settings/rooms', async (c) => {
-    assertCan(currentUser(c).role, 'settings.write');
+    assertCan(currentUser(c), 'settings.write');
     const body = await parseJson(c, PutRoomSettingsBody);
     const before = await view();
     const at = clock.now();

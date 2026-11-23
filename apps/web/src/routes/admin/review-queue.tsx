@@ -1,7 +1,6 @@
 import { ListChecks, TriangleAlert } from 'lucide-react';
 import { Link } from 'react-router';
 import { AdminPoster } from '@/components/admin/AdminPoster';
-import { DemoAiBanner } from '@/components/admin/DemoAiBanner';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,7 +18,6 @@ export default function ReviewQueuePage() {
         title="Review queue"
         description="Check what Vision detected before a video is published. The oldest wait at the top."
       />
-      <DemoAiBanner />
       {queue.isPending ? (
         <div className="grid gap-3" role="status">
           <span className="sr-only">Loading the queue</span>

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Upload } from 'lucide-react';
 import { useDropzone } from 'react-dropzone';
 import { UploadQueue } from '@/components/admin/UploadQueue';
@@ -26,7 +27,14 @@ export interface UploaderProps {
  * the drop handling; the upload itself is our own multipart client.
  */
 export function Uploader({ kind, videoId, onDone }: UploaderProps) {
-  const uploads = useUploads({ kind, videoId, onDone });
+  const [synthetic, setSynthetic] = useState(false);
+  const showSynthetic = kind === 'final' && videoId === undefined;
+  const uploads = useUploads({
+    kind,
+    videoId,
+    synthetic: showSynthetic && synthetic,
+    onDone,
+  });
   // A small read of localStorage per render: it must reflect uploads that finished or were cancelled meanwhile.
   const unfinished = resumableUploads(kind, videoId);
   const waiting = unfinished.filter(
@@ -52,6 +60,16 @@ export function Uploader({ kind, videoId, onDone }: UploaderProps) {
 
   return (
     <div className="grid gap-5">
+      {showSynthetic ? (
+        <label className="flex w-fit items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={synthetic}
+            onChange={(event) => setSynthetic(event.target.checked)}
+          />
+          Synthetic
+        </label>
+      ) : null}
       <div
         {...getRootProps({
           className: cn(

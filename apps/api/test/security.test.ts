@@ -37,6 +37,46 @@ function appWithRoutes() {
 
 afterEach(() => vi.restoreAllMocks());
 
+/** The production directive, copied and loosened. The live header is not changed. */
+const LOOSENED_STYLE_SRC =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'";
+
+function styleSrcDirective(csp: string): string | undefined {
+  return csp
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('style-src '));
+}
+
+describe('production style policy', () => {
+  it('rejects a deliberately loosened style-src copy', () => {
+    expect(styleSrcDirective(LOOSENED_STYLE_SRC)).not.toBe("style-src 'self'");
+  });
+
+  it("pins style-src to 'self'", async () => {
+    const res = await testApp().request(`${ORIGIN}/`);
+    const csp = res.headers.get('content-security-policy') ?? '';
+    expect(styleSrcDirective(csp)).toBe("style-src 'self'");
+  });
+});
+
+describe('script policy by page', () => {
+  it('allows wasm compile on the knowledge shell and not on a public share page', async () => {
+    const app = testApp();
+    const knowledge = await app.request(`${ORIGIN}/knowledge`);
+    const worker = await app.request(`${ORIGIN}/assets/tesseract/worker.min.js`);
+    const share = await app.request(`${ORIGIN}/s/abc`);
+    const bundle = await app.request(`${ORIGIN}/assets/app.js`);
+    for (const res of [knowledge, worker]) {
+      expect(res.headers.get('content-security-policy')).toContain("'wasm-unsafe-eval'");
+    }
+    for (const res of [share, bundle]) {
+      expect(res.headers.get('content-security-policy')).not.toContain('wasm-unsafe-eval');
+      expect(res.headers.get('content-security-policy')).toContain("script-src 'self'");
+    }
+  });
+});
+
 describe('security headers', () => {
   it('are set on success, not-found, CSRF-rejected and error responses', async () => {
     const app = appWithRoutes();
@@ -240,6 +280,22 @@ describe('static asset fallback', () => {
   const assets = vi.fn(async (req: Request) => new Response(`asset:${new URL(req.url).pathname}`));
 
   afterEach(() => assets.mockClear());
+
+  it('answers a missing script with 404 and still serves the page for an app route', async () => {
+    const spa = '<!doctype html><html><title>Vision</title></html>';
+    const assets = vi.fn(
+      async () => new Response(spa, { status: 200, headers: { 'content-type': 'text/html' } }),
+    );
+    const missing = await testApp({}, { assets }).request(`${ORIGIN}/assets/missing.js`);
+    const body = await missing.text();
+    expect(missing.status, body).toBe(404);
+    expect(missing.headers.get('cache-control')).toBe('no-store');
+    expect(body).not.toContain('Vision');
+    expect(body).not.toContain('<html');
+    const page = await testApp({}, { assets }).request(`${ORIGIN}/library`);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('Vision');
+  });
 
   it('serves non-API GET and HEAD requests through the assets handler', async () => {
     const app = testApp({}, { assets });

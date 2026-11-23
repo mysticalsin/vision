@@ -1,12 +1,14 @@
 import { useParams } from 'react-router';
 import { PrivacyNoticeFull } from '@/components/viewer/PrivacyNotice';
 import { ViewerShell } from '@/components/viewer/ViewerShell';
+import { useViewerStorageGuard } from '@/lib/viewer-storage';
 import { useViewerDocument, useViewerMeta } from '@/lib/viewer';
 
 /** `/s/:token/privacy`: the full notice. Static text; only the contact address comes from the server's settings. */
 export default function ScreeningPrivacy() {
   const { token = '' } = useParams();
   useViewerDocument();
+  useViewerStorageGuard();
   const meta = useViewerMeta();
   return (
     <ViewerShell>
@@ -17,7 +19,11 @@ export default function ScreeningPrivacy() {
             How Vision handles your data when you watch a Mantu screening.
           </p>
         </header>
-        <PrivacyNoticeFull contact={meta.data?.privacyContactEmail ?? null} />
+        <PrivacyNoticeFull
+          contact={meta.data?.privacyContactEmail ?? null}
+          retentionMonths={meta.data?.retentionMonths ?? null}
+          authProvider={meta.data?.authProvider ?? 'otp'}
+        />
         <p>
           <a
             href={`/s/${token}`}

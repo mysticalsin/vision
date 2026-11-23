@@ -96,7 +96,7 @@ These matter the moment the app leaves Workers.
 8. **Body limits.** Part uploads are 50 MiB, container writes up to 100 MiB. Raise the ingress and server limits to match, and keep `Content-Length` mandatory (uploads without it return 411).
 9. **Scheduled work.** `scheduled.ts` is a plain function over `RetentionDeps`. Run it from a Container Apps Job that calls a small entry script (daily, 03:00 UTC to match the Workers cron).
 10. **Logging.** Handlers log route patterns and error class names so share tokens and addresses stay out of logs. Keep that rule when moving logs into Application Insights, and set a retention that matches [gdpr/retention.md](gdpr/retention.md).
-11. **Secrets.** Same seven names (`OTP_PEPPER`, `SESSION_PEPPER`, `PLAYBACK_SECRET`, `MEDIA_SECRET`, `MEDIA_TOKEN_SECRET`, `SHARE_LINK_KEY`, `BOOTSTRAP_ADMIN_EMAIL`), from Key Vault into environment variables. `loadConfig` already reads `process.env`. Copy `SHARE_LINK_KEY` across unchanged, or stored share links break.
+11. **Secrets.** Same eight names (`OTP_PEPPER`, `SESSION_PEPPER`, `PLAYBACK_SECRET`, `MEDIA_SECRET`, `MEDIA_TOKEN_SECRET`, `SHARE_LINK_KEY`, `MCP_CREDENTIAL_KEY`, `BOOTSTRAP_ADMIN_EMAIL`), from Key Vault into environment variables. `loadConfig` already reads `process.env`. Copy `SHARE_LINK_KEY` across unchanged, or stored share links break. Copy `MCP_CREDENTIAL_KEY` across unchanged, or stored MCP tokens cannot be opened.
 12. **Container callback.** The media job calls the app's `/internal/storage/*` over `APP_ORIGIN`. On Azure, make sure the Job can reach the app (same Container Apps environment, internal ingress is fine).
 
 ## Effort estimate

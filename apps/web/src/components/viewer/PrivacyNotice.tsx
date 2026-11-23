@@ -1,19 +1,46 @@
+import {
+  BROWSER_STORE_RULE,
+  BROWSER_STORES,
+  BUYER_RETENTION_MS,
+  cookieSentence,
+  noticeCookies,
+  type NoticeAuthProvider,
+} from '@vision/core';
 import { Lock } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-/** Retention periods, as set in the global constraints: view events 24 months, codes 24 hours. */
-const RETENTION = '24 months';
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function keptFor(months: number | null): string {
+  if (months === null) return 'the retention period';
+  return `${months} ${months === 1 ? 'month' : 'months'}`;
+}
+
+/** Questions, calculator numbers, and brief text. The same clock the purge uses. */
+function buyerKeptFor(): string {
+  const days = Math.round(BUYER_RETENTION_MS / DAY_MS);
+  return `${days} ${days === 1 ? 'day' : 'days'}`;
+}
 
 /** The one-paragraph version shown where the viewer gives their email address (spec §11). */
-export function PrivacyNoticeShort({ sender, fullHref }: { sender: string; fullHref: string }) {
+export function PrivacyNoticeShort({
+  sender,
+  fullHref,
+  retentionMonths = null,
+}: {
+  sender: string;
+  fullHref: string;
+  retentionMonths?: number | null;
+}) {
   return (
     <p className="flex items-start gap-3 text-xs leading-relaxed text-muted-foreground">
       <Lock className="mt-0.5 size-4 shrink-0 text-link" aria-hidden="true" />
       <span>
-        We keep your email address and what you watch (when you open and play a video, and for how
-        long) so {sender} knows the videos were seen, whether you were invited or opened a forwarded
-        link (the sender is told about forwarded links), and a shortened IP address to protect
-        access. We keep this for {RETENTION}. Mantu Group is responsible for your data.{' '}
+        We keep your email address, and what you watch is kept only after you allow it (when you
+        open and play a video, and for how long), so {sender} knows the videos were seen, whether
+        you were invited or opened a forwarded link (the sender is told about forwarded links), and
+        a shortened IP address to protect access. We keep this for {keptFor(retentionMonths)}. Mantu
+        Group is responsible for your data.{' '}
         <a
           href={fullHref}
           target="_blank"
@@ -40,7 +67,16 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 const body = 'text-base leading-relaxed text-white/80';
 
 /** The full notice: what is collected, why, for how long, who is responsible, how to reach them. */
-export function PrivacyNoticeFull({ contact }: { contact: string | null }) {
+export function PrivacyNoticeFull({
+  contact,
+  retentionMonths = null,
+  authProvider = 'otp',
+}: {
+  contact: string | null;
+  retentionMonths?: number | null;
+  authProvider?: NoticeAuthProvider;
+}) {
+  const cookies = noticeCookies(authProvider);
   return (
     <div className="grid gap-8">
       <Section title="Who is responsible">
@@ -54,11 +90,16 @@ export function PrivacyNoticeFull({ contact }: { contact: string | null }) {
           <li>The email address you use to open the screening.</li>
           <li>
             Your viewing activity: when you open the screening, which videos you play, how long you
-            watch, how far you get and when you were last here.
+            watch, and how far you get.
           </li>
           <li>
-            Viewing activity is recorded only after you allow it in the screening; your choice
-            (allow or no) is kept as a record.
+            Viewing activity is recorded only after you allow it in the screening. If you withdraw
+            that permission, we erase the viewing activity already stored for you on that screening,
+            the numbers you entered, the mark that you opened the room, and any champion-brief text,
+            and we replace your last visit time with the time you said no. Your choice (allow or no)
+            is kept as a record. We also record that the erasure happened: a one-way hash of the
+            viewer id, how many viewing rows were removed, and the time, without your email address
+            or the viewer id. You can withdraw that permission at any time.
           </li>
           <li>
             Questions you ask in the screening and the answers you receive. Only you, the people who
@@ -66,19 +107,20 @@ export function PrivacyNoticeFull({ contact }: { contact: string | null }) {
           </li>
           <li>A shortened IP address (its last part is removed), for security.</li>
           <li>
+            Your last visit time, kept with the access and sign-in data. It updates on each sign-in
+            and, if you allow tracking, while you watch.
+          </li>
+          <li>
             Whether you were invited directly or opened a link that was forwarded to you. If you
             opened a forwarded link, the person who shared it is told.
           </li>
           <li>
-            When you sign in, Cloudflare, which runs the sign-in step for us, also sees your email
-            address, your full IP address and your user agent (the details your browser sends about
-            itself), and keeps a log of the attempt. The link you opened is part of that step, so it
-            appears in the log too.
+            When a separate sign-in provider sends the code, our sign-in provider also sees your
+            email address, your full IP address and your user agent (the details your browser sends
+            about itself), and keeps a log of the attempt. The link you opened is part of that step,
+            so it appears in the log too. Otherwise Vision sends the code itself.
           </li>
-          <li>
-            One session cookie that keeps you signed in to this screening, and a short-lived cookie
-            from Cloudflare (30 minutes) that remembers you passed the sign-in step.
-          </li>
+          <li>{cookies.map((cookie) => cookieSentence(cookie)).join(' ')}</li>
         </ul>
       </Section>
       <Section title="Why we collect it">
@@ -94,28 +136,46 @@ export function PrivacyNoticeFull({ contact }: { contact: string | null }) {
       </Section>
       <Section title="Who sees it">
         <p className={body}>
-          The person who shared the screening, and the Mantu staff who run Vision. Cloudflare hosts
-          the service and runs the email-code sign-in for us under a data processing agreement. We
-          store data in the European Union; requests are handled at the nearest Cloudflare location,
-          which can be outside it, under standard contractual clauses. We do not sell your data or
-          use it for advertising.
+          The person who shared the screening, and the Mantu staff who run Vision. Video files are
+          stored in the European Union. A sign-in code is sent by Vision, unless a separate sign-in
+          provider is in use for that step. You can ask us for the agreements that cover people who
+          process data for us. We do not sell your data or use it for advertising.
+        </p>
+      </Section>
+      <Section title="How videos are prepared">
+        <p className={body}>
+          When a video is prepared for the library, its speech, its on-screen text and a few frames
+          are sent to our AI provider. Vision stores the transcript, summary and chapters with the
+          video, and stores search embeddings of that text. Vision does not set how long the
+          provider keeps that material, or whether the provider uses it to train a model.
         </p>
       </Section>
       <Section title="How long we keep it">
         <p className={body}>
-          Viewing activity is deleted after {RETENTION}. Questions and answers are kept with the
-          screening until you ask us to delete them. Sign-in codes are deleted after 24 hours.
-          Cloudflare keeps its own sign-in log for as long as its own schedule says, which we do not
-          control; ask us if you want it erased. Your session ends when the screening does, or after
-          7 days.
+          Viewing activity is deleted after {keptFor(retentionMonths)}. Questions you ask, numbers
+          you enter in the calculator, and champion-brief text are kept for {buyerKeptFor()} and
+          then deleted fully. Sign-in codes are deleted after 24 hours. Our sign-in provider keeps
+          its own sign-in log for as long as its own schedule says, which we do not control, and
+          only when that provider sends the code; ask us if you want it erased. Your session ends
+          when the screening does, or after 7 days.
         </p>
       </Section>
       <Section title="Cookies">
         <p className={body}>
-          Two cookies, both strictly necessary: ours keeps you signed in to the screening and
-          Cloudflare's remembers that you completed the sign-in step. There are no tracking or
-          advertising cookies, so there is no cookie banner.
+          Strictly necessary cookies only. {cookies.map(cookieSentence).join(' ')} Watch tracking
+          waits until you choose Allow. There are no tracking or advertising cookies, so there is no
+          cookie banner.
         </p>
+      </Section>
+      <Section title="Saved in this browser">
+        <p className={body}>{BROWSER_STORE_RULE}</p>
+        <ul className={`${body} grid list-disc gap-1.5 pl-5`}>
+          {BROWSER_STORES.map((store) => (
+            <li key={store.key}>
+              {store.key}: {store.purpose}
+            </li>
+          ))}
+        </ul>
       </Section>
       <Section title="Your rights and how to reach us">
         <p className={body}>

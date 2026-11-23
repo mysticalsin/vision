@@ -5,13 +5,23 @@ import { cn } from '@/lib/cn';
 export interface EmptyStateProps {
   icon?: LucideIcon;
   title: string;
+  /** 1 when this title is the page heading. */
+  level?: 1 | 2;
   /** Say what happens next: empty states point at the next action. */
   description?: string;
   action?: ReactNode;
   className?: string;
 }
 
-export function EmptyState({ icon: Icon, title, description, action, className }: EmptyStateProps) {
+export function EmptyState({
+  icon: Icon,
+  title,
+  level = 2,
+  description,
+  action,
+  className,
+}: EmptyStateProps) {
+  const Title = level === 1 ? 'h1' : 'h2';
   return (
     <div
       className={cn(
@@ -24,7 +34,7 @@ export function EmptyState({ icon: Icon, title, description, action, className }
           <Icon className="size-6" aria-hidden="true" />
         </span>
       ) : null}
-      <h2 className="text-lg font-medium text-heading">{title}</h2>
+      <Title className="text-lg font-medium text-heading">{title}</Title>
       {description ? (
         <p className="mt-2 max-w-md text-sm text-muted-foreground">{description}</p>
       ) : null}

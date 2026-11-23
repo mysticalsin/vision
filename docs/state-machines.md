@@ -34,6 +34,8 @@ Risk words: **High**, **Medium**, **Low**. A row is High when it decides who may
 | 22 | Server upload session | `apps/api/src/routes/admin-uploads.ts` :167, :301, `packages/db/src/repos/uploads.ts` `claimCompletion` :54, `releaseCompletion` :64, `packages/core/src/retention.ts` `listAbandonedUploads` :75 | LATER | Medium | `completedAt` is both the completion claim and the done mark. A crash between claim and release leaves the session stuck, and the purge only lists rows whose `completedAt` is unset. Not fixed this round: a separate claim column is a schema change across retention, delete and part writes. |
 | 23 | Server playback grant authorisation | `apps/api/src/routes/playback.ts` `authorizeSubject` :50, `authorizeManifest` :71, segment route :139 | NOT A MACHINE | High | Who may watch. Not a lifecycle. A native grant lasts the video's length plus 30 minutes (`NATIVE_GRANT_SLACK_SECONDS`, `packages/core/src/playback-grant.ts:104`), capped at 4 hours (`NATIVE_GRANT_MAX_SECONDS`, `:106`) by `nativeGrantTtlSeconds` (`:109`). The default browser grant is 300s (`apps/api/src/config.ts:17`, `apps/api/wrangler.jsonc:73`). The segment route calls `grantOf` (`playback.ts:140`), which only calls `verifyGrant` (`:34`), never `authorizeSubject`. A revoked share or a disabled staff member keeps fetching segments until the grant expires, up to 4 hours for native. Behaviour unchanged. |
 | 24 | Privacy erase | `apps/api/src/routes/admin-privacy.ts:36` | NOT A MACHINE | Low | One atomic batch. No lifecycle to guard. |
+| 25 | MCP connection | `packages/core/src/connections/status.ts` | FIXED | Medium | Stored status. Create starts at Not connected, or Disabled when the connection is added inactive. Disable is allowed from every other state. Enable is allowed only from Disabled and returns to Not connected. Replacing the credential, or changing the server URL, returns a live connection to Not connected and leaves a disabled one disabled. Removing the URL's allowlist origin moves a live connection to Connection error and leaves a disabled one disabled. Both of those moves clear cached tools. A successful test moves Not connected, Connection error, Expired credentials, or Connected to Connected. An unauthenticated test (HTTP 401) moves those same states to Expired credentials. Any other test failure, including HTTP 403, moves them to Connection error, including a retest of a connection that is already Connected, and a failed retest leaves the last successful tools. A test while Disabled is rejected and the status stays Disabled. The test write matches the status, credential time, and URL it started from, so a disable or a credential change during the probe is not overwritten. An illegal move does not change the row. |
+| 26 | Champion brief | `packages/core/src/problem-room-state.ts` | FIXED | Low | Draft and released. Staff are the only writer of `released`, and only once. An unknown stored status loads as draft. Hiding the brief because rights later block the proof is a read-time check, not a second writer. |
 
 ## OTP challenge
 
@@ -130,7 +132,7 @@ None beyond row 6's auth provider.
 
 ## Viewer analytics consent
 
-- Purpose: optional watch analytics are recorded only after Allow for the current policy wording.
+- Purpose: optional watch analytics are recorded only after Allow for the current policy wording. A refusal erases that viewer's existing watch history on that screening.
 - Code: not extracted (LATER). Today: `analyticsAllowed` and `currentConsent` in `packages/core/src/rooms.ts`; `analyticsOn` in `apps/web/src/lib/viewer.ts`.
 - Persisted: yes, append-only `viewer_consents`. Latest row for the current `CONSENT_POLICY_VERSION` is the choice. An older version counts as no choice. Not rewritten.
 
@@ -140,7 +142,7 @@ None beyond row 6's auth provider.
 |---|---|---|
 | undecided | no current receipt | Do not record watch events |
 | allowed | analytics true, current policy | Record |
-| refused | analytics false, current policy | Do not record |
+| refused | analytics false, current policy | Do not record, and erase that viewer's existing watch history on that screening. The same save records the erasure as a hash of the viewer id, the deleted counts, and the time. If that record cannot be written, the refusal is not saved and the history stays. |
 
 ### Events
 

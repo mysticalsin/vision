@@ -1,7 +1,6 @@
 import { ArrowLeft, Film, TriangleAlert } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { DemoAiBanner } from '@/components/admin/DemoAiBanner';
 import { AnalysisEditor } from '@/components/admin/AnalysisEditor';
 import { DetectionList } from '@/components/admin/DetectionList';
 import { ProcessingStatus } from '@/components/admin/ProcessingStatus';
@@ -238,7 +237,6 @@ function ReviewView({ data }: { data: ReviewData }) {
 
   return (
     <div className="grid gap-6">
-      <DemoAiBanner />
       <header className="grid gap-3">
         <Link
           to="/admin/review"

@@ -1,3 +1,4 @@
+import './zod-jitless.js';
 import { z } from 'zod';
 import { AppError } from './errors.js';
 import type { RateLimiter } from './ports.js';

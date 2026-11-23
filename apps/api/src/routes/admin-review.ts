@@ -29,7 +29,7 @@ export function adminReviewRoutes(deps: AppDeps): Hono<AppEnv> {
   const requireAdminAction = (
     c: Context<AppEnv>,
     action: 'video.read_unpublished' | 'video.write',
-  ) => assertCan(currentUser(c).role, action);
+  ) => assertCan(currentUser(c), action);
 
   app.get('/api/admin/videos/:id/review', async (c) => {
     requireAdminAction(c, 'video.read_unpublished');

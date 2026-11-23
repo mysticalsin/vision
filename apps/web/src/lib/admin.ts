@@ -305,6 +305,7 @@ const ACTION_LABEL: Record<string, string> = {
   'share.link_view': 'copied a screening link',
   'share.question_answer': 'answered a viewer question',
   'viewer.verify': 'verified a viewer',
+  'viewer.watch_erasure': "erased a viewer's watch history",
   'staff.signin': 'signed in',
   'taxonomy.create': 'added a taxonomy term',
   'taxonomy.update': 'changed a taxonomy term',
@@ -324,6 +325,20 @@ const ACTION_LABEL: Record<string, string> = {
   'settings.rooms_update': 'changed the screening room policy',
   'privacy.export': 'exported personal data',
   'privacy.erase': 'erased personal data',
+  'connection.create': 'added a connection',
+  'connection.update': 'changed a connection',
+  'connection.enable': 'enabled a connection',
+  'connection.disable': 'disabled a connection',
+  'connection.credential_replace': 'replaced a connection credential',
+  'connection.test': 'tested a connection',
+  'connection.allowlist_add': 'allowed a connection host',
+  'connection.allowlist_remove': 'removed a connection host',
+  'connection.origin_disallowed': 'moved a connection off an allowed host',
+  'connection.delete': 'deleted a connection',
+  'problem.approve': 'approved a problem template',
+  'problem.bind': 'bound a proof to a problem',
+  'problem.release': 'released a champion brief',
+  'problem.synthetic': 'marked a story synthetic',
 };
 
 /** The groups the audit log can be filtered by: a label and the action prefix it stands for. */
@@ -342,6 +357,7 @@ export const AUDIT_GROUPS: readonly { prefix: string; label: string }[] = [
   { prefix: 'allowed_domain.', label: 'Sign-in domains' },
   { prefix: 'settings.', label: 'Settings' },
   { prefix: 'privacy.', label: 'Privacy' },
+  { prefix: 'connection.', label: 'Connections' },
 ];
 
 /** `video.publish` -> `published a video`; unknown actions are shown as written. */

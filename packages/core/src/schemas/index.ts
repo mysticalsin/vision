@@ -7,5 +7,7 @@ export * from './viewer.js';
 export * from './events.js';
 export * from './upload.js';
 export * from './admin.js';
+export * from './access.js';
 export * from './library.js';
 export * from './rooms.js';
+export * from './connections.js';

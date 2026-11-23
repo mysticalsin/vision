@@ -4,10 +4,12 @@ import type {
   Clock,
   Mailer,
   MediaJobs,
+  McpTransport,
   OtpStore,
   RateLimiter,
   SearchIndex,
   SessionStore,
+  ScopeSignalProvider,
   Storage,
   Workflow,
 } from '@vision/core';
@@ -30,8 +32,19 @@ export interface AppDeps {
   media: MediaJobs;
   ai: Ai;
   search: SearchIndex;
+  /** Outbound MCP test. A fake in development and e2e; the fetch adapter in production. */
+  mcp: McpTransport;
+  /**
+   * Runs after a connection's status is read and before a write that could change it.
+   * Tests use it to disable the row in that gap. Production leaves it unset.
+   */
+  beforeConnectionWrite?: () => Promise<void>;
   /** Present when AUTH_PROVIDER=cloudflare-access. */
   accessVerifier?: AccessVerifier;
+  /** Directory signals. Unset until the Entra and Power BI adapters exist. */
+  scopeSignals?: ScopeSignalProvider;
+  /** Raw `RETENTION_PURGE` Worker var. Unset means the purge is on. */
+  retentionPurge?: string;
 }
 
 export const systemClock: Clock = { now: () => Date.now() };

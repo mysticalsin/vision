@@ -1,10 +1,13 @@
 #!/usr/bin/env python
 """Regenerates the fake media pipeline's fixture (run offline; the output is committed).
 
-Builds a 10 s, 854x480 source (three still cards with a sine tone), runs the real media service
-(services/media) over it against a local directory instead of the Worker's storage endpoints, and keeps
-the outputs: one 480p HLS rendition + master.m3u8, poster.jpg, the keyframes, one audio chunk and
-analysis/media.json (whose OCR text includes "ACME Logistics" on frame 0).
+Builds a 10 s, 864x480 source (three still cards with a sine tone), runs the real media service
+(services/media) over it against a local directory instead of the Worker's storage endpoints, then
+re-encodes each HLS segment the way the committed fixture was made: scale to 864x480, setsar=1,
+audio copied, original timestamps kept. If a segment's sequence header still has a frame crop, the
+script exits and leaves the existing fixture in place. The kept outputs are one 480p HLS rendition
++ master.m3u8, poster.jpg, the keyframes, one audio chunk and analysis/media.json (whose OCR text
+includes "ACME Logistics" on frame 0).
 
   services/media/.venv/bin/python packages/cf/scripts/generate-media-fixture.py
 
@@ -35,7 +38,13 @@ from vision_media.job import JobSpec, JobStatus, run_job  # noqa: E402
 
 FIXTURE_PREFIX = "videos/fixture/versions/fixture/"
 SOURCE_KEY = "videos/fixture/source/original.mp4"
-SIZE = (854, 480)
+# 864, not 854. The committed HLS segments were re-encoded offline with ffmpeg
+# (scale to 864x480, audio copied, original timestamps kept). They did not come from the
+# media-service ladder. 854 is stored as 864 with a 10px right crop, and gst-libav 1.24
+# aborts on seek when the coded width and the cropped width disagree. The segment
+# re-encode below is that same ffmpeg step, and it runs before anything is overwritten.
+SIZE = (864, 480)
+CODED_WIDTH, CODED_HEIGHT = SIZE
 SECONDS_PER_CARD = 10 / 3
 FONTS = [
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
@@ -122,6 +131,70 @@ class DirStorage:
         pass
 
 
+def cropping_flag(segment: Path) -> int:
+    """The SPS frame_cropping_flag. 1 means the coded picture is larger than the display size."""
+    proc = subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-i", str(segment), "-c", "copy",
+            "-bsf:v", "trace_headers", "-frames:v", "1", "-f", "null", "-",
+        ],
+        check=False, capture_output=True, text=True,
+    )
+    for line in proc.stderr.splitlines():
+        if "frame_cropping_flag" in line:
+            return int(line.rsplit("=", 1)[-1].strip())
+    raise RuntimeError(f"no frame_cropping_flag in {segment}: {proc.stderr[-400:]}")
+
+
+def reencode_segment(src: Path, dest: Path) -> None:
+    """Scale to 864x480, keep a 1:1 sample aspect, copy the audio, and keep the original timestamps."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+            "-i", str(src),
+            "-vf", f"scale={CODED_WIDTH}:{CODED_HEIGHT}:flags=neighbor,setsar=1",
+            "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-pix_fmt", "yuv420p",
+            "-bf", "2", "-g", "60", "-keyint_min", "60", "-sc_threshold", "0",
+            "-force_key_frames", "expr:eq(n,0)",
+            "-c:a", "copy", "-copyts", "-muxdelay", "0", "-muxpreload", "0",
+            "-f", "mpegts", str(dest),
+        ],
+        check=True,
+    )
+
+
+def finalize_segments(produced: Path) -> None:
+    """Re-encode every segment in the job output. Leave the caller to publish only if none has a crop."""
+    segments = sorted(p for p in produced.rglob("*.ts") if p.is_file())
+    if not segments:
+        raise SystemExit("refusing to overwrite the fixture: the job produced no MPEG-TS segments")
+    for segment in segments:
+        rewritten = segment.with_suffix(".ts.reenc")
+        reencode_segment(segment, rewritten)
+        flag = cropping_flag(rewritten)
+        if flag != 0:
+            rewritten.unlink(missing_ok=True)
+            rel = segment.relative_to(produced)
+            raise SystemExit(
+                f"refusing to overwrite the fixture: {rel} still has frame_cropping_flag {flag} "
+                f"after the {CODED_WIDTH}x{CODED_HEIGHT} re-encode"
+            )
+        rewritten.replace(segment)
+
+
+def publish(produced: Path, dest: Path) -> None:
+    """Re-encode, refuse a crop, and only then replace dest. A refusal leaves dest untouched."""
+    finalize_segments(produced)
+    if dest.exists():
+        shutil.rmtree(dest)
+    files = sorted(p for p in produced.rglob("*") if p.is_file() and not p.name.startswith("."))
+    for path in files:
+        target = dest / path.relative_to(produced)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
+
+
 def main() -> None:
     with tempfile.TemporaryDirectory(prefix="media-fixture-") as tmp:
         work = Path(tmp)
@@ -135,15 +208,7 @@ def main() -> None:
             raise SystemExit(f"media job failed: {status.snapshot()}")
 
         produced = store / FIXTURE_PREFIX
-        if OUT.exists():
-            shutil.rmtree(OUT)
-        files = sorted(
-            p for p in produced.rglob("*") if p.is_file() and not p.name.startswith(".")  # drop checkpoints
-        )
-        for path in files:
-            dest = OUT / path.relative_to(produced)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(path, dest)
+        publish(produced, OUT)
 
     media = json.loads((OUT / "analysis" / "media.json").read_text())
     text = " ".join(o["text"] for o in media["frames"][0]["ocr"])

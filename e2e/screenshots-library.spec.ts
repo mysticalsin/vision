@@ -94,7 +94,9 @@ for (const scheme of ['light', 'dark'] as const) {
   test(`home ${scheme}`, async ({ browser, baseURL }) => {
     const { context, page } = await open(browser, baseURL, { colorScheme: scheme });
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 2, name: 'Anonymised' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Anonymised', exact: true }),
+    ).toBeVisible();
     await shot(page, `home-${scheme}`, true);
     await context.close();
   });

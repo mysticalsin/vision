@@ -13,6 +13,9 @@ const TITLES = {
   dataAi: `Invoice matching, Data and AI ${tag}`,
   customer: `Support automation ${tag}`,
   review: `Still in review ${tag}`,
+  // Published last, so this spec's own featured video has a rail word in its title. The home
+  // test has to find the Anonymised rail even when that is what /api/library?limit=1 returns.
+  featured: `Journey anonymised story ${tag}`,
 };
 const ids = {} as Record<keyof typeof TITLES, string>;
 
@@ -64,6 +67,10 @@ test.beforeAll(async ({ playwright, baseURL }) => {
     section: 'customers',
     publish: false,
   });
+  ids.featured = await seedPublishedVideo(admin, {
+    title: TITLES.featured,
+    section: 'anonymised',
+  });
 });
 test.afterAll(async () => {
   await admin.dispose();
@@ -107,11 +114,13 @@ test.describe('home', () => {
       `/screenings/new?videos=${latest.items[0]?.id}`,
     );
 
+    // Exact names: a featured title such as "Journey anonymised story …" contains the rail
+    // word, and a substring match then resolves to the hero heading and the rail heading.
     for (const name of ['Latest', 'Data & AI', 'Customers', 'Anonymised']) {
-      await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
     }
     // The anonymised videos are in their rail, with a poster that has alt text and loads lazily.
-    const rail = page.getByRole('region', { name: 'Anonymised' });
+    const rail = page.getByRole('region', { name: 'Anonymised', exact: true });
     const own = rail.getByRole('article').filter({ hasText: TITLES.englishAnon });
     await expect(own).toBeVisible();
     await expect(own.getByRole('img')).toHaveAttribute('loading', 'lazy');
@@ -120,7 +129,7 @@ test.describe('home', () => {
 
   test('a rail scrolls with the keyboard', async ({ page }) => {
     await page.goto('/');
-    const rail = page.getByRole('region', { name: 'Customers' });
+    const rail = page.getByRole('region', { name: 'Customers', exact: true });
     const links = rail.locator('article > a');
     await expect(links.nth(1)).toBeAttached();
     await links.first().focus();

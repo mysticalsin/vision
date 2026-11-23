@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import type { APIRequestContext, Page } from '@playwright/test';
-import { ADMIN_STATE, expect, test, uniqueEmail } from './fixtures';
+import { ADMIN_STATE, expect, signInNewMember, test, uniqueEmail } from './fixtures';
 import { seedPublishedVideo } from './helpers/seed';
 import { viewing, watchThroughApi } from './helpers/viewer';
 
@@ -36,6 +36,7 @@ async function shot(page: Page, name: string, fullPage = false) {
 }
 
 let admin: APIRequestContext;
+let owner: APIRequestContext;
 let forwarded = '';
 
 test.beforeAll(async ({ playwright, baseURL }) => {
@@ -87,7 +88,8 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   ];
   const invited = ['amelie.durand', 'tom.becker', 'priya.nair'].map((n) => uniqueEmail(n));
   forwarded = uniqueEmail('sofia.rossi');
-  const created = await admin.post('/api/shares', {
+  owner = (await signInNewMember(playwright, baseURL ?? '', 'shots-portal')).context;
+  const created = await owner.post('/api/shares', {
     data: {
       videoIds: videos,
       recipients: invited,
@@ -106,7 +108,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   ]);
   await watchThroughApi(playwright, baseURL ?? '', token, invited[1] ?? '', viewing(a, 7000));
   await watchThroughApi(playwright, baseURL ?? '', token, forwarded, viewing(a, 3000));
-  await admin.post('/api/shares', {
+  await owner.post('/api/shares', {
     data: {
       videoIds: [b],
       recipients: [],
@@ -117,7 +119,8 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   });
 });
 test.afterAll(async () => {
-  await admin.dispose();
+  await owner?.dispose();
+  await admin?.dispose();
 });
 
 test('settings: service lines', async ({ page }) => {

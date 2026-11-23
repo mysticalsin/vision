@@ -558,6 +558,35 @@ describe('POST /api/admin/uploads/:id/complete (final cut)', () => {
     expect(ctx.workflow.started).toEqual([body.versionId]);
   });
 
+  it('keeps a synthetic boolean off a new version and off a source file', async () => {
+    const ctx = await setup();
+    const { videoId } = await seedVideo(ctx, 'published');
+    const flag = () =>
+      env.DB.prepare('SELECT synthetic FROM videos WHERE id = ?')
+        .bind(videoId)
+        .first<{ synthetic: number }>();
+
+    const version = await create(ctx, finalBody({ videoId, synthetic: true }));
+    expect(version.res.status).toBe(201);
+    // The route stores the flag only when this upload creates the story.
+    expect((await uploadRow(version.uploadId))?.['synthetic']).toBe(0);
+    await putPart(ctx, version.uploadId, 1, 'hello world');
+    expect((await complete(ctx, version.uploadId)).status).toBe(200);
+    expect((await flag())?.synthetic).toBe(0);
+
+    const source = await create(ctx, {
+      kind: 'source',
+      filename: 'raw.braw',
+      size: 5,
+      contentType: 'application/zip',
+      videoId,
+      synthetic: true,
+    });
+    expect(source.res.status).toBe(201);
+    expect((await uploadRow(source.uploadId))?.['synthetic']).toBe(0);
+    expect((await flag())?.synthetic).toBe(0);
+  });
+
   it('is 404 when the video was deleted after the upload started', async () => {
     const ctx = await setup();
     const { videoId } = await seedVideo(ctx);

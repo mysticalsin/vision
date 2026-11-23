@@ -17,7 +17,7 @@ import { useShareList, type ListStatus, type ShareScope } from '@/lib/shares';
 
 export default function ScreeningsPage() {
   const me = useMe().data;
-  const isAdmin = me?.role === 'admin';
+  const isAdmin = me?.sections?.includes('platform.admin') ?? false;
   const [params, setParams] = useSearchParams();
   const statusParam = params.get('status');
   const status: ListStatus = isStatus(statusParam) ? statusParam : 'active';

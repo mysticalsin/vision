@@ -24,6 +24,13 @@ const source: GrantSource = {
 };
 
 describe('VisionPlayer playback log', () => {
+  it('sets the picture-in-picture and remote-playback content attributes', () => {
+    const view = render(<VisionPlayer source={source} />);
+    const video = view.container.querySelector('video');
+    expect(video?.hasAttribute('disablepictureinpicture')).toBe(true);
+    expect(video?.hasAttribute('disableremoteplayback')).toBe(true);
+  });
+
   it('logs a rejected play when the position is not a number', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const view = render(<VisionPlayer source={source} />);

@@ -54,11 +54,11 @@ export function EvidenceCard({
             className="group relative aspect-video w-36 shrink-0 self-start overflow-hidden rounded-xl bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-44"
             aria-label={`Enlarge the frame where "${d.text}" was detected`}
           >
+            {/* Eager. A lazy thumbnail inside this button stays at naturalWidth 0 in WebKit after the JPEG has already arrived. */}
             <img
               src={d.frameUrl}
               alt={`Video frame${time ? ` at ${time}` : ''} where "${d.text}" was detected`}
               className="size-full object-cover"
-              loading="lazy"
             />
             <span className="absolute right-1.5 bottom-1.5 grid size-7 place-items-center rounded-full bg-black/75 text-white">
               <Maximize2 className="size-3.5" aria-hidden="true" />

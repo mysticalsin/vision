@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Role } from '@vision/core';
+import { SECTIONS, type Role } from '@vision/core';
 import { api, ApiError } from './api';
 import { ME_KEY } from './query';
 
@@ -8,12 +8,20 @@ export interface StaffUser {
   email: string;
   name: string;
   role: Role;
+  sections?: readonly string[];
+}
+
+/** Sections from the API, or the legacy role when a payload has not caught up. */
+export function sectionsOf(user: StaffUser): readonly string[] {
+  if (user.sections) return user.sections;
+  return user.role === 'admin' ? [...SECTIONS] : ['videos', 'shares'];
 }
 
 /** The signed-in staff member, or `null` when there is no session. Other failures surface as `error`. */
 export async function fetchMe(): Promise<StaffUser | null> {
   try {
-    return (await api<{ user: StaffUser }>('/api/me')).user;
+    const body = await api<{ user: StaffUser }>('/api/me');
+    return { ...body.user, sections: sectionsOf(body.user) };
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) return null;
     throw err;

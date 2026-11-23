@@ -1,3 +1,4 @@
+import '../zod-jitless.js';
 import { z } from 'zod';
 
 export const TaxonomyKind = z.enum(['service_line', 'offer', 'use_case']);

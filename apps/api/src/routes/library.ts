@@ -1,5 +1,6 @@
 import {
   AppError,
+  assertCan,
   enforceSearchLimit,
   ftsMatchQuery,
   LibraryQuery,
@@ -13,6 +14,7 @@ import {
 } from '@vision/core';
 import { library, videos } from '@vision/db';
 import { Hono } from 'hono';
+import type { MiddlewareHandler } from 'hono';
 import type { AppDeps } from '../deps.js';
 import { currentUser, requireUser } from '../middleware/auth.js';
 import type { AppEnv } from '../types.js';
@@ -20,6 +22,12 @@ import { idParam, parseCursor, parseOptionalJson, parseQuery } from '../validate
 
 /** Candidates each side of the hybrid search contributes before fusion. */
 const CANDIDATES = 50;
+
+/** Published library reads need the videos section. A bid-only person is refused before any row is read. */
+const requirePublished: MiddlewareHandler<AppEnv> = async (c, next) => {
+  assertCan(currentUser(c), 'video.read_published');
+  await next();
+};
 /**
  * Member-facing read API: library, customers, video detail, poster, search and playback grants.
  * Everything here shows published videos only; anything else is a plain 404 (no existence leak).
@@ -33,6 +41,11 @@ export function libraryRoutes(deps: AppDeps): Hono<AppEnv> {
   app.use('/api/search', requireUser);
   app.use('/api/taxonomy', requireUser);
   app.use('/api/videos/*', requireUser);
+  app.use('/api/library', requirePublished);
+  app.use('/api/library/*', requirePublished);
+  app.use('/api/search', requirePublished);
+  app.use('/api/taxonomy', requirePublished);
+  app.use('/api/videos/*', requirePublished);
 
   app.get('/api/library', async (c) => {
     const q = parseQuery(c, LibraryQuery);

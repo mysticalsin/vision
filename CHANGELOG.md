@@ -1,82 +1,52 @@
 # Changelog
 
-The format is Keep a Changelog. A released section is a first-parent merge on `main`. Unreleased items are not in production.
+## Unreleased
 
-## [Unreleased]
-
-Pending. Not released.
-
-- [PR #6](https://github.com/mysticalsin/vision/pull/6) — mobile viewer assertion and the 0005 deploy note
-- [PR #7](https://github.com/mysticalsin/vision/pull/7) — withdraw watch-analytics consent
-- [PR #8](https://github.com/mysticalsin/vision/pull/8) — defects from the review of `df6f62c4`
-- [PR #9](https://github.com/mysticalsin/vision/pull/9) — Spec Kit pilot and the buyer-experience work
-- [PR #10](https://github.com/mysticalsin/vision/pull/10) — changelog, and guards for segment playback, upload completion, and sign-in expiry. Apply `0008_upload_claim` and `0009_pending_upload_abort` before that code deploys. A portal erase also removes a pending abort whose filename is the safe form of that person's address.
-
-## [df6f62c4] - 2026-11-12
-
-The live site and its resources are in [docs/deployment-record.md](docs/deployment-record.md). Merge of [PR #5](https://github.com/mysticalsin/vision/pull/5).
-
-### Added
-
-- Screening rooms: story rights, domain lock, buyer questions, and consent receipts (`1be8f8a`, `192bf53`)
-- State-machine guards for version processing, media polling, uploads, questions, the player, watch time, data views, and the watermark (`3ae37c9` through `72bd6fa`)
-
-### Fixed
-
-- The screening message stays hidden until the viewer is verified (`b0bbfe3`)
-- Color scheme comes from the stylesheet (`f8e7cc1`)
-- A declined viewer stays listed and stays out of the counts (`a43e0c5`)
-
-## [1e73b84] - 2026-11-09
-
-[PR #4](https://github.com/mysticalsin/vision/pull/4).
-
-### Fixed
-
-- Analytics windows end at the returned `now` (`c205874`)
-- A failed screening refresh keeps the screening that was already loaded (`1edfde9`)
-- The expiry notice no longer covers the screening figures (`8824e80`)
-- The toast list keeps its focus ring (`af69855`)
-
-## [ef33745] - 2026-11-08
-
-[PR #3](https://github.com/mysticalsin/vision/pull/3).
-
-### Fixed
-
-- Screening completion counts every viewer, not only the 500 listed (`4d2b9cd`)
-- Global analytics labels say first verification (`dae21cc`)
-
-## [c4e141d] - 2026-11-04
-
-[PR #2](https://github.com/mysticalsin/vision/pull/2).
-
-### Fixed
-
-- The French OCR test finds a Latin font on macOS or Linux (`d9f9a12`)
-
-## [ee8b733] - 2026-11-04
-
-[PR #1](https://github.com/mysticalsin/vision/pull/1).
-
-### Added
-
-- README, showcase pictures, contributing guide, security policy, and CI (`ab6d329`, `ca86e8a`, `5e947b6`)
-
-## [d26cba3] - 2026-11-04
-
-Merge of `feat/vision-mvp` (`d26cba3`).
-
-### Added
-
-- The Vision MVP: library, upload and review, screenings, and playback
-
-### Fixed
-
-- Native playback grants are capped at 4 hours (`e4aa60d`)
-- Disabling a user revokes their live screenings (`d3e1882`)
-- Abandoned uploads are purged after 7 days (`833199b`)
-
-### Security
-
-- Pentest fixes, TLS-only production, and the first Cloudflare deployment (`68f43dd`, `e556051`, `26b5e07`)
+- A segment keeps the story's rights, an upload completion stays unfinished until the rows commit, and a sign-in code is refused at the moment it expires. Apply `0012_upload_claim` and `0013_pending_upload_abort` before that code deploys. A failed multipart abort is retried, and a portal erase removes a pending abort whose filename is the safe form of that person's address.
+- File names count toward the declared zip size cap. An invalid UTF-8 file name is refused, and a file name longer than 1024 bytes is refused.
+- A Word file is parsed from a zip rebuilt out of the bytes the capped reader already accepted. A later end record in the comment, or bytes between the directory and the end record, cannot make the Word parser read a different document. The separate ZIP64 marker checks were removed: an offset of 0xffffffff is already not the walk end, and a directory of that size already runs past the end record.
+- A Word file whose central directory does not match the local entries already read under the size cap, or that points past those entries, is refused with "That file could not be read". The Word parser is not given that file.
+- A repeated end-to-end spec creates its screening as a new staff member, so it does not draw down the shared admin's hourly cap of 30. The cap stays per person in production, including when that person uses two addresses. The retention test holds a lock while it changes the one saved value, because every spec shares that setting. The problem-room quiet check counts notifications for that screening only. The access check publishes its own mapping entries and reads that version back while it holds the mapping, because every save shares one row.
+- A new staff user who is not the bootstrap admin gets the Manager role. Sign-in stores member, and that maps to Manager. A published video whose rights audience is internal stays in the Library for every signed-in member, including when that rights row is still unreviewed. A published video with no rights row stays listed too. The Library does not filter by audience. Both defaults were confirmed on 2026-11-19. Tests pin them. Nothing in the product changed.
+- The daily purge can be stopped with the Worker var `RETENTION_PURGE`. `off` skips it and logs that. Any other value except `on` and `dry-run` also skips it. `dry-run` reports what would be purged and deletes nothing, and it does not write an audit row. Leave the var unset and the purge runs as before. A live run records a row before it deletes. Privacy and security shows loading, an error with Retry, or that you are offline, and it says no run is recorded only after a successful response. A row exactly 90 days old is kept. One a millisecond older is purged. A failed later batch keeps the count of the batches that already committed. If the audit insert fails, the run logs the error class, recomputes access, and then reports the failure.
+- A buyer who declined tracking is labelled Declined tracking on the screening. The figure cells are not blank marks.
+- Privacy and security says buyer room data older than 90 days is purged by a daily scheduled job at 00:00 BRT (03:00 UTC). It shows the last recorded run, or that none is recorded yet.
+- Each daily retention run writes one audit row: when it started, when it ended, the outcome (ok or the error class), and how many rows each table lost. The row has no buyer data, addresses, or ids.
+- The deploy page names every migration through 0013, and there is no 0009. Production `style-src` stays `'self'`. Vite's dev server injects inline styles, and that does not change the production policy.
+- A recognised page under 80 is flagged. Knowledge items stay until an administrator deletes them. Recognition hosts all 123 language files from the pinned tessdata set, guesses one from the text, and loads only that file. The files are downloaded when the web app is built, and checked against a manifest. They are not stored in git.
+- Knowledge is its own section, labelled Knowledge, at /knowledge. Migration 0011 gives that section to every role that held an older knowledge grant, including the seeded Bid manager, Bid contributor and Director, and the down migration puts those grants back. The routes answer 403 without the section. A path that only shares the knowledge prefix does not. An item records its uploader. The most restrictive confidentiality, internal, is visible only to that person and an actual Admin (the seeded Admin role or the bootstrap account). Delete is limited to the owner or an actual Admin. Deleting an item removes the stored files first, and a failed delete keeps the row so it can be retried. The same owner uploading the same bytes again keeps a corrected reading. Someone who cannot see that item gets their own copy, with the same status and body shape as a new file, and learns nothing about the hidden one. A person who can see it but does not own it gets that item back and cannot replace its text. An actual Admin can replace the text, and that change is audited. Someone who already holds a copy is given that copy. A zip is refused on its entry count, its declared ratio, its declared size, its compressed size, or the bytes it actually inflates, including an inflate whose header ratio stays under the limit. Inflation stops once the output passes that cap, before the rest of the file is read. A spreadsheet is read in one forward pass. Files are added from one drop zone, a file picker, or pasted text. A PDF keeps its text layer. A scan, a PNG or a JPEG is read in the browser before it is saved. The script is detected before the language is chosen, and a failed detection is marked and flagged instead of being read as English. A page under 80 stays marked in a sentence. Recognition files load only when that reading starts. Parsing, search and the stored text do not call a model.
+- A knowledge upload hashes the file before it is read, and a Word file is read with the build Workers actually load. An empty file, a file whose bytes do not match its type, a query or region that is too long, a text that would become more than 100 chunks, and a zip that expands too far are refused. If storing the file fails, the item is removed, including an object written before the failure. If removing the stored file fails, the delete is not reported as done. The Knowledge page says when it is loading, empty, without results, or unable to load, and it asks before deleting.
+- Administrators can add PDF, DOCX, XLSX, PPTX, TXT and MD files to the knowledge store, up to 25 MB. The same bytes do not add a version. Search filters by kind, label, region and year, and each hit is the passage itself with the item, the chunk, the character span and the provenance. Deleting an item removes its rows, its full-text entry and its stored files. Extracted text is shown as text. Migration 0011 creates the tables and the index, and `packages/db/down/0011_knowledge.sql` removes them.
+- Staff access is a set of sections on a role. Admin holds every section. Manager holds videos and shares, which is what a member could do before. A person can hold more than one role. Bid Pipeline is visible only with that section. Access administration is its own section. Granting Access or Platform, including to yourself, takes an Admin. Taking Admin, Access, or Platform off someone else also takes an Admin. A repeated section in a role is rejected.
+- A person's regions come from location, team and Power BI. The director group sees every region, and so does Admin. A missing, unmapped or conflicting signal leaves an empty scope and one open review. An exception lasts at most 30 days. An expired scope that cannot be recomputed is denied.
+- An uploaded video is stored without an H.264 crop. The picture stays the even size the ladder already chose, and the coded frame is that picture padded out to a multiple of 16, centered, with a square sample. A 16:9 frame at 480p stays 854 pixels wide inside an 864 frame. A file that was already transcoded is left unchanged. The fixture generator re-encodes each segment to 864x480 before it replaces the committed fixture, and it leaves that fixture in place if the sequence header still has a crop.
+- A tab left open across a release reloads once when its script is gone, then shows "This page could not load" if the next load fails too. The reload is marked on the address and removed after the page loads. A buyer page writes nothing in the browser for that reload. A missing script answers 404 and is not stored. An ordinary address still serves the page.
+- The privacy and security parts scroll inside their own strip, so a narrow window does not widen the page. The notice states how long questions, calculator numbers, and brief text are kept from the same clock as the purge. A screening that belongs to someone else shows the heading "Screening not found".
+- A denial or a withdrawal records no later room open, calculator entry, or brief. Staff do not see a brief from a viewer whose latest choice is no. The room says "You said no, so this was not saved." A proof must be a published story in that screening. A problem template name is at most 200 characters, the statement 2000, and the assumption list 20. Migration 0007 checks the bounded columns and indexes viewer id for the denial deletes. The 90-day purge also deletes a clock whose content was never saved. The retention worst case is 900 statements, including one audit insert. The cap is 900.
+- A denial or a withdrawal also deletes that viewer's calculator entries, the mark that they opened the room, and their champion-brief text. Their questions stay until the 90-day purge. The problem-room count leaves out viewers who denied or withdrew, and it shows the day count, the date range, and an empty or error state. The notice says those records are deleted after 90 days.
+- Migration 0006 also checks auth method and permission against the code enums.
+- Deleting an MCP connection asks for confirmation before the connection and its sealed token are removed.
+- Before Allow, a viewer page also ignores removeItem, clear, and a direct property write. Withdrawing on an ended screening clears the viewer storage keys.
+- The sign-in provider's cookie is on the shared cookie list only when that provider sends the code. The built-in code path lists the two session cookies.
+- The privacy notice no longer says the sign-in provider hosts the service. Video files are the only store it places in the European Union. Agreements are something you can ask for. It does not state a data processing agreement or standard contractual clauses.
+- An ended screening has a Withdraw control. It uses the same erasure as a denial after the link has ended. A viewer whose domain lock now excludes them can still deny or withdraw. Allow, playback, and events stay closed.
+- A viewer screening saves nothing in the browser until the viewer clicks Allow. No, thanks or a withdrawal removes those keys. The viewer session cookie stays. Staff pages are unchanged.
+- The org-wide new-forwards count and the recent-forwards list leave out viewers who denied or withdrew, using the same check as the screening total. The denier's domain is not shown.
+- A viewer who still holds their cookie can withdraw after the screening is revoked or has expired. That erases their watch history. Playback, events, and a later Allow stay closed.
+- MCP connections and privacy open inside Settings. The old addresses open those tabs. They are not separate menu items.
+- Consent records show the viewer, the time of the choice, and a next page.
+- A connection card shows the server type, the tools from the last test, the allowed uses, and the times with the timezone. A successful test says "Connected securely" and shows the call, the sources, and where the answer came from. The connection can be edited.
+- The cookie list is one shared list in the page, the API, and the written notice. The notice also lists what this browser saves. The short notice says what you watch is kept only after you allow it. Questions stay until you ask for deletion. Buyer room data older than 90 days is purged daily at 00:00 BRT (03:00 UTC).
+- A server URL with userinfo, a query, or a fragment is rejected, including an empty `@`, `?`, or `#` that the URL parser would otherwise drop. Nothing is stored and the address is not written to the audit log.
+- Removing an allowlisted host updates the connections on that host and deletes the host in one batch. A retry does not 404, and a connection is not left Connected. A concurrent disable stays disabled.
+- Migration 0006 checks connection status and server type against the code enums. D1 has no down migration; the file header has the manual rollback SQL.
+- An `MCP_CREDENTIAL_KEY` that matches `SHARE_LINK_KEY` or another secret after trimming, or as a base64 or percent-encoding of those bytes, is treated as missing. MCP routes answer 503 and the rest of the API stays up.
+- The written privacy notice matches the page: three strictly necessary cookies, and our sign-in provider's cookie lasts as long as that provider is configured to keep it.
+- Sign-in pages and the privacy notice say "our sign-in provider" instead of naming the host. The staff line is "We'll email you a 6-digit code to confirm it's you."
+- The demo AI banner, the Demo badge, and the "Workers AI (demo)" label are gone. The privacy notice says speech, on-screen text and a few frames are sent to our AI provider when a video is prepared.
+- An administrator can delete a connection. The sealed token goes with the row, test results are removed with it, and the audit entry does not contain the token.
+- A denial erases that viewer's stored watch history, and Privacy and security says so.
+- The privacy notice lists the last visit time with the access and sign-in data and says it updates on each sign-in and, if tracking is allowed, while you watch. A denial says we replace your last visit time with the time you said no.
+- A denial sets that viewer's last-seen time to the deny time, in the same batch as the erasure, so the earlier visit time is gone. A repeat denial does not move it.
+- Administrators can add remote HTTPS MCP connections from Settings. Tokens are sealed in D1 with AES-GCM under the Worker secret `MCP_CREDENTIAL_KEY` and are never returned, logged, or put in a URL. The allowlist starts empty. Client-facing use stays off. A test uses a timeout and a capped response. It rejects IP literals and the private, loopback, and link-local ranges by the text of the host, and it rejects well-known rebinding and metadata names (`nip.io`, `sslip.io`, `localtest.me`, `lvh.me`, `*.localhost`, `metadata.goog`, `metadata.google.internal`). Those checks are textual, and a host with an empty label is rejected too, including more than one trailing dot. Workers egress is the platform backstop. A missing, short, or share-link-equal `MCP_CREDENTIAL_KEY` leaves the rest of the API up and answers MCP routes with 503. Development and end-to-end runs use a local fake and do not call a network.
+- Privacy and security lists the two strictly necessary session cookies, video access, staff sign-in domains, email checks, retention, and consent records, and links to the audit log. There is no cookie banner. The privacy notice uses the same cookie list as the page and says watch tracking waits for Allow. Questions stay until the person asks for deletion. Buyer room data older than 90 days is purged by a daily scheduled job at 00:00 BRT (03:00 UTC). Domain locks and retention each keep the save path they already had.

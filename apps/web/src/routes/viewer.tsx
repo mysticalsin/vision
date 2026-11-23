@@ -4,6 +4,7 @@ import { useParams } from 'react-router';
 import { ViewerShell } from '@/components/viewer/ViewerShell';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useViewerStorageGuard } from '@/lib/viewer-storage';
 import { isStatus, useLanding, useScreeningReel, useViewerDocument } from '@/lib/viewer';
 import { ScreeningEnded } from './viewer/ScreeningEnded';
 import { ScreeningLanding } from './viewer/ScreeningLanding';
@@ -48,6 +49,7 @@ function LoadError({ retry, busy }: { retry: () => void; busy: boolean }) {
 export default function ViewerPage() {
   const { token = '' } = useParams();
   useViewerDocument();
+  useViewerStorageGuard();
   const landing = useLanding(token);
   const reel = useScreeningReel(token);
   const [lost, setLost] = useState<'ended' | 'session' | null>(null);
@@ -76,7 +78,7 @@ export default function ViewerPage() {
       <ScreeningRoom token={token} reel={reel.data} onGone={onGone} onSessionLost={onSessionLost} />
     );
   }
-  if (ended) return <ScreeningEnded />;
+  if (ended) return <ScreeningEnded token={token} />;
   if (reel.isPending || landing.isPending) {
     // A failed landing request with an answered reel never gets here; both answers are needed to choose a page.
     if (!landing.isError && !(reel.isError && !isStatus(reel.error, 401))) return <Loading />;

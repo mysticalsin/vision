@@ -12,6 +12,7 @@ describe('AppError', () => {
     gone: 410,
     length_required: 411,
     payload_too_large: 413,
+    unavailable: 503,
   };
 
   it.each(Object.entries(statuses))('maps %s to HTTP %i', (code, status) => {

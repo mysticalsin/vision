@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -99,21 +101,73 @@ describe('privacy notice', () => {
     expect(text).not.toMatch(/browser type/i);
     expect(text).toMatch(/invited directly or opened a link that was forwarded/);
     expect(text).toMatch(/the person who shared it is told/);
+    expect(text).toMatch(/You can withdraw that permission at any time/);
+    expect(text).toMatch(/we erase the viewing activity already stored for you on that screening/);
+    expect(text).toMatch(/how far you get/);
+    expect(text).not.toMatch(/when you were last here/);
+    expect(text).toMatch(/last visit time, kept with the access and sign-in data/);
+    expect(text).toMatch(/It updates on each sign-in and, if you allow tracking, while you watch/);
+    expect(text).toMatch(/we replace your last visit time with the time you said no/);
+    expect(text).not.toMatch(/time of your choice/);
+    expect(text).not.toMatch(/is kept if you decline or withdraw/);
+    expect(text).toMatch(/a one-way hash of the viewer id/);
+    expect(text).toMatch(/without your email address or the viewer id/);
   });
 
-  it('names Cloudflare as running the sign-in step, with its own log and cookie', () => {
+  it('lists the sign-in provider cookie only when that provider sends the code', () => {
+    const otp = render(<PrivacyNoticeFull contact="privacy@mantu.com" authProvider="otp" />);
+    expect(otp.container.textContent).not.toMatch(/Our sign-in provider's cookie/);
+    const access = render(
+      <PrivacyNoticeFull contact="privacy@mantu.com" authProvider="cloudflare-access" />,
+    );
+    expect(access.container.textContent).toMatch(/Our sign-in provider's cookie/);
+    expect(access.container.textContent).not.toMatch(/cloudflare/i);
+  });
+
+  it('names our sign-in provider for the sign-in step, its log, and its cookie', () => {
     const { container } = render(<PrivacyNoticeFull contact="privacy@mantu.com" />);
     const text = (container.textContent ?? '').replace(/\s+/g, ' ');
-    expect(text).toMatch(
-      /Cloudflare, which runs the sign-in step for us, also sees your email address/,
+    expect(text).toMatch(/our sign-in provider also sees your email address/);
+    expect(text).toMatch(/Our sign-in provider keeps its own sign-in log/);
+    expect(text).toMatch(/Strictly necessary cookies only/);
+    const access = render(
+      <PrivacyNoticeFull contact="privacy@mantu.com" authProvider="cloudflare-access" />,
     );
-    expect(text).toMatch(/Cloudflare keeps its own sign-in log/);
-    expect(text).toMatch(/Two cookies, both strictly necessary/);
+    expect(access.container.textContent).toMatch(
+      /as long as our sign-in provider is configured to keep it/,
+    );
+    expect(text).not.toMatch(/cloudflare/i);
+    expect(text).not.toMatch(/30 minutes/);
   });
 
   it('the short version names the forwarded-link record and notification too', () => {
     const { container } = render(<PrivacyNoticeShort sender="Ann" fullHref="/privacy" />);
     expect(container.textContent).toMatch(/forwarded link \(the sender is told/);
     expect(container.textContent).not.toMatch(/browser/i);
+  });
+
+  it('states only the EU storage the config proves, and does not say the sign-in provider hosts the service', () => {
+    const { container } = render(<PrivacyNoticeFull contact="privacy@mantu.com" />);
+    const text = (container.textContent ?? '').replace(/\s+/g, ' ');
+    const written = readFileSync(join(process.cwd(), '../../docs/gdpr/privacy-notice.md'), 'utf8')
+      .split('## Maintainer notes')[0]
+      ?.replace(/\s+/g, ' ');
+    for (const copy of [text, written]) {
+      expect(copy).not.toMatch(/hosts the service/i);
+      expect(copy).not.toMatch(/data processing agreement/i);
+      expect(copy).not.toMatch(/standard contractual clauses/i);
+      expect(copy).not.toMatch(/store data in the European Union/i);
+      expect(copy).not.toMatch(/certif/i);
+      expect(copy).not.toMatch(/compliant/i);
+      expect(copy).toMatch(/Video files are stored in the European Union/);
+      expect(copy).toMatch(/Vision sends the code itself/);
+      expect(copy).toMatch(/You can ask us for the agreements/);
+      expect(copy).not.toMatch(/cloudflare/i);
+    }
+  });
+
+  it('the short version says what you watch is kept only after you allow it', () => {
+    const { container } = render(<PrivacyNoticeShort sender="Ann" fullHref="/privacy" />);
+    expect(container.textContent).toMatch(/what you watch is kept only after you allow it/);
   });
 });

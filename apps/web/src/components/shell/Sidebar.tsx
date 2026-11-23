@@ -2,7 +2,7 @@ import { NavLink } from 'react-router';
 import { Lockup } from '@/components/brand/Logo';
 import { cn } from '@/lib/cn';
 import { useMe } from '@/lib/auth';
-import { ADMIN_NAV, STAFF_NAV, type NavItem } from './nav';
+import { navFor, type NavItem } from './nav';
 
 function NavGroup({
   items,
@@ -37,24 +37,18 @@ function NavGroup({
   );
 }
 
-/** Navigation shared by the desktop sidebar and the mobile sheet. The Admin section is for admins only. */
+/** Navigation shared by the desktop sidebar and the mobile sheet. */
 export function SidebarContent({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
   const { data: user } = useMe();
+  const nav = navFor(user?.sections ?? []);
   return (
     <div className="flex h-full flex-col gap-8 overflow-y-auto px-4 py-6">
       <div className="px-3">
         <Lockup />
       </div>
       <nav aria-label="Primary" className="grid gap-8">
-        <NavGroup items={STAFF_NAV} onNavigate={onNavigate} />
-        {user?.role === 'admin' ? (
-          <div>
-            <p className="mb-2 px-4 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Admin
-            </p>
-            <NavGroup items={ADMIN_NAV} onNavigate={onNavigate} />
-          </div>
-        ) : null}
+        <NavGroup items={nav.primary} onNavigate={onNavigate} />
+        {nav.admin.length > 0 ? <NavGroup items={nav.admin} onNavigate={onNavigate} /> : null}
       </nav>
     </div>
   );

@@ -13,6 +13,8 @@ export default tseslint.config(
       '.superpowers/**',
       // MPEG-TS segments are named *.ts; they are media, not TypeScript.
       'packages/cf/fixtures/**',
+      // Tesseract's published worker and wasm glue. Not our source.
+      'apps/web/public/assets/tesseract/**',
       // Deliberate violations that exercise the .semgrep.yml rules (never compiled).
       'scripts/security/semgrep-fixtures/**',
     ],
@@ -20,6 +22,7 @@ export default tseslint.config(
   js.configs.recommended,
   // Plain scripts: Node tooling, and the one classic script the browser loads (apps/web/public).
   { files: ['scripts/**/*.mjs'], languageOptions: { globals: globals.node } },
+  { files: ['services/media/qa-odd-upload.mjs'], languageOptions: { globals: globals.node } },
   { files: ['apps/web/public/**/*.js'], languageOptions: { globals: globals.browser } },
   ...tseslint.configs.recommended,
   // packages/core is runtime-agnostic: no platform imports (adapters only).

@@ -16,6 +16,8 @@ export interface SeedOptions {
   serviceLineId?: string;
   /** `false` stops at `needs_review`: the video exists but is not in the library. Default `true`. */
   publish?: boolean;
+  /** Origin flag. The video insert copies it. Default not synthetic. */
+  synthetic?: boolean;
 }
 
 interface ReviewResponse {
@@ -30,7 +32,7 @@ interface ReviewResponse {
  */
 export async function seedPublishedVideo(
   admin: APIRequestContext,
-  { title, section, language, serviceLineId, publish = true }: SeedOptions,
+  { title, section, language, serviceLineId, publish = true, synthetic = false }: SeedOptions,
 ): Promise<string> {
   const bytes = readFileSync(FIXTURE);
   const created = await admin.post('/api/admin/uploads', {
@@ -39,6 +41,7 @@ export async function seedPublishedVideo(
       filename: `${title}.mp4`,
       size: bytes.byteLength,
       contentType: 'video/mp4',
+      ...(synthetic ? { synthetic: true } : {}),
     },
   });
   expect(created.status(), await created.text()).toBe(201);

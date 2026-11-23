@@ -2,6 +2,7 @@
   // Test-only config for @cloudflare/vitest-pool-workers (adapters that need D1 are tested against the real schema).
   "name": "vision-cf-test",
   "compatibility_date": "2026-08-01",
+  "compatibility_flags": ["nodejs_compat"],
   "d1_databases": [{ "binding": "DB", "database_name": "vision-test", "database_id": "test" }],
   "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "vision-cf-test" }],
 }

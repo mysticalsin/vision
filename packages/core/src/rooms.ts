@@ -146,6 +146,14 @@ export function analyticsAllowed(receipt: ConsentReceipt | null): boolean {
   return receipt?.analytics === true && receipt.policyVersion === CONSENT_POLICY_VERSION;
 }
 
+/**
+ * Whether "No, thanks" deletes watch events already stored. A denial does: the consent module
+ * writes the receipt, erases that viewer's watch rows, and the privacy copy says so.
+ */
+export function refusalErasesStoredEvents(): boolean {
+  return true;
+}
+
 /** What the viewer's choice is under the current policy: null until they chose (unknown is not "no"). */
 export function currentConsent(receipt: ConsentReceipt | null): boolean | null {
   return receipt && receipt.policyVersion === CONSENT_POLICY_VERSION ? receipt.analytics : null;
@@ -164,6 +172,17 @@ export const QUESTIONS_PER_HOUR = 30;
 /** Counts one question post against the viewer's hourly limit; throws `rate_limited` (429) beyond it. */
 export async function enforceQuestionLimit(limiter: RateLimiter, viewerId: string): Promise<void> {
   const r = await limiter.hit(`viewer:questions:${viewerId}`, QUESTIONS_PER_HOUR, 60 * 60 * 1000);
+  if (!r.allowed) {
+    throw new AppError('rate_limited', 'Too many requests', { retryAfterMs: r.retryAfterMs });
+  }
+}
+
+/** Allow posts one viewer may make per hour. A withdrawal is not counted. */
+export const CONSENT_POSTS_PER_HOUR = 30;
+
+/** Counts one allow against the viewer's hourly limit; throws `rate_limited` (429) beyond it. */
+export async function enforceConsentLimit(limiter: RateLimiter, viewerId: string): Promise<void> {
+  const r = await limiter.hit(`viewer:consent:${viewerId}`, CONSENT_POSTS_PER_HOUR, 60 * 60 * 1000);
   if (!r.allowed) {
     throw new AppError('rate_limited', 'Too many requests', { retryAfterMs: r.retryAfterMs });
   }

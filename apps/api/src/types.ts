@@ -5,6 +5,8 @@ export interface StaffUser {
   email: string;
   name: string | null;
   role: Role;
+  /** Sections granted by the user's roles. Access checks use this, not `role`. */
+  sections: readonly string[];
 }
 
 export interface Viewer {

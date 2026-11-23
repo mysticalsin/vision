@@ -61,7 +61,10 @@ describe('safeNext() keeps harmless paths and encoded text', () => {
 describe('fetchMe()', () => {
   it('returns the user', async () => {
     stubApi({ '/api/me': () => json({ user: MEMBER }) });
-    await expect(fetchMe()).resolves.toEqual(MEMBER);
+    await expect(fetchMe()).resolves.toEqual({
+      ...MEMBER,
+      sections: ['videos', 'shares'],
+    });
   });
 
   it('returns null on 401 and throws on other failures', async () => {

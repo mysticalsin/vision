@@ -58,6 +58,8 @@ export interface MultipartOptions {
   kind: UploadKind;
   /** Final: replace this video with a new version. Source: the video the file belongs to. */
   videoId?: string | undefined;
+  /** Origin flag. Only a new story stores it. */
+  synthetic?: boolean | undefined;
   onProgress?: (progress: UploadProgress) => void;
   concurrency?: number;
   /** Retries per part after the first attempt. */
@@ -284,7 +286,7 @@ export class MultipartUpload {
   }
 
   private async create(): Promise<Resume> {
-    const { file, kind, videoId } = this.o;
+    const { file, kind, videoId, synthetic } = this.o;
     const created = await this.request<{ uploadId: string; partSize: number }>(API, {
       method: 'POST',
       json: {
@@ -293,6 +295,7 @@ export class MultipartUpload {
         size: file.size,
         contentType: contentTypeOf(file),
         ...(videoId ? { videoId } : {}),
+        ...(synthetic && !videoId ? { synthetic: true } : {}),
       },
     });
     const resume: Resume = {

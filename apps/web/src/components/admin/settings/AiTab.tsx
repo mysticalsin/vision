@@ -1,12 +1,10 @@
 import { Sparkles } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSettings } from '@/lib/portal';
-import { DemoAiBanner } from '@/components/admin/DemoAiBanner';
 
 const PROVIDER_LABEL: Record<string, string> = {
-  'workers-ai': 'Workers AI (demo)',
-  fake: 'Test provider',
+  'workers-ai': 'Workers AI',
+  fake: 'Local provider',
 };
 
 /** The AI provider is fixed by configuration: this tab only says which one is in use. */
@@ -19,11 +17,11 @@ export function AiTab() {
           AI provider
         </h2>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-          The AI writes summaries and chapters, transcribes speech and reads on-screen text. It is
-          set when Vision is deployed and cannot be changed here.
+          The AI writes summaries and chapters, transcribes speech and reads on-screen text. Speech,
+          on-screen text and a few frames from each video are sent to our AI provider when the video
+          is prepared. The provider is set when Vision is deployed and cannot be changed here.
         </p>
       </div>
-      <DemoAiBanner />
       {settings.isPending ? (
         <Skeleton className="h-20 w-full max-w-md rounded-3xl" />
       ) : settings.isError ? (
@@ -41,7 +39,6 @@ export function AiTab() {
               {PROVIDER_LABEL[settings.data.aiProvider] ?? settings.data.aiProvider}
             </p>
           </div>
-          {settings.data.demoAiBanner ? <Badge tone="warning">Demo</Badge> : null}
         </div>
       )}
     </section>

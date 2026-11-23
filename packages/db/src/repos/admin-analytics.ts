@@ -15,7 +15,8 @@ export interface AnalyticsPeriod {
 /**
  * Organisation-wide figures for a period. Opens, plays and watch time come from the event log (the only record
  * with times), so they follow the retention of view events and drop when a viewer is erased; viewers and forwards
- * count verified people, whose rows survive an erase. No email address leaves this function: forwards carry the
+ * count verified people, whose rows survive an erase. A viewer who denied or withdrew is left out by the
+ * same `countedViewerSql` the screening total uses. No email address leaves this function: forwards carry the
  * viewer's domain only.
  */
 export async function globalAnalytics(db: Db, { since, now }: AnalyticsPeriod) {
@@ -32,7 +33,7 @@ export async function globalAnalytics(db: Db, { since, now }: AnalyticsPeriod) {
         (SELECT count(*) FROM shares WHERE created_at BETWEEN ${since} AND ${now}) AS screeningsCreated,
         (SELECT count(*) FROM shares WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ${now})) AS activeScreenings,
         (SELECT count(*) FROM viewers WHERE first_verified_at BETWEEN ${since} AND ${now} AND ${countedViewerSql(sql`viewers.id`)}) AS viewers,
-        (SELECT count(*) FROM viewers WHERE origin = 'forward' AND first_verified_at BETWEEN ${since} AND ${now}) AS forwards`),
+        (SELECT count(*) FROM viewers WHERE origin = 'forward' AND first_verified_at BETWEEN ${since} AND ${now} AND ${countedViewerSql(sql`viewers.id`)}) AS forwards`),
     db.all<{ opens: number; plays: number; watchedMs: number }>(sql`
       SELECT COALESCE(sum(type = 'open'), 0) AS opens, COALESCE(sum(type = 'play'), 0) AS plays,
              COALESCE(sum(watched_ms), 0) AS watchedMs
@@ -64,6 +65,7 @@ export async function globalAnalytics(db: Db, { since, now }: AnalyticsPeriod) {
              w.first_verified_at AS at
       FROM viewers w JOIN shares s ON s.id = w.share_id
       WHERE w.origin = 'forward' AND w.first_verified_at BETWEEN ${since} AND ${now}
+        AND ${countedViewerSql(sql`w.id`)}
       ORDER BY w.first_verified_at DESC, w.id DESC LIMIT ${RECENT_FORWARDS}`),
   ]);
   const t = totals[0];

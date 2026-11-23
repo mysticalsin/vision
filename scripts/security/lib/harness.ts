@@ -2,7 +2,14 @@
 // any path byte for byte (fetch would normalise `..` and `%2e%2e`), a cookie jar per actor, and the result log.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import { dirname, join } from 'node:path';
@@ -232,12 +239,17 @@ export function devVarsPath(): string {
         'MEDIA_SECRET',
         'MEDIA_TOKEN_SECRET',
         'SHARE_LINK_KEY',
+        'MCP_CREDENTIAL_KEY',
       ]
         .map((k) => `${k}=${secret()}`)
         .concat(['BOOTSTRAP_ADMIN_EMAIL=admin@mantu.com', ''])
         .join('\n'),
       { mode: 0o600 },
     );
+  }
+  const current = readFileSync(file, 'utf8');
+  if (!/^MCP_CREDENTIAL_KEY=/m.test(current)) {
+    appendFileSync(file, `MCP_CREDENTIAL_KEY=${randomBytes(32).toString('base64url')}\n`);
   }
   return file;
 }

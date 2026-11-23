@@ -135,12 +135,38 @@ describe('screening detail states', () => {
     expect(screen.queryByText('No views yet')).toBeNull();
     expect(screen.getByTestId('kpi-Viewers')).toHaveTextContent('0');
     const row = within(table).getByRole('row', { name: /viewer5@vision-test.test/ });
-    expect(
-      within(row)
-        .getAllByRole('cell')
-        .slice(0, 4)
-        .map((cell) => cell.textContent),
-    ).toEqual(['—', '—', '—', '—']);
+    expect(within(row).getAllByText('Declined tracking')).toHaveLength(2);
+    expect(within(row).queryByText('—')).toBeNull();
+  });
+
+  it('labels a buyer who declined tracking instead of blank figures', async () => {
+    const declined: ShareDetail = {
+      ...emptyDetail,
+      viewers: [
+        {
+          email: 'viewer5@vision-test.test',
+          origin: 'invited',
+          opens: null,
+          plays: null,
+          watchedMs: null,
+          completionByVideo: null,
+          firstSeen: NOW,
+          lastSeen: NOW,
+        },
+      ],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        isQuestions(input) ? json(noQuestions) : json(declined),
+      ),
+    );
+    renderDetail();
+    const row = within(await screen.findByRole('table', { name: 'Viewers' })).getByRole('row', {
+      name: /viewer5@vision-test.test/,
+    });
+    expect(within(row).getAllByText('Declined tracking')).toHaveLength(2);
+    expect(within(row).queryByText('—')).toBeNull();
   });
 
   it('shows the empty copy when nobody has viewed it', async () => {
@@ -259,6 +285,21 @@ describe('screening detail states', () => {
     }
   });
 
+  it('shows a non-owner a not-found heading instead of an empty page', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        isQuestions(input)
+          ? json(noQuestions)
+          : json({ error: { code: 'not_found', message: 'Screening not found' } }, 404),
+      ),
+    );
+    renderDetail();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Screening not found' }),
+    ).toBeVisible();
+  });
+
   it('sends a missing screening back to the list, without a retry alert', async () => {
     vi.stubGlobal(
       'fetch',
@@ -270,7 +311,7 @@ describe('screening detail states', () => {
     );
     renderDetail();
     expect(
-      await screen.findByRole('heading', { level: 2, name: 'Screening not found' }),
+      await screen.findByRole('heading', { level: 1, name: 'Screening not found' }),
     ).toBeVisible();
     expect(screen.getByRole('link', { name: 'Back to my screenings' })).toHaveAttribute(
       'href',

@@ -19,8 +19,8 @@ then `wrangler deploy`, which builds and pushes the media image; Docker must be 
 ## Secrets and variables
 
 Secrets (set with `wrangler secret put`, never in files): `OTP_PEPPER`, `SESSION_PEPPER`, `PLAYBACK_SECRET`,
-`MEDIA_SECRET`, `MEDIA_TOKEN_SECRET`, `SHARE_LINK_KEY` (each `openssl rand -base64 48`), `BOOTSTRAP_ADMIN_EMAIL`.
-Losing `SHARE_LINK_KEY` makes existing screening links unrecoverable.
+`MEDIA_SECRET`, `MEDIA_TOKEN_SECRET`, `SHARE_LINK_KEY`, `MCP_CREDENTIAL_KEY` (each `openssl rand -base64 48`), `BOOTSTRAP_ADMIN_EMAIL`.
+Losing `SHARE_LINK_KEY` makes existing screening links unrecoverable. Losing `MCP_CREDENTIAL_KEY` means each stored MCP token must be replaced.
 
 Variables live in `apps/api/wrangler.jsonc`: `ENVIRONMENT=production`, `APP_ORIGIN`, `AI_PROVIDER=workers-ai`,
 `MAILER=disabled`, `MEDIA_PROVIDER=container`, `PLAYBACK_GRANT_TTL_SECONDS=300`, `AUTH_PROVIDER=cloudflare-access`,
