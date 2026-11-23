@@ -75,9 +75,9 @@ Tony, 2026-11-19 22:24 BRT, verbatim: "Yes, existing share links should stop sho
 
 ## Governance
 
-This constitution is the authority for `specs/001-buyer-experience`, `specs/003-mcp-connections`, and `specs/004-bid-pipeline-knowledge`. Where it and a later plan disagree, the plan must record the violation under Complexity Tracking or change. Amendments are a new constitution version in this file, with the date and the reason.
+This constitution is the authority for `specs/001-buyer-experience`, `specs/003-mcp-connections`, `specs/004-bid-pipeline-knowledge`, and `specs/005-retention-audit`. Where it and a later plan disagree, the plan must record the violation under Complexity Tracking or change. Amendments are a new constitution version in this file, with the date and the reason.
 
-Buyer questions, calculator entries, calculator-open marks, and champion-brief text are kept 90 days, then deleted by one function inside the retention job that already runs. Rooms stay synthetic. No new cron, binding, or infrastructure. The retention run stays under 900 D1 statements.
+Buyer questions, calculator entries, calculator-open marks, and champion-brief text are kept 90 days, then deleted by one function inside the retention job that already runs. Rooms stay synthetic. No new cron, binding, or infrastructure. The retention run stays at most 900 D1 statements, including one audit insert.
 
 The code is the authority for behaviour that already shipped. A spec that describes that behaviour quotes it. It does not replace it with a rule the tests do not enforce.
 
@@ -88,6 +88,8 @@ The code is the authority for behaviour that already shipped. A spec that descri
 Spec Kit v1.4.0 was not previously installed in this repository. This run created `.specify/memory/constitution.md` (same text as this file) and `.specify/feature.json`. It did not add command templates, scripts, or agent hooks. No product template was rewritten.
 
 2026-11-19: Amended for Bid Pipeline. Principles X and XI record deterministic handling before a model, and the rule against inventing an unset fact. The file already held the quality, testing, simplicity, and security rules. The specify CLI was not added.
+
+2026-11-19: Amended for the retention-run audit. The daily job writes one audit row. That insert is the statement the cap had left unused, so the worst case is 900 rather than under 900.
 
 2026-11-19: Amended to record the access defaults Tony set the same day. A new non-bootstrap staff user is a Manager, and a video with audience `internal` stays in the Library for every signed-in member. Docs and tests only. No product behaviour change.
 

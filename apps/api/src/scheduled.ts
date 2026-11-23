@@ -5,5 +5,5 @@ import { runRetention, type Clock, type RetentionDeps, type RetentionResult } fr
  * recorded as failed; the next run retries from where the data now stands.
  */
 export function runScheduled(deps: RetentionDeps, clock: Clock): Promise<RetentionResult> {
-  return runRetention(deps, clock.now());
+  return runRetention({ ...deps, clock }, clock.now());
 }

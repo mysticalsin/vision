@@ -66,6 +66,8 @@
 
   "vars": {
     "ENVIRONMENT": "production",
+    // RETENTION_PURGE is an optional plain var, not a binding. Leave it unset to run the purge.
+    // "off" skips the scheduled purge and logs retention.skipped. "dry-run" counts and deletes nothing.
     // The account workers.dev URL (no custom domain yet).
     "APP_ORIGIN": "https://vision.tony-walteur.workers.dev",
     "AI_PROVIDER": "workers-ai",
