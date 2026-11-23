@@ -43,6 +43,8 @@ export interface AppDeps {
   accessVerifier?: AccessVerifier;
   /** Directory signals. Unset until the Entra and Power BI adapters exist. */
   scopeSignals?: ScopeSignalProvider;
+  /** Raw `RETENTION_PURGE` Worker var. Unset means the purge is on. */
+  retentionPurge?: string;
 }
 
 export const systemClock: Clock = { now: () => Date.now() };
