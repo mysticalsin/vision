@@ -58,9 +58,13 @@ test('a file and a paste prefill the draft and leave the open fields yellow', as
       await expect(page.getByTestId('field-context_note')).toContainText(
         'The buyer wants the plan in writing.',
       );
+      // Register fields such as certification fill from any verified fact on this
+      // server. Another spec may hold one. The fields a person must type stay empty.
       await expect(page.getByTestId('field-price')).toHaveAttribute('data-status', 'empty');
+      await expect(page.getByTestId('field-legal_terms')).toHaveAttribute('data-status', 'empty');
+      await expect(page.getByTestId('field-staffing')).toHaveAttribute('data-status', 'empty');
+      await expect(page.getByTestId('field-dates')).toHaveAttribute('data-status', 'empty');
       await expect(page.getByTestId('field-client_claim')).toHaveAttribute('data-status', 'empty');
-      await expect(page.getByTestId('field-certification')).toHaveAttribute('data-status', 'empty');
       await expect(page.getByTestId('coverage')).toContainText('fields filled');
       await expectNoSeriousViolations(page);
       const id = new URL(page.url()).pathname.split('/').pop() ?? '';
