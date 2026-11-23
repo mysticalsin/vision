@@ -136,7 +136,7 @@ function filterYear(value: string | undefined): number | undefined {
 const MAX_DRAFT_TEXT = 500_000;
 
 function presentDraft(row: KnowledgeDraftRow) {
-  let pages: unknown = [];
+  let pages: unknown;
   try {
     pages = JSON.parse(row.ocrPages) as unknown;
   } catch {
@@ -425,7 +425,9 @@ export function adminKnowledgeRoutes(deps: AppDeps): Hono<AppEnv> {
     const text = (fields.ocrText ?? row.ocrText).trim();
     if (text === '') throw new AppError('validation', 'That file needs text');
     const at = deps.clock.now();
-    const file = new File([bytes], row.filename, { type: row.mediaType });
+    const body = new ArrayBuffer(bytes.byteLength);
+    new Uint8Array(body).set(bytes);
+    const file = new File([body], row.filename, { type: row.mediaType });
     const parsed = await readUpload(
       file,
       {
