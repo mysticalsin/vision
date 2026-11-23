@@ -29,6 +29,8 @@ Sign in: enter that address, then read the code from the dev outbox at <http://l
 
 Use Chrome or Firefox for local development. The session cookie is `Secure`, and Safari refuses it from a plain `http` origin. The end-to-end suite runs over https for that reason.
 
+`vite dev` in `apps/web` injects inline style elements for the dev server. Production responses stay on `style-src 'self'` and do not allow those elements. Do not add `'unsafe-inline'` to `style-src` so the dev server and production look the same. `style-src-attr` is a separate directive.
+
 No Cloudflare account is needed: local development uses fake AI and media providers and an in-database email outbox. The npm cache is kept in `.cache/npm` inside the repository (see `.npmrc`). It is git-ignored.
 
 Other commands: `npm run build` (production build of the web app), `npm run format` (prettier).

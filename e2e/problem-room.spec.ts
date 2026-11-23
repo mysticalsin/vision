@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { ADMIN_STATE, expect, readCode, test } from './fixtures';
+import { ADMIN_STATE, expect, readCode, signInNewMember, test } from './fixtures';
+import { notesForShare } from './helpers/quiet-notes';
 import { seedPublishedVideo } from './helpers/seed';
 
 // Staff mark a story synthetic, approve, and bind. The buyer starts a brief.
@@ -13,6 +14,8 @@ const BRIEF = 'Synthetic brief edited in the browser walk';
 test.describe.configure({ mode: 'serial' });
 
 let admin: APIRequestContext;
+/** New member per run: share create is capped per user, and the admin is shared by the suite. */
+let owner: APIRequestContext;
 let baseURL = '';
 let videoId = '';
 
@@ -29,6 +32,7 @@ test.beforeAll(async ({ playwright, baseURL: base }) => {
       'CF-Connecting-IP': '10.251.251.1',
     },
   });
+  owner = (await signInNewMember(playwright, baseURL, 'room')).context;
   videoId = await seedPublishedVideo(admin, {
     title: TITLE,
     section: 'anonymised',
@@ -52,7 +56,8 @@ test.beforeAll(async ({ playwright, baseURL: base }) => {
 });
 
 test.afterAll(async () => {
-  await admin.dispose();
+  await owner?.dispose();
+  await admin?.dispose();
 });
 
 async function staffPage(browser: Browser, path: string) {
@@ -77,21 +82,21 @@ async function verify(page: Page, email: string) {
   await page.keyboard.type(code);
 }
 
-async function countQuiet(request: APIRequestContext) {
-  const notes = await request.get('/api/notifications');
+async function countQuiet(request: APIRequestContext, shareId: string) {
+  const notes = await request.get('/api/notifications?limit=100');
   expect(notes.ok(), await notes.text()).toBe(true);
   const outbox = await request.get(`/api/dev/outbox?to=${encodeURIComponent(BUYER)}&since=0`);
   expect(outbox.ok(), await outbox.text()).toBe(true);
-  const noteBody = (await notes.json()) as { items: unknown[] };
+  const noteBody = (await notes.json()) as { items: { payload?: { shareId?: string } }[] };
   const mail = (await outbox.json()) as unknown[];
-  return { notes: noteBody.items.length, mail: mail.length };
+  return { notes: notesForShare(noteBody.items, shareId).length, mail: mail.length };
 }
 
 test('a playing video stays up, then staff release a draft and send nothing', async ({
   page,
   browser,
 }) => {
-  const created = await admin.post('/api/shares', {
+  const created = await owner.post('/api/shares', {
     data: {
       videoIds: [videoId],
       recipients: [],
@@ -148,7 +153,7 @@ test('a playing video stays up, then staff release a draft and send nothing', as
 
   await staff.page.reload();
   await expect(staff.page.getByText(BRIEF)).toBeVisible();
-  const before = await countQuiet(admin);
+  const before = await countQuiet(owner, share.id);
   const released = await Promise.all([
     staff.page.waitForResponse(
       (response) => response.url().includes('/release') && response.request().method() === 'POST',
@@ -157,7 +162,7 @@ test('a playing video stays up, then staff release a draft and send nothing', as
   ]);
   expect(released[0].ok(), await released[0].text()).toBe(true);
   await expect(staff.page.getByText('released')).toBeVisible();
-  expect(await countQuiet(admin)).toEqual(before);
+  expect(await countQuiet(owner, share.id)).toEqual(before);
   await expect(staff.page.getByRole('button', { name: 'Release' })).toHaveCount(0);
 
   await page.reload();

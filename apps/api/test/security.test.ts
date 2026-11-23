@@ -37,6 +37,29 @@ function appWithRoutes() {
 
 afterEach(() => vi.restoreAllMocks());
 
+/** The production directive, copied and loosened. The live header is not changed. */
+const LOOSENED_STYLE_SRC =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'";
+
+function styleSrcDirective(csp: string): string | undefined {
+  return csp
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('style-src '));
+}
+
+describe('production style policy', () => {
+  it('rejects a deliberately loosened style-src copy', () => {
+    expect(styleSrcDirective(LOOSENED_STYLE_SRC)).not.toBe("style-src 'self'");
+  });
+
+  it("pins style-src to 'self'", async () => {
+    const res = await testApp().request(`${ORIGIN}/`);
+    const csp = res.headers.get('content-security-policy') ?? '';
+    expect(styleSrcDirective(csp)).toBe("style-src 'self'");
+  });
+});
+
 describe('script policy by page', () => {
   it('allows wasm compile on the knowledge shell and not on a public share page', async () => {
     const app = testApp();

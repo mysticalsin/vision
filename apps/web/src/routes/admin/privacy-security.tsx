@@ -1,4 +1,4 @@
-import { noticeCookies, refusalErasesStoredEvents } from '@vision/core';
+import { BUYER_ROOM_PURGE_NOTICE, noticeCookies, refusalErasesStoredEvents } from '@vision/core';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -6,8 +6,8 @@ import { DomainsTab } from '@/components/admin/settings/DomainsTab';
 import { RetentionTab } from '@/components/admin/settings/RetentionTab';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { api } from '@/lib/api';
-import { formatDateTimeWithZone } from '@/lib/format';
+import { ApiError, api } from '@/lib/api';
+import { formatDateTimeWithZone, formatUtcDateTime } from '@/lib/format';
 import { Button } from '@/components/ui/button';
 
 interface PrivacySecurity {
@@ -23,7 +23,127 @@ interface PrivacySecurity {
   };
   videoAccess: { emptyLockMeans: string; lockMeans: string };
   email: { normalises: boolean; maxCharacters: number };
-  retention: { months: number; fixed: { data: string; period: string }[] };
+  retention: {
+    months: number;
+    fixed: { data: string; period: string }[];
+    purgeMode?: 'on' | 'off' | 'dry-run';
+    purgeUnrecognised?: boolean;
+    lastRun: {
+      startedAt: number;
+      endedAt: number;
+      outcome: string;
+      counts: Record<string, number>;
+      failed?: string[];
+    } | null;
+  };
+}
+
+const COUNT_LABELS: Record<string, string> = {
+  otpChallenges: 'Sign-in codes',
+  sessions: 'Staff sessions',
+  viewerSessions: 'Viewer sessions',
+  rateLimits: 'Rate-limit rows',
+  devOutbox: 'Outbox rows',
+  viewEvents: 'View events',
+  auditLog: 'Audit rows',
+  readNotifications: 'Read notifications',
+  viewersAnonymised: 'Viewers anonymised',
+  shareRecipients: 'Invited addresses',
+  endedShareSessions: 'Ended screening sessions',
+  abandonedUploads: 'Abandoned uploads',
+  questions: 'Buyer questions',
+  entries: 'Calculator entries',
+  opens: 'Calculator opens',
+  briefs: 'Champion-brief text',
+  clocks: 'Buyer clocks',
+  buyerRoom: 'Buyer room',
+};
+
+function tableName(key: string): string {
+  return COUNT_LABELS[key] ?? key;
+}
+
+function ModeLine({
+  mode,
+  unrecognised,
+}: {
+  mode: PrivacySecurity['retention']['purgeMode'];
+  unrecognised: boolean;
+}) {
+  const label = unrecognised
+    ? 'Off, because the value was unrecognised'
+    : mode === 'dry-run'
+      ? 'Dry run'
+      : mode === 'off'
+        ? 'Off'
+        : 'On';
+  return <p>Purge mode: {label}.</p>;
+}
+
+function LastRetentionRun({ run }: { run: PrivacySecurity['retention']['lastRun'] }) {
+  const purged = Object.entries(run?.counts ?? {}).filter(([, count]) => count > 0);
+  const counts = purged.map(([key, count]) => `${tableName(key)} ${count}`).join('. ');
+  const failed = (run?.failed ?? []).map(tableName).join(', ');
+  const reading = run ? retentionPanelReading(run) : null;
+  const when = run ? runTimes(run, reading?.showsEnded === true) : '';
+  return (
+    <section className="grid gap-2" aria-label="Last retention run">
+      <h3 className="text-xl">Last recorded live run</h3>
+      {!run ? <p>No retention run recorded yet.</p> : null}
+      {reading?.status === 'ok' ? <p>{when} Outcome ok.</p> : null}
+      {reading?.status === 'Interrupted' ? (
+        <p role="alert" className="text-sm text-danger">
+          Interrupted. {reading.message}. {failed ? `${failed}. ` : ''}
+          {when}
+        </p>
+      ) : null}
+      {reading?.status === 'Failed' ? (
+        <p role="alert" className="text-sm text-danger">
+          Failed. {failed ? `${failed}. ` : ''}
+          {when}
+        </p>
+      ) : null}
+      {run && counts ? <p>{counts}.</p> : null}
+      {reading?.nothingPurged ? <p>Nothing was purged.</p> : null}
+    </section>
+  );
+}
+
+/** What the panel says about a stored run. An unfinished row is not an empty purge. */
+export function retentionPanelReading(run: {
+  outcome: string;
+  startedAt: number;
+  endedAt: number;
+  counts: Record<string, number>;
+}): {
+  status: 'Interrupted' | 'ok' | 'Failed';
+  message: string;
+  nothingPurged: boolean;
+  showsEnded: boolean;
+} {
+  const recorded = Object.values(run.counts).some((count) => count > 0);
+  const open = run.outcome === 'running' || (run.outcome !== 'ok' && !recorded);
+  if (open) {
+    return {
+      status: 'Interrupted',
+      message: 'Rows may have been deleted',
+      nothingPurged: false,
+      showsEnded: run.endedAt !== run.startedAt,
+    };
+  }
+  const nothingPurged = run.outcome === 'ok' && !recorded;
+  return {
+    status: run.outcome === 'ok' ? 'ok' : 'Failed',
+    message: nothingPurged ? 'Nothing was purged' : '',
+    nothingPurged,
+    showsEnded: true,
+  };
+}
+
+function runTimes(run: { startedAt: number; endedAt: number }, showEnded: boolean): string {
+  const started = `Started ${formatUtcDateTime(run.startedAt)}.`;
+  if (!showEnded) return started;
+  return `${started} Ended ${formatUtcDateTime(run.endedAt)}.`;
 }
 
 const PARTS = [
@@ -70,19 +190,11 @@ const FACTS: PrivacySecurity = {
     fixed: [
       { data: 'sign-in codes', period: '24 hours' },
       { data: 'read notifications', period: '90 days' },
-      {
-        data: 'buyer questions',
-        period: 'Stated target: 90 days, then a scheduled purge. Not automated yet.',
-      },
-      {
-        data: 'calculator entries',
-        period: 'Stated target: 90 days, then deleted fully, once stored. Not automated yet.',
-      },
-      {
-        data: 'champion-brief text',
-        period: 'Stated target: 90 days, then deleted fully, once stored. Not automated yet.',
-      },
+      { data: 'buyer questions', period: BUYER_ROOM_PURGE_NOTICE },
+      { data: 'calculator entries', period: BUYER_ROOM_PURGE_NOTICE },
+      { data: 'champion-brief text', period: BUYER_ROOM_PURGE_NOTICE },
     ],
+    lastRun: null,
   },
 };
 
@@ -200,6 +312,28 @@ export default function PrivacySecurityPage({ headingLevel = 1 }: { headingLevel
               </li>
             ))}
           </ul>
+          <div className="mt-6 grid gap-3">
+            <ModeLine
+              mode={facts.retention.purgeMode}
+              unrecognised={facts.retention.purgeUnrecognised === true}
+            />
+            {privacy.isError ? (
+              <div className="grid gap-3">
+                <p role="alert" className="text-sm text-danger">
+                  {privacy.error instanceof ApiError && privacy.error.status === 0
+                    ? 'You are offline. The retention run could not be loaded.'
+                    : 'The retention run could not be loaded.'}
+                </p>
+                <Button type="button" variant="secondary" onClick={() => void privacy.refetch()}>
+                  Retry
+                </Button>
+              </div>
+            ) : privacy.isPlaceholderData || privacy.isPending ? (
+              <p>Loading the retention run.</p>
+            ) : (
+              <LastRetentionRun run={facts.retention.lastRun ?? null} />
+            )}
+          </div>
         </TabsContent>
 
         <TabsContent value="consent">

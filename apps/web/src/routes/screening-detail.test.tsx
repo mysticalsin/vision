@@ -135,12 +135,38 @@ describe('screening detail states', () => {
     expect(screen.queryByText('No views yet')).toBeNull();
     expect(screen.getByTestId('kpi-Viewers')).toHaveTextContent('0');
     const row = within(table).getByRole('row', { name: /viewer5@vision-test.test/ });
-    expect(
-      within(row)
-        .getAllByRole('cell')
-        .slice(0, 4)
-        .map((cell) => cell.textContent),
-    ).toEqual(['—', '—', '—', '—']);
+    expect(within(row).getAllByText('Declined tracking')).toHaveLength(2);
+    expect(within(row).queryByText('—')).toBeNull();
+  });
+
+  it('labels a buyer who declined tracking instead of blank figures', async () => {
+    const declined: ShareDetail = {
+      ...emptyDetail,
+      viewers: [
+        {
+          email: 'viewer5@vision-test.test',
+          origin: 'invited',
+          opens: null,
+          plays: null,
+          watchedMs: null,
+          completionByVideo: null,
+          firstSeen: NOW,
+          lastSeen: NOW,
+        },
+      ],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        isQuestions(input) ? json(noQuestions) : json(declined),
+      ),
+    );
+    renderDetail();
+    const row = within(await screen.findByRole('table', { name: 'Viewers' })).getByRole('row', {
+      name: /viewer5@vision-test.test/,
+    });
+    expect(within(row).getAllByText('Declined tracking')).toHaveLength(2);
+    expect(within(row).queryByText('—')).toBeNull();
   });
 
   it('shows the empty copy when nobody has viewed it', async () => {
