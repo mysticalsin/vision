@@ -424,6 +424,8 @@ function rebuildStoredZip(files: ReadonlyMap<string, Uint8Array>): Uint8Array {
 
 async function extractDocx(bytes: Uint8Array, limits: OfficeReadLimits): Promise<string> {
   const files = await readZip(bytes, limits);
+  const document = files.get('word/document.xml');
+  if (document) xmlText(document, limits);
   // The browser build (what Workers resolve) accepts arrayBuffer and rejects buffer.
   const packed = rebuildStoredZip(files);
   try {
