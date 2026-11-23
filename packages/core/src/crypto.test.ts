@@ -8,6 +8,7 @@ import {
   hmacSha256Hex,
   randomToken,
   sha256Hex,
+  sha256HexBytes,
   toHex,
 } from './crypto.js';
 
@@ -47,6 +48,17 @@ describe('randomToken', () => {
 describe('sha256Hex', () => {
   it('matches Node', async () => {
     expect(await sha256Hex('héllo')).toBe(createHash('sha256').update('héllo').digest('hex'));
+  });
+});
+
+describe('sha256HexBytes', () => {
+  it('hashes a whole buffer and does not include bytes outside a view', async () => {
+    const whole = Uint8Array.of(1, 2, 3, 4);
+    expect(await sha256HexBytes(whole)).toBe(createHash('sha256').update(whole).digest('hex'));
+    const packed = Uint8Array.of(9, 1, 2, 3, 4, 8);
+    const view = packed.subarray(1, 5);
+    expect(await sha256HexBytes(view)).toBe(createHash('sha256').update(whole).digest('hex'));
+    expect(await sha256HexBytes(view)).not.toBe(createHash('sha256').update(packed).digest('hex'));
   });
 });
 

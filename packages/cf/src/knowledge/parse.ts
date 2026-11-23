@@ -422,8 +422,134 @@ function rebuildStoredZip(files: ReadonlyMap<string, Uint8Array>): Uint8Array {
   return out;
 }
 
+/** A streamed media part may inflate up to this, then the bytes are dropped. */
+const DOCX_STREAMED_ENTRY_BYTES = 32 * 1024 * 1024;
+
+function docxTextPart(name: string): boolean {
+  return name.endsWith('.xml') || name.endsWith('.rels');
+}
+
+/**
+ * A deflated non-text part bigger than the retained cap. The office walk refuses
+ * that declared size before inflate, so the heap of this path was never sampled.
+ */
+function docxHasOversizedDeflate(bytes: Uint8Array, limits: OfficeReadLimits): boolean {
+  if (bytes.byteLength < 30 || bytes.byteLength > MAX_KNOWLEDGE_BYTES) return false;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let offset = 0;
+  while (offset + 30 <= bytes.byteLength) {
+    if (view.getUint32(offset, true) !== 0x04034b50) break;
+    const method = view.getUint16(offset + 8, true);
+    const compressed = view.getUint32(offset + 18, true);
+    const nameLen = view.getUint16(offset + 26, true);
+    const extraLen = view.getUint16(offset + 28, true);
+    const nameStart = offset + 30;
+    const next = nameStart + nameLen + extraLen + compressed;
+    if (next < nameStart || next > bytes.byteLength) return false;
+    const name = new TextDecoder().decode(bytes.subarray(nameStart, nameStart + nameLen));
+    if (method === 8 && compressed > limits.maxZipUncompressed && !docxTextPart(name)) return true;
+    offset = next;
+  }
+  return false;
+}
+
+/**
+ * Inflates one part and keeps none of the output. 16 KiB writes stop the
+ * decompressor from holding the whole part. The caller already refused a
+ * declared size past `cap`.
+ */
+async function discardInflate(compressed: Uint8Array, cap: number): Promise<void> {
+  if (compressed.byteLength > MAX_KNOWLEDGE_BYTES)
+    throw new AppError('validation', 'That file is too large');
+  const stream = new DecompressionStream('deflate-raw');
+  const writer = stream.writable.getWriter();
+  const reader = stream.readable.getReader();
+  let total = 0;
+  let tooBig = false;
+  const writing = (async () => {
+    try {
+      const step = 16 * 1024;
+      for (let offset = 0; offset < compressed.byteLength && !tooBig; offset += step) {
+        const view = compressed.subarray(offset, Math.min(offset + step, compressed.byteLength));
+        const chunk = new Uint8Array(view.byteLength);
+        chunk.set(view);
+        await writer.write(chunk);
+      }
+      await writer.close();
+    } catch {
+      // The reader stopped early.
+    }
+  })();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > cap) {
+        tooBig = true;
+        await reader.cancel().catch(() => undefined);
+        break;
+      }
+    }
+  } catch (err) {
+    await writing.catch(() => undefined);
+    if (err instanceof AppError) throw err;
+    unreadable();
+  }
+  await writing.catch(() => undefined);
+  if (tooBig) throw new AppError('validation', 'That file is too large');
+}
+
+/**
+ * Same local-header and central-directory checks as the office reader.
+ * A deflated non-text part over the retained cap is counted and dropped,
+ * so the rebuilt archive mammoth reads does not copy that part.
+ */
+async function readDocxDroppingOversizedDeflate(
+  bytes: Uint8Array,
+  limits: OfficeReadLimits,
+): Promise<Map<string, Uint8Array>> {
+  const { entries, localEnd } = zipEntries(bytes, limits);
+  const files = new Map<string, Uint8Array>();
+  let declared = 0;
+  let inflatedTotal = 0;
+  for (const entry of entries) {
+    if (entry.name.endsWith('/')) continue;
+    if (entry.compressed > 0 && entry.uncompressed / entry.compressed > limits.maxZipRatio) {
+      throw new AppError('validation', 'That file is too large');
+    }
+    const streamed =
+      entry.method === 8 &&
+      !docxTextPart(entry.name) &&
+      entry.data.byteLength > limits.maxZipUncompressed;
+    if (streamed) {
+      if (entry.uncompressed > DOCX_STREAMED_ENTRY_BYTES) {
+        throw new AppError('validation', 'That file is too large');
+      }
+      await discardInflate(entry.data, DOCX_STREAMED_ENTRY_BYTES);
+      continue;
+    }
+    declared += entry.uncompressed + new TextEncoder().encode(entry.name).length;
+    if (declared > limits.maxZipUncompressed)
+      throw new AppError('validation', 'That file is too large');
+    const inflated = await inflateCapped(
+      entry.method,
+      entry.data,
+      limits.maxZipUncompressed - inflatedTotal,
+    );
+    inflatedTotal += inflated.byteLength;
+    if (inflatedTotal > limits.maxZipUncompressed)
+      throw new AppError('validation', 'That file is too large');
+    files.set(entry.name, inflated);
+  }
+  assertCentralDirectory(bytes, entries, localEnd, limits);
+  return files;
+}
+
 async function extractDocx(bytes: Uint8Array, limits: OfficeReadLimits): Promise<string> {
-  const files = await readZip(bytes, limits);
+  const files = docxHasOversizedDeflate(bytes, limits)
+    ? await readDocxDroppingOversizedDeflate(bytes, limits)
+    : await readZip(bytes, limits);
   const document = files.get('word/document.xml');
   if (document) xmlText(document, limits);
   // The browser build (what Workers resolve) accepts arrayBuffer and rejects buffer.
