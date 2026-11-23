@@ -14,6 +14,8 @@ const START = 1_700_000_000_000;
 const SECRET = env.PLAYBACK_SECRET;
 const db = createDb(env.DB);
 const decisions = vi.spyOn(core, 'decideAccess');
+const lifecycles = vi.spyOn(core, 'deriveLifecycle');
+const GRANT_DENIED = 'Invalid or expired playback grant';
 
 const MASTER =
   '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH=2800000,RESOLUTION=1280x720\n720p/index.m3u8\n';
@@ -21,6 +23,7 @@ const PLAYLIST = '#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:6.000,\nseg_00000.ts\n#EXT-
 
 beforeEach(async () => {
   decisions.mockClear();
+  lifecycles.mockClear();
   const { objects } = await env.BUCKET.list();
   if (objects.length > 0) await env.BUCKET.delete(objects.map((object) => object.key));
   await env.DB.batch([
@@ -100,8 +103,16 @@ async function sign(claims: Omit<core.GrantClaims, 'exp'> & { exp?: number }): P
 async function openRoom(
   ctx: Ctx,
   videoId: string,
-  room: { revokedAt?: number; expiresAt?: number | null } = {},
+  room: {
+    revokedAt?: number;
+    expiresAt?: number | null;
+    domainLock?: string[] | null;
+    email?: string;
+    recipients?: string[];
+    origin?: 'invited' | 'forward';
+  } = {},
 ) {
+  const email = room.email ?? 'jane@client.com';
   const viewerId = core.newId(START);
   const { tokenHash } = await core.newShareToken();
   const shareId = await shares.createScreening(db, {
@@ -111,7 +122,8 @@ async function openRoom(
     expiresAt: room.expiresAt === undefined ? START + 86_400_000 : room.expiresAt,
     createdAt: START,
     videoIds: [videoId],
-    recipients: ['jane@client.com'],
+    recipients: room.recipients ?? [email],
+    domainLock: room.domainLock ?? null,
     audits: [],
   });
   if (room.revokedAt !== undefined) {
@@ -119,16 +131,17 @@ async function openRoom(
       .bind(room.revokedAt, shareId)
       .run();
   }
+  const at = email.lastIndexOf('@');
   await db.insert(schema.viewers).values({
     id: viewerId,
     shareId,
-    email: 'jane@client.com',
-    domain: 'client.com',
-    origin: 'invited',
+    email,
+    domain: at === -1 ? 'erased' : email.slice(at + 1),
+    origin: room.origin ?? 'invited',
     firstVerifiedAt: START,
     lastSeenAt: START,
   });
-  return { viewerId, shareId };
+  return { viewerId, shareId, email };
 }
 
 type Action = 'play.manifest' | 'play.segment';
@@ -162,8 +175,9 @@ async function expectDecision(
       .toBe(status);
     if (res.status === 403) {
       expect.soft(await res.json(), route.kind).toEqual({
-        error: { code: 'forbidden', message: 'Playback is no longer available' },
+        error: { code: 'forbidden', message: GRANT_DENIED },
       });
+      expect.soft(res.headers.get('cache-control'), route.kind).toBe('no-store');
     }
     if (res.status === 200 && route.kind === 'segment') {
       expect.soft(new TextDecoder().decode(await res.arrayBuffer()), route.kind).toContain('SEG-');
@@ -274,6 +288,9 @@ describe('playback bytes decided by decideAccess', () => {
         outcome: 'forbidden',
         status: 403,
       });
+      expect.soft(await res.json(), path).toEqual({
+        error: { code: 'forbidden', message: GRANT_DENIED },
+      });
     }
   });
 
@@ -310,6 +327,145 @@ describe('playback bytes decided by decideAccess', () => {
       deleted: false,
       caller: { kind: 'staff', id: ctx.admin.user.id, role: 'admin' },
     });
+  });
+
+  it('denies an erased viewer on the master, the rendition, and the segment', async () => {
+    const ctx = await setup();
+    const video = await seedVideo(ctx, 'Erased');
+    for (const email of ['erased', 'erased:01ARZ3NDEKTSV4RRFFQ69G5FAV'] as const) {
+      const room = await openRoom(ctx, video.videoId, { email, recipients: [email] });
+      const grant = await sign({
+        sub: `viewer:${room.viewerId}`,
+        shareId: room.shareId,
+        videoId: video.videoId,
+        versionId: video.versionId,
+      });
+      for (const route of routes(grant)) {
+        decisions.mockClear();
+        lifecycles.mockClear();
+        const res = await ctx.app.request(`${ORIGIN}${route.path}`);
+        expect.soft(res.status, `${email} ${route.kind}`).toBe(403);
+        expect.soft(lifecycles, `${email} ${route.kind}`).toHaveBeenCalledOnce();
+        expect.soft(lifecycles.mock.calls[0]?.[0], `${email} ${route.kind}`).toMatchObject({
+          subject: 'viewer',
+          email,
+          domainLock: null,
+          invited: true,
+        });
+        expect.soft(decisions.mock.calls[0]?.[0], `${email} ${route.kind}`).toMatchObject({
+          action: route.action,
+          lifecycle: 'erased',
+          caller: { kind: 'viewer', id: room.viewerId },
+        });
+        expect.soft(decisions.mock.results[0]?.value, `${email} ${route.kind}`).toMatchObject({
+          outcome: 'forbidden',
+          step: 'authenticate',
+          status: 403,
+        });
+        expect.soft(await res.json(), `${email} ${route.kind}`).toEqual({
+          error: { code: 'forbidden', message: GRANT_DENIED },
+        });
+        expect.soft(res.headers.get('cache-control'), `${email} ${route.kind}`).toBe('no-store');
+      }
+    }
+  });
+
+  it('denies an uninvited viewer when the room locks the domain', async () => {
+    const ctx = await setup();
+    const video = await seedVideo(ctx, 'Locked');
+    const room = await openRoom(ctx, video.videoId, {
+      email: 'outsider@other.test',
+      recipients: ['jane@client.com'],
+      domainLock: ['client.com'],
+      origin: 'forward',
+    });
+    const grant = await sign({
+      sub: `viewer:${room.viewerId}`,
+      shareId: room.shareId,
+      videoId: video.videoId,
+      versionId: video.versionId,
+    });
+    for (const route of routes(grant)) {
+      decisions.mockClear();
+      lifecycles.mockClear();
+      const res = await ctx.app.request(`${ORIGIN}${route.path}`);
+      expect.soft(res.status, route.kind).toBe(403);
+      expect.soft(lifecycles, route.kind).toHaveBeenCalledOnce();
+      expect.soft(lifecycles.mock.calls[0]?.[0], route.kind).toMatchObject({
+        subject: 'viewer',
+        email: 'outsider@other.test',
+        domainLock: ['client.com'],
+        invited: false,
+      });
+      expect.soft(decisions.mock.calls[0]?.[0], route.kind).toMatchObject({
+        action: route.action,
+        lifecycle: 'segment-revoked',
+        caller: { kind: 'viewer', id: room.viewerId },
+      });
+      expect.soft(await res.json(), route.kind).toEqual({
+        error: { code: 'forbidden', message: GRANT_DENIED },
+      });
+      expect.soft(res.headers.get('cache-control'), route.kind).toBe('no-store');
+    }
+  });
+
+  it('allows an invited address and a matching domain through a domain lock', async () => {
+    const ctx = await setup();
+    const video = await seedVideo(ctx, 'Lock-allow');
+    const invited = await openRoom(ctx, video.videoId, {
+      email: 'advisor@partner.test',
+      recipients: ['advisor@partner.test'],
+      domainLock: ['client.com'],
+    });
+    const matched = await openRoom(ctx, video.videoId, {
+      email: 'sam@client.com',
+      recipients: ['jane@client.com'],
+      domainLock: ['client.com'],
+      origin: 'forward',
+    });
+    for (const room of [
+      { label: 'invited', ...invited, invited: true },
+      { label: 'domain', ...matched, invited: false },
+    ]) {
+      const grant = await sign({
+        sub: `viewer:${room.viewerId}`,
+        shareId: room.shareId,
+        videoId: video.videoId,
+        versionId: video.versionId,
+      });
+      for (const route of routes(grant)) {
+        lifecycles.mockClear();
+        const res = await ctx.app.request(`${ORIGIN}${route.path}`);
+        expect.soft(res.status, `${room.label} ${route.kind}`).toBe(200);
+        expect.soft(lifecycles.mock.calls[0]?.[0], `${room.label} ${route.kind}`).toMatchObject({
+          email: room.email,
+          domainLock: ['client.com'],
+          invited: room.invited,
+        });
+      }
+    }
+  });
+
+  it('uses the playback grant sentence for a decideAccess refusal', async () => {
+    const ctx = await setup();
+    const video = await seedVideo(ctx, 'Sentence');
+    const room = await openRoom(ctx, video.videoId, { revokedAt: START });
+    const grant = await sign({
+      sub: `viewer:${room.viewerId}`,
+      shareId: room.shareId,
+      videoId: video.videoId,
+      versionId: video.versionId,
+    });
+    for (const route of routes(grant)) {
+      const res = await ctx.app.request(`${ORIGIN}${route.path}`);
+      const body = (await res.json()) as { error: Record<string, unknown> };
+      expect.soft(res.status, route.kind).toBe(403);
+      expect.soft(body, route.kind).toEqual({
+        error: { code: 'forbidden', message: GRANT_DENIED },
+      });
+      expect.soft(Object.keys(body), route.kind).toEqual(['error']);
+      expect.soft(Object.keys(body.error), route.kind).toEqual(['code', 'message']);
+    }
   });
 
   it('allows a viewer of a live room', async () => {
