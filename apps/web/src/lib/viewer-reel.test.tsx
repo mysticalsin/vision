@@ -4,7 +4,20 @@ import { json, stubApi } from '../../test/helpers';
 import { renderWithProviders } from '../../test/helpers';
 import { useScreeningReel, type Reel } from '@/lib/viewer';
 
+const visibility = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState');
+
+/** The event a browser fires on the document when a tab is hidden or shown. It does not bubble to the window. */
+function setDocumentVisibility(state: 'hidden' | 'visible') {
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true,
+    get: () => state,
+  });
+  document.dispatchEvent(new Event('visibilitychange'));
+}
+
 afterEach(() => {
+  Reflect.deleteProperty(document, 'visibilityState');
+  if (visibility) Object.defineProperty(Document.prototype, 'visibilityState', visibility);
   vi.unstubAllGlobals();
 });
 
@@ -37,18 +50,28 @@ function Shown() {
 }
 
 describe('screening reel', () => {
-  it('loads the story again when the window becomes visible', async () => {
+  it('loads the story again when the document is hidden and then shown', async () => {
     let title: string | null = 'Synthetic story';
     const fetchMock = stubApi({
       '/api/public/s/tok/reel': () => json(reel(title)),
     });
     renderWithProviders(<Shown />);
     expect(await screen.findByRole('heading', { name: 'Synthetic story' })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     title = null;
+    // The query client's focus listener is on window. A real tab change does not dispatch there.
     window.dispatchEvent(new Event('visibilitychange'));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(screen.getByRole('heading', { name: 'Synthetic story' })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    setDocumentVisibility('hidden');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    setDocumentVisibility('visible');
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'No story' })).toBeInTheDocument();
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(document.visibilityState).toBe('visible');
   });
 });
