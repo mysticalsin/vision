@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '@/components/shell/AppShell';
+import { formatDate } from '@/lib/format';
 import type { ShareDetail, ShareQuestions } from '@/lib/shares';
 import { json, renderRoutes } from '../../test/helpers';
 import ScreeningDetailPage from './screening-detail';
@@ -468,5 +469,28 @@ describe('viewer questions', () => {
     await user.click(screen.getByRole('button', { name: 'Copy meeting brief' }));
     expect(writeText).toHaveBeenCalledWith('Meeting brief: Synthetic');
     expect(await screen.findByText('Meeting brief copied.')).toBeInTheDocument();
+  });
+
+  it('announces the revoke date, not the old expiry, on a revoked screening', async () => {
+    const revokedAt = NOW;
+    const expiresAt = NOW + 86_400_000;
+    const revoked: ShareDetail = {
+      ...detail,
+      share: { ...detail.share, status: 'revoked', revokedAt, expiresAt },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        isQuestions(input) ? json(noQuestions) : json(revoked),
+      ),
+    );
+    renderDetail();
+    await screen.findByRole('heading', { level: 1, name: 'Synthetic screening' });
+    const line = screen.getByText((_, node) => {
+      return node?.tagName === 'P' && (node.textContent?.startsWith('Revoked') ?? false);
+    });
+    expect(line).toHaveTextContent(`on ${formatDate(revokedAt)}`);
+    expect(line).not.toHaveTextContent(formatDate(expiresAt));
+    expect(line.querySelector('time')).toHaveAttribute('dateTime', new Date(revokedAt).toISOString());
   });
 });

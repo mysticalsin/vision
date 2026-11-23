@@ -104,6 +104,7 @@ function DetailView({ data }: { data: ShareDetail }) {
   // The count leaves out people who declined tracking. The list does not, so a lone decliner is not "nobody".
   const unseen = viewers.length === 0 && timeline.length === 0;
   const flagged = share.flaggedAt !== null;
+  const announcedAt = share.revokedAt ?? share.expiresAt;
 
   return (
     <>
@@ -133,8 +134,8 @@ function DetailView({ data }: { data: ShareDetail }) {
             {flagged ? <FlaggedBadge /> : null}
             <p className="text-sm text-muted-foreground">
               <ExpiryLine share={share} />
-              {share.expiresAt !== null ? (
-                <span className="sr-only"> on {formatDate(share.expiresAt)}</span>
+              {announcedAt !== null ? (
+                <span className="sr-only"> on {formatDate(announcedAt)}</span>
               ) : null}
               {' · '}Created <When ms={share.createdAt} /> by{' '}
               {share.createdBy.name ?? 'a colleague'}
