@@ -5,11 +5,27 @@ import { seedPublishedVideo } from './helpers/seed';
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
-async function gutter(page: Page) {
-  return page.evaluate(() => {
-    const style = getComputedStyle(document.documentElement);
-    return { color: style.backgroundColor, image: style.backgroundImage };
+/** Painted colour of the scrollbar gutter (the viewport's top-right pixel). */
+async function gutterPixel(page: Page) {
+  const size = page.viewportSize();
+  if (!size) throw new Error('viewport is unset');
+  const shot = await page.screenshot({
+    clip: { x: size.width - 1, y: 8, width: 1, height: 1 },
+    type: 'png',
   });
+  return page.evaluate(async (bytes: number[]) => {
+    const img = new Image();
+    img.src = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'image/png' }));
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0);
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+    return r + g + b;
+  }, [...shot]);
 }
 
 for (const scheme of ['light', 'dark'] as const) {
@@ -23,9 +39,16 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.setViewportSize(size);
         await page.goto('/sign-in');
         await expect(page.getByRole('heading', { name: 'Sign in to Vision' })).toBeVisible();
-        const bg = await gutter(page);
-        expect(bg.color, `${scheme} ${size.width}`).not.toBe('rgb(244, 241, 246)');
-        expect(bg.image, `${scheme} ${size.width}`).toContain('gradient');
+        await expect(page.locator('html')).toHaveClass(/vx-stand/);
+        const image = await page.evaluate(
+          () => getComputedStyle(document.documentElement).backgroundImage,
+        );
+        expect(image, `${scheme} ${size.width}`).toContain('gradient');
+        // WebKit reports the root background-color as the light page token even when
+        // the gutter pixel is the dark gradient. The pixel is the gutter the user sees.
+        const pixel = await gutterPixel(page);
+        expect(pixel, `${scheme} ${size.width}`).not.toBeNull();
+        expect(pixel ?? 999, `${scheme} ${size.width}`).toBeLessThan(400);
       }
     });
   });

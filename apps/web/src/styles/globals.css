@@ -30,13 +30,19 @@
   html {
     scrollbar-gutter: stable;
     font-family: var(--font-sans);
-    background: var(--background);
+    background-color: var(--background);
     color: var(--foreground);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
   html.vx-scroll-locked {
     overflow: hidden;
+  }
+  /* Sign-in, the viewer and the 404 page. The scrollbar gutter paints this
+     background. Longhands stay in this layer so they beat `html`'s colour. */
+  html.vx-stand {
+    background-color: #17121a;
+    background-image: var(--gradient-hero);
   }
   body {
     min-height: 100dvh;
@@ -228,11 +234,6 @@ html {
 }
 html.dark {
   color-scheme: dark;
-}
-
-/* Full-bleed pages paint the same surface into the scrollbar gutter in every theme. */
-html.vx-stand {
-  background: #17121a var(--gradient-hero);
 }
 
 @media (prefers-reduced-motion: reduce) {
