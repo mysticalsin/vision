@@ -14,6 +14,7 @@ import type { AppDeps } from '../deps.js';
 import { resolveRange } from '../http-range.js';
 import type { AppEnv } from '../types.js';
 
+const GRANT_DENIED = 'Invalid or expired playback grant';
 const RENDITION = /^\d{3,4}p$/;
 const SEGMENT = /^seg_\d{5}\.ts$/;
 const RENDITION_PLAYLIST_URI = /^\d{3,4}p\/index\.m3u8$/;
@@ -39,7 +40,7 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
       config.secrets.playbackSecret,
       clock.now(),
     );
-    if (!claims) throw new AppError('forbidden', 'Invalid or expired playback grant');
+    if (!claims) throw new AppError('forbidden', GRANT_DENIED);
     return claims;
   }
 
@@ -66,13 +67,13 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
         : null;
       const lifecycle = deriveLifecycle({
         subject: 'viewer',
-        email: null,
+        email: share?.email ?? null,
         disabledAt: null,
         viewerPresent: share !== null,
-        share,
+        share: share ? { expiresAt: share.expiresAt, revokedAt: share.revokedAt } : null,
         now: clock.now(),
-        domainLock: null,
-        invited: false,
+        domainLock: share?.domainLock ?? null,
+        invited: share?.invited ?? false,
         shareListsVideo: share !== null,
         videoPublished: publishedHere,
         adminPreview: false,
@@ -153,7 +154,7 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
     if (decision.outcome === 'allow') return;
     if (decision.outcome === 'invalid') throw new AppError('validation', invalidMessage);
     if (decision.outcome === 'not_found') throw new AppError('not_found', 'Not found');
-    throw new AppError('forbidden', 'Playback is no longer available');
+    throw new AppError('forbidden', GRANT_DENIED);
   }
 
   async function serveManifest(
