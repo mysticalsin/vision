@@ -170,29 +170,45 @@ export function adminKnowledgeRoutes(deps: AppDeps): Hono<AppEnv> {
       scope,
     );
     if (existing && (scope.admin || existing.ownerUserId === user.id)) {
-      const replaced = await knowledge.replaceKnowledgeText(
-        deps.db,
-        existing,
-        {
-          id: existing.id,
-          versionId: existing.id,
-          item: draft.item,
-          byteSize: draft.bytes.byteLength,
-          mediaType: draft.mediaType,
-          actorId: user.id,
-          at,
-        },
-        auditFor(deps, c, {
-          action: 'knowledge.update',
-          targetType: 'knowledge_item',
-          targetId: existing.id,
-          at,
-        }),
-      );
-      if (replaced === 'updated') {
-        await deps.storage.put(knowledgeTextKey(existing.id), draft.item.text, {
+      const previous = await knowledge.knowledgeStoredText(deps.db, existing.id);
+      const nextText = draft.item.text;
+      // The object is written first. A failed write leaves the old reading in the database and in storage.
+      if (previous !== nextText) {
+        await deps.storage.put(knowledgeTextKey(existing.id), nextText, {
           contentType: 'text/plain; charset=utf-8',
         });
+      }
+      try {
+        await knowledge.replaceKnowledgeText(
+          deps.db,
+          existing,
+          {
+            id: existing.id,
+            versionId: existing.id,
+            item: draft.item,
+            byteSize: draft.bytes.byteLength,
+            mediaType: draft.mediaType,
+            actorId: user.id,
+            at,
+          },
+          auditFor(deps, c, {
+            action: 'knowledge.update',
+            targetType: 'knowledge_item',
+            targetId: existing.id,
+            at,
+          }),
+        );
+      } catch (err) {
+        if (previous !== nextText) {
+          try {
+            await deps.storage.put(knowledgeTextKey(existing.id), previous, {
+              contentType: 'text/plain; charset=utf-8',
+            });
+          } catch (restoreErr) {
+            logRollback('objects', restoreErr);
+          }
+        }
+        throw err instanceof Error ? err : new Error('replace failed');
       }
       const row = await knowledge.findKnowledgeById(deps.db, UPLOAD_TENANT_ID, existing.id, null);
       if (!row) throw new AppError('not_found', 'Knowledge item not found');
