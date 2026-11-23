@@ -14,11 +14,13 @@ import {
   QUESTION_STATUSES,
   RIGHTS_AUDIENCES,
   RIGHTS_STATUSES,
+  type Citation,
   type Confidentiality,
   type ConnectionStatus,
   type DataSource,
   type FactCompany,
   type FactKind,
+  type FieldRule,
   type KnowledgeAdapter,
   type KnowledgeKind,
   type KnowledgeLocator,
@@ -1157,4 +1159,67 @@ export const companyFactRevisions = sqliteTable(
     changedAt: integer('changed_at').notNull(),
   },
   (t) => [index('idx_company_fact_revisions_fact').on(t.factId, t.changedAt)],
+);
+
+export const bids = sqliteTable(
+  'bids',
+  {
+    id: id(),
+    tenantId: text('tenant_id').notNull(),
+    title: text('title').notNull(),
+    company: text('company').$type<FactCompany>().notNull(),
+    templateId: text('template_id').notNull(),
+    templateVersion: integer('template_version').notNull(),
+    rfpItemId: text('rfp_item_id').references(() => sourceItems.id, { onDelete: 'set null' }),
+    rfpText: text('rfp_text').notNull(),
+    context: text('context').notNull(),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    index('idx_bids_tenant_updated').on(t.tenantId, t.updatedAt),
+    check('bids_company_check', sql`${t.company} IN ('mantu', 'amaris')`),
+    check('bids_template_check', sql`${t.templateId} = 'proposal-v1' AND ${t.templateVersion} = 1`),
+  ],
+);
+
+export const bidFields = sqliteTable(
+  'bid_fields',
+  {
+    bidId: text('bid_id')
+      .notNull()
+      .references(() => bids.id, { onDelete: 'cascade' }),
+    fieldId: text('field_id').notNull(),
+    status: text('status').$type<'filled' | 'empty'>().notNull(),
+    value: text('value').notNull(),
+    reason: text('reason'),
+    ownerSection: text('owner_section').$type<Section>().notNull(),
+    rule: text('rule').$type<FieldRule>().notNull(),
+    citation: text('citation', { mode: 'json' }).$type<Citation | null>(),
+    validatedBy: text('validated_by').references(() => users.id),
+    validatedAt: integer('validated_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.bidId, t.fieldId] }),
+    index('idx_bid_fields_bid').on(t.bidId),
+    check('bid_fields_status_check', sql`${t.status} IN ('filled', 'empty')`),
+  ],
+);
+
+export const bidShares = sqliteTable(
+  'bid_shares',
+  {
+    id: id(),
+    bidId: text('bid_id')
+      .notNull()
+      .references(() => bids.id, { onDelete: 'cascade' }),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('idx_bid_shares_bid').on(t.bidId)],
 );

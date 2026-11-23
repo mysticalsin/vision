@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import type { AppDeps } from '../deps.js';
 import { requireUser, currentUser } from '../middleware/auth.js';
 import type { AppEnv } from '../types.js';
+import { mountBidDraftRoutes } from './bid-draft.js';
 import { mountFactRoutes } from './facts.js';
 
 /** The bid pipeline. Present only for people who hold `bid`; each path then needs its own section. */
@@ -23,7 +24,9 @@ export function bidRoutes(deps: AppDeps): Hono<AppEnv> {
     await next();
   });
   mountFactRoutes(app, deps);
+  mountBidDraftRoutes(app, deps);
   for (const path of BID_PATHS) {
+    if (path === '/api/bids') continue;
     app.get(path, (c) => c.json({ ok: true }));
   }
   return app;

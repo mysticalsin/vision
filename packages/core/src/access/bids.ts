@@ -22,6 +22,19 @@ function isFactsPath(path: string): boolean {
   return path === '/api/bids/facts' || path.startsWith('/api/bids/facts/');
 }
 
+/** A bid id and the draft actions. Section paths such as /api/bids/pricing are not ids. */
+function isBidItemPath(path: string): boolean {
+  const match = /^\/api\/bids\/([0-9A-HJKMNP-TV-Z]{26})(\/.*)?$/.exec(path);
+  if (!match) return false;
+  const rest = match[2] ?? '';
+  return (
+    rest === '' ||
+    rest === '/export' ||
+    rest === '/share' ||
+    /^\/fields\/[a-z0-9_]+\/validate$/.test(rest)
+  );
+}
+
 export function bidAccess(sections: readonly string[], path: string): BidDecision {
   if (path !== '/api/bids' && !path.startsWith('/api/bids/')) return 'ok';
   if (!hasSection(sections, 'bid')) return 'not_found';
@@ -32,6 +45,7 @@ export function bidAccess(sections: readonly string[], path: string): BidDecisio
     return 'ok';
   }
   if (isFactsPath(path)) return 'ok';
+  if (isBidItemPath(path)) return 'ok';
   return 'not_found';
 }
 

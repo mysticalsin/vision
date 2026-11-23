@@ -70,6 +70,11 @@ export const AUDIT_ACTIONS = [
   'fact.update',
   'fact.verify',
   'fact.deleted',
+  'bid.create',
+  'bid.validate',
+  'bid.export',
+  'bid.share',
+  'bid.deleted',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

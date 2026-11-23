@@ -1,0 +1,152 @@
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import type { FactCompany } from '@vision/core';
+import { ApiError, api } from './api';
+
+export interface BidCitation {
+  type: 'fact' | 'knowledge' | 'context' | 'rfp';
+  factId?: string;
+  itemId?: string;
+  chunkId?: string;
+  start: number;
+  end: number;
+  span: string;
+}
+
+export interface BidField {
+  id: string;
+  label: string;
+  status: 'filled' | 'empty';
+  value: string;
+  reason: string | null;
+  ownerSection: string;
+  rule: string;
+  citation: BidCitation | null;
+}
+
+export interface BidCoverage {
+  filled: number;
+  total: number;
+}
+
+export interface BidSummary {
+  id: string;
+  title: string;
+  company: FactCompany;
+  updatedAt: number;
+  coverage: BidCoverage;
+}
+
+export interface BidDraft {
+  bid: {
+    id: string;
+    title: string;
+    company: FactCompany;
+    templateId: string;
+    templateVersion: number;
+    updatedAt: number;
+  };
+  fields: BidField[];
+  coverage: BidCoverage;
+}
+
+export const bidsResource = {
+  name: 'bids',
+  async getList(): Promise<{ data: BidSummary[]; total: number }> {
+    const body = await api<{ bids: BidSummary[] }>('/api/bids');
+    return { data: body.bids, total: body.bids.length };
+  },
+  async getOne(id: string): Promise<BidDraft> {
+    return api<BidDraft>(`/api/bids/${id}`);
+  },
+  async create(form: FormData): Promise<BidDraft> {
+    const res = await fetch('/api/bids', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-Vision-Request': '1', Accept: 'application/json' },
+      body: form,
+    });
+    const text = await res.text();
+    const payload = text ? (JSON.parse(text) as unknown) : undefined;
+    if (!res.ok) {
+      const error = (payload as { error?: { code?: string; message?: string } } | undefined)?.error;
+      throw new ApiError(
+        res.status,
+        error?.code ?? `http_${res.status}`,
+        error?.message || 'Something went wrong. Try again.',
+      );
+    }
+    return payload as BidDraft;
+  },
+  async validate(
+    id: string,
+    fieldId: string,
+    body: { value: string; citation: Record<string, unknown> },
+  ): Promise<BidDraft> {
+    return api<BidDraft>(`/api/bids/${id}/fields/${fieldId}/validate`, { method: 'POST', body });
+  },
+};
+
+const KEY = ['bids'] as const;
+
+export function useBids() {
+  return useQuery({
+    queryKey: [...KEY, 'list'],
+    retry: false,
+    queryFn: () => bidsResource.getList(),
+  });
+}
+
+export function useBid(id: string, options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: [...KEY, 'one', id],
+    retry: false,
+    enabled: (options?.enabled ?? true) && id !== '',
+    queryFn: () => bidsResource.getOne(id),
+  });
+}
+
+export function useCreateBid() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (form: FormData) => bidsResource.create(form),
+    onSuccess: () => client.invalidateQueries({ queryKey: [...KEY] }),
+  });
+}
+
+export function useDeleteBid(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: () => api<void>(`/api/bids/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: [...KEY, 'list'] });
+    },
+  });
+}
+
+/**
+ * Re-bind after a bid leaves. When the list is already cached, cancel that read
+ * and drop `id`, so a payload still in flight cannot put the row back.
+ * When the list was never loaded, leave the read alone. Cancelling it leaves
+ * the page on Loading, because nothing starts another read.
+ */
+export function rebindDeletedBidCache(client: QueryClient, id: string): void {
+  const key = [...KEY, 'list'];
+  if (client.getQueryData(key) === undefined) return;
+  void client.cancelQueries({ queryKey: key });
+  client.setQueryData<{ data: BidSummary[]; total: number }>(key, (current) => {
+    if (!current) return current;
+    const data = current.data.filter((bid) => bid.id !== id);
+    if (data.length === current.data.length) return current;
+    return { data, total: data.length };
+  });
+}
+
+export function useValidateField(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { fieldId: string; value: string; citation: Record<string, unknown> }) =>
+      bidsResource.validate(id, input.fieldId, { value: input.value, citation: input.citation }),
+    onSuccess: () => client.invalidateQueries({ queryKey: [...KEY] }),
+  });
+}

@@ -73,7 +73,10 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): Hono<AppEnv>
   app.use('*', csrf);
   app.use('/api/*', (c, next) => {
     if (c.req.method === 'PUT' && UPLOAD_PART_PATH.test(c.req.path)) return next();
-    if (c.req.method === 'POST' && c.req.path === KNOWLEDGE_UPLOAD_PATH) {
+    if (
+      c.req.method === 'POST' &&
+      (c.req.path === KNOWLEDGE_UPLOAD_PATH || c.req.path === '/api/bids')
+    ) {
       return knowledgeBodyLimit(c, next);
     }
     return jsonBodyLimit(c, next);

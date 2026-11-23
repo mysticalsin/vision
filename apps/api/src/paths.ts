@@ -24,6 +24,9 @@ export const isPlayPath = (path: string) => startsWithSegment(path, '/api/play')
 /** The staff shell that compiles recognition. A public share page is not this path. */
 export const isKnowledgeShell = (path: string) => startsWithSegment(path, '/knowledge');
 
+/** Bid Pipeline reads a scan in the browser, on the same recognition path as Knowledge. */
+export const isBidShell = (path: string) => startsWithSegment(path, '/bids');
+
 /**
  * The recognition worker is its own response, so the compile permission has to be on that response.
  * Language files in the same directory are not scripts. A public share is not this path.

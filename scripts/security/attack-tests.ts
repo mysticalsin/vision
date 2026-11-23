@@ -174,6 +174,7 @@ async function headers(w: World): Promise<void> {
   const paths: [string, string][] = [
     ['/', 'SPA shell'],
     ['/knowledge', 'knowledge shell'],
+    ['/bids', 'bid shell'],
     ['/assets/tesseract/worker.min.js', 'recognition worker'],
     ['/sign-in', 'SPA route'],
     [asset, 'static asset'],
@@ -192,6 +193,8 @@ async function headers(w: World): Promise<void> {
     const mayCompile =
       p === '/knowledge' ||
       p.startsWith('/knowledge/') ||
+      p === '/bids' ||
+      p.startsWith('/bids/') ||
       p === '/assets/tesseract' ||
       p.startsWith('/assets/tesseract/');
     const good =

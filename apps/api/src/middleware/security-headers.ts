@@ -1,5 +1,5 @@
 import type { MiddlewareHandler } from 'hono';
-import { isApiPath, isKnowledgeShell, isNoReferrerPath, isOcrAsset } from '../paths.js';
+import { isApiPath, isBidShell, isKnowledgeShell, isNoReferrerPath, isOcrAsset } from '../paths.js';
 import type { AppEnv } from '../types.js';
 
 const CSP_TAIL = [
@@ -17,13 +17,13 @@ const CSP_TAIL = [
 ].join('; ');
 
 /**
- * Tesseract compiles its WebAssembly on the knowledge page and in the worker that page loads.
- * `wasm-unsafe-eval` is that allowance. It does not allow JavaScript eval, and it is not a
- * language-data exception. Public share pages and every other response leave it off.
+ * Tesseract compiles its WebAssembly on the knowledge page, the bid page, and the worker
+ * those pages load. `wasm-unsafe-eval` is that allowance. It does not allow JavaScript eval,
+ * and it is not a language-data exception. Public share pages and every other response leave it off.
  */
 function contentSecurityPolicy(path: string): string {
   const script =
-    isKnowledgeShell(path) || isOcrAsset(path)
+    isKnowledgeShell(path) || isBidShell(path) || isOcrAsset(path)
       ? "script-src 'self' 'wasm-unsafe-eval'"
       : "script-src 'self'";
   return `default-src 'self'; ${script}; ${CSP_TAIL}`;

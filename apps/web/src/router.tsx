@@ -149,6 +149,20 @@ export const createRoutes = (client: QueryClient): RouteObject[] => [
                   return { Component: (await import('@/routes/fact')).default };
                 },
               },
+              {
+                path: 'new',
+                lazy: async () => {
+                  await assertSection(client, 'bid');
+                  return { Component: (await import('@/routes/bid-new')).default };
+                },
+              },
+              {
+                path: ':id',
+                lazy: async () => {
+                  await assertSection(client, 'bid');
+                  return { Component: (await import('@/routes/bid')).default };
+                },
+              },
             ],
           },
           {

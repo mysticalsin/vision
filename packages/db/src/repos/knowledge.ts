@@ -104,6 +104,20 @@ export async function listKnowledge(
     .orderBy(desc(sourceItems.retrievedAt), desc(sourceItems.id));
 }
 
+/** One chunk's text, when that chunk belongs to the item. */
+export async function knowledgeChunkText(
+  db: Db,
+  itemId: string,
+  chunkId: string,
+): Promise<string | null> {
+  const rows = await db
+    .select({ text: knowledgeChunks.text })
+    .from(knowledgeChunks)
+    .where(and(eq(knowledgeChunks.itemId, itemId), eq(knowledgeChunks.id, chunkId)))
+    .limit(1);
+  return rows[0]?.text ?? null;
+}
+
 /** The extracted text, chunks in order, capped so a detail response stays small. */
 export async function knowledgePreview(db: Db, itemId: string): Promise<string> {
   const chunks = await db

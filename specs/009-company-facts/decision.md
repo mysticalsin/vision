@@ -66,6 +66,12 @@ Tony decided: "Add delete for company facts in this version".
 
 The delete debate is in `debate.md`. Sentinel and Inspector have not signed it.
 
+## Retention
+
+Decided by Tony, 19 Nov 2026, 14:15 BRT: "Keep company facts and bids until deleted, same as Knowledge."
+
+Facts stay until someone deletes them. The daily retention job does not delete them. There is no new period and no new delete path in this slice. Sending a bid to an outside client is not this change.
+
 ## Verdict
 
-Not graded by the author. A separate reviewer checks the head SHA.
+Not graded by the author. A separate reviewer checks the head SHA. The author does not treat that review as their own grade.

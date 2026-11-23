@@ -78,6 +78,13 @@
       "when": 1793502077533,
       "tag": "0015_company_facts",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1793502077534,
+      "tag": "0016_bids",
+      "breakpoints": true
     }
   ]
 }
