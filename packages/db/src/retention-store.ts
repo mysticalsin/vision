@@ -11,7 +11,7 @@ import type { Db } from './client.js';
 import { recordAudit } from './repos/audit.js';
 import * as settingsRepo from './repos/settings.js';
 import { UPLOAD_CLAIM_LEASE_MS } from './repos/uploads.js';
-import * as uploadAbortRows from './repos/upload-aborts.js';
+import * as uploadAbortsRepo from './repos/upload-aborts.js';
 import {
   assumptionEntries,
   auditLog,
@@ -122,13 +122,13 @@ export function createRetentionStore(db: Db, options?: { dryRun?: boolean }): Re
       return deleted.map((row) => row.id);
     },
     uploadAborts: {
-      remember: (row) => uploadAbortRows.remember(db, row),
-      rememberMany: (rows) => uploadAbortRows.rememberMany(db, rows),
-      dropCapped: (now, limit) => uploadAbortRows.dropCapped(db, now, limit),
-      lease: (limit, now) => uploadAbortRows.lease(db, limit, now),
-      forgetLeased: (ids, claimedAt) => uploadAbortRows.forgetLeased(db, ids, claimedAt),
-      releaseLeased: (ids, claimedAt) => uploadAbortRows.releaseLeased(db, ids, claimedAt),
-      dropLeased: (ids, claimedAt) => uploadAbortRows.dropLeased(db, ids, claimedAt),
+      remember: (row) => uploadAbortsRepo.remember(db, row),
+      rememberMany: (rows) => uploadAbortsRepo.rememberMany(db, rows),
+      dropCapped: (now, limit) => uploadAbortsRepo.dropCapped(db, now, limit),
+      lease: (limit, now) => uploadAbortsRepo.lease(db, limit, now),
+      forgetLeased: (ids, at) => uploadAbortsRepo.forgetLeased(db, ids, at),
+      releaseLeased: (ids, at) => uploadAbortsRepo.releaseLeased(db, ids, at),
+      dropLeased: (ids, at) => uploadAbortsRepo.dropLeased(db, ids, at),
     },
     purgeBuyerConcern: (concern, before, limit) =>
       purgeBuyerConcern(db, concern, before, limit, dryRun),

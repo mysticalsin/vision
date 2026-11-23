@@ -5,6 +5,7 @@ import {
   UPLOAD_PART_SIZE,
   assertCan,
   newId,
+  isMissingMultipart,
   parseUploadKey,
   sourceFileKey,
   titleFromFilename,
@@ -14,7 +15,7 @@ import {
 import {
   recordAudit,
   sourceFiles,
-  uploadAbortsRepo,
+  uploadAborts,
   uploads,
   versions,
   videos,
@@ -227,7 +228,7 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
     // The video may have been deleted since the upload began.
     if (upload.videoId) await requireLiveVideo(upload.videoId);
 
-    // Exactly one caller gets past the claim; a failure from here on gives it back.
+    // Exactly one caller gets past the claim; a failure before the done mark gives it back.
     const now = clock.now();
     if (!(await uploads.claimCompletion(db, upload.id, now))) {
       throw new AppError('conflict', 'Upload is already completed');
@@ -244,12 +245,22 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
       at: now,
     };
     let result: { videoId: string; versionId: string } | { videoId: string; sourceId: string };
+    let finished = false;
     try {
       // Idempotent: when an earlier attempt already assembled the object (and then failed in the
       // database), the storage upload id is consumed, so go straight to recording it.
       const assembled = await storage.head(upload.key);
       if (assembled?.size !== upload.size) {
-        await storage.completeMultipart(upload.key, upload.r2UploadId, parts);
+        try {
+          await storage.completeMultipart(upload.key, upload.r2UploadId, parts);
+        } catch (err) {
+          // An unfinished multipart can expire in storage on its own. That is a conflict the
+          // caller can act on. The storage message is not logged or returned: it can name the object.
+          if (isMissingMultipart(err)) {
+            throw new AppError('conflict', 'The stored upload is no longer available');
+          }
+          throw err;
+        }
       }
       // The audit entry commits atomically with the rows, so nothing sits between commit and workflow.
       if (ids.kind === 'source') {
@@ -288,11 +299,10 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
           });
         result = { videoId: ids.videoId, versionId: ids.versionId };
       }
-      if (!(await uploads.finishCompletion(db, upload.id, now, clock.now()))) {
-        throw new AppError('conflict', 'Upload is already completed');
-      }
+      finished = await uploads.finishCompletion(db, upload.id, now, now);
+      if (!finished) throw new AppError('conflict', 'Upload is already completed');
     } catch (err) {
-      await uploads.releaseCompletion(db, upload.id, now);
+      if (!finished) await uploads.releaseCompletion(db, upload.id, now);
       throw err;
     }
 
@@ -314,8 +324,9 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
   app.delete('/api/admin/uploads/:id', async (c) => {
     const { user, upload } = await loadUpload(c);
     if (upload.completedAt !== null) throw new AppError('conflict', 'Upload is already completed');
+    // Delete first. The statement removes the row only while it is incomplete and not held by a
+    // live claim. A refusal leaves the parts where they are.
     const now = clock.now();
-    // A live claim keeps the row and its parts. Abort only after this delete removes the row.
     if (!(await uploads.deleteIncomplete(db, upload.id, now))) {
       throw new AppError('conflict', 'Upload is already completed');
     }
@@ -323,11 +334,11 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
       await abortOrRemember(
         {
           storage,
-          memory: { remember: (row) => uploadAbortsRepo.remember(db, row) },
+          memory: { remember: (row) => uploadAborts.remember(db, row) },
           log: (event, data) => console.warn(event, JSON.stringify(data)),
           now,
         },
-        { key: upload.key, r2UploadId: upload.r2UploadId, ownerId: user.id },
+        { key: upload.key, r2UploadId: upload.r2UploadId, ownerId: upload.createdBy },
       );
     }
     await recordAudit(db, {
@@ -342,7 +353,7 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
         contentType: upload.contentType,
       },
       ipPrefix: c.var.ipPrefix,
-      at: clock.now(),
+      at: now,
     });
     return c.body(null, 204);
   });

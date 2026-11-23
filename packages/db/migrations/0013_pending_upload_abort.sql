@@ -1,6 +1,7 @@
 -- A multipart whose upload row is already gone and whose abort failed.
 -- Retention retries the abort. The key is the object name that abort needs. Logs keep the prefix only.
--- owner_id is the uploading user's id, never an email.
+-- owner_id is the uploading user's id, never an email. Erase deletes by that id.
+-- attempts, claimed_at, and owner_id are in this file because it has not been applied anywhere yet.
 CREATE TABLE `upload_aborts` (
 	`id` text PRIMARY KEY NOT NULL,
 	`key` text NOT NULL,

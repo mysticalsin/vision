@@ -18,8 +18,11 @@ export const DEV_OUTBOX_RETENTION_MS = 7 * DAY_MS;
 export const READ_NOTIFICATION_RETENTION_MS = 90 * DAY_MS;
 /** An upload never completed after this long is abandoned: its row (and the filename in it) and its parts go. */
 export const ABANDONED_UPLOAD_RETENTION_MS = 7 * DAY_MS;
-/** Each abandoned upload costs a storage call, so a run handles at most 4 x 25 of them; the rest wait a day. */
-export const UPLOAD_PURGE_BATCH = 25;
+/**
+ * Each abandoned upload costs a storage call and, when the abort fails, one value in that batch's remember-insert.
+ * 20 keeps the insert within D1's 100 bound parameters. A run handles at most 4 x 20; the rest wait a day.
+ */
+export const UPLOAD_PURGE_BATCH = 20;
 export const UPLOAD_PURGE_MAX_BATCHES = 4;
 
 /** A calendar month is approximated as 30.44 days (365.25 / 12); exact month arithmetic is not worth a date library. */
@@ -28,9 +31,10 @@ export const MONTH_MS = 30.44 * DAY_MS;
 /**
  * Rows per statement, and statements per job per run. 11 jobs x 80 statements = 880, plus one settings read,
  * plus at most 8 list/delete statements for abandoned uploads, is 889 when no multipart is retried.
- * A run that has storage reserves 5 retry statements and one remember-insert per batch (4), so the earlier
- * jobs can reach 898. The buyer purge then reserves 10, so the hard stop is 908. Three audit statements
- * follow. The worst case with storage is 911. A run without storage stays at 902.
+ * A run that has storage also retries pending aborts: one capped drop, one lease, up to three finish
+ * statements, and one remember-insert per batch (4). That is 9 more, so the earlier jobs can reach 898.
+ * The buyer purge then reserves 10, so the hard stop is 908. A live run then writes three audit statements.
+ * The worst case with storage is 911. A run without storage stays at 902.
  * recomputeAll then runs in the same invocation and is not part of that 911.
  * D1 allows 1000 queries per invocation on Workers Paid and 50 on Free
  * (https://developers.cloudflare.com/d1/platform/limits/). A db.batch() counts as one query.
@@ -229,9 +233,12 @@ export interface RetentionStore {
     at: number,
     limit: number,
   ): Promise<{ id: string; key: string; r2UploadId: string | null; createdBy: string | null }[]>;
-  /** Deletes those uploads only while they are still incomplete and not held by a live claim at `at`. */
+  /**
+   * Deletes those uploads only while they are still incomplete and not held by a live claim at `at`.
+   * Resolves to the ids removed. A dry run resolves to the ids it would remove.
+   */
   deleteAbandonedUploads(ids: readonly string[], at: number): Promise<readonly string[]>;
-  /** Pending multipart aborts. The retry rule lives in `multipart-abort.ts`. */
+  /** Pending multipart aborts. The retry rule lives in `multipart-abort.ts`; these are its statements. */
   uploadAborts: UploadAbortMemory;
   /**
    * One concern: two deletes in one batch (the content-free clock rows for the due keys, then those content rows).
@@ -302,7 +309,7 @@ async function drain(
   return total;
 }
 
-/** Deletes the rows the lease still allows, then aborts storage only for those ids. A failed abort is remembered. */
+/** Deletes the rows the lease still allows, then aborts storage only for those ids. A failed abort is remembered and does not put the row back. */
 async function purgeAbandonedUploads(
   deps: RetentionDeps,
   before: number,
@@ -310,15 +317,10 @@ async function purgeAbandonedUploads(
   issued: { n: number },
 ): Promise<number> {
   if (deps.storage && !deps.dryRun) {
-    // Count the worst case (drop, lease, and up to three finish statements) so the buyer job stays inside 900.
+    // Count the worst case (drop, lease, and up to three finish statements) so the buyer job stays inside the hard stop.
     issued.n += 5;
     await retryUploadAborts(
-      {
-        storage: deps.storage,
-        memory: deps.store.uploadAborts,
-        log: deps.log,
-        now,
-      },
+      { storage: deps.storage, memory: deps.store.uploadAborts, log: deps.log, now },
       UPLOAD_ABORT_RETRY_BATCH,
     );
   }

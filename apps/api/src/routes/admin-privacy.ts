@@ -1,5 +1,12 @@
-import { AppError, assertCan, PrivacyEraseBody, PrivacyExportBody, sha256Hex } from '@vision/core';
-import { privacy, recordAudit, users } from '@vision/db';
+import {
+  AppError,
+  abortForErase,
+  assertCan,
+  PrivacyEraseBody,
+  PrivacyExportBody,
+  sha256Hex,
+} from '@vision/core';
+import { privacy, recordAudit, uploadAborts, users } from '@vision/db';
 import { Hono } from 'hono';
 import { auditFor } from '../admin-audit.js';
 import type { AppDeps } from '../deps.js';
@@ -10,7 +17,7 @@ import { parseJson } from '../validate.js';
 /** Data-subject requests (GDPR articles 15 and 17) for external people, i.e. viewers. Admin only. */
 export function adminPrivacyRoutes(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
-  const { db, clock } = deps;
+  const { db, clock, storage } = deps;
 
   // POST with the address in the body: it never appears in a request URL, an access log or browser history.
   app.post('/api/admin/privacy/export', async (c) => {
@@ -39,6 +46,16 @@ export function adminPrivacyRoutes(deps: AppDeps): Hono<AppEnv> {
     if (await users.findByEmail(db, email)) {
       throw new AppError('conflict', 'Staff accounts are managed in Users');
     }
+    // Abort while the key is still here. Erase then deletes the row. A failed abort is not
+    // remembered, because the key is the subject's filename.
+    const pending = await uploadAborts.listForSubject(db, email);
+    await abortForErase(
+      {
+        storage,
+        log: (event, data) => console.warn(event, JSON.stringify(data)),
+      },
+      pending,
+    );
     const viewers = await privacy.erase(
       db,
       email,

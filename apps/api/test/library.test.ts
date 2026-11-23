@@ -990,7 +990,7 @@ describe('HLS manifests', () => {
     expect((await play(ctx, `/api/play/${body.grant}/720p/index.m3u8`)).status).toBe(403);
   });
 
-  it('characterization: disabling the user closes the manifest and leaves the current segment', async () => {
+  it('disabling the user closes the manifest and the current segment', async () => {
     const ctx = await setup();
     const v = await seedVideo(ctx);
     const { body } = await grantFor(ctx, v.videoId);
@@ -1002,7 +1002,7 @@ describe('HLS manifests', () => {
       .bind(START, ctx.member.user.id)
       .run();
     expect((await play(ctx, master)).status).toBe(403);
-    expect((await play(ctx, segment)).status).toBe(200);
+    expect((await play(ctx, segment)).status).toBe(403);
   });
 
   it('characterization: a viewer grant with no screening is refused', async () => {
@@ -1118,10 +1118,25 @@ describe('HLS segments', () => {
     )
       .bind(v.videoId, START)
       .run();
+    const shareId = newId(START);
+    const viewerId = newId(START + 1);
+    await env.DB.prepare(
+      `INSERT INTO shares (id, token_hash, created_by, created_at) VALUES (?, ?, ?, ?)`,
+    )
+      .bind(shareId, `hash-${shareId}`, ctx.member.user.id, START)
+      .run();
+    await env.DB.prepare(`INSERT INTO share_items (share_id, video_id, position) VALUES (?, ?, 0)`)
+      .bind(shareId, v.videoId)
+      .run();
+    await env.DB.prepare(
+      `INSERT INTO viewers (id, share_id, email, domain, origin, first_verified_at, last_seen_at) VALUES (?, ?, 'buyer@acme.test', 'acme.test', 'invited', ?, ?)`,
+    )
+      .bind(viewerId, shareId, START, START)
+      .run();
     const grant = await signGrant(
       {
-        sub: `viewer:${newId(START)}`,
-        shareId: newId(START),
+        sub: `viewer:${viewerId}`,
+        shareId,
         videoId: v.videoId,
         versionId: v.versionId,
         exp: START + 60_000,

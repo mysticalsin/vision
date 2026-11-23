@@ -14,6 +14,7 @@ import {
   type RetentionStore,
 } from './retention.js';
 import { SESSION_IDLE_MS } from './sessions.js';
+import { sourceFileKey, versionSourceKey } from './storage-keys.js';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -27,8 +28,11 @@ function fakeStore(
         RetentionStore,
         | 'retentionSetting'
         | 'deleteAbandonedUploads'
+        | 'uploadAborts'
         | 'purgeBuyerConcern'
         | 'observeBuyerBacklog'
+        | 'purgeUnsavedClocks'
+        | 'beginRetentionRun'
         | 'recordRetentionRun'
       >,
       number
@@ -68,20 +72,16 @@ function fakeStore(
           id: `U${i}`,
           key: `k${i}`,
           r2UploadId: i === 0 ? null : `r${i}`,
-          createdBy: 'user-1',
+          createdBy: 'owner',
         })),
       );
     },
     deleteAbandonedUploads: (ids, at) => {
-      void at;
-      calls.push({ method: 'deleteAbandonedUploads', args: [ids.length] });
+      calls.push({ method: 'deleteAbandonedUploads', args: [ids.length, at] });
       return Promise.resolve([...ids]);
     },
     uploadAborts: {
-      remember: () => {
-        calls.push({ method: 'remember', args: [1] });
-        return Promise.resolve();
-      },
+      remember: () => Promise.resolve(),
       rememberMany: (rows) => {
         calls.push({ method: 'rememberMany', args: [rows.length] });
         return Promise.resolve();
@@ -303,7 +303,7 @@ describe('runRetention', () => {
     expect(calls.some((c) => c.method === 'deleteReadNotifications')).toBe(true);
   });
 
-  it('uses at most 900 delete statements in one run, however large the backlog', async () => {
+  it('stays within 898 D1 statements, counting retries and remember-inserts', async () => {
     const big = Number.MAX_SAFE_INTEGER;
     const { calls, store } = fakeStore({
       deleteOtpChallenges: big,
@@ -319,17 +319,84 @@ describe('runRetention', () => {
       deleteEndedShareViewerSessions: big,
       listAbandonedUploads: big,
     });
-    await runRetention({ store }, NOW);
-    expect(calls.length).toBeLessThanOrEqual(902);
+    const note = (method: string) => {
+      calls.push({ method, args: [] });
+    };
+    store.retentionSetting = () => {
+      note('retentionSetting');
+      return Promise.resolve(undefined);
+    };
+    store.uploadAborts.dropCapped = () => {
+      note('dropCapped');
+      return Promise.resolve([
+        {
+          id: 'aged',
+          key: 'videos/v/versions/old/source/Old.mp4',
+          r2UploadId: 'aged',
+          attempts: 0,
+          createdAt: 0,
+        },
+      ]);
+    };
+    store.uploadAborts.lease = () => {
+      note('lease');
+      return Promise.resolve([
+        { id: 'ok', key: 'k-ok', r2UploadId: 'ok', attempts: 1, createdAt: NOW, claimedAt: NOW },
+        { id: 'rel', key: 'k-rel', r2UploadId: 'rel', attempts: 1, createdAt: NOW, claimedAt: NOW },
+        {
+          id: 'drop',
+          key: 'k-drop',
+          r2UploadId: 'drop',
+          attempts: 8,
+          createdAt: NOW,
+          claimedAt: NOW,
+        },
+      ]);
+    };
+    store.uploadAborts.forgetLeased = () => {
+      note('forgetLeased');
+      return Promise.resolve();
+    };
+    store.uploadAborts.releaseLeased = () => {
+      note('releaseLeased');
+      return Promise.resolve();
+    };
+    store.uploadAborts.dropLeased = () => {
+      note('dropLeased');
+      return Promise.resolve();
+    };
+    store.uploadAborts.rememberMany = () => {
+      note('rememberMany');
+      return Promise.resolve();
+    };
+    const storage = {
+      abortMultipart: (key: string) =>
+        key === 'k-ok' ? Promise.resolve() : Promise.reject(new Error('down')),
+    };
+    await runRetention({ store, storage }, NOW);
+    const uploadCalls = calls.filter((call) =>
+      [
+        'dropCapped',
+        'lease',
+        'forgetLeased',
+        'releaseLeased',
+        'dropLeased',
+        'rememberMany',
+        'listAbandonedUploads',
+        'deleteAbandonedUploads',
+      ].includes(call.method),
+    );
+    // Four list/delete pairs, four remember-inserts, and five retry statements.
+    expect(uploadCalls).toHaveLength(17);
   });
 
-  it('purges uploads unfinished after 7 days: deletes them, then aborts only the rows that went', async () => {
+  it('purges uploads unfinished after 7 days: deletes them, then aborts the parts of the rows removed; a failed abort does not restore the row', async () => {
     const { store, calls } = fakeStore({ listAbandonedUploads: 3 });
     const order: string[] = [];
-    const original = store.deleteAbandonedUploads.bind(store);
+    const deleteRows = store.deleteAbandonedUploads;
     store.deleteAbandonedUploads = (ids, at) => {
       order.push('delete');
-      return original(ids, at);
+      return deleteRows(ids, at);
     };
     const storage = {
       abortMultipart: (key: string) => {
@@ -337,22 +404,109 @@ describe('runRetention', () => {
         return key === 'k2' ? Promise.reject(new Error('gone')) : Promise.resolve();
       },
     };
-    const result = await runRetention({ store, storage }, NOW);
+    const logs: [string, unknown][] = [];
+    const result = await runRetention(
+      { store, storage, log: (event, data) => logs.push([event, data]) },
+      NOW,
+    );
     expect(result.abandonedUploads).toBe(3);
+    expect(logs).toContainEqual([
+      'retention.uploadAbortFailed',
+      { keyPrefix: null, uploadId: 'r2', error: 'Error' },
+    ]);
+    expect(JSON.stringify(logs)).not.toContain('gone');
     expect(calls.find((c) => c.method === 'listAbandonedUploads')?.args).toEqual([
       NOW - 7 * DAY,
       NOW,
-      25,
+      20,
     ]);
-    expect(order).toEqual(['delete', 'abort:k1', 'abort:k2']);
-    expect(calls.find((c) => c.method === 'deleteAbandonedUploads')?.args).toEqual([3]);
-    expect(calls.find((c) => c.method === 'rememberMany')?.args).toEqual([1]);
+    // U0 has no storage upload id: nothing to abort for it.
+    expect(order.filter((event) => event.startsWith('abort:'))).toEqual(['abort:k1', 'abort:k2']);
+    expect(calls.find((c) => c.method === 'deleteAbandonedUploads')?.args).toEqual([3, NOW]);
+    // Pull request 9 aborts every listed upload before the delete. This fails if that order comes back.
+    const deleteAt = order.indexOf('delete');
+    const firstAbort = order.findIndex((event) => event.startsWith('abort:'));
+    expect(deleteAt).toBeGreaterThanOrEqual(0);
+    expect(firstAbort).toBeGreaterThan(deleteAt);
   });
 
-  it('handles at most 100 abandoned uploads per run', async () => {
+  it('logs the upload id and the key prefix, never the filename segment, when an abort fails', async () => {
+    const videoId = '01VIDEO';
+    const versionId = '01VERSION';
+    const sourceId = '01SOURCE';
+    const finalName = 'Acme-Q3-Board-Cut.mp4';
+    const sourceName = 'raw-client-interview.mov';
+    const finalKey = versionSourceKey(videoId, versionId, 'Acme Q3 Board Cut.mp4');
+    const sourceKey = sourceFileKey(videoId, sourceId, 'raw client interview.mov');
+    expect(finalKey.endsWith(`/${finalName}`)).toBe(true);
+    expect(sourceKey.endsWith(`/${sourceName}`)).toBe(true);
+
+    const { store } = fakeStore();
+    store.listAbandonedUploads = () =>
+      Promise.resolve([
+        { id: 'final', key: finalKey, r2UploadId: 'upload-final', createdBy: 'owner' },
+        { id: 'source', key: sourceKey, r2UploadId: 'upload-source', createdBy: 'owner' },
+      ]);
+    store.deleteAbandonedUploads = (ids) => Promise.resolve([...ids]);
+    const storage = {
+      abortMultipart: () => Promise.reject(new Error(`missing ${finalName} and ${sourceName}`)),
+    };
+    const logs: [string, unknown][] = [];
+    await runRetention({ store, storage, log: (event, data) => logs.push([event, data]) }, NOW);
+    const text = JSON.stringify(logs);
+    expect(text).not.toContain(finalName);
+    expect(text).not.toContain(sourceName);
+    expect(text).not.toContain(finalKey);
+    expect(text).not.toContain(sourceKey);
+    expect(logs).toContainEqual([
+      'retention.uploadAbortFailed',
+      {
+        keyPrefix: `videos/${videoId}/versions/${versionId}/source`,
+        uploadId: 'upload-final',
+        error: 'Error',
+      },
+    ]);
+    expect(logs).toContainEqual([
+      'retention.uploadAbortFailed',
+      {
+        keyPrefix: `sources/${videoId}/${sourceId}`,
+        uploadId: 'upload-source',
+        error: 'Error',
+      },
+    ]);
+  });
+
+  it('does not abort the multipart of an upload claimed after the list', async () => {
+    const { store, calls } = fakeStore();
+    store.listAbandonedUploads = (before, limit) => {
+      calls.push({ method: 'listAbandonedUploads', args: [before, limit] });
+      return Promise.resolve([
+        { id: 'open', key: 'open-key', r2UploadId: 'open-upload', createdBy: 'owner' },
+        { id: 'claimed', key: 'claimed-key', r2UploadId: 'claimed-upload', createdBy: 'owner' },
+      ]);
+    };
+    store.deleteAbandonedUploads = (ids, at) => {
+      calls.push({ method: 'deleteAbandonedUploads', args: [ids.length, at] });
+      // Claimed after the list: the guarded delete removes `open` and leaves `claimed`.
+      const removed = ids.filter((id) => id !== 'claimed');
+      return Promise.resolve(removed);
+    };
+    const aborted: string[] = [];
+    const storage = {
+      abortMultipart: (key: string) => {
+        aborted.push(key);
+        return Promise.resolve();
+      },
+    };
+    const result = await runRetention({ store, storage }, NOW);
+    expect(result.abandonedUploads).toBe(1);
+    expect(aborted).toEqual(['open-key']);
+  });
+
+  it('handles at most 80 abandoned uploads per run', async () => {
     const { store, calls } = fakeStore({ listAbandonedUploads: 1000 });
     const result = await runRetention({ store }, NOW);
-    expect(result.abandonedUploads).toBe(100);
+    expect(result.abandonedUploads).toBe(80);
     expect(calls.filter((c) => c.method === 'listAbandonedUploads')).toHaveLength(4);
   });
 

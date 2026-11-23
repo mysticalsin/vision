@@ -165,7 +165,12 @@ export default {
               ...(dryRun ? {} : { storage }),
               dryRun,
               log: (event, data) => {
-                const write = event === 'retention.audit_failed' ? console.error : console.log;
+                const write =
+                  event === 'retention.audit_failed'
+                    ? console.error
+                    : event === 'retention.uploadAbortFailed'
+                      ? console.warn
+                      : console.log;
                 write(event, JSON.stringify(data));
               },
             },

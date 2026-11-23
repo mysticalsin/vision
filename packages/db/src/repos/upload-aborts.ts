@@ -3,6 +3,8 @@ import {
   UPLOAD_ABORT_LEASE_MS,
   UPLOAD_ABORT_MAX_AGE_MS,
   UPLOAD_ABORT_MAX_ATTEMPTS,
+  keyHoldsAddress,
+  safeFilename,
   type CappedUploadAbort,
   type LeasedUploadAbort,
   type PendingUploadAbort,
@@ -10,7 +12,7 @@ import {
 import type { Db } from '../client.js';
 import { uploadAborts } from '../schema.js';
 
-/** One statement stays within D1's 100 bound parameters. */
+/** One statement stays within D1's 100 bound parameters (5 columns). Attempts and the lease use their defaults. */
 const REMEMBER_CHUNK = 20;
 
 interface StoredAbort {
@@ -114,6 +116,12 @@ export interface OwnedAbort {
   r2UploadId: string;
 }
 
+export interface SubjectAbort {
+  id: string;
+  key: string;
+  r2UploadId: string;
+}
+
 /** Pending aborts stored for this uploading user. */
 export async function listByOwner(db: Db, ownerId: string): Promise<OwnedAbort[]> {
   const rows = await db
@@ -126,4 +134,38 @@ export async function listByOwner(db: Db, ownerId: string): Promise<OwnedAbort[]
 /** Deletes every pending abort for that user, including one a retention run has leased. */
 export async function forgetByOwner(db: Db, ownerId: string): Promise<void> {
   await db.delete(uploadAborts).where(eq(uploadAborts.ownerId, ownerId));
+}
+
+/**
+ * Pending aborts an erase of `email` must remove: the uploader owns the row, or the object key's
+ * filename is the safe form of that address. Staff erase never reaches this through the portal.
+ */
+export async function listForSubject(db: Db, email: string): Promise<SubjectAbort[]> {
+  const token = safeFilename(email).toLowerCase();
+  const needle = token === '' || token === 'file' ? '' : token;
+  const rows = await db.all<{ id: string; key: string; r2UploadId: string; owned: number }>(sql`
+    SELECT id, key, r2_upload_id AS r2UploadId,
+           CASE WHEN owner_id IN (SELECT id FROM users WHERE email = ${email}) THEN 1 ELSE 0 END AS owned
+    FROM upload_aborts
+    WHERE owner_id IN (SELECT id FROM users WHERE email = ${email})
+       OR (${needle} != '' AND instr(lower(key), ${needle}) > 0)
+  `);
+  return rows
+    .filter((row) => row.owned === 1 || keyHoldsAddress(row.key, email))
+    .map(({ id, key, r2UploadId }) => ({ id, key, r2UploadId }));
+}
+
+/** Deletes the listed rows. A live lease does not keep a subject's filename. */
+export async function forgetIds(db: Db, ids: readonly string[]): Promise<void> {
+  for (let i = 0; i < ids.length; i += REMEMBER_CHUNK) {
+    const chunk = ids.slice(i, i + REMEMBER_CHUNK);
+    if (chunk.length === 0) continue;
+    await db.delete(uploadAborts).where(inArray(uploadAborts.id, [...chunk]));
+  }
+}
+
+/** Deletes every pending abort whose key sits under `prefix`. `%`, `_`, and `\` in the prefix are literal. */
+export async function forgetByPrefix(db: Db, prefix: string): Promise<void> {
+  const escaped = prefix.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+  await db.delete(uploadAborts).where(sql`${uploadAborts.key} LIKE ${`${escaped}%`} ESCAPE '\\'`);
 }

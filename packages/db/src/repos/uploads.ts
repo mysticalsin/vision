@@ -5,7 +5,7 @@ import type { UploadKind, UploadPart } from '../types.js';
 
 export type Upload = typeof uploads.$inferSelect;
 
-/** How long a completion may hold the upload before another caller can take it. */
+/** How long a completion claim is held before another caller may take it. */
 export const UPLOAD_CLAIM_LEASE_MS = 15 * 60 * 1000;
 
 export interface NewUpload {
