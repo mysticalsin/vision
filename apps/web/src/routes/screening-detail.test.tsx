@@ -491,6 +491,9 @@ describe('viewer questions', () => {
     });
     expect(line).toHaveTextContent(`on ${formatDate(revokedAt)}`);
     expect(line).not.toHaveTextContent(formatDate(expiresAt));
-    expect(line.querySelector('time')).toHaveAttribute('dateTime', new Date(revokedAt).toISOString());
+    expect(line.querySelector('time')).toHaveAttribute(
+      'dateTime',
+      new Date(revokedAt).toISOString(),
+    );
   });
 });
