@@ -33,6 +33,7 @@ export default function KnowledgeItemPage() {
   const remove = useDeleteKnowledge();
   const update = useUpdateKnowledgeConfidentiality(id);
   const [confirm, setConfirm] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [confidentiality, setConfidentiality] = useState('internal');
   const [saveError, setSaveError] = useState('');
   const item = query.data?.data;
@@ -63,7 +64,13 @@ export default function KnowledgeItemPage() {
         title={item?.title ?? 'Knowledge'}
         actions={
           item ? (
-            <Button variant="danger" onClick={() => setConfirm(true)}>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setDeleteError(null);
+                setConfirm(true);
+              }}
+            >
               Delete
             </Button>
           ) : null
@@ -136,14 +143,25 @@ export default function KnowledgeItemPage() {
           <KnowledgeText text={query.data?.preview ?? ''} />
           <ConfirmDialog
             open={confirm}
-            onOpenChange={setConfirm}
+            onOpenChange={(open) => {
+              if (!open) setDeleteError(null);
+              setConfirm(open);
+            }}
             title="Delete"
             description={item.title}
             confirmLabel="Delete this item"
             danger
             pending={remove.isPending}
+            error={deleteError}
             onConfirm={() => {
-              remove.mutate(item.id, { onSuccess: () => navigate('/knowledge') });
+              setDeleteError(null);
+              remove.mutate(item.id, {
+                onSuccess: () => navigate('/knowledge'),
+                onError: (err) =>
+                  setDeleteError(
+                    err instanceof ApiError ? err.message : 'Could not delete this item',
+                  ),
+              });
             }}
           />
         </div>
