@@ -24,7 +24,11 @@ test('deleting a service line keeps keyboard focus on a neighbouring row', async
   await expect(opener).toBeFocused();
 
   await opener.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(':focus')).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
   await expect(opener).toBeFocused();
 
   const labels = await page
