@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:test';
 import {
+  BUYER_ROOM_PURGE_NOTICE,
   CONSENT_POLICY_VERSION,
   noticeCookies,
   newId,
@@ -53,22 +54,87 @@ describe('privacy and security', () => {
     expect(body.retention.months).toBe(12);
     expect(body.retention.fixed).toEqual(
       expect.arrayContaining([
-        {
-          data: 'buyer questions',
-          period: 'Stated target: 90 days, then a scheduled purge. Not automated yet.',
-        },
-        {
-          data: 'calculator entries',
-          period: 'Stated target: 90 days, then deleted fully, once stored. Not automated yet.',
-        },
-        {
-          data: 'champion-brief text',
-          period: 'Stated target: 90 days, then deleted fully, once stored. Not automated yet.',
-        },
+        { data: 'buyer questions', period: BUYER_ROOM_PURGE_NOTICE },
+        { data: 'calculator entries', period: BUYER_ROOM_PURGE_NOTICE },
+        { data: 'champion-brief text', period: BUYER_ROOM_PURGE_NOTICE },
       ]),
     );
     const meta = await app.request('https://vision.test/api/public/meta');
     expect(((await meta.json()) as { retentionMonths: number }).retentionMonths).toBe(12);
+  });
+
+  it('states the daily buyer purge and the last run, without a buyer address', async () => {
+    const notice = BUYER_ROOM_PURGE_NOTICE;
+    expect(notice).toBe(
+      'Buyer room data older than 90 days is purged by a daily scheduled job at 00:00 BRT (03:00 UTC).',
+    );
+    const deps = testDeps();
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+    const first = await call(app, 'GET', '/api/admin/privacy-security', { cookie: admin.cookie });
+    const opened = (await first.json()) as {
+      retention: {
+        fixed: { data: string; period: string }[];
+        lastRun: { counts: { questions: number } } | null;
+      };
+    };
+    expect(opened.retention.fixed).toEqual(
+      expect.arrayContaining([
+        { data: 'buyer questions', period: notice },
+        { data: 'calculator entries', period: notice },
+        { data: 'champion-brief text', period: notice },
+      ]),
+    );
+    expect(JSON.stringify(opened)).not.toContain('Not automated yet');
+    expect(opened.retention.lastRun).toBeNull();
+
+    const counts = {
+      otpChallenges: 0,
+      sessions: 0,
+      viewerSessions: 0,
+      rateLimits: 0,
+      devOutbox: 0,
+      viewEvents: 0,
+      auditLog: 0,
+      readNotifications: 0,
+      viewersAnonymised: 0,
+      shareRecipients: 0,
+      endedShareSessions: 0,
+      abandonedUploads: 0,
+      questions: 2,
+      entries: 0,
+      opens: 0,
+      briefs: 0,
+      clocks: 0,
+    };
+    await createDb(env.DB)
+      .insert(schema.auditLog)
+      .values({
+        id: 'run-1',
+        actorType: 'system',
+        action: 'retention.run',
+        metadata: {
+          startedAt: AT,
+          endedAt: AT + 1000,
+          outcome: 'ok',
+          counts,
+          email: 'buyer@example.test',
+        },
+        createdAt: AT + 1000,
+      });
+    const second = await call(app, 'GET', '/api/admin/privacy-security', { cookie: admin.cookie });
+    const again = (await second.json()) as {
+      retention: {
+        lastRun: { startedAt: number; endedAt: number; outcome: string; counts: typeof counts };
+      };
+    };
+    expect(again.retention.lastRun).toEqual({
+      startedAt: AT,
+      endedAt: AT + 1000,
+      outcome: 'ok',
+      counts,
+    });
+    expect(JSON.stringify(again)).not.toContain('buyer@example.test');
   });
 
   it('lists the sign-in provider cookie only when AUTH_PROVIDER is cloudflare-access', async () => {

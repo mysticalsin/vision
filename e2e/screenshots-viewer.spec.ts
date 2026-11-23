@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import type { APIRequestContext, Page } from '@playwright/test';
-import { ADMIN_STATE, expect, readCode, test, uniqueEmail } from './fixtures';
+import { ADMIN_STATE, expect, readCode, signInNewMember, test, uniqueEmail } from './fixtures';
 import { seedPublishedVideo } from './helpers/seed';
 
 // Review screenshots of the screening room. Not part of the normal run:
@@ -39,6 +39,7 @@ const TITLES = [
   'Cloud migration playbook, explained',
 ];
 let admin: APIRequestContext;
+let owner: APIRequestContext;
 let token = '';
 const ids: string[] = [];
 
@@ -59,7 +60,8 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   for (const title of TITLES) {
     ids.push(await seedPublishedVideo(admin, { title, section: 'customers', language: 'en' }));
   }
-  const created = await admin.post('/api/shares', {
+  owner = (await signInNewMember(playwright, baseURL ?? '', 'shots-viewer')).context;
+  const created = await owner.post('/api/shares', {
     data: {
       videoIds: ids,
       recipients: [],
@@ -74,7 +76,8 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   token = ((await created.json()) as { url: string }).url.split('/s/')[1] ?? '';
 });
 test.afterAll(async () => {
-  await admin.dispose();
+  await owner?.dispose();
+  await admin?.dispose();
 });
 
 async function verify(page: Page, email: string) {

@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { BUYER_RETENTION_MS, refusalErasesStoredEvents } from '@vision/core';
-import { screen, waitFor } from '@testing-library/react';
+import {
+  BUYER_RETENTION_MS,
+  BUYER_ROOM_PURGE_NOTICE,
+  refusalErasesStoredEvents,
+} from '@vision/core';
+import { formatUtcDateTime } from '@/lib/format';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { PrivacyNoticeFull, PrivacyNoticeShort } from '@/components/viewer/PrivacyNotice';
@@ -53,18 +58,9 @@ const privacy = {
     fixed: [
       { data: 'sign-in codes', period: '24 hours' },
       { data: 'read notifications', period: '90 days' },
-      {
-        data: 'buyer questions',
-        period: 'Stated target: 90 days, then a scheduled purge. Not automated yet.',
-      },
-      {
-        data: 'calculator entries',
-        period: 'Stated target: 90 days, then deleted fully, once stored. Not automated yet.',
-      },
-      {
-        data: 'champion-brief text',
-        period: 'Stated target: 90 days, then deleted fully, once stored. Not automated yet.',
-      },
+      { data: 'buyer questions', period: BUYER_ROOM_PURGE_NOTICE },
+      { data: 'calculator entries', period: BUYER_ROOM_PURGE_NOTICE },
+      { data: 'champion-brief text', period: BUYER_ROOM_PURGE_NOTICE },
     ],
   },
 };
@@ -172,17 +168,409 @@ describe('privacy and security page', () => {
     expect(screen.getByText(/254/)).toBeInTheDocument();
   });
 
-  it('states the 90-day buyer-data target and does not require the purge job', async () => {
+  it('states the daily buyer purge and shows the last run or that none is recorded', async () => {
+    const api = readFileSync('../../apps/api/src/routes/admin-privacy-security.ts', 'utf8');
+    const page = readFileSync('src/routes/admin/privacy-security.tsx', 'utf8');
+    const notice =
+      'Buyer room data older than 90 days is purged by a daily scheduled job at 00:00 BRT (03:00 UTC).';
+    expect(api).toContain('BUYER_ROOM_PURGE_NOTICE');
+    expect(page).toContain('BUYER_ROOM_PURGE_NOTICE');
+    expect(notice).toBe(
+      'Buyer room data older than 90 days is purged by a daily scheduled job at 00:00 BRT (03:00 UTC).',
+    );
+    expect(api).not.toContain('Not automated yet');
+    expect(page).not.toContain('Not automated yet');
+
+    stubPrivacy();
+    const empty = renderRoutes(createRoutes, ['/admin/privacy-security?part=retention']);
+    expect(await screen.findByText('No retention run recorded yet.')).toBeInTheDocument();
+    expect(screen.getByRole('tabpanel', { name: 'Retention' }).textContent ?? '').not.toMatch(
+      /\bautomated\b/i,
+    );
+    empty.unmount();
+
+    const at = Date.UTC(2026, 10, 19, 3, 0, 0);
+    const counts = {
+      otpChallenges: 0,
+      sessions: 0,
+      viewerSessions: 0,
+      rateLimits: 0,
+      devOutbox: 0,
+      viewEvents: 0,
+      auditLog: 0,
+      readNotifications: 0,
+      viewersAnonymised: 0,
+      shareRecipients: 0,
+      endedShareSessions: 0,
+      abandonedUploads: 0,
+      questions: 2,
+      entries: 0,
+      opens: 0,
+      briefs: 0,
+      clocks: 0,
+    };
+    stubApi({
+      ...signedInAs(ADMIN),
+      '/api/admin/privacy-security': () =>
+        json({
+          ...privacy,
+          retention: {
+            ...privacy.retention,
+            lastRun: { startedAt: at, endedAt: at + 4000, outcome: 'ok', counts },
+          },
+        }),
+      '/api/admin/privacy-security/consents': () => json({ items: [], nextCursor: null }),
+      '/api/admin/settings': () =>
+        json({ retentionMonths: 12, rightsGate: 'enforce', aiProvider: 'fake' }),
+      '/api/admin/allowed-domains': () => json({ items: [] }),
+      '/api/admin/users': () => json({ items: [], nextCursor: null }),
+    });
+    renderRoutes(createRoutes, ['/admin/privacy-security?part=retention']);
+    expect(await screen.findByText(/Outcome ok/)).toBeInTheDocument();
+    expect(screen.queryByText('No retention run recorded yet.')).not.toBeInTheDocument();
+    const text = document.body.textContent ?? '';
+    expect(text).toContain(formatUtcDateTime(at));
+    expect(text).toContain(formatUtcDateTime(at + 4000));
+    expect(text).toContain('Outcome ok');
+    expect(text).toContain('Buyer questions 2');
+    expect(text).not.toContain('Other tables: 0.');
+    expect(text).not.toContain('Nothing was purged.');
+    expect(text).not.toContain('buyer@');
+  });
+
+  it('shows a loading state instead of an empty run while retention is loading', async () => {
+    stubApi({
+      ...signedInAs(ADMIN),
+      '/api/admin/privacy-security': () => new Promise(() => {}),
+      '/api/admin/privacy-security/consents': () => json({ items: [], nextCursor: null }),
+      '/api/admin/settings': () =>
+        json({ retentionMonths: 12, rightsGate: 'enforce', aiProvider: 'fake' }),
+      '/api/admin/allowed-domains': () => json({ items: [] }),
+      '/api/admin/users': () => json({ items: [], nextCursor: null }),
+    });
+    renderRoutes(createRoutes, ['/admin/privacy-security?part=retention']);
+    expect(await screen.findByText('Loading the retention run.')).toBeInTheDocument();
+    expect(screen.queryByText('No retention run recorded yet.')).not.toBeInTheDocument();
+  });
+
+  it('shows an error and Retry when the retention request returns 500', async () => {
+    stubApi({
+      ...signedInAs(ADMIN),
+      '/api/admin/privacy-security': () =>
+        json({ error: { code: 'internal', message: 'nope' } }, 500),
+      '/api/admin/privacy-security/consents': () => json({ items: [], nextCursor: null }),
+      '/api/admin/settings': () =>
+        json({ retentionMonths: 12, rightsGate: 'enforce', aiProvider: 'fake' }),
+      '/api/admin/allowed-domains': () => json({ items: [] }),
+      '/api/admin/users': () => json({ items: [], nextCursor: null }),
+    });
+    renderRoutes(createRoutes, ['/admin/privacy-security?part=retention']);
+    expect(await screen.findByRole('alert', {}, { timeout: 8000 })).toHaveTextContent(
+      /could not be loaded/i,
+    );
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.queryByText('No retention run recorded yet.')).not.toBeInTheDocument();
+  });
+
+  it('shows an offline error and Retry when the retention request cannot connect', async () => {
+    stubApi({
+      ...signedInAs(ADMIN),
+      '/api/admin/privacy-security': () => Promise.reject(new TypeError('Failed to fetch')),
+      '/api/admin/privacy-security/consents': () => json({ items: [], nextCursor: null }),
+      '/api/admin/settings': () =>
+        json({ retentionMonths: 12, rightsGate: 'enforce', aiProvider: 'fake' }),
+      '/api/admin/allowed-domains': () => json({ items: [] }),
+      '/api/admin/users': () => json({ items: [], nextCursor: null }),
+    });
+    renderRoutes(createRoutes, ['/admin/privacy-security?part=retention']);
+    expect(await screen.findByRole('alert', {}, { timeout: 8000 })).toHaveTextContent(/offline/i);
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.queryByText('No retention run recorded yet.')).not.toBeInTheDocument();
+  });
+
+  it('names the failed tables on a failed run and styles them as danger', async () => {
+    const at = Date.UTC(2026, 10, 19, 3, 0, 0);
+    stubApi({
+      ...signedInAs(ADMIN),
+      '/api/admin/privacy-security': () =>
+        json({
+          ...privacy,
+          retention: {
+            ...privacy.retention,
+            lastRun: {
+              startedAt: at,
+              endedAt: at + 4000,
+              outcome: 'Error',
+              failed: ['sessions', 'buyerRoom'],
+              counts: {
+                otpChallenges: 0,
+                sessions: 4,
+                viewerSessions: 0,
+                rateLimits: 0,
+                devOutbox: 0,
+                viewEvents: 0,
+                auditLog: 0,
+                readNotifications: 0,
+                viewersAnonymised: 0,
+                shareRecipients: 0,
+                endedShareSessions: 0,
+                abandonedUploads: 0,
+                questions: 0,
+                entries: 0,
+                opens: 0,
+                briefs: 0,
+                clocks: 0,
+              },
+            },
+          },
+        }),
+      '/api/admin/privacy-security/consents': () => json({ items: [], nextCursor: null }),
+      '/api/admin/settings': () =>
+        json({ retentionMonths: 12, rightsGate: 'enforce', aiProvider: 'fake' }),
+      '/api/admin/allowed-domains': () => json({ items: [] }),
+      '/api/admin/users': () => json({ items: [], nextCursor: null }),
+    });
+    renderRoutes(createRoutes, ['/admin/privacy-security?part=retention']);
+    const alert = await screen.findByRole('alert');
+    expect(alert.className).toMatch(/text-danger/);
+    expect(alert.textContent).toMatch(/Staff sessions/);
+    expect(alert.textContent).toMatch(/Buyer room/);
+    expect(alert.textContent).toContain(formatUtcDateTime(at));
+    expect(screen.queryByText('Nothing was purged.')).not.toBeInTheDocument();
+  });
+
+  it('shows the configured mode and calls the recorded run a live run', async () => {
+    stubApi({
+      ...signedInAs(ADMIN),
+      '/api/admin/privacy-security': () =>
+        json({
+          ...privacy,
+          retention: {
+            ...privacy.retention,
+            purgeMode: 'dry-run',
+            purgeUnrecognised: false,
+            lastRun: null,
+          },
+        }),
+      '/api/admin/privacy-security/consents': () => json({ items: [], nextCursor: null }),
+      '/api/admin/settings': () =>
+        json({ retentionMonths: 12, rightsGate: 'enforce', aiProvider: 'fake' }),
+      '/api/admin/allowed-domains': () => json({ items: [] }),
+      '/api/admin/users': () => json({ items: [], nextCursor: null }),
+    });
+    renderRoutes(createRoutes, ['/admin/privacy-security?part=retention']);
+    expect(await screen.findByText(/Dry run/)).toBeInTheDocument();
+    expect(screen.getByText('No retention run recorded yet.')).toBeInTheDocument();
+    expect(screen.getByText(/Last recorded live run/)).toBeInTheDocument();
+  });
+
+  const zeroCounts = {
+    otpChallenges: 0,
+    sessions: 0,
+    viewerSessions: 0,
+    rateLimits: 0,
+    devOutbox: 0,
+    viewEvents: 0,
+    auditLog: 0,
+    readNotifications: 0,
+    viewersAnonymised: 0,
+    shareRecipients: 0,
+    endedShareSessions: 0,
+    abandonedUploads: 0,
+    questions: 0,
+    entries: 0,
+    opens: 0,
+    briefs: 0,
+    clocks: 0,
+  };
+
+  async function showRetentionRun(lastRun: Record<string, unknown>) {
+    stubApi({
+      ...signedInAs(ADMIN),
+      '/api/admin/privacy-security': () =>
+        json({
+          ...privacy,
+          retention: { ...privacy.retention, lastRun },
+        }),
+      '/api/admin/privacy-security/consents': () => json({ items: [], nextCursor: null }),
+      '/api/admin/settings': () =>
+        json({ retentionMonths: 12, rightsGate: 'enforce', aiProvider: 'fake' }),
+      '/api/admin/allowed-domains': () => json({ items: [] }),
+      '/api/admin/users': () => json({ items: [], nextCursor: null }),
+    });
+    renderRoutes(createRoutes, ['/admin/privacy-security?part=retention']);
+  }
+
+  it('treats a running row and a failed finish with no counts as interrupted', async () => {
+    const at = Date.now();
+    await showRetentionRun({
+      startedAt: at,
+      endedAt: at,
+      outcome: 'running',
+      counts: zeroCounts,
+    });
+    let alert = await screen.findByRole('alert');
+    expect(alert.className).toMatch(/text-danger/);
+    expect(alert.textContent).toMatch(/Interrupted/);
+    expect(alert.textContent).toMatch(/Rows may have been deleted/);
+    expect(alert.textContent).not.toMatch(/Ended/);
+    expect(screen.queryByText(/Nothing was purged/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Running\./)).not.toBeInTheDocument();
+
+    cleanup();
+    await showRetentionRun({
+      startedAt: at,
+      endedAt: at + 4000,
+      outcome: 'running',
+      counts: zeroCounts,
+    });
+    alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/Interrupted/);
+    expect(alert.textContent).toMatch(/Rows may have been deleted/);
+    expect(alert.textContent).toMatch(/Ended/);
+    expect(screen.queryByText(/Nothing was purged/)).not.toBeInTheDocument();
+
+    cleanup();
+    await showRetentionRun({
+      startedAt: at,
+      endedAt: at,
+      outcome: 'Error',
+      counts: zeroCounts,
+    });
+    alert = await screen.findByRole('alert');
+    expect(alert.className).toMatch(/text-danger/);
+    expect(alert.textContent).toMatch(/Interrupted/);
+    expect(alert.textContent).toMatch(/Rows may have been deleted/);
+    expect(alert.textContent).not.toMatch(/Failed/);
+    expect(alert.textContent).not.toMatch(/Ended/);
+    expect(screen.queryByText(/Nothing was purged/)).not.toBeInTheDocument();
+
+    cleanup();
+    await showRetentionRun({
+      startedAt: at,
+      endedAt: at + 4000,
+      outcome: 'ok',
+      counts: zeroCounts,
+    });
+    expect(await screen.findByText('Nothing was purged.')).toBeInTheDocument();
+    expect(screen.getByText(/Outcome ok/)).toBeInTheDocument();
+    expect(screen.queryByText(/Rows may have been deleted/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Ended/)).toBeInTheDocument();
+  });
+
+  it('shows a stale running row as interrupted', async () => {
+    const at = Date.now() - 16 * 60 * 1000;
+    stubApi({
+      ...signedInAs(ADMIN),
+      '/api/admin/privacy-security': () =>
+        json({
+          ...privacy,
+          retention: {
+            ...privacy.retention,
+            lastRun: {
+              startedAt: at,
+              endedAt: at,
+              outcome: 'running',
+              counts: {
+                otpChallenges: 0,
+                sessions: 0,
+                viewerSessions: 0,
+                rateLimits: 0,
+                devOutbox: 0,
+                viewEvents: 0,
+                auditLog: 0,
+                readNotifications: 0,
+                viewersAnonymised: 0,
+                shareRecipients: 0,
+                endedShareSessions: 0,
+                abandonedUploads: 0,
+                questions: 1,
+                entries: 0,
+                opens: 0,
+                briefs: 0,
+                clocks: 0,
+              },
+            },
+          },
+        }),
+      '/api/admin/privacy-security/consents': () => json({ items: [], nextCursor: null }),
+      '/api/admin/settings': () =>
+        json({ retentionMonths: 12, rightsGate: 'enforce', aiProvider: 'fake' }),
+      '/api/admin/allowed-domains': () => json({ items: [] }),
+      '/api/admin/users': () => json({ items: [], nextCursor: null }),
+    });
+    renderRoutes(createRoutes, ['/admin/privacy-security?part=retention']);
+    const alert = await screen.findByRole('alert');
+    expect(alert.className).toMatch(/text-danger/);
+    expect(alert.textContent).toMatch(/Interrupted/);
+    expect(screen.getByText(/Buyer questions 1/)).toBeInTheDocument();
+    expect(screen.queryByText('Nothing was purged.')).not.toBeInTheDocument();
+  });
+
+  it('does not say other tables are zero', async () => {
+    const at = Date.UTC(2026, 10, 19, 3, 0, 0);
+    const counts = {
+      otpChallenges: 0,
+      sessions: 0,
+      viewerSessions: 0,
+      rateLimits: 0,
+      devOutbox: 0,
+      viewEvents: 0,
+      auditLog: 0,
+      readNotifications: 0,
+      viewersAnonymised: 0,
+      shareRecipients: 0,
+      endedShareSessions: 0,
+      abandonedUploads: 0,
+      questions: 2,
+      entries: 0,
+      opens: 0,
+      briefs: 0,
+      clocks: 0,
+    };
+    stubApi({
+      ...signedInAs(ADMIN),
+      '/api/admin/privacy-security': () =>
+        json({
+          ...privacy,
+          retention: {
+            ...privacy.retention,
+            lastRun: { startedAt: at, endedAt: at + 4000, outcome: 'ok', counts },
+          },
+        }),
+      '/api/admin/privacy-security/consents': () => json({ items: [], nextCursor: null }),
+      '/api/admin/settings': () =>
+        json({ retentionMonths: 12, rightsGate: 'enforce', aiProvider: 'fake' }),
+      '/api/admin/allowed-domains': () => json({ items: [] }),
+      '/api/admin/users': () => json({ items: [], nextCursor: null }),
+    });
+    renderRoutes(createRoutes, ['/admin/privacy-security?part=retention']);
+    expect(await screen.findByText(/Buyer questions 2/)).toBeInTheDocument();
+    expect(screen.queryByText('Other tables: 0.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Nothing was purged.')).not.toBeInTheDocument();
+  });
+
+  it('does not say nothing was purged when any count is nonzero', async () => {
+    const at = Date.UTC(2026, 10, 19, 3, 0, 0);
+    for (const key of Object.keys(zeroCounts)) {
+      cleanup();
+      const counts = { ...zeroCounts, [key]: 1 };
+      await showRetentionRun({
+        startedAt: at,
+        endedAt: at + 4000,
+        outcome: 'ok',
+        counts,
+      });
+      expect(await screen.findByText(/Outcome ok/)).toBeInTheDocument();
+      expect(screen.queryByText('Nothing was purged.')).not.toBeInTheDocument();
+    }
+  });
+
+  it('states the daily buyer purge on the retention tab', async () => {
     stubPrivacy();
     renderRoutes(createRoutes, ['/admin/privacy-security?part=retention']);
-    expect(
-      await screen.findByText(/Stated target: 90 days, then a scheduled purge. Not automated yet./),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        /Stated target: 90 days, then deleted fully, once stored. Not automated yet./,
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/00:00 BRT \(03:00 UTC\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/Not automated yet/)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Audit log' })).toHaveAttribute('href', '/admin/audit');
   });
 
