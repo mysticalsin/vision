@@ -1,5 +1,10 @@
-import { newId } from '@vision/core';
-import { sql, type SQL } from 'drizzle-orm';
+import {
+  RETENTION_RUN_ACTION,
+  newId,
+  retentionRunFromMetadata,
+  type RetentionRunAudit,
+} from '@vision/core';
+import { and, desc, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { auditLog } from '../schema.js';
 import type { ActorType } from '../types.js';
@@ -42,6 +47,23 @@ export function auditInsert(db: Db, entry: AuditEntry) {
 /** Appends one audit row. Callers that must not proceed without a record await it before acting. */
 export async function recordAudit(db: Db, entry: AuditEntry): Promise<void> {
   await auditInsert(db, entry);
+}
+
+/** The newest retention run, or null when none is recorded or the document is not one. */
+export async function latestRetentionRun(db: Db): Promise<RetentionRunAudit | null> {
+  const [row] = await db
+    .select({ metadata: auditLog.metadata })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.action, RETENTION_RUN_ACTION),
+        eq(auditLog.actorType, 'system'),
+        isNull(auditLog.actorId),
+      ),
+    )
+    .orderBy(desc(auditLog.createdAt))
+    .limit(1);
+  return retentionRunFromMetadata(row?.metadata ?? null);
 }
 
 /**
