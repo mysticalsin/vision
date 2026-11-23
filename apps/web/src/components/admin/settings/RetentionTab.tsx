@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -18,6 +18,10 @@ function RetentionForm({ current }: { current: number }) {
   const save = useSaveRetention();
   const [text, setText] = useState(String(current));
   const [error, setError] = useState<string | null>(null);
+  // The same field stays mounted when the saved months arrive, so focus is not dropped.
+  useEffect(() => {
+    setText(String(current));
+  }, [current]);
   const months = parseMonths(text);
   const invalid = months === null;
 
@@ -105,10 +109,7 @@ export function RetentionTab() {
           {settings.error.message}
         </p>
       ) : (
-        <RetentionForm
-          key={settings.data.retentionMonths}
-          current={settings.data.retentionMonths}
-        />
+        <RetentionForm current={settings.data.retentionMonths} />
       )}
     </section>
   );
