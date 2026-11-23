@@ -4,8 +4,6 @@ import { json, stubApi } from '../../test/helpers';
 import { renderWithProviders } from '../../test/helpers';
 import { useScreeningReel, type Reel } from '@/lib/viewer';
 
-const visibility = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState');
-
 /** The event a browser fires on the document when a tab is hidden or shown. It does not bubble to the window. */
 function setDocumentVisibility(state: 'hidden' | 'visible') {
   Object.defineProperty(document, 'visibilityState', {
@@ -17,7 +15,6 @@ function setDocumentVisibility(state: 'hidden' | 'visible') {
 
 afterEach(() => {
   Reflect.deleteProperty(document, 'visibilityState');
-  if (visibility) Object.defineProperty(Document.prototype, 'visibilityState', visibility);
   vi.unstubAllGlobals();
 });
 

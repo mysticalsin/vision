@@ -67,16 +67,25 @@ export function useLanding(token: string) {
 
 /**
  * The playlist. 401: no session for this screening yet. 410: the screening has ended.
- * A story can be revoked while the tab is in the background, so coming back loads the reel again.
+ * A story can be revoked while the tab is in the background. The browser fires `visibilitychange`
+ * on the document, and that event does not reach the window, so coming back loads the reel again.
  */
 export function useScreeningReel(token: string) {
-  return useQuery({
+  const query = useQuery({
     queryKey: ['viewer', token, 'reel'],
     queryFn: () => api<Reel>(`${viewerBase(token)}/reel`),
     retry: false,
     staleTime: 30_000,
-    refetchOnWindowFocus: 'always',
   });
+  const { refetch } = query;
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void refetch();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [refetch]);
+  return query;
 }
 
 // ------------------------------------------------------------------ consent and questions
@@ -212,6 +221,31 @@ export const firstAvailable = (items: readonly ReelItem[]): ReelItem | undefined
 export function nextAvailable(items: readonly ReelItem[], videoId: string): ReelItem | undefined {
   const at = items.findIndex((i) => i.videoId === videoId);
   return items.slice(at + 1).find((i) => i.available);
+}
+
+/**
+ * Which story stays on screen after the reel is loaded again. The one already playing, when it can
+ * still be played. Otherwise the next story after it in the reel as it was, if that story can still
+ * be played, or the first one remaining. Null only when nothing can be played.
+ */
+export function resumeId(
+  prior: readonly ReelItem[],
+  items: readonly ReelItem[],
+  currentId: string | null,
+): string | null {
+  if (currentId && items.some((item) => item.videoId === currentId && item.available)) {
+    return currentId;
+  }
+  if (currentId) {
+    const at = prior.findIndex((item) => item.videoId === currentId);
+    if (at >= 0) {
+      const next = prior
+        .slice(at + 1)
+        .find((item) => items.some((now) => now.videoId === item.videoId && now.available));
+      if (next) return next.videoId;
+    }
+  }
+  return firstAvailable(items)?.videoId ?? null;
 }
 
 /**
