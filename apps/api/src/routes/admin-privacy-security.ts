@@ -1,12 +1,15 @@
 import {
   assertCan,
+  BUYER_ROOM_PURGE_NOTICE,
   ConsentListQuery,
   CONSENT_POLICY_VERSION,
   noticeCookies,
   refusalErasesStoredEvents,
   resolveRetentionMonths,
+  retentionPurgeMode,
+  retentionSkipReason,
 } from '@vision/core';
-import { rooms, settingsRepo } from '@vision/db';
+import { latestRetentionRun, rooms, settingsRepo } from '@vision/db';
 import { Hono } from 'hono';
 import type { AppDeps } from '../deps.js';
 import { currentUser } from '../middleware/auth.js';
@@ -55,19 +58,13 @@ export function adminPrivacySecurityRoutes(deps: AppDeps): Hono<AppEnv> {
         fixed: [
           { data: 'sign-in codes', period: '24 hours' },
           { data: 'read notifications', period: '90 days' },
-          {
-            data: 'buyer questions',
-            period: 'Stated target: 90 days, then a scheduled purge. Not automated yet.',
-          },
-          {
-            data: 'calculator entries',
-            period: 'Stated target: 90 days, then deleted fully, once stored. Not automated yet.',
-          },
-          {
-            data: 'champion-brief text',
-            period: 'Stated target: 90 days, then deleted fully, once stored. Not automated yet.',
-          },
+          { data: 'buyer questions', period: BUYER_ROOM_PURGE_NOTICE },
+          { data: 'calculator entries', period: BUYER_ROOM_PURGE_NOTICE },
+          { data: 'champion-brief text', period: BUYER_ROOM_PURGE_NOTICE },
         ],
+        purgeMode: retentionPurgeMode(deps.retentionPurge),
+        purgeUnrecognised: retentionSkipReason(deps.retentionPurge) === 'unrecognised_mode',
+        lastRun: await latestRetentionRun(deps.db),
       },
     });
   });

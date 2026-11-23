@@ -57,6 +57,14 @@ A number, a name, a retention period, or a permission the owner has not set stay
 - Personal data at rest stays in the EU jurisdiction already used for D1 and R2. Workers AI remains the documented demo exception and is not part of this feature.
 - Outbound calls to MCP servers are HTTPS, allowlisted, and absent from automated tests.
 
+## Access defaults
+
+Tony, 2026-11-19, verbatim: "Keep today's Manager default for new users" and "Internal-only videos are visible to every signed-in member". Both are the rule. There is no viewer role.
+
+A new staff user who is not the bootstrap admin gets the Manager role. `apps/api/src/routes/auth.ts` sends `member`. `packages/db/src/repos/users.ts` maps that to `ROLE_IDS.manager`.
+
+A video whose audience is internal is visible in the Library to every signed-in member. On a video, internal is the field `video_rights.audience` with value `internal`. The Library listing has no audience filter.
+
 ## Delivery
 
 - Gates before a behaviour change is called done: `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test`. UI behaviour also needs an end-to-end check. This spec-only change runs the four commands and does not change product behaviour.
@@ -65,16 +73,20 @@ A number, a name, a retention period, or a permission the owner has not set stay
 
 ## Governance
 
-This constitution is the authority for `specs/001-buyer-experience`, `specs/003-mcp-connections`, and `specs/004-bid-pipeline-knowledge`. Where it and a later plan disagree, the plan must record the violation under Complexity Tracking or change. Amendments are a new constitution version in this file, with the date and the reason.
+This constitution is the authority for `specs/001-buyer-experience`, `specs/003-mcp-connections`, `specs/004-bid-pipeline-knowledge`, and `specs/005-retention-audit`. Where it and a later plan disagree, the plan must record the violation under Complexity Tracking or change. Amendments are a new constitution version in this file, with the date and the reason.
 
-Buyer questions, calculator entries, calculator-open marks, and champion-brief text are kept 90 days, then deleted by one function inside the retention job that already runs. Rooms stay synthetic. No new cron, binding, or infrastructure. The retention run stays under 900 D1 statements.
+Buyer questions, calculator entries, calculator-open marks, and champion-brief text are kept 90 days, then deleted by one function inside the retention job that already runs. Rooms stay synthetic. No new cron, binding, or infrastructure. The retention run stays at most 900 D1 statements, including one audit insert.
 
 The code is the authority for behaviour that already shipped. A spec that describes that behaviour quotes it. It does not replace it with a rule the tests do not enforce.
 
-**Version**: 1.0.3 | **Ratified**: 2026-11-18 | **Last Amended**: 2026-11-19
+**Version**: 1.0.4 | **Ratified**: 2026-11-18 | **Last Amended**: 2026-11-19
 
 ## Sync Impact Report
 
 Spec Kit v1.4.0 was not previously installed in this repository. This run created `.specify/memory/constitution.md` (same text as this file) and `.specify/feature.json`. It did not add command templates, scripts, or agent hooks. No product template was rewritten.
 
 2026-11-19: Amended for Bid Pipeline. Principles X and XI record deterministic handling before a model, and the rule against inventing an unset fact. The file already held the quality, testing, simplicity, and security rules. The specify CLI was not added.
+
+2026-11-19: Amended for the retention-run audit. The daily job writes one audit row. That insert is the statement the cap had left unused, so the worst case is 900 rather than under 900.
+
+2026-11-19: Amended to record the access defaults Tony set the same day. A new non-bootstrap staff user is a Manager, and a video with audience `internal` stays in the Library for every signed-in member. Docs and tests only. No product behaviour change.

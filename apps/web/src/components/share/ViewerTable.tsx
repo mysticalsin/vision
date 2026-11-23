@@ -7,6 +7,15 @@ import { When } from './When';
 const th = 'px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground';
 const num = 'px-4 py-4 text-right tabular-nums';
 
+function declinedTracking(viewer: ShareViewer): boolean {
+  return (
+    viewer.opens === null &&
+    viewer.plays === null &&
+    viewer.watchedMs === null &&
+    viewer.completionByVideo === null
+  );
+}
+
 /** One small bar per video: how far this viewer got. */
 function MiniBars({ items, viewer }: { items: readonly ShareItem[]; viewer: ShareViewer }) {
   return (
@@ -85,45 +94,59 @@ export function ViewerTable({
             </tr>
           </thead>
           <tbody>
-            {viewers.map((v) => (
-              <tr key={v.email} className="border-b border-border last:border-0">
-                <th scope="row" className="px-4 py-4 text-left font-normal">
-                  {isErasedViewer(v.email) ? (
-                    <>
-                      <p className="font-medium text-foreground">Erased viewer</p>
-                      <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                        <Badge tone="neutral">Erased</Badge>
-                        Address removed at the viewer&apos;s request
-                      </p>
-                    </>
+            {viewers.map((v) => {
+              const declined = declinedTracking(v);
+              return (
+                <tr key={v.email} className="border-b border-border last:border-0">
+                  <th scope="row" className="px-4 py-4 text-left font-normal">
+                    {isErasedViewer(v.email) ? (
+                      <>
+                        <p className="font-medium text-foreground">Erased viewer</p>
+                        <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                          <Badge tone="neutral">Erased</Badge>
+                          Address removed at the viewer&apos;s request
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="font-medium text-foreground">{v.email}</p>
+                        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                          <Badge tone={v.origin === 'forward' ? 'warning' : 'purple'}>
+                            {v.origin === 'forward' ? 'Forwarded' : 'Invited'}
+                          </Badge>
+                          <span className="break-all">{domainOf(v.email)}</span>
+                          {declined ? (
+                            <span className="text-sm text-foreground">Declined tracking</span>
+                          ) : null}
+                        </p>
+                      </>
+                    )}
+                  </th>
+                  {declined ? (
+                    <td colSpan={4} className="px-4 py-4 text-muted-foreground">
+                      Declined tracking
+                    </td>
                   ) : (
                     <>
-                      <p className="font-medium text-foreground">{v.email}</p>
-                      <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                        <Badge tone={v.origin === 'forward' ? 'warning' : 'purple'}>
-                          {v.origin === 'forward' ? 'Forwarded' : 'Invited'}
-                        </Badge>
-                        {domainOf(v.email)}
-                      </p>
+                      <td className={num}>{formatNumber(v.opens ?? 0)}</td>
+                      <td className={num}>{formatNumber(v.plays ?? 0)}</td>
+                      <td className={cn(num, 'whitespace-nowrap')}>
+                        {formatWatchTime(v.watchedMs ?? 0)}
+                      </td>
+                      <td className="px-4 py-4">
+                        <MiniBars items={items} viewer={v} />
+                      </td>
                     </>
                   )}
-                </th>
-                <td className={num}>{v.opens === null ? '—' : formatNumber(v.opens)}</td>
-                <td className={num}>{v.plays === null ? '—' : formatNumber(v.plays)}</td>
-                <td className={cn(num, 'whitespace-nowrap')}>
-                  {v.watchedMs === null ? '—' : formatWatchTime(v.watchedMs)}
-                </td>
-                <td className="px-4 py-4">
-                  {v.completionByVideo === null ? '—' : <MiniBars items={items} viewer={v} />}
-                </td>
-                <td className="whitespace-nowrap px-4 py-4 text-muted-foreground">
-                  <When ms={v.firstSeen} />
-                </td>
-                <td className="whitespace-nowrap px-4 py-4 text-muted-foreground">
-                  <When ms={v.lastSeen} />
-                </td>
-              </tr>
-            ))}
+                  <td className="whitespace-nowrap px-4 py-4 text-muted-foreground">
+                    <When ms={v.firstSeen} />
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-4 text-muted-foreground">
+                    <When ms={v.lastSeen} />
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

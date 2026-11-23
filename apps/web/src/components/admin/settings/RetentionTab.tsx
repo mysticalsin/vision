@@ -2,7 +2,6 @@ import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { toast } from '@/components/ui/toast';
 import { errorMessage, useSaveRetention, useSettings } from '@/lib/portal';
 
 export const MIN_MONTHS = 1;
@@ -27,8 +26,6 @@ function RetentionForm({ current }: { current: number }) {
     if (months === null) return;
     setError(null);
     save.mutate(months, {
-      onSuccess: () =>
-        toast.success({ title: `Retention set to ${months} ${months === 1 ? 'month' : 'months'}` }),
       onError: (err) => setError(errorMessage(err)),
     });
   };

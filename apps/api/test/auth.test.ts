@@ -2,7 +2,7 @@ import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Hono } from 'hono';
 import { createMailer } from '@vision/cf';
-import { MailerDisabledError, type Mailer, type RateLimiter } from '@vision/core';
+import { MailerDisabledError, ROLE_IDS, type Mailer, type RateLimiter } from '@vision/core';
 import { createDb, users } from '@vision/db';
 import { requireAdmin, requireUser } from '../src/middleware/auth.js';
 import { onError } from '../src/middleware/errors.js';
@@ -484,6 +484,20 @@ describe('POST /api/auth/otp/verify', () => {
       name: 'Tony Walteur',
       lastLoginAt: START,
     });
+  });
+
+  it('access default: a new non-bootstrap user resolves to the Manager role', async () => {
+    const email = 'new.staff@mantu.com';
+    expect(email).not.toBe(env.BOOTSTRAP_ADMIN_EMAIL);
+    const { res } = await signIn(testApp({ clock }), email);
+    const body = (await res.json()) as { user: { id: string; role: string } };
+    expect(body.user.role).toBe('member');
+    const roles = await env.DB.prepare(
+      `SELECT role_id FROM user_roles WHERE user_id = ? ORDER BY role_id`,
+    )
+      .bind(body.user.id)
+      .all<{ role_id: string }>();
+    expect(roles.results.map((row) => row.role_id)).toEqual([ROLE_IDS.manager]);
   });
 
   it('makes BOOTSTRAP_ADMIN_EMAIL an admin on first sign-in', async () => {

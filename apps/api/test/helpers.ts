@@ -93,7 +93,7 @@ export function call(
   app: ReturnType<typeof testApp>,
   method: string,
   path: string,
-  opts: { cookie?: string; json?: unknown } = {},
+  opts: { cookie?: string; json?: unknown; headers?: Record<string, string> } = {},
 ) {
   return app.request(`${ORIGIN}${path}`, {
     method,
@@ -101,6 +101,7 @@ export function call(
       ...(method === 'GET' ? {} : csrfHeaders),
       ...(opts.json === undefined ? {} : { 'Content-Type': 'application/json' }),
       ...(opts.cookie ? { Cookie: opts.cookie } : {}),
+      ...opts.headers,
     },
     ...(opts.json === undefined ? {} : { body: JSON.stringify(opts.json) }),
   });
