@@ -55,8 +55,9 @@ export async function sha256Hex(message: string): Promise<string> {
  * A Uint8Array that already owns its whole buffer is hashed as it is.
  */
 export async function sha256HexBytes(bytes: Uint8Array): Promise<string> {
+  const ownsWhole = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength;
   const exact =
-    bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes : bytes.slice();
+    ownsWhole && bytes.buffer instanceof ArrayBuffer ? new Uint8Array(bytes.buffer) : bytes.slice();
   return toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', exact)));
 }
 
