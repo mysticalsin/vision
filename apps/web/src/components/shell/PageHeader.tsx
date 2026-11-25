@@ -8,14 +8,25 @@ export interface PageHeaderProps {
   level?: 1 | 2;
 }
 
+/**
+ * Nested headers (Settings, then the open tab) each used to remember the title they replaced.
+ * Leaving the page unmounts both at once, and the inner cleanup ran last, writing
+ * "Settings · Vision" onto the library and the sign-in page. The stack lets the header that
+ * unmounts last reveal the one still on screen, or the base title when none remain.
+ */
+const titleStack: string[] = [];
+
 /** Page title block: one h1 per page, optional lead line and actions on the right. */
 export function PageHeader({ title, description, actions, level = 1 }: PageHeaderProps) {
   const Title = level === 2 ? 'h2' : 'h1';
   useEffect(() => {
-    const previous = document.title;
-    document.title = `${title} · Vision`;
+    const next = `${title} · Vision`;
+    titleStack.push(next);
+    document.title = next;
     return () => {
-      document.title = previous;
+      const index = titleStack.lastIndexOf(next);
+      if (index !== -1) titleStack.splice(index, 1);
+      document.title = titleStack[titleStack.length - 1] ?? 'Vision';
     };
   }, [title]);
   return (
