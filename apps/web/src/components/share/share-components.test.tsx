@@ -61,7 +61,38 @@ describe('RecipientInput', () => {
       'bob@x.com',
     ]);
     expect(field()).toHaveValue('');
-    expect(screen.getByRole('alert')).toBeEmptyDOMElement();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('has no alert until a recipient is refused', () => {
+    render(<Recipients />);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('drops the limit message once a chip is removed and there is room again', async () => {
+    const user = userEvent.setup();
+    render(<Recipients max={2} />);
+    await user.click(field());
+    await user.paste('a@x.com b@x.com c@x.com');
+    expect(screen.getByRole('alert')).toHaveTextContent('up to 2 recipients');
+    await user.click(screen.getByRole('button', { name: 'Remove a@x.com' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    await user.click(field());
+    await user.keyboard('{Backspace}');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+  });
+
+  it('keeps an invalid-address message when a different chip is removed', async () => {
+    const user = userEvent.setup();
+    render(<Recipients />);
+    await user.type(field(), 'a@x.com{Enter}');
+    await user.type(field(), 'nope{Enter}');
+    expect(screen.getByRole('alert')).toHaveTextContent('“nope” is not an email address');
+    await user.click(screen.getByRole('button', { name: 'Remove a@x.com' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('“nope” is not an email address');
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
   });
 
   it('stops at the maximum with a message', async () => {
