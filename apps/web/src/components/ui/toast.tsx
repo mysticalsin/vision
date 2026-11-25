@@ -63,6 +63,15 @@ export function Toaster() {
           <ToastPrimitive.Root
             key={t.id}
             defaultOpen
+            onEscapeKeyDown={(event) => {
+              // Escape outside the notice belongs to the reel, a menu, or a dialog.
+              // Swallowing it here used to dismiss the notice as well.
+              const target = event.target;
+              const inNotice =
+                target instanceof Element &&
+                target.closest('[role="region"][aria-label^="Notifications"]') !== null;
+              if (!inNotice) event.preventDefault();
+            }}
             onOpenChange={(open) => {
               if (!open) window.setTimeout(() => dismiss(t.id), 200);
             }}
