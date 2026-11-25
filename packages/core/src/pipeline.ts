@@ -105,7 +105,7 @@ export async function runPipeline(
     deps.log?.('pipeline.step_failed', {
       versionId,
       step: current,
-      error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+      error: error instanceof Error ? error.name : 'unknown',
     });
     throw new PipelineError(`Processing failed in step ${current}`, { cause: error });
   }
