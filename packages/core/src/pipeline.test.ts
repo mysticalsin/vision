@@ -618,13 +618,14 @@ describe('failures', () => {
     expect(error).toBeInstanceOf(PipelineError);
     expect((error as Error).message).toBe('Processing failed in step analyze');
     expect((error as Error).message).not.toContain('sk-123');
+    expect(JSON.stringify(w.logs)).not.toContain('sk-123');
     expect(w.logs).toEqual([
       {
         event: 'pipeline.step_failed',
         data: {
           versionId: VERSION,
           step: 'analyze',
-          error: 'Error: model said: api-key sk-123 invalid',
+          error: 'Error',
         },
       },
     ]);
