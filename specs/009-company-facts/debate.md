@@ -8,7 +8,7 @@ Risk: high. The slice adds migration 0015 and permission checks. Software Factor
 | Pessimist | GPT         | OBJECT  | AGREE   |
 | Realist   | Gemini      | OBJECT  | AGREE   |
 
-CONSENSUS: AGREED (359152e4c07f4f64af3a7a4cefaaf5475e3ad31e)
+CONSENSUS: AGREED (36d52666cf6b578938facab9f3c8da0643f5e975)
 
 Round 2 closed the blocks. No third round.
 
@@ -49,7 +49,7 @@ Risk: high. A deletion path plus the permission check. Tony decided: "Add delete
 | Pessimist | AGREE |
 | Realist   | AGREE |
 
-CONSENSUS: AGREED (359152e4c07f4f64af3a7a4cefaaf5475e3ad31e)
+CONSENSUS: AGREED (36d52666cf6b578938facab9f3c8da0643f5e975)
 
 - Optimist: the same people who can edit a fact can delete it. The screen asks first, and cancel leaves the fact. One batch is enough. No new table.
 - Pessimist: a tombstone would keep the previous value after the fact is gone. That keeps the value the audit is not allowed to store. Hard delete removes the fact and every revision together. The audit row stores ids and time only. If that insert fails, the delete rolls back.

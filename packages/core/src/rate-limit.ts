@@ -145,6 +145,13 @@ export function enforceShareCreateLimit(limiter: RateLimiter, userId: string): P
   return enforceUserLimit(limiter, `shares:create:${userId}`, SHARE_CREATE_PER_HOUR, HOUR_MS);
 }
 
+/** Messages one person may send per hour. Counted per recipient, before any of that request is sent. */
+export const BID_SEND_PER_HOUR = 10;
+
+export function enforceBidSendLimit(limiter: RateLimiter, userId: string): Promise<void> {
+  return enforceUserLimit(limiter, `bid:send:${userId}`, BID_SEND_PER_HOUR, HOUR_MS);
+}
+
 /** Counts one library search against the user's per-minute limit; throws `rate_limited` (429) beyond it. */
 export function enforceSearchLimit(limiter: RateLimiter, userId: string): Promise<void> {
   return enforceUserLimit(limiter, `search:user:${userId}`, SEARCH_PER_MINUTE, 60_000);

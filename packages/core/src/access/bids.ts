@@ -31,6 +31,8 @@ function isBidItemPath(path: string): boolean {
     rest === '' ||
     rest === '/export' ||
     rest === '/share' ||
+    rest === '/send' ||
+    rest === '/send/preview' ||
     /^\/fields\/[a-z0-9_]+\/validate$/.test(rest)
   );
 }

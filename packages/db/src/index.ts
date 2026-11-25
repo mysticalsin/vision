@@ -7,7 +7,13 @@ export { createOtpStore } from './otp-store.js';
 export { createRateLimiter } from './rate-limiter.js';
 export { createSessionStore } from './session-store.js';
 export { createRetentionStore } from './retention-store.js';
-export { latestRetentionRun, recordAudit, type AuditEntry } from './repos/audit.js';
+export {
+  latestRetentionRun,
+  recordAudit,
+  recordAuditRow,
+  setAuditMetadata,
+  type AuditEntry,
+} from './repos/audit.js';
 
 export * as adminVideos from './repos/admin-videos.js';
 export * as adminUsers from './repos/admin-users.js';

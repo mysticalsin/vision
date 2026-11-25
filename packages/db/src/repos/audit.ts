@@ -49,6 +49,32 @@ export async function recordAudit(db: Db, entry: AuditEntry): Promise<void> {
   await auditInsert(db, entry);
 }
 
+/** Appends one audit row and returns its id, so a later statement can record the outcome. */
+export async function recordAuditRow(db: Db, entry: AuditEntry): Promise<string> {
+  const rowId = newId(entry.at);
+  await db.insert(auditLog).values({
+    id: rowId,
+    actorType: entry.actorType,
+    actorId: entry.actorId ?? null,
+    action: entry.action,
+    targetType: entry.targetType ?? null,
+    targetId: entry.targetId ?? null,
+    metadata: entry.metadata ?? null,
+    ipPrefix: entry.ipPrefix ?? null,
+    createdAt: entry.at,
+  });
+  return rowId;
+}
+
+/** Records the outcome on an audit row that was written before the action. */
+export async function setAuditMetadata(
+  db: Db,
+  id: string,
+  metadata: Record<string, unknown>,
+): Promise<void> {
+  await db.update(auditLog).set({ metadata }).where(eq(auditLog.id, id));
+}
+
 /** The newest retention run, or null when none is recorded or the document is not one. */
 export async function latestRetentionRun(db: Db): Promise<RetentionRunAudit | null> {
   const [row] = await db
