@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A screening title Vision generated from the video names follows the videos a buyer can still see. After one becomes internal, the public page no longer names it or counts it in "+ N more". A title the sender typed stays. The title stored on the screening stays.
 - A buyer poster's cache header is `private, no-cache`, so a reload asks again and cannot keep showing the picture for five minutes after the audience becomes internal. A segment already received may stay in the browser for 60 seconds. The manifest is not stored, so playback cannot start from that copy.
 - A buyer share stops showing a video once its audience is internal. The check runs when the link is viewed, including a link created earlier, and covers the page, the room, playback, pictures and questions. The same link shows the video again if the audience is no longer internal. A new share of an internal-only video stays refused. Inside the app, a signed-in member still sees that video.
 - File names count toward the declared zip size cap. An invalid UTF-8 file name is refused, and a file name longer than 1024 bytes is refused.

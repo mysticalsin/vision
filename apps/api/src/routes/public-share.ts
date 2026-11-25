@@ -11,6 +11,7 @@ import {
   enforceQuestionLimit,
   ViewerConsentBody,
   ViewerQuestionBody,
+  buyerFacingShareTitle,
   buyerShareVisible,
   enforceOtpVerifyLimit,
   enforceViewerEventLimit,
@@ -224,11 +225,12 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
   app.get(base, async (c) => {
     const { share } = await lookup(c);
     if (!isActive(share)) return c.json({ state: 'ended' });
+    const facts = await viewers.buyerShareFacts(db, share.id);
     return c.json({
       state: 'active',
       sender: { name: share.senderName },
-      title: share.title,
-      itemCount: await viewers.countBuyerVisibleItems(db, share.id),
+      title: buyerFacingShareTitle(share.title, facts),
+      itemCount: facts.filter((row) => buyerShareVisible(row.audience)).length,
       expiresAt: share.expiresAt,
       access: { limited: share.domainLock !== null && share.domainLock.length > 0 },
     });
@@ -416,7 +418,13 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
       rooms.latestConsent(db, session.viewerId),
     ]);
     return c.json({
-      title: share.title,
+      title: buyerFacingShareTitle(
+        share.title,
+        items.map((item) => ({
+          title: item.title,
+          audience: rights.get(item.videoId)?.audience ?? null,
+        })),
+      ),
       message: share.message,
       expiresAt: share.expiresAt,
       sender: { name: share.senderName, email: share.senderEmail },

@@ -1,4 +1,4 @@
-import { analyticsAllowed, buyerShareVisible, newId, type RightsAudience } from '@vision/core';
+import { analyticsAllowed, newId, type RightsAudience } from '@vision/core';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import {
@@ -43,16 +43,20 @@ export async function findShareByTokenHash(db: Db, tokenHash: string) {
 }
 
 /**
- * How many of the share's stories a buyer may see. Audience is read with the rows and judged by
- * `buyerShareVisible`, so an internal story is left out of the count without a second rule.
+ * Every story on the share, in the sender's order, with the audience recorded now. A missing rights
+ * row has a null audience. The landing count and the buyer title both use this read.
  */
-export async function countBuyerVisibleItems(db: Db, shareId: string): Promise<number> {
-  const rows = await db
-    .select({ audience: videoRights.audience })
+export async function buyerShareFacts(db: Db, shareId: string) {
+  return db
+    .select({
+      title: videos.title,
+      audience: videoRights.audience,
+    })
     .from(shareItems)
+    .innerJoin(videos, eq(videos.id, shareItems.videoId))
     .leftJoin(videoRights, eq(videoRights.videoId, shareItems.videoId))
-    .where(eq(shareItems.shareId, shareId));
-  return rows.filter((row) => buyerShareVisible(row.audience)).length;
+    .where(eq(shareItems.shareId, shareId))
+    .orderBy(shareItems.position);
 }
 
 /** The recorded audience, or null when the story has no rights row. */
