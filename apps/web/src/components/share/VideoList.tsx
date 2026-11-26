@@ -18,12 +18,13 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { ChevronDown, ChevronUp, Film, GripVertical, X } from 'lucide-react';
 import { useEffect, useRef, type CSSProperties } from 'react';
+import { CustomerLine } from '@/components/library/CustomerLine';
 import { Poster } from '@/components/library/Poster';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/cn';
 import { formatDuration } from '@/lib/format';
 import { ApiError } from '@/lib/api';
-import { customerLine, useVideos, type VideoDetail } from '@/lib/library';
+import { useVideos, type VideoDetail } from '@/lib/library';
 
 export interface VideoListProps {
   ids: readonly string[];
@@ -248,7 +249,12 @@ function Row({
             >
               {title}
             </p>
-            <p className="truncate text-xs text-muted-foreground">
+            <p
+              className={cn(
+                'text-xs text-muted-foreground',
+                (onRetry || unavailable) && 'truncate',
+              )}
+            >
               {onRetry ? (
                 <>
                   Could not load this video.{' '}
@@ -263,12 +269,18 @@ function Row({
               ) : unavailable ? (
                 'No longer available. Remove it to continue.'
               ) : (
-                [
-                  video?.durationMs ? formatDuration(video.durationMs / 1000) : null,
-                  video ? customerLine(video) || null : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')
+                <span className="flex min-w-0 items-baseline">
+                  {video?.durationMs ? (
+                    <span className="shrink-0">{formatDuration(video.durationMs / 1000)}</span>
+                  ) : null}
+                  {video?.durationMs &&
+                  (video.customers.length > 0 || (video.customerOverflow ?? 0) > 0) ? (
+                    <span className="shrink-0">&nbsp;·&nbsp;</span>
+                  ) : null}
+                  {video ? (
+                    <CustomerLine video={video} className="text-xs text-muted-foreground" />
+                  ) : null}
+                </span>
               )}
             </p>
           </>

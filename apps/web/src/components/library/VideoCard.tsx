@@ -2,7 +2,8 @@ import { Check, Plus } from 'lucide-react';
 import { Link } from 'react-router';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/cn';
-import { customerLine, videoPath, type VideoCard as VideoCardData } from '@/lib/library';
+import { videoPath, type VideoCard as VideoCardData } from '@/lib/library';
+import { CustomerLine } from './CustomerLine';
 import { Poster } from './Poster';
 import { useReelToggle } from './ReelButton';
 import { SectionCapsule } from './SectionCapsule';
@@ -13,7 +14,6 @@ import { SectionCapsule } from './SectionCapsule';
  */
 export function VideoCard({ video, className }: { video: VideoCardData; className?: string }) {
   const { inReel, toggle } = useReelToggle(video.id, video.title);
-  const customers = customerLine(video);
   return (
     <article
       className={cn(
@@ -38,7 +38,7 @@ export function VideoCard({ video, className }: { video: VideoCardData; classNam
           <h3 className="line-clamp-2 min-h-[2.75rem] text-base leading-snug font-medium text-heading">
             {video.title}
           </h3>
-          {customers ? <p className="truncate text-sm text-muted-foreground">{customers}</p> : null}
+          <CustomerLine video={video} className="text-sm text-muted-foreground" />
         </div>
       </Link>
       <button
