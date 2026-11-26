@@ -35,6 +35,12 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
+  /* Sign-in, the viewer and the not-found page are dark while the document theme stays light.
+     The stable gutter would otherwise paint the light page colour down the right edge. */
+  html:has(.vx-night) {
+    scrollbar-gutter: auto;
+    background: var(--purple-dark);
+  }
   html.vx-scroll-locked {
     overflow: hidden;
   }
