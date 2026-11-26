@@ -129,6 +129,14 @@ describe('privacy email', () => {
     expect(confirmsEmail('pat@client.com', 'pat@client.co')).toBe(false);
     expect(confirmsEmail('pat@client.com', '')).toBe(false);
   });
+
+  it('accepts 1024 sharp S, which folds longer than 1024', () => {
+    expect(normalisedEmail('ß'.repeat(1024))).toBe('ss'.repeat(1024));
+    expect(normalisedEmail('İ'.repeat(513))).toBe('i\u0307'.repeat(513));
+    expect(normalisedEmail('a'.repeat(1025))).toBeNull();
+    expect(confirmsEmail('ß'.repeat(1024), 'ß'.repeat(1024))).toBe(true);
+    expect(confirmsEmail('ss'.repeat(1024), 'ß'.repeat(1024))).toBe(true);
+  });
 });
 
 describe('auditTarget', () => {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   CreateShareBody,
+  PrivacyEraseBody,
+  PrivacyIdentitySchema,
   RequestOtpBody,
   VerifyOtpBody,
   ViewerEventBody,
@@ -29,6 +31,21 @@ const emails = (n: number) => Array.from({ length: n }, (_, i) => `user${i}@clie
 describe('normalizeEmail', () => {
   it('trims and lowercases', () => {
     expect(normalizeEmail('  Jane@Client.COM ')).toBe('jane@client.com');
+  });
+});
+
+describe('PrivacyIdentitySchema', () => {
+  it('accepts 1024 characters when the fold grows past 1024', () => {
+    const sharp = 'ß'.repeat(1024);
+    expect(PrivacyIdentitySchema.parse(sharp)).toBe('ss'.repeat(1024));
+    expect(PrivacyIdentitySchema.parse('İ'.repeat(513))).toBe('i\u0307'.repeat(513));
+    expect(PrivacyEraseBody.parse({ email: sharp, confirm: sharp }).email).toBe('ss'.repeat(1024));
+  });
+
+  it('rejects an entered string longer than 1024 characters, and a blank one', () => {
+    expect(PrivacyIdentitySchema.safeParse('a'.repeat(1025)).success).toBe(false);
+    expect(PrivacyIdentitySchema.safeParse('   ').success).toBe(false);
+    expect(PrivacyIdentitySchema.safeParse('a'.repeat(1024)).success).toBe(true);
   });
 });
 

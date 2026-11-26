@@ -22,15 +22,25 @@ export function normalisedEmail(text: string): string | null {
   return parsed.success ? parsed.data : null;
 }
 
-/** Whether the retyped address is the same one (ignoring case and surrounding spaces). */
-export const confirmsEmail = (email: string, retyped: string) =>
-  normalisedEmail(retyped) !== null && normalisedEmail(retyped) === normalisedEmail(email);
+/**
+ * Whether the retyped text is the same identity. `email` may already be folded, and that fold
+ * can be longer than 1024 characters, so it is compared as given when it no longer fits the field.
+ */
+export const confirmsEmail = (email: string, retyped: string) => {
+  const typed = normalisedEmail(retyped);
+  if (typed === null) return false;
+  return typed === email || typed === normalisedEmail(email);
+};
 
 function EraseDialog({
   email,
+  typed,
   onClose,
 }: {
+  /** Folded identity, shown in the title. */
   email: string;
+  /** The text the person typed. Sent as entered so a fold that grows still fits the 1024 limit. */
+  typed: string;
   onClose: (result: EraseResult | null) => void;
 }) {
   const erase = useEraseData();
@@ -43,7 +53,7 @@ function EraseDialog({
     if (!ready) return;
     setError(null);
     erase.mutate(
-      { email, confirm: retyped },
+      { email: typed, confirm: retyped },
       {
         onSuccess: (result) => onClose(result),
         // A staff address answers 409 "Staff accounts are managed in Users": shown as the server wrote it.
@@ -56,7 +66,7 @@ function EraseDialog({
     <Dialog open onOpenChange={(open) => !open && !erase.isPending && onClose(null)}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Erase data for {email}?</DialogTitle>
+          <DialogTitle className="break-all">Erase data for {email}?</DialogTitle>
           <DialogDescription asChild>
             <div className="grid gap-3">
               <p>This cannot be undone. Vision will:</p>
@@ -131,7 +141,7 @@ export default function PrivacyPage() {
     setExporting(true);
     setExportError(null);
     try {
-      await downloadExport(email);
+      await downloadExport(text);
       toast.success({ title: 'Export downloaded', description: 'vision-export.json' });
     } catch (err) {
       setExportError(errorMessage(err));
@@ -208,7 +218,7 @@ export default function PrivacyPage() {
           {result ? (
             <div className="flex items-start gap-3 rounded-2xl bg-success-soft px-5 py-4 text-success-text">
               <ShieldCheck className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-              <p className="text-sm font-medium">
+              <p className="min-w-0 break-all text-sm font-medium">
                 Data erased for {result.email}.{' '}
                 {result.viewers === 0
                   ? 'No viewer record held this address.'
@@ -222,6 +232,7 @@ export default function PrivacyPage() {
       {erasing && email ? (
         <EraseDialog
           email={email}
+          typed={text}
           onClose={(done) => {
             setErasing(false);
             if (done) {

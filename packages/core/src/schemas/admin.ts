@@ -88,14 +88,15 @@ export type AuditListQuery = z.infer<typeof AuditListQuery>;
 export const ReviewQuery = z.object({ versionId: IdSchema.optional() });
 
 /**
- * An identity Cloudflare Access can store: non-empty, at most 1024 characters, then the privacy fold
- * (trim, NFC, full case fold). Sign-in still uses the email schema.
+ * An identity Cloudflare Access can store. The entered string is at most 1024 characters.
+ * The privacy fold (trim, NFC, full case fold) runs after that limit and can grow: U+00DF
+ * becomes `ss`. The folded result only has to be non-empty. Sign-in still uses the email schema.
  */
 export const PrivacyIdentitySchema = z
   .string()
   .max(1024)
   .transform((value) => foldIdentity(value))
-  .pipe(z.string().min(1).max(1024));
+  .pipe(z.string().min(1));
 
 export const PrivacyExportBody = z.object({ email: PrivacyIdentitySchema });
 
