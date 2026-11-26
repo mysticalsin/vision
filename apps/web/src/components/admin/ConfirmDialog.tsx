@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
-import { canTakeFocus } from '@/components/admin/list-focus';
+import { canTakeFocus, placeFocus } from '@/components/admin/list-focus';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -61,7 +61,7 @@ export function ConfirmDialog({
           opener.current = null;
           if (!canTakeFocus(target)) return;
           event.preventDefault();
-          target.focus();
+          placeFocus(target);
         }}
       >
         <DialogHeader>

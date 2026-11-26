@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { json, renderRoutes, renderWithProviders } from '../../../../test/helpers';
 import AccessPage from '@/routes/admin/access';
+import { placeFocus } from '@/components/admin/list-focus';
 import { CustomersTab } from './CustomersTab';
 import { DomainsTab } from './DomainsTab';
 import { IgnoredTab } from './IgnoredTab';
@@ -13,6 +14,18 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 };
+
+describe('placeFocus', () => {
+  it('asks the browser to show the focus ring', () => {
+    const button = document.createElement('button');
+    document.body.appendChild(button);
+    const spy = vi.spyOn(button, 'focus');
+    placeFocus(button);
+    expect(spy).toHaveBeenCalledWith({ focusVisible: true });
+    expect(button).toHaveFocus();
+    button.remove();
+  });
+});
 
 const NORTH = 'North Focus';
 const WEST = 'West Focus';
