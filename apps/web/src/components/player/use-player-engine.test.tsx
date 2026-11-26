@@ -1,6 +1,7 @@
 import { act, render, renderHook } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/lib/api';
 import type { Grant } from './grant-loader';
 import { VisionPlayer } from './VisionPlayer';
 import { usePlayheadWatchdog } from './use-playhead-watchdog';
@@ -373,6 +374,95 @@ describe('usePlayerEngine resume wiring', () => {
     });
     expect(view.result.current.error).toBe('network');
     expect(hold.current.pending).toBe(false);
+    view.unmount();
+  });
+
+  it('says the video is unavailable when a 403 follows a refused grant', async () => {
+    vi.useFakeTimers();
+    try {
+      const el = document.createElement('video');
+      installMedia(el, {
+        currentTime: 1,
+        readyState: 1,
+        seeking: false,
+        duration: 120,
+        buffered: [[0, 6]],
+        canPlayNative: false,
+      });
+      const video = { current: el };
+      let calls = 0;
+      const source = {
+        getGrant: async () => {
+          calls += 1;
+          if (calls === 1) {
+            const now = Date.now();
+            return { grant: 'g', exp: now + 5_000, now, base: 'https://example.test/api/play/g/' };
+          }
+          throw new ApiError(404, 'not_found', 'Video not available');
+        },
+      };
+      const view = renderHook(() => usePlayerEngine(video, source));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4_000);
+      });
+      expect(calls).toBeGreaterThan(1);
+      const hls = gate.instances[0];
+      await act(async () => {
+        hls?.emit('hlsError', {
+          fatal: false,
+          type: 'networkError',
+          response: { code: 403, text: 'Forbidden' },
+        });
+      });
+      expect(view.result.current.error).toBe('unavailable');
+      await act(async () => {
+        hls?.emit('hlsError', {
+          fatal: false,
+          type: 'networkError',
+          response: { code: 403, text: 'Forbidden' },
+        });
+      });
+      expect(view.result.current.error).toBe('unavailable');
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a 403 as an ended session when a new grant can still be issued', async () => {
+    const el = document.createElement('video');
+    installMedia(el, {
+      currentTime: 1,
+      readyState: 1,
+      seeking: false,
+      duration: 120,
+      buffered: [[0, 6]],
+      canPlayNative: false,
+    });
+    const video = { current: el };
+    const { source, resolve } = deferredGrant();
+    const view = renderHook(() => usePlayerEngine(video, source));
+    await act(async () => {
+      resolve();
+    });
+    const hls = gate.instances[0];
+    hls?.emit('hlsError', {
+      fatal: false,
+      type: 'networkError',
+      response: { code: 403, text: 'Forbidden' },
+    });
+    expect(view.result.current.error).toBeNull();
+    await act(async () => {
+      hls?.emit('hlsError', {
+        fatal: true,
+        type: 'networkError',
+        response: { code: 403, text: 'Forbidden' },
+      });
+    });
+    expect(view.result.current.error).toBe('grant');
     view.unmount();
   });
 

@@ -57,6 +57,13 @@ function classifyGrantError(err: unknown): PlayerErrorKind {
   return 'network';
 }
 
+/** Statuses that mean a new grant will not resume playback. A network failure is not one of them. */
+const GRANT_REFUSED = new Set([401, 403, 404, 410]);
+
+function grantRefused(err: unknown): boolean {
+  return err instanceof ApiError && GRANT_REFUSED.has(err.status);
+}
+
 /**
  * Connects a <video> to a grant-backed HLS stream: hls.js (MSE, including Safari's ManagedMediaSource) when it
  * is supported, otherwise the browser's own HLS with a grant that lasts the whole video. Returns the quality
@@ -112,8 +119,10 @@ export function usePlayerEngine(
     };
     apply({ type: 'reset' });
 
+    let stopped = false;
     const fail = (error: PlayerErrorKind) => {
-      if (cancelled) return;
+      if (cancelled || stopped) return;
+      stopped = true;
       // The resume will not land. The watchdog may nudge again.
       if (resumeHold) resumeHold.current.pending = false;
       resumeAt.current = el.currentTime || resumeAt.current;
@@ -129,8 +138,17 @@ export function usePlayerEngine(
       return;
     }
 
+    // A 403 on a segment is an expired grant until the server refuses to issue another one.
+    // Archive, removal, a closed room, and a domain lock all refuse that request.
+    let withdrawn = false;
     const grants = new GrantManager(
-      { getGrant: (options) => sourceRef.current.getGrant(options) },
+      {
+        getGrant: (options) =>
+          sourceRef.current.getGrant(options).catch((err: unknown) => {
+            if (grantRefused(err)) withdrawn = true;
+            throw err;
+          }),
+      },
       { native },
     );
     manager = grants;
@@ -269,6 +287,16 @@ export function usePlayerEngine(
         });
         hls.on(Hls.Events.ERROR, (_e, data) => {
           if (data.frag) inflight.delete(fragKey(data.frag));
+          // The grant refresh already failed, so this 403 will not start playing again.
+          // Stop here: hls.js would otherwise keep asking for the same segment.
+          if (
+            withdrawn &&
+            data.type === Hls.ErrorTypes.NETWORK_ERROR &&
+            data.response?.code === 403
+          ) {
+            fail('unavailable');
+            return;
+          }
           // The failed request is no longer in flight, so a resume waiting on it can proceed.
           if (!data.fatal) {
             place();
