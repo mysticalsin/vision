@@ -11,7 +11,12 @@ import {
 import Hls, { type Level } from 'hls.js';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { ApiError } from '@/lib/api';
-import { GrantManager, createGrantLoader, type GrantSource } from './grant-loader';
+import {
+  GRANT_REFRESH_CLOSED,
+  GrantManager,
+  createGrantLoader,
+  type GrantSource,
+} from './grant-loader';
 import { forwardBufferSeconds, resumeStep, resumeTargetSeconds } from './resume-seek';
 
 /** Shared with the playhead watchdog: a resume that has not landed yet must not be snapped away. */
@@ -269,6 +274,13 @@ export function usePlayerEngine(
         });
         hls.on(Hls.Events.ERROR, (_e, data) => {
           if (data.frag) inflight.delete(fragKey(data.frag));
+          // The next grant was refused. Leave the fragment retry loop, which would keep the
+          // picture on Buffering after the story was archived or the link was closed.
+          if (data.response?.text === GRANT_REFRESH_CLOSED) {
+            const code = data.response.code;
+            fail(code === 401 || code === 410 ? 'grant' : 'unavailable');
+            return;
+          }
           // The failed request is no longer in flight, so a resume waiting on it can proceed.
           if (!data.fatal) {
             place();
