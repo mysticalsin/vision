@@ -1,6 +1,9 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 import { Capsule } from '@/components/ui/capsule';
 import { cn } from '@/lib/cn';
+
+/** Marks `html` while a hero page is mounted so the scrollbar gutter paints the hero. */
+const CANVAS = 'vx-backdrop';
 
 /**
  * The dark Mantu surface used for sign-in, the viewer and standalone pages: dark gradient,
@@ -8,6 +11,12 @@ import { cn } from '@/lib/cn';
  * Always dark, whatever the staff theme: the `dark` class scopes the dark tokens to this subtree.
  */
 export function Backdrop({ children, className }: { children: ReactNode; className?: string }) {
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.classList.add(CANVAS);
+    return () => root.classList.remove(CANVAS);
+  }, []);
+
   return (
     <div
       className={cn(

@@ -227,6 +227,15 @@ html.dark {
   color-scheme: dark;
 }
 
+/* Hero pages stay dark in either theme. `scrollbar-gutter: stable` reserves a strip that
+   paints the html background. In the light theme that background is the pale canvas, so
+   sign-in and the 404 page show a light bar down the right edge. Backdrop adds this class
+   before paint. */
+html.vx-backdrop {
+  background-color: var(--purple-dark);
+  background-image: var(--gradient-hero);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

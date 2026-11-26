@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Sign-in, the 404 page, and the other hero pages paint the hero into the scrollbar gutter. In the light theme that gutter was the pale page background, a light bar down the right edge.
 - `npm test` installs WebKit into the repository browser cache when that browser is missing, and launches it from there. A clean run no longer looks in the default Playwright cache.
 - The document theme is applied from the head, before the app bundle's stylesheet. `data-theme` is `light` or `dark`, and `color-scheme` is that same value instead of staying `normal`. End-to-end checks wait for that attribute. A dark preference no longer paints the browser's link colour `#9e9eff` on the white canvas while the bundle is still loading.
 - File names count toward the declared zip size cap. An invalid UTF-8 file name is refused, and a file name longer than 1024 bytes is refused.
