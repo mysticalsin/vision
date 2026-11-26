@@ -37,6 +37,18 @@ const isTab = (value: string | null): value is TabValue => TABS.some((tab) => ta
 
 const KINDS = ['location', 'team', 'powerbi'] as const;
 
+/**
+ * A team mapped to `all` is the director group. The save stores that from the
+ * Director group field and drops the table row, so showing it as an entry
+ * disagrees with the refusal.
+ */
+function isDirectorRow(row: MappingEntry): boolean {
+  return row.kind === 'team' && row.region.trim() === 'all';
+}
+
+const DIRECTOR_ROW_MESSAGE =
+  'A team that covers every region goes in Director group, not in the table.';
+
 export default function AccessPage() {
   const [params, setParams] = useSearchParams();
   const tabParam = params.get('tab');
@@ -88,7 +100,10 @@ function MappingTab() {
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const group = directorGroup ?? mapping.data?.directorGroup ?? '';
-  const rows = entries ?? mapping.data?.entries ?? [];
+  // The saved director group comes back as a team/all row. Leave it in the field, not the table.
+  const rows = entries ?? (mapping.data?.entries ?? []).filter((row) => !isDirectorRow(row));
+  const directorRow = rows.some(isDirectorRow);
+  const shownError = directorRow ? DIRECTOR_ROW_MESSAGE : error;
 
   return (
     <form
@@ -96,6 +111,7 @@ function MappingTab() {
       onSubmit={(event) => {
         event.preventDefault();
         setError(null);
+        if (directorRow) return;
         save.mutate(
           {
             directorGroup: group,
@@ -199,16 +215,16 @@ function MappingTab() {
         Reason
         <Input value={reason} onChange={(event) => setReason(event.target.value)} required />
       </label>
-      {error ? (
+      {shownError ? (
         <p role="alert" className="text-sm text-danger">
-          {error}
+          {shownError}
         </p>
       ) : null}
       <Button
         type="submit"
         className="w-fit"
         loading={save.isPending}
-        disabled={reason.trim() === ''}
+        disabled={reason.trim() === '' || directorRow}
       >
         Save mapping
       </Button>
