@@ -227,6 +227,16 @@ html.dark {
   color-scheme: dark;
 }
 
+/* The stable scrollbar gutter is painted with the html background. A full-page dark
+   canvas does not cover that gutter, so sign-in and the confirm page showed a light
+   strip. The same hero fills it. */
+html:has(.vx-canvas-page) {
+  background-color: #2b0058;
+  background-image: var(--gradient-hero);
+  background-attachment: fixed;
+  color-scheme: dark;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
