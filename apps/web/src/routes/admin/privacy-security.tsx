@@ -242,15 +242,16 @@ export default function PrivacySecurityPage({ headingLevel = 1 }: { headingLevel
           setParams(search, { replace: true });
         }}
       >
-        <div className="max-w-full min-w-0 overflow-x-auto">
-          <TabsList aria-label="Privacy and security" className="w-max">
-            {PARTS.map((item) => (
-              <TabsTrigger key={item.value} value={item.value}>
-                {item.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
+        <TabsList
+          aria-label="Privacy and security"
+          className="flex h-auto w-fit max-w-full flex-wrap"
+        >
+          {PARTS.map((item) => (
+            <TabsTrigger key={item.value} value={item.value}>
+              {item.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
 
         <TabsContent value="cookies">
           <section className="grid gap-3">

@@ -51,15 +51,13 @@ export default function SettingsPage() {
           setParams(search, { replace: true });
         }}
       >
-        <div className="-mx-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
-          <TabsList aria-label="Settings" className="w-max">
-            {TABS.map((t) => (
-              <TabsTrigger key={t.value} value={t.value}>
-                {t.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
+        <TabsList aria-label="Settings" className="flex h-auto w-fit max-w-full flex-wrap">
+          {TABS.map((t) => (
+            <TabsTrigger key={t.value} value={t.value}>
+              {t.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
 
         <TabsContent value="service-lines">
           <TaxonomyTab
