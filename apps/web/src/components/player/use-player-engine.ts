@@ -11,7 +11,12 @@ import {
 import Hls, { type Level } from 'hls.js';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { ApiError } from '@/lib/api';
-import { GrantManager, createGrantLoader, type GrantSource } from './grant-loader';
+import {
+  GrantManager,
+  PLAYBACK_BLOCKED,
+  createGrantLoader,
+  type GrantSource,
+} from './grant-loader';
 import { forwardBufferSeconds, resumeStep, resumeTargetSeconds } from './resume-seek';
 
 /** Shared with the playhead watchdog: a resume that has not landed yet must not be snapped away. */
@@ -269,6 +274,12 @@ export function usePlayerEngine(
         });
         hls.on(Hls.Events.ERROR, (_e, data) => {
           if (data.frag) inflight.delete(fragKey(data.frag));
+          // A 403 that survives a grant refresh is not an expired session. hls.js still retries that
+          // fragment when no other rendition exists, so stop here instead of waiting out those retries.
+          if (data.response?.code === 403 && data.response.text === PLAYBACK_BLOCKED) {
+            fail('blocked');
+            return;
+          }
           // The failed request is no longer in flight, so a resume waiting on it can proceed.
           if (!data.fatal) {
             place();

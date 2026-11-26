@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A screening whose story can no longer be played tells the viewer "Playback is no longer available" as soon as the refreshed grant is refused. It does not sit on the poster, and it does not say the viewing session ended.
 - A screening segment re-checks that story's rights before the file is opened. Revoked, expired, stale, internal-only and link-excluded stories stop. Unreviewed stops only while the rights gate is enforce. A staff segment is not judged that way. This branch sits on pull request 10 and uses that pull request's migrations `0012_upload_claim` and `0013_pending_upload_abort`.
 - An upload completion takes `claimed_at` and leaves `completed_at` empty until the rows commit. Release clears only that claim. A live claim is not deleted. Apply `0012_upload_claim` before this code deploys.
 - Retention deletes an abandoned upload before it aborts the multipart, and only for the row the delete removed. A failed abort is stored on `upload_aborts` and the next run retries it, up to 8 failures or 7 days. A portal erase removes a pending abort whose filename is the safe form of that person's address. Apply `0013_pending_upload_abort` before this code deploys. In the journal, 0011 is index 10, 0012 is index 11, and 0013 is index 12.

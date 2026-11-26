@@ -562,7 +562,7 @@ stateDiagram-v2
 |---|---|---|
 | loading | levels, chosen, active | Grant or manifest not ready |
 | ready | levels, chosen, active | Manifest parsed, or native metadata loaded |
-| error | kind: network, grant, unavailable, media, unsupported | Overlay. `kind` exists only in this state |
+| error | kind: network, grant, unavailable, blocked, media, unsupported | Overlay. `kind` exists only in this state |
 
 ### Events
 
@@ -572,7 +572,7 @@ stateDiagram-v2
 | manifest | hls.js `MANIFEST_PARSED`, or native `loadedmetadata` |
 | level | `LEVEL_SWITCHED` |
 | choose | Viewer picks a rendition |
-| fail | Fatal HLS error, grant failure, element error |
+| fail | Fatal HLS error, grant failure, element error, or a segment refused again after the grant was refreshed (`blocked`) |
 | unsupported | Neither hls.js nor native HLS |
 
 ### Transitions
