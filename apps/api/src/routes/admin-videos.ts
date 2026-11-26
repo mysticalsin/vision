@@ -97,7 +97,22 @@ export function adminVideoRoutes(deps: AppDeps): Hono<AppEnv> {
       adminVideos.sourcesOf(db, video.id),
       adminAnalytics.videoEngagement(db, video.id),
     ]);
-    return c.json({ video, versions: versionList, customerIds, useCaseIds, sources, engagement });
+    // The video row has no failed status. A failed version leaves the row at processing, and a
+    // new cut of a published video leaves the row published. The page badge reads this version.
+    const current = versionList.find((v) => v.id === video.currentVersionId);
+    return c.json({
+      video: {
+        ...video,
+        currentVersion: current
+          ? { number: current.number, status: current.status, error: current.error }
+          : null,
+      },
+      versions: versionList,
+      customerIds,
+      useCaseIds,
+      sources,
+      engagement,
+    });
   });
 
   // ------------------------------------------------------------ rights and freshness

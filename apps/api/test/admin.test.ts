@@ -950,6 +950,7 @@ describe('videos', () => {
       await call(ctx.app, 'GET', `/api/admin/videos/${videoId}`, { cookie: ctx.admin.cookie }),
     );
     expect(res.video.id).toBe(videoId);
+    expect(res.video.currentVersion).toEqual({ number: 1, status: 'needs_review', error: null });
     expect(res.versions).toMatchObject([{ id: versionId, number: 1 }]);
     const versionsRes = await json(
       await call(ctx.app, 'GET', `/api/admin/videos/${videoId}/versions`, {
@@ -967,6 +968,27 @@ describe('videos', () => {
       (await call(ctx.app, 'GET', '/api/admin/videos/not-an-id', { cookie: ctx.admin.cookie }))
         .status,
     ).toBe(404);
+  });
+
+  it('returns the failed version when the video row is still processing', async () => {
+    const ctx = await setup();
+    const { videoId } = await seedVideo(ctx, {
+      title: 'Studio rehearsal',
+      videoStatus: 'processing',
+      versionStatus: 'failed',
+    });
+    await env.DB.prepare(`UPDATE video_versions SET error = ? WHERE video_id = ?`)
+      .bind('Processing failed in step analyze', videoId)
+      .run();
+    const res = await json(
+      await call(ctx.app, 'GET', `/api/admin/videos/${videoId}`, { cookie: ctx.admin.cookie }),
+    );
+    expect(res.video.status).toBe('processing');
+    expect(res.video.currentVersion).toEqual({
+      number: 1,
+      status: 'failed',
+      error: 'Processing failed in step analyze',
+    });
   });
 
   it('reports per-video views, plays and how many screenings include it', async () => {
