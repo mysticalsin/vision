@@ -6,12 +6,13 @@ import { cn } from '@/lib/cn';
  * The dark Mantu surface used for sign-in, the viewer and standalone pages: dark gradient,
  * the fine-line wave at low opacity and two capsules cut by the page edges.
  * Always dark, whatever the staff theme: the `dark` class scopes the dark tokens to this subtree.
+ * `vx-canvas-page` marks the canvas so the light scrollbar gutter is not reserved beside it.
  */
 export function Backdrop({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div
       className={cn(
-        'dark relative isolate flex min-h-dvh flex-col overflow-hidden bg-(image:--gradient-hero) text-foreground',
+        'vx-canvas-page dark relative isolate flex min-h-dvh flex-col overflow-hidden bg-(image:--gradient-hero) bg-fixed text-foreground',
         className,
       )}
     >

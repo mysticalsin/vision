@@ -227,6 +227,19 @@ html.dark {
   color-scheme: dark;
 }
 
+/* scrollbar-gutter: stable reserves a strip painted with the html background. The dark
+   canvas ends at the content box, so sign-in and the confirm page showed that strip in
+   the light app colour. These pages do not keep the empty gutter. A scrollbar that does
+   appear uses the dark canvas, and the hero still fills any strip the gutter leaves. */
+html:has(.vx-canvas-page) {
+  scrollbar-gutter: auto;
+  scrollbar-color: #7d7585 #2b0058;
+  background-color: #2b0058;
+  background-image: var(--gradient-hero);
+  background-attachment: fixed;
+  color-scheme: dark;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
