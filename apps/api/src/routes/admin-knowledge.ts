@@ -8,6 +8,7 @@ import {
   knowledgeOriginalKey,
   knowledgeTextKey,
   newId,
+  readObjectBytes,
   passageSpan,
   rrfMerge,
   snippetAround,
@@ -61,6 +62,16 @@ function present(row: KnowledgeRow) {
 function textField(form: FormData, key: string): string | undefined {
   const value = form.get(key);
   return typeof value === 'string' ? value : undefined;
+}
+
+/**
+ * The object is the reading that was stored. The chunk join drops line breaks, and the
+ * 4000-character preview cuts the rest, including a correction past that point.
+ */
+async function savedReading(deps: AppDeps, itemId: string): Promise<string> {
+  const bytes = await readObjectBytes(deps.storage, knowledgeTextKey(itemId));
+  if (!bytes) return knowledge.knowledgeStoredText(deps.db, itemId);
+  return new TextDecoder().decode(bytes);
 }
 
 function filterKind(value: string | undefined): KnowledgeKind | undefined {
@@ -338,7 +349,7 @@ export function adminKnowledgeRoutes(deps: AppDeps): Hono<AppEnv> {
       await knowledgeViewer(deps, currentUser(c)),
     );
     if (!row) throw new AppError('not_found', 'Knowledge item not found');
-    const preview = await knowledge.knowledgePreview(deps.db, row.id);
+    const preview = await savedReading(deps, row.id);
     return c.json({ item: present(row), preview });
   });
 

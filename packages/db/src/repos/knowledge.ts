@@ -138,7 +138,7 @@ export async function knowledgeStoredText(db: Db, itemId: string): Promise<strin
   return chunks.map((chunk) => chunk.text).join('\n\n');
 }
 
-/** The extracted text, chunks in order, capped so a detail response stays small. */
+/** A short chunk join. The item page reads the stored object, which keeps the line breaks this drops. */
 export async function knowledgePreview(db: Db, itemId: string): Promise<string> {
   return (await knowledgeStoredText(db, itemId)).slice(0, 4000);
 }
