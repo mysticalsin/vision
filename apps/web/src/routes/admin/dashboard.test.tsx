@@ -71,4 +71,46 @@ describe('dashboard when the summary returns 500', () => {
       process.off('unhandledRejection', onRejection);
     }
   }, 15_000);
+
+  it('replaces the previous totals with Not available when a later read fails', async () => {
+    const fail = { current: false };
+    const calls = { n: 0 };
+    stubApi({
+      '/api/admin/summary': () => {
+        calls.n += 1;
+        return fail.current
+          ? json({ error: { code: 'internal', message: 'Something went wrong. Try again.' } }, 500)
+          : json({
+              counts: {
+                needsReview: 2,
+                processing: 0,
+                failed: 0,
+                published: 41,
+                screeningsActive: 7,
+              },
+              recentActivity: [],
+            });
+      },
+    });
+    const { client } = renderRoutes([{ path: '/admin', element: <DashboardPage /> }], ['/admin']);
+
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: /Published/ })).toHaveTextContent('41'),
+    );
+    const before = calls.n;
+    fail.current = true;
+    await client.refetchQueries({ queryKey: ['admin', 'summary'] }).catch(() => undefined);
+
+    const alert = await screen.findByRole('alert', {}, { timeout: 10_000 });
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    const totals = within(alert).getByRole('region', { name: 'Totals' });
+    expect(totals.querySelector('.vx-skeleton')).toBeNull();
+    for (const label of TILES) {
+      expect(within(totals).getByRole('link', { name: new RegExp(label) })).toHaveTextContent(
+        'Not available',
+      );
+    }
+    expect(totals).not.toHaveTextContent('41');
+    expect(calls.n).toBeGreaterThan(before);
+  }, 15_000);
 });

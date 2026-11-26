@@ -36,13 +36,13 @@ export default function DashboardPage() {
             <Icon className="size-4" aria-hidden="true" />
             {label}
           </span>
-          {summary.data ? (
-            <span className="text-4xl font-bold text-heading tabular-nums">
-              {formatNumber(summary.data.counts[key])}
-            </span>
-          ) : failed ? (
+          {failed ? (
             <span className="flex min-h-10 items-center text-sm font-medium text-danger">
               Not available
+            </span>
+          ) : summary.data ? (
+            <span className="text-4xl font-bold text-heading tabular-nums">
+              {formatNumber(summary.data.counts[key])}
             </span>
           ) : (
             <Skeleton className="h-10 w-16" />
