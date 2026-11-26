@@ -167,16 +167,28 @@ describe('staff route gates', () => {
   });
 
   it('moves focus to the not-found heading again on a later denied route', async () => {
-    const { view } = open(['videos'], '/');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Library' })).toBeInTheDocument();
-    await view.router.navigate('/bids');
-    const first = await screen.findByRole('heading', { level: 1, name: 'Page not found' });
-    await waitFor(() => expect(first).toHaveFocus());
-    await view.router.navigate('/screenings');
-    const second = await screen.findByRole('heading', { level: 1, name: 'Page not found' });
-    expect(screen.getByRole('navigation', { name: 'Primary' })).toBeInTheDocument();
-    await waitFor(() => expect(second).toHaveFocus());
-    view.unmount();
+    const calls: { el: Element; focusVisible: boolean | undefined }[] = [];
+    const orig = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function (this: HTMLElement, options?: FocusOptions) {
+      calls.push({ el: this, focusVisible: options?.focusVisible });
+      return orig.call(this, options);
+    };
+    try {
+      const { view } = open(['videos'], '/');
+      expect(await screen.findByRole('heading', { level: 1, name: 'Library' })).toBeInTheDocument();
+      await view.router.navigate('/bids');
+      const first = await screen.findByRole('heading', { level: 1, name: 'Page not found' });
+      await waitFor(() => expect(first).toHaveFocus());
+      expect(calls).toContainEqual({ el: first, focusVisible: true });
+      await view.router.navigate('/screenings');
+      const second = await screen.findByRole('heading', { level: 1, name: 'Page not found' });
+      expect(screen.getByRole('navigation', { name: 'Primary' })).toBeInTheDocument();
+      await waitFor(() => expect(second).toHaveFocus());
+      expect(calls).toContainEqual({ el: second, focusVisible: true });
+      view.unmount();
+    } finally {
+      HTMLElement.prototype.focus = orig;
+    }
   });
 
   it('denies a section that is only a prefix of one the holder has', async () => {

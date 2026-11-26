@@ -34,7 +34,9 @@ export function EmptyState({
   const titleRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (!focusTitle) return;
-    const frame = requestAnimationFrame(() => titleRef.current?.focus());
+    // A click leaves the browser in pointer modality. focus() without this option
+    // moves focus and matches :focus, but not :focus-visible, so the ring stays hidden.
+    const frame = requestAnimationFrame(() => titleRef.current?.focus({ focusVisible: true }));
     return () => cancelAnimationFrame(frame);
   }, [focusTitle, focusKey]);
   return (

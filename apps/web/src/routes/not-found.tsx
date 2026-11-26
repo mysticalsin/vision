@@ -11,7 +11,7 @@ export function NotFoundPage({ embedded = false }: { embedded?: boolean }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (embedded) return;
-    const frame = requestAnimationFrame(() => heading.current?.focus());
+    const frame = requestAnimationFrame(() => heading.current?.focus({ focusVisible: true }));
     return () => cancelAnimationFrame(frame);
   }, [embedded, key]);
   const home = (

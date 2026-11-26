@@ -147,6 +147,14 @@ test('a videos-only member has no share entry points, and /bids keeps the nav', 
     await expect(denied).toBeVisible();
     await expect(denied).toBeFocused();
     await expectFocusRing(page, denied);
+    // A pointer click sets pointer modality. Coming back must still draw the ring.
+    await page.getByRole('link', { name: 'Go to the library' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/bids$/);
+    await expect(denied).toBeVisible();
+    await expect(denied).toBeFocused();
+    await expectFocusRing(page, denied);
     const nav = page.getByRole('navigation', { name: 'Primary' });
     await expect(nav).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Library', exact: true })).toBeVisible();
