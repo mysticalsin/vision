@@ -109,6 +109,20 @@ export const createRoutes = (client: QueryClient): RouteObject[] => [
     errorElement: <RouteError />,
   },
   {
+    path: '/l/:slug',
+    caseSensitive: true,
+    lazy: () => loadDefault(() => import('@/routes/landing-pack')),
+    HydrateFallback: Splash,
+    errorElement: <RouteError />,
+  },
+  {
+    path: '/l/:slug/privacy',
+    caseSensitive: true,
+    lazy: () => loadDefault(() => import('@/routes/landing-pack-privacy')),
+    HydrateFallback: Splash,
+    errorElement: <RouteError />,
+  },
+  {
     element: <RequireUser />,
     HydrateFallback: Splash,
     children: [

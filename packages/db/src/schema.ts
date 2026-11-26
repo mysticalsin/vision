@@ -22,6 +22,8 @@ import {
   type KnowledgeLocator,
   type RightsChannel,
   type RightsFacts,
+  LANDING_PACK_STATUSES,
+  type LandingPackDocument,
   type Role,
   type ServerType,
   type StoredUse,
@@ -1094,4 +1096,94 @@ export const knowledgeChunks = sqliteTable(
     index('idx_knowledge_chunks_item').on(t.itemId),
     index('idx_knowledge_chunks_tenant').on(t.tenantId),
   ],
+);
+
+// ---------------------------------------------------------------- landing packs (Phase 1)
+
+export const landingPacks = sqliteTable(
+  'landing_packs',
+  {
+    id: id(),
+    slug: text('slug').notNull(),
+    status: text('status', { enum: LANDING_PACK_STATUSES }).notNull(),
+    videoId: text('video_id')
+      .notNull()
+      .references(() => videos.id),
+    document: text('document', { mode: 'json' }).$type<LandingPackDocument>().notNull(),
+    anonymize: integer('anonymize', { mode: 'boolean' }).notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id),
+    publishedAt: integer('published_at'),
+  },
+  (t) => [
+    uniqueIndex('uq_landing_packs_slug').on(t.slug),
+    index('idx_landing_packs_video_id').on(t.videoId),
+    check('landing_packs_status_check', sql`${t.status} IN ('draft', 'published')`),
+    check('landing_packs_anonymize_check', sql`${t.anonymize} IN (0, 1)`),
+  ],
+);
+
+export const landingVisitors = sqliteTable(
+  'landing_visitors',
+  {
+    id: id(),
+    packId: text('pack_id')
+      .notNull()
+      .references(() => landingPacks.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [uniqueIndex('uq_landing_visitors_pack_email').on(t.packId, t.email)],
+);
+
+export const landingSessions = sqliteTable(
+  'landing_sessions',
+  {
+    idHash: text('id_hash').primaryKey(),
+    visitorId: text('visitor_id')
+      .notNull()
+      .references(() => landingVisitors.id, { onDelete: 'cascade' }),
+    packId: text('pack_id')
+      .notNull()
+      .references(() => landingPacks.id, { onDelete: 'cascade' }),
+    expiresAt: integer('expires_at').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('idx_landing_sessions_pack_id').on(t.packId)],
+);
+
+export const landingConsents = sqliteTable(
+  'landing_consents',
+  {
+    id: id(),
+    visitorId: text('visitor_id')
+      .notNull()
+      .references(() => landingVisitors.id, { onDelete: 'cascade' }),
+    analytics: integer('analytics', { mode: 'boolean' }).notNull(),
+    policyVersion: text('policy_version').notNull(),
+    decidedAt: integer('decided_at').notNull(),
+  },
+  (t) => [
+    index('idx_landing_consents_visitor_id_decided_at').on(t.visitorId, t.decidedAt),
+    check('landing_consents_analytics_check', sql`${t.analytics} IN (0, 1)`),
+  ],
+);
+
+/** One opened page. No watch time and no score. */
+export const landingViewEvents = sqliteTable(
+  'landing_view_events',
+  {
+    id: id(),
+    packId: text('pack_id')
+      .notNull()
+      .references(() => landingPacks.id, { onDelete: 'cascade' }),
+    visitorId: text('visitor_id')
+      .notNull()
+      .references(() => landingVisitors.id, { onDelete: 'cascade' }),
+    occurredAt: integer('occurred_at').notNull(),
+  },
+  (t) => [index('idx_landing_view_events_pack_id_occurred_at').on(t.packId, t.occurredAt)],
 );

@@ -36,6 +36,12 @@ describe('playback grants', () => {
     expect(await verifyGrant(await signGrant(viewer, SECRET), SECRET, NOW)).toEqual(viewer);
   });
 
+  it('round-trips a landing pack grant and refuses one that also names a screening', async () => {
+    const landing = { ...claims, sub: `landing:${ID('D')}` };
+    expect(await verifyGrant(await signGrant(landing, SECRET), SECRET, NOW)).toEqual(landing);
+    await expect(signGrant({ ...landing, shareId: ID('E') }, SECRET)).rejects.toThrow();
+  });
+
   it('rejects an expired grant, including exactly at exp', async () => {
     const token = await signGrant(claims, SECRET);
     expect(await verifyGrant(token, SECRET, claims.exp - 1)).not.toBeNull();

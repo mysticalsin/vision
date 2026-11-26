@@ -9,11 +9,11 @@ import { base64url, constantTimeEqual, fromBase64url, hmacSha256Base64url } from
  */
 
 const ID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
-const SUB = /^(user|viewer):[0-9A-HJKMNP-TV-Z]{26}$/;
+const SUB = /^(user|viewer|landing):[0-9A-HJKMNP-TV-Z]{26}$/;
 const MAX_TOKEN_LENGTH = 2048;
 
 export interface GrantClaims {
-  /** `user:{userId}` (staff) or `viewer:{viewerId}` (external viewer of a Screening). */
+  /** `user:{userId}` (staff), `viewer:{viewerId}` (a Screening), or `landing:{packId}` (a published LandingPack). */
   sub: string;
   videoId: string;
   /** The published version the grant was issued for. */
@@ -31,6 +31,7 @@ function isValid(c: {
   shareId?: unknown;
   exp: unknown;
 }): c is GrantClaims {
+  const landing = typeof c.sub === 'string' && c.sub.startsWith('landing:');
   return (
     typeof c.sub === 'string' &&
     SUB.test(c.sub) &&
@@ -39,6 +40,7 @@ function isValid(c: {
     typeof c.versionId === 'string' &&
     ID.test(c.versionId) &&
     (c.shareId === undefined || (typeof c.shareId === 'string' && ID.test(c.shareId))) &&
+    !(landing && c.shareId !== undefined) &&
     typeof c.exp === 'number' &&
     Number.isFinite(c.exp)
   );

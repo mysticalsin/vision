@@ -14,6 +14,7 @@ export const isAssetPath = (path: string) => startsWithSegment(path, '/assets');
 
 export const isNoReferrerPath = (path: string) =>
   startsWithSegment(path, '/s') ||
+  startsWithSegment(path, '/l') ||
   startsWithSegment(path, '/auth/s') ||
   startsWithSegment(path, '/api/public') ||
   startsWithSegment(path, '/assets');
