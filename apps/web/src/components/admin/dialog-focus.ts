@@ -8,14 +8,16 @@ export function canTakeFocus(el: HTMLElement | null): el is HTMLElement {
   return true;
 }
 
-/** Focus `el`. A heading is made programmatically focusable and stays out of the tab order. */
+/** Focus `el` and show its ring. A heading is made programmatically focusable and stays out of the tab order. */
 export function placeFocus(el: HTMLElement) {
   if (!canTakeFocus(el)) return;
   const naturally = el.matches(
     'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]',
   );
   if (!naturally) el.tabIndex = -1;
-  el.focus();
+  // Chrome keeps pointer modality after a click on Close, Cancel, or the backdrop, so a bare
+  // focus() returns to the right control with no ring. Ask for the indicator.
+  el.focus({ focusVisible: true });
 }
 
 function firstFocusable(candidates: readonly (HTMLElement | null)[]) {

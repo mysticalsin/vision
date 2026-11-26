@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { canTakeFocus, focusAfterRowRemove, resolveOpenerFocus } from './dialog-focus';
+import { describe, expect, it, vi } from 'vitest';
+import { canTakeFocus, focusAfterRowRemove, placeFocus, resolveOpenerFocus } from './dialog-focus';
 
 function button(disabled = false) {
   const el = document.createElement('button');
@@ -8,6 +8,16 @@ function button(disabled = false) {
   document.body.append(el);
   return el;
 }
+
+describe('placeFocus', () => {
+  it('asks the browser to show the focus ring', () => {
+    const el = button();
+    const focus = vi.spyOn(el, 'focus');
+    placeFocus(el);
+    expect(focus).toHaveBeenCalledWith({ focusVisible: true });
+    el.remove();
+  });
+});
 
 describe('focusAfterRowRemove', () => {
   it('skips a disabled neighbour and focuses the next focusable control', () => {
@@ -22,13 +32,7 @@ describe('focusAfterRowRemove', () => {
     }
     document.body.append(list);
 
-    const successor = focusAfterRowRemove(
-      [north, west, east, south],
-      1,
-      [],
-      list,
-      [document.body],
-    );
+    const successor = focusAfterRowRemove([north, west, east, south], 1, [], list, [document.body]);
     expect(successor).toBe(south);
     expect(canTakeFocus(successor)).toBe(true);
 
