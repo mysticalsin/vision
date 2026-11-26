@@ -4,7 +4,7 @@ import { describeNotification } from './notification-text';
 import { barWidths } from '@/components/admin/RankedList';
 import { addAlias, MAX_ALIASES, MAX_ALIAS_LENGTH } from '@/components/admin/settings/AliasEditor';
 import { matchesCustomer } from '@/components/admin/settings/CustomersTab';
-import { accountsOn } from '@/components/admin/settings/DomainsTab';
+import { accountCountPhrase, accountsOn } from '@/components/admin/settings/DomainsTab';
 import { parseMonths } from '@/components/admin/settings/RetentionTab';
 import { positionChanges } from '@/components/admin/settings/TaxonomyTab';
 import { confirmsEmail, normalisedEmail } from '@/routes/admin/privacy';
@@ -96,6 +96,12 @@ describe('list filters', () => {
   it('counts the accounts on a domain, not on a domain that merely ends the same way', () => {
     const staff = [{ email: 'a@mantu.com' }, { email: 'b@MANTU.com' }, { email: 'c@notmantu.com' }];
     expect(accountsOn('mantu.com', staff)).toBe(2);
+  });
+
+  it('uses the singular when a domain has one account', () => {
+    expect(accountCountPhrase(0)).toBe('0 accounts');
+    expect(accountCountPhrase(1)).toBe('1 account');
+    expect(accountCountPhrase(2)).toBe('2 accounts');
   });
 });
 
