@@ -72,4 +72,48 @@ describe('PUT /api/admin/access/mapping', () => {
     );
     expect(await version()).toBe(0);
   });
+
+  it('does not put the director group back in the table, so the next save is kept', async () => {
+    const deps = testDeps();
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+    const body = {
+      directorGroup: 'directors',
+      reason: 'Offices were confirmed',
+      entries: [{ kind: 'team', value: 'sales', region: 'emea' }],
+    };
+    const saved = await call(app, 'PUT', '/api/admin/access/mapping', {
+      cookie: admin.cookie,
+      json: body,
+    });
+    expect(saved.status).toBe(200);
+    const first = (await saved.json()) as {
+      version: number;
+      directorGroup: string;
+      entries: { kind: string; value: string; region: string }[];
+    };
+    expect(first.directorGroup).toBe('directors');
+    expect(first.entries).toEqual([{ kind: 'team', value: 'sales', region: 'emea' }]);
+
+    const listed = await call(app, 'GET', '/api/admin/access/mapping', { cookie: admin.cookie });
+    expect(listed.status).toBe(200);
+    expect(await listed.json()).toMatchObject({
+      version: first.version,
+      directorGroup: 'directors',
+      entries: [{ kind: 'team', value: 'sales', region: 'emea' }],
+    });
+
+    const again = await call(app, 'PUT', '/api/admin/access/mapping', {
+      cookie: admin.cookie,
+      json: { ...body, reason: 'Add the Chicago office' },
+    });
+    expect(again.status).toBe(200);
+    const second = (await again.json()) as {
+      version: number;
+      entries: { kind: string; value: string; region: string }[];
+    };
+    expect(second.version).toBe(first.version + 1);
+    expect(second.entries).toEqual([{ kind: 'team', value: 'sales', region: 'emea' }]);
+    expect(await version()).toBe(second.version);
+  });
 });

@@ -593,7 +593,7 @@ export async function latestMapping(db: Db): Promise<RegionMapping> {
     region: row.region,
   }));
   const director = entries.find((entry) => entry.kind === 'team' && entry.region === 'all');
-  return { version, directorGroup: director?.value ?? '', entries };
+  return mappingForPage(version, director?.value ?? '', entries);
 }
 
 export async function saveMapping(
@@ -616,7 +616,33 @@ export async function saveMapping(
       })),
     );
   }
-  return { version, directorGroup: group, entries: stored };
+  return mappingForPage(version, group, stored);
+}
+
+/**
+ * The director group is stored as a team row with region `all`.
+ * The Access page shows that value in its own field, so the same row is not also a table entry.
+ * Scope still reads `directorGroup`. One stored row is hidden, and any other entry stays.
+ */
+function mappingForPage(
+  version: number,
+  directorGroup: string,
+  entries: readonly MappingEntry[],
+): RegionMapping {
+  const group = directorGroup.trim();
+  let hidden = false;
+  return {
+    version,
+    directorGroup: group,
+    entries: entries.filter((entry) => {
+      if (hidden || group === '') return true;
+      const storedDirector =
+        entry.kind === 'team' && entry.region === 'all' && entry.value === group;
+      if (!storedDirector) return true;
+      hidden = true;
+      return false;
+    }),
+  };
 }
 
 export interface StoredScope {
