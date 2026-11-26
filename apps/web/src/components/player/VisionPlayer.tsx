@@ -125,9 +125,11 @@ export function VisionPlayer({
 
   const onTimeRef = useRef(onTime);
   onTimeRef.current = onTime;
+  // A deep link must not flash 0 before the playhead arrives. After that, 0 is a real position again.
+  const reportedTime = useRef((startAtMs ?? 0) <= 0);
   useEffect(() => {
-    // Until the first real position arrives, 0 would be a wrong line flashing when playback starts at `?t=`.
-    if (state.time === 0 && (startAtMs ?? 0) > 0) return;
+    if (!reportedTime.current && state.time === 0 && (startAtMs ?? 0) > 0) return;
+    reportedTime.current = true;
     onTimeRef.current?.(state.time * 1000);
   }, [state.time, startAtMs]);
 
@@ -246,8 +248,12 @@ export function VisionPlayer({
     const el = video.current;
     // A chapter, transcript or keyboard seek wins over a start time that has not landed yet.
     resumeHold.current.cancelled = true;
-    if (el)
-      el.currentTime = clamp(seconds, 0, Number.isFinite(el.duration) ? el.duration : seconds);
+    const next = clamp(seconds, 0, el && Number.isFinite(el.duration) ? el.duration : seconds);
+    if (el) el.currentTime = next;
+    // The element may already be at this time, so no timeupdate follows. The page still needs it:
+    // a deep link must not keep a later chapter selected after the viewer returns to the start.
+    reportedTime.current = true;
+    onTimeRef.current?.(next * 1000);
   };
   useImperativeHandle(ref, () => ({
     seek: (ms, options) => {
