@@ -150,6 +150,32 @@ describe('LandingPack page', () => {
     expect(screen.queryByTestId('pack-video')).not.toBeInTheDocument();
   });
 
+  it('says the address cannot be used and does not send it', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input);
+      const method = init?.method ?? 'GET';
+      if (method === 'GET' && path === '/api/public/l/northwind-intro')
+        return json(published(null));
+      return json({ error: { code: 'validation', message: 'Invalid request body' } }, 400);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    renderRoutes([{ path: '/l/:slug', element: <LandingPackPage /> }], ['/l/northwind-intro']);
+    await screen.findByRole('heading', { name: 'Northwind intro' });
+    const field = screen.getByLabelText('Email address');
+    await user.type(field, 'not-an-email');
+    await user.click(screen.getByRole('button', { name: "Don't allow" }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a valid email address.');
+    expect(screen.queryByText('Invalid request body')).not.toBeInTheDocument();
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+
+    await user.clear(field);
+    await user.type(field, 'a@b');
+    await user.click(screen.getByRole('button', { name: 'Allow' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a valid email address.');
+    expect(callsOf(fetchMock).some((call) => call.method === 'POST')).toBe(false);
+  });
+
   it('records on load when the choice is already allow, and not when it is a refusal', async () => {
     const allowed = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const method = init?.method ?? 'GET';

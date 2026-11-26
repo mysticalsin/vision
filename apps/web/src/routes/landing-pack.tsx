@@ -1,6 +1,7 @@
 import { api, ApiError } from '@/lib/api';
 import {
   LANDING_POLICY,
+  landingEmail,
   viewEventRequest,
   type LandingMediaGrant,
   type LandingPayload,
@@ -101,9 +102,10 @@ export default function LandingPackPage() {
   }, [pack, slug]);
 
   async function choose(analytics: boolean) {
-    if (email.trim() === '') {
+    const read = landingEmail(email);
+    if (!('email' in read)) {
       setVisit('error');
-      setVisitError('Enter an email address.');
+      setVisitError(read.message);
       return;
     }
     setBusy(true);
@@ -112,7 +114,7 @@ export default function LandingPackPage() {
     try {
       await api(`/api/public/l/${encodeURIComponent(slug)}/consent`, {
         method: 'POST',
-        body: { email: email.trim(), analytics, policyVersion: LANDING_POLICY },
+        body: { email: read.email, analytics, policyVersion: LANDING_POLICY },
       });
     } catch (err) {
       setVisit('error');
@@ -142,6 +144,9 @@ export default function LandingPackPage() {
   }
 
   const privacyHref = `/l/${slug}/privacy`;
+  const emailProblem =
+    visit === 'error' &&
+    (visitError === 'Enter an email address.' || visitError === 'Enter a valid email address.');
 
   if (loading) {
     return (
@@ -212,6 +217,7 @@ export default function LandingPackPage() {
         >
           {decision === null ? (
             <form
+              noValidate
               className="grid gap-4"
               onSubmit={(event) => {
                 event.preventDefault();
@@ -228,7 +234,11 @@ export default function LandingPackPage() {
                   id="landing-email"
                   type="email"
                   autoComplete="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   value={email}
+                  aria-invalid={emailProblem || undefined}
+                  aria-describedby={emailProblem ? 'landing-email-error' : undefined}
                   onChange={(event) => setEmail(event.target.value)}
                 />
               </div>
@@ -256,7 +266,11 @@ export default function LandingPackPage() {
           {visit === 'recorded' ? <p role="status">This visit was recorded.</p> : null}
           {visit === 'skipped' ? <p role="status">This visit was not recorded.</p> : null}
           {visit === 'error' ? (
-            <p role="alert" className="text-sm text-danger">
+            <p
+              id={emailProblem ? 'landing-email-error' : undefined}
+              role="alert"
+              className="text-sm text-danger"
+            >
               {visitError}
             </p>
           ) : null}

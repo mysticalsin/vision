@@ -1,4 +1,5 @@
 import {
+  EmailSchema,
   LANDING_CONSENT_POLICY_VERSION,
   mayRecordLandingView,
   type LandingPackDocument,
@@ -32,6 +33,18 @@ export type LandingPayload = PublishedLanding | UnavailableLanding;
 /** The body of a view event, or null when the choice does not allow one. */
 export function viewEventRequest(analytics: boolean | null): LandingViewEventBody | null {
   return mayRecordLandingView(analytics) ? { type: 'view' } : null;
+}
+
+/**
+ * The address a landing choice can store. Empty and a shape the server would refuse
+ * are named here, so the page does not post them and then show the server's validation text.
+ */
+export function landingEmail(value: string): { email: string } | { message: string } {
+  const trimmed = value.trim();
+  if (trimmed === '') return { message: 'Enter an email address.' };
+  const parsed = EmailSchema.safeParse(trimmed);
+  if (!parsed.success) return { message: 'Enter a valid email address.' };
+  return { email: parsed.data };
 }
 
 export const LANDING_POLICY = LANDING_CONSENT_POLICY_VERSION;
