@@ -67,6 +67,50 @@ describe('admin analytics labels', () => {
     expect(note).toHaveTextContent('viewing events');
     expect(note).toHaveTextContent('snapshot at the request time');
   });
+
+  it('shows the whole unnamed-member id, and still truncates a long video title', async () => {
+    installAnalytics(() =>
+      json({
+        ...payload,
+        topByPlays: [
+          {
+            videoId: 'v1',
+            title: 'A very long video title that should still truncate',
+            plays: 4,
+            watchedMs: 1000,
+          },
+        ],
+        topSharers: [
+          {
+            userId: '01UNNAMEDSTAFF0000000000A1',
+            name: 'Unnamed member 000000A1',
+            screenings: 2,
+          },
+          {
+            userId: '01BLANKNAMEDSTAFF0000000B2',
+            name: 'Unnamed member 000000B2',
+            screenings: 1,
+          },
+        ],
+      }),
+    );
+    renderRoutes([{ path: '/admin/analytics', element: <AnalyticsPage /> }], ['/admin/analytics']);
+    const sharers = await screen.findByRole('region', { name: 'Top sharers' });
+    const names = [...sharers.querySelectorAll('span.min-w-0')];
+    expect(names.map((name) => name.textContent)).toEqual([
+      '1.Unnamed member 000000A1',
+      '2.Unnamed member 000000B2',
+    ]);
+    for (const name of names) {
+      expect(name.className).not.toContain('truncate');
+      expect(name.className).toContain('break-words');
+    }
+    expect(sharers.textContent ?? '').not.toContain('@');
+    const played = screen.getByRole('region', { name: 'Most played videos' });
+    const title = played.querySelector('span.min-w-0');
+    expect(title?.textContent).toContain('A very long video title');
+    expect(title?.className).toContain('truncate');
+  });
 });
 
 const emptyPayload = {
