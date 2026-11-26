@@ -63,7 +63,7 @@ export function armRequestDeadline(caller: AbortSignal | undefined): {
 }
 
 /** A database or stack message is not a sentence the UI may show. */
-function messageForUi(message: unknown): string {
+export function messageForUi(message: unknown): string {
   if (typeof message !== 'string' || message.trim() === '') return GENERIC_MESSAGE;
   if (/[\r\n]/.test(message) || /failed query:|sqlite|syntax error/i.test(message)) {
     return GENERIC_MESSAGE;
