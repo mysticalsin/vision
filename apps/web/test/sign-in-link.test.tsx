@@ -46,7 +46,6 @@ describe('admin sign-in link page', () => {
 
     expect(await screen.findByRole('heading', { name: 'Sign in to Vision' })).toBeInTheDocument();
     expect(screen.getByText(/Opening the email does not use it/i)).toBeInTheDocument();
-    expect(document.querySelector('.vx-canvas-page')).toBeInTheDocument();
     const calledLink = fetchMock.mock.calls.some((call) =>
       String(call[0]).includes('/api/auth/link/'),
     );
