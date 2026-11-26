@@ -161,6 +161,54 @@ describe('docx decompress heap', () => {
     await expect(parseDocument(bytes, DOCX)).rejects.toThrow(/^That file is too large$/);
   });
 
+  it('returns the document text when the declared size is over the cap and the compressed size is not', async () => {
+    const rawSize = 12 * 1024 * 1024;
+    const raw = Buffer.alloc(rawSize);
+    const window = 32 * 1024;
+    const noise = 6 * 1024;
+    const key = Buffer.alloc(32, 3);
+    const iv = Buffer.alloc(16, 9);
+    const cipher = createCipheriv('aes-256-ctr', key, iv);
+    const stream = cipher.update(Buffer.alloc(rawSize));
+    cipher.final();
+    for (let offset = 0; offset < raw.length; offset += window) {
+      raw.set(stream.subarray(offset, Math.min(offset + noise, raw.length)), offset);
+    }
+    const compressed = deflateRawSync(raw, { level: 6 });
+    expect(compressed.length).toBeLessThanOrEqual(8 * 1024 * 1024);
+    expect(raw.length / compressed.length).toBeLessThanOrEqual(100);
+    const name = Buffer.from('word/media/blob.bin');
+    const media = Buffer.alloc(30 + name.length + compressed.length);
+    const view = new DataView(media.buffer, media.byteOffset, media.byteLength);
+    view.setUint32(0, 0x04034b50, true);
+    view.setUint16(4, 20, true);
+    view.setUint16(8, 8, true);
+    view.setUint32(18, compressed.length, true);
+    view.setUint32(22, raw.length, true);
+    view.setUint16(26, name.length, true);
+    media.set(name, 30);
+    media.set(compressed, 30 + name.length);
+    const doc = storedPart('word/document.xml', DOC_XML);
+    const locals = Buffer.concat([doc, media]);
+    const cd = Buffer.concat([
+      centralPart('word/document.xml', 0, DOC_XML.length, DOC_XML.length, 0),
+      centralPart('word/media/blob.bin', 8, compressed.length, raw.length, doc.length),
+    ]);
+    const eocd = Buffer.alloc(22);
+    const end = new DataView(eocd.buffer);
+    end.setUint32(0, 0x06054b50, true);
+    end.setUint16(8, 2, true);
+    end.setUint16(10, 2, true);
+    end.setUint32(12, cd.length, true);
+    end.setUint32(16, locals.length, true);
+    const bytes = new Uint8Array(locals.length + cd.length + eocd.length);
+    bytes.set(locals, 0);
+    bytes.set(cd, locals.length);
+    bytes.set(eocd, locals.length + cd.length);
+    expect(bytes.byteLength).toBeLessThanOrEqual(MAX_KNOWLEDGE_BYTES);
+    expect(await parseDocument(bytes, DOCX)).toContain(PHRASE);
+  });
+
   it('samples peak heap for one 25 MiB deflated part', async () => {
     const bytes = deflatedMediaUpload();
     expect(bytes.byteLength).toBeGreaterThan(24 * 1024 * 1024);

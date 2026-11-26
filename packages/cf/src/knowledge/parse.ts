@@ -430,8 +430,9 @@ function docxTextPart(name: string): boolean {
 }
 
 /**
- * A deflated non-text part bigger than the retained cap. The office walk refuses
- * that declared size before inflate, so the heap of this path was never sampled.
+ * A deflated non-text part the office walk refuses before inflate.
+ * The walk adds the declared size. A compressed blob already over the retained
+ * cap is the same refusal inside inflate. Zip64 markers stay on that walk.
  */
 function docxHasOversizedDeflate(bytes: Uint8Array, limits: OfficeReadLimits): boolean {
   if (bytes.byteLength < 30 || bytes.byteLength > MAX_KNOWLEDGE_BYTES) return false;
@@ -441,13 +442,17 @@ function docxHasOversizedDeflate(bytes: Uint8Array, limits: OfficeReadLimits): b
     if (view.getUint32(offset, true) !== 0x04034b50) break;
     const method = view.getUint16(offset + 8, true);
     const compressed = view.getUint32(offset + 18, true);
+    const rawSize = view.getUint32(offset + 22, true);
     const nameLen = view.getUint16(offset + 26, true);
     const extraLen = view.getUint16(offset + 28, true);
     const nameStart = offset + 30;
     const next = nameStart + nameLen + extraLen + compressed;
     if (next < nameStart || next > bytes.byteLength) return false;
     const name = new TextDecoder().decode(bytes.subarray(nameStart, nameStart + nameLen));
-    if (method === 8 && compressed > limits.maxZipUncompressed && !docxTextPart(name)) return true;
+    const overCap =
+      (compressed !== 0xffffffff && compressed > limits.maxZipUncompressed) ||
+      (rawSize !== 0xffffffff && rawSize > limits.maxZipUncompressed);
+    if (method === 8 && overCap && !docxTextPart(name)) return true;
     offset = next;
   }
   return false;
@@ -521,7 +526,8 @@ async function readDocxDroppingOversizedDeflate(
     const streamed =
       entry.method === 8 &&
       !docxTextPart(entry.name) &&
-      entry.data.byteLength > limits.maxZipUncompressed;
+      ((entry.compressed !== 0xffffffff && entry.data.byteLength > limits.maxZipUncompressed) ||
+        (entry.uncompressed !== 0xffffffff && entry.uncompressed > limits.maxZipUncompressed));
     if (streamed) {
       if (entry.uncompressed > DOCX_STREAMED_ENTRY_BYTES) {
         throw new AppError('validation', 'That file is too large');
