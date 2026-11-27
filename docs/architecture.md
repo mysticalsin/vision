@@ -181,6 +181,10 @@ Two providers, chosen by `AUTH_PROVIDER` (`apps/api/src/config.ts`):
 
 In both cases sessions are Vision's. The first admin, or anyone locked out, can use a one-off admin link: see [runbook.md](runbook.md#admin-sign-in-link).
 
+### Studio documents
+
+Staff who hold the `studio` section upload a PDF, DOCX, PPTX, or XLSX (8 MiB parts, up to 2 GiB) and send it with the same share link, viewer email code, and short-lived grant as a screening. The file stays in the EU R2 bucket. The browser shows a PDF, or a layout preview of an Office file (headings, tables, slide positions, sheet cells). It is not a pixel copy of the desktop program. Download and watermark start off. A watermarked file is stamped with the viewer address before it is sent; a file that cannot be stamped is refused. The grant is checked again on every byte request. Unknown, revoked, and expired links still answer the same way.
+
 ### Daily retention
 
 The cron trigger (`0 3 * * *`, UTC) runs `runRetention` from `packages/core/src/retention.ts`. Exact rules: [gdpr/retention.md](gdpr/retention.md).

@@ -3,6 +3,7 @@
 export const SECTIONS = [
   'videos',
   'shares',
+  'studio',
   'bid',
   'bid.qualify',
   'bid.solution',
@@ -23,6 +24,7 @@ export type Section = (typeof SECTIONS)[number];
 const SECTION_LABELS: Record<Section, string> = {
   videos: 'Videos',
   shares: 'Shares',
+  studio: 'Studio',
   bid: 'Bid Pipeline',
   'bid.qualify': 'Qualify',
   'bid.solution': 'Solution',
@@ -64,7 +66,12 @@ export interface SeededRole {
 
 export const SEEDED_ROLES: readonly SeededRole[] = [
   { id: ROLE_IDS.admin, name: 'Admin', system: true, sections: SECTIONS },
-  { id: ROLE_IDS.manager, name: 'Manager', system: true, sections: ['videos', 'shares'] },
+  {
+    id: ROLE_IDS.manager,
+    name: 'Manager',
+    system: true,
+    sections: ['videos', 'shares', 'studio'],
+  },
   {
     id: ROLE_IDS.bidManager,
     name: 'Bid manager',

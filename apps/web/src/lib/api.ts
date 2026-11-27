@@ -74,3 +74,35 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
   if (!res.ok) throw errorFrom(res.status, payload);
   return payload as T;
 }
+
+/** A file response (a PDF or a download). Throws `ApiError` the same way `api` does. */
+export async function apiBytes(path: string): Promise<{ bytes: Uint8Array; contentType: string }> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      credentials: 'same-origin',
+      headers: { 'X-Vision-Request': '1' },
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    throw new ApiError(
+      0,
+      'network',
+      'Could not reach Vision. Check your connection and try again.',
+    );
+  }
+  if (!res.ok) {
+    const text = await res.text();
+    let payload: unknown;
+    try {
+      payload = text ? JSON.parse(text) : undefined;
+    } catch {
+      payload = undefined;
+    }
+    throw errorFrom(res.status, payload);
+  }
+  return {
+    bytes: new Uint8Array(await res.arrayBuffer()),
+    contentType: res.headers.get('content-type') ?? 'application/octet-stream',
+  };
+}

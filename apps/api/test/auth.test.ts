@@ -471,7 +471,7 @@ describe('POST /api/auth/otp/verify', () => {
         email: 'tony.walteur@mantu.com',
         name: 'Tony Walteur',
         role: 'member',
-        sections: ['videos', 'shares'],
+        sections: ['videos', 'shares', 'studio'],
       },
     });
     const row = await users.findByEmail(db, 'tony.walteur@mantu.com');
@@ -676,7 +676,7 @@ describe('sessions: GET /api/me, expiry, sign-out', () => {
         email: 'tony.walteur@mantu.com',
         name: 'Tony Walteur',
         role: 'member',
-        sections: ['videos', 'shares'],
+        sections: ['videos', 'shares', 'studio'],
       },
     });
     expect(res.headers.get('cache-control')).toBe('no-store');

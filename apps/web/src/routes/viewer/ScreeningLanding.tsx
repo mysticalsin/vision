@@ -28,14 +28,24 @@ export function ScreeningLanding({
       <div className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 content-center gap-10 px-4 pb-12 sm:px-8 lg:grid-cols-[1.15fr_1fr] lg:items-center lg:gap-16 xl:px-12">
         <div className="vx-rise grid content-start gap-6">
           <p className="inline-flex w-fit items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-sm font-medium text-white">
-            <Film className="size-4 text-yellow" aria-hidden="true" /> Private screening
+            <Film className="size-4 text-yellow" aria-hidden="true" />{' '}
+            {landing.kind === 'document' ? 'Private document' : 'Private screening'}
           </p>
           <h1 className="text-balance text-4xl font-bold leading-[1.08] tracking-tight text-white sm:text-5xl xl:text-6xl">
-            {landing.sender.name} shared{' '}
-            <span className="whitespace-nowrap text-yellow">
-              {count} {count === 1 ? 'video' : 'videos'}
-            </span>{' '}
-            with you
+            {landing.kind === 'document' ? (
+              <>
+                {landing.sender.name} shared a <span className="text-yellow">document</span> with
+                you
+              </>
+            ) : (
+              <>
+                {landing.sender.name} shared{' '}
+                <span className="whitespace-nowrap text-yellow">
+                  {count} {count === 1 ? 'video' : 'videos'}
+                </span>{' '}
+                with you
+              </>
+            )}
           </h1>
           {landing.title ? (
             <p className="text-xl font-medium text-white/90">{landing.title}</p>

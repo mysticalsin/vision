@@ -29,8 +29,10 @@ import { internalStorageRoutes } from './routes/internal-storage.js';
 import { libraryRoutes } from './routes/library.js';
 import { notificationRoutes } from './routes/notifications.js';
 import { playbackRoutes } from './routes/playback.js';
+import { documentViewRoutes } from './routes/document-view.js';
 import { publicShareRoutes } from './routes/public-share.js';
 import { shareRoutes } from './routes/shares.js';
+import { studioRoutes } from './routes/studio.js';
 import type { AppEnv } from './types.js';
 
 /**
@@ -42,6 +44,7 @@ export const MAX_JSON_BODY_BYTES = 64 * 1024;
 /** 25 MiB file plus a small multipart envelope. The handler still refuses a file over 25 MiB. */
 const KNOWLEDGE_BODY_BYTES = 25 * 1024 * 1024 + 64 * 1024;
 const UPLOAD_PART_PATH = /^\/api\/admin\/uploads\/[^/]+\/parts\/[^/]+$/;
+const STUDIO_PART_PATH = /^\/api\/studio\/uploads\/[^/]+\/parts\/[^/]+$/;
 const KNOWLEDGE_UPLOAD_PATH = '/api/admin/knowledge/items';
 const jsonBodyLimit = bodyLimit({
   maxSize: MAX_JSON_BODY_BYTES,
@@ -72,7 +75,12 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): Hono<AppEnv>
   app.use('*', requestContext);
   app.use('*', csrf);
   app.use('/api/*', (c, next) => {
-    if (c.req.method === 'PUT' && UPLOAD_PART_PATH.test(c.req.path)) return next();
+    if (
+      c.req.method === 'PUT' &&
+      (UPLOAD_PART_PATH.test(c.req.path) || STUDIO_PART_PATH.test(c.req.path))
+    ) {
+      return next();
+    }
     if (c.req.method === 'POST' && c.req.path === KNOWLEDGE_UPLOAD_PATH) {
       return knowledgeBodyLimit(c, next);
     }
@@ -102,6 +110,8 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): Hono<AppEnv>
   app.route('/', adminPrivacyRoutes(deps));
   app.route('/', libraryRoutes(deps));
   app.route('/', shareRoutes(deps));
+  app.route('/', studioRoutes(deps));
+  app.route('/', documentViewRoutes(deps));
   app.route('/', notificationRoutes(deps));
   app.route('/', playbackRoutes(deps));
   app.route('/', publicShareRoutes(deps));

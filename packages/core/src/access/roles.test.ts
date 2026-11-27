@@ -42,6 +42,7 @@ describe('seeded roles', () => {
     expect([...SECTIONS]).toEqual([
       'videos',
       'shares',
+      'studio',
       'bid',
       'bid.qualify',
       'bid.solution',
@@ -61,7 +62,7 @@ describe('seeded roles', () => {
     expect(SEEDED_ROLES.map((role) => ({ name: role.name, sections: [...role.sections] }))).toEqual(
       [
         { name: 'Admin', sections: [...SECTIONS] },
-        { name: 'Manager', sections: ['videos', 'shares'] },
+        { name: 'Manager', sections: ['videos', 'shares', 'studio'] },
         {
           name: 'Bid manager',
           sections: [
@@ -134,5 +135,6 @@ describe('seeded roles', () => {
     }
     expect(sectionLabel('bid')).toBe('Bid Pipeline');
     expect(sectionLabel('knowledge')).toBe('Knowledge');
+    expect(sectionLabel('studio')).toBe('Studio');
   });
 });

@@ -76,7 +76,8 @@ describe('0010_access', () => {
     expect(await accessTables()).toEqual([]);
     await execScript(up);
     expect(await accessTables()).toEqual([...ACCESS_TABLES]);
-    expect(await sectionsFor('role_manager')).toEqual([...(manager?.sections ?? [])].sort());
+    // 0010 itself grants videos and shares. Studio is added by 0012, which this replay does not run.
+    expect(await sectionsFor('role_manager')).toEqual(['shares', 'videos']);
 
     await env.DB.prepare(
       `INSERT INTO users (id, email, role, created_at) VALUES (?, 'member.access@mantu.com', 'member', 10)`,

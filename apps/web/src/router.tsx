@@ -118,6 +118,21 @@ export const createRoutes = (client: QueryClient): RouteObject[] => [
         children: [
           ...staffPages(),
           {
+            path: 'studio',
+            element: <RequireSection section="studio" />,
+            errorElement: <RouteError />,
+            children: [
+              {
+                index: true,
+                lazy: () => loadDefault(() => import('@/routes/studio')),
+              },
+              {
+                path: ':id',
+                lazy: () => loadDefault(() => import('@/routes/studio-document')),
+              },
+            ],
+          },
+          {
             path: 'bids',
             loader: () => assertSection(client, 'bid'),
             lazy: async () => {

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useViewerStorageGuard } from '@/lib/viewer-storage';
 import { isStatus, useLanding, useScreeningReel, useViewerDocument } from '@/lib/viewer';
+import { DocumentRoom } from './viewer/DocumentRoom';
 import { ScreeningEnded } from './viewer/ScreeningEnded';
 import { ScreeningLanding } from './viewer/ScreeningLanding';
 import { ScreeningRoom } from './viewer/ScreeningRoom';
@@ -51,7 +52,11 @@ export default function ViewerPage() {
   useViewerDocument();
   useViewerStorageGuard();
   const landing = useLanding(token);
-  const reel = useScreeningReel(token);
+  const documentShare = landing.data?.state === 'active' && landing.data.kind === 'document';
+  const reel = useScreeningReel(
+    token,
+    landing.data?.state === 'active' && landing.data.kind !== 'document',
+  );
   const [lost, setLost] = useState<'ended' | 'session' | null>(null);
   const onGone = useCallback(() => setLost('ended'), []);
   const onSessionLost = useCallback(() => setLost('session'), []);
@@ -73,6 +78,9 @@ export default function ViewerPage() {
     isStatus(reel.error, 410) ||
     (landing.data !== undefined && landing.data.state === 'ended');
 
+  if (documentShare && landing.data?.state === 'active') {
+    return <DocumentRoom token={token} landing={landing.data} />;
+  }
   if (reel.data && lost !== 'session' && !ended) {
     return (
       <ScreeningRoom token={token} reel={reel.data} onGone={onGone} onSessionLost={onSessionLost} />

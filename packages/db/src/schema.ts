@@ -462,6 +462,8 @@ export const viewerSessions = sqliteTable(
       .references(() => shares.id, { onDelete: 'cascade' }),
     expiresAt: integer('expires_at').notNull(),
     createdAt: integer('created_at').notNull(),
+    /** False until the viewer enters the share password. Shares without a password stay true. */
+    passwordOk: integer('password_ok', { mode: 'boolean' }).notNull().default(true),
   },
   (t) => [
     index('idx_viewer_sessions_viewer_id').on(t.viewerId),
@@ -561,6 +563,95 @@ export const viewStats = sqliteTable(
     index('idx_view_stats_viewer_id').on(t.viewerId),
     index('idx_view_stats_video_id').on(t.videoId),
   ],
+);
+
+// ---------------------------------------------------------------- documents (Studio)
+
+export const documents = sqliteTable(
+  'documents',
+  {
+    id: id(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => users.id),
+    title: text('title').notNull(),
+    status: text('status', { enum: ['uploading', 'ready', 'failed'] }).notNull(),
+    createdAt: integer('created_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (t) => [index('idx_documents_owner').on(t.ownerId, t.createdAt)],
+);
+
+export const documentVersions = sqliteTable(
+  'document_versions',
+  {
+    id: id(),
+    documentId: text('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    r2Key: text('r2_key').notNull(),
+    byteSize: integer('byte_size').notNull(),
+    contentType: text('content_type').notNull(),
+    fileType: text('file_type', { enum: ['pdf', 'docx', 'pptx', 'xlsx'] }).notNull(),
+    filename: text('filename').notNull(),
+    status: text('status', { enum: ['uploading', 'ready', 'failed'] }).notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('idx_document_versions_document').on(t.documentId, t.createdAt)],
+);
+
+export const documentUploads = sqliteTable('document_uploads', {
+  id: id(),
+  documentId: text('document_id')
+    .notNull()
+    .references(() => documents.id, { onDelete: 'cascade' }),
+  versionId: text('version_id')
+    .notNull()
+    .references(() => documentVersions.id, { onDelete: 'cascade' }),
+  ownerId: text('owner_id')
+    .notNull()
+    .references(() => users.id),
+  r2Key: text('r2_key').notNull(),
+  multipartId: text('multipart_id').notNull(),
+  byteSize: integer('byte_size').notNull(),
+  partSize: integer('part_size').notNull(),
+  /** JSON array of `{ n, etag }` for parts the worker has stored. */
+  receivedParts: text('received_parts').notNull(),
+  status: text('status', { enum: ['uploading', 'ready', 'failed'] }).notNull(),
+  createdAt: integer('created_at').notNull(),
+});
+
+export const shareDocuments = sqliteTable(
+  'share_documents',
+  {
+    shareId: text('share_id')
+      .primaryKey()
+      .references(() => shares.id, { onDelete: 'cascade' }),
+    documentId: text('document_id')
+      .notNull()
+      .references(() => documents.id),
+    versionId: text('version_id')
+      .notNull()
+      .references(() => documentVersions.id),
+    downloadAllowed: integer('download_allowed', { mode: 'boolean' }).notNull(),
+    passwordHash: text('password_hash'),
+  },
+  (t) => [index('idx_share_documents_document').on(t.documentId)],
+);
+
+export const documentOpens = sqliteTable(
+  'document_opens',
+  {
+    id: id(),
+    shareId: text('share_id')
+      .notNull()
+      .references(() => shares.id, { onDelete: 'cascade' }),
+    viewerId: text('viewer_id')
+      .notNull()
+      .references(() => viewers.id, { onDelete: 'cascade' }),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [uniqueIndex('uq_document_opens_share_viewer').on(t.shareId, t.viewerId)],
 );
 
 // ---------------------------------------------------------------- platform
@@ -863,7 +954,7 @@ export const roleSections = sqliteTable(
     primaryKey({ columns: [t.roleId, t.section] }),
     check(
       'role_sections_section_check',
-      sql`${t.section} IN ('videos', 'shares', 'bid', 'bid.qualify', 'bid.solution', 'bid.pricing', 'bid.pricing.approve', 'bid.drafting', 'bid.reviews', 'bid.approve', 'winloss', 'knowledge', 'access.admin', 'platform.admin')`,
+      sql`${t.section} IN ('videos', 'shares', 'studio', 'bid', 'bid.qualify', 'bid.solution', 'bid.pricing', 'bid.pricing.approve', 'bid.drafting', 'bid.reviews', 'bid.approve', 'winloss', 'knowledge', 'access.admin', 'platform.admin')`,
     ),
   ],
 );

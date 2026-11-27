@@ -16,6 +16,13 @@ export type Landing =
       expiresAt: number | null;
       /** Only some organisations (and the people invited by name) may open it. */
       access?: { limited: boolean };
+      /** Present when the link sends a document instead of videos. */
+      kind?: 'document';
+      document?: {
+        fileType: 'pdf' | 'docx' | 'pptx' | 'xlsx';
+        passwordRequired: boolean;
+        download: boolean;
+      };
     };
 
 export interface ReelItem {
@@ -66,12 +73,13 @@ export function useLanding(token: string) {
 }
 
 /** The playlist. 401: no session for this screening yet. 410: the screening has ended. */
-export function useScreeningReel(token: string) {
+export function useScreeningReel(token: string, enabled = true) {
   return useQuery({
     queryKey: ['viewer', token, 'reel'],
     queryFn: () => api<Reel>(`${viewerBase(token)}/reel`),
     retry: false,
     staleTime: Infinity,
+    enabled,
   });
 }
 

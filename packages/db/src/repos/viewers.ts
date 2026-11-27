@@ -128,9 +128,14 @@ export async function createSession(
     shareId: string;
     expiresAt: number;
     createdAt: number;
+    /** False when the share has a password the viewer has not entered yet. */
+    passwordOk?: boolean;
   },
 ): Promise<void> {
-  await db.insert(viewerSessions).values(input);
+  await db.insert(viewerSessions).values({
+    ...input,
+    passwordOk: input.passwordOk ?? true,
+  });
 }
 
 /**
@@ -150,6 +155,7 @@ export async function findSession(
       viewerId: viewerSessions.viewerId,
       email: viewers.email,
       expiresAt: viewerSessions.expiresAt,
+      passwordOk: viewerSessions.passwordOk,
     })
     .from(viewerSessions)
     .innerJoin(viewers, eq(viewers.id, viewerSessions.viewerId))

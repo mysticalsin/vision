@@ -21,7 +21,52 @@ function statements(sql: string): string[] {
     .filter((part) => part.replace(/--[^\n]*/g, '').trim() !== '');
 }
 
+const STUDIO_CHECK = `CREATE TABLE role_sections__studio (
+	role_id text NOT NULL,
+	section text NOT NULL,
+	PRIMARY KEY (role_id, section),
+	FOREIGN KEY (role_id) REFERENCES roles(id) ON UPDATE no action ON DELETE cascade,
+	CHECK (section IN (
+		'videos', 'shares', 'studio', 'bid', 'bid.qualify', 'bid.solution', 'bid.pricing',
+		'bid.pricing.approve', 'bid.drafting', 'bid.reviews', 'bid.approve', 'winloss',
+		'knowledge', 'access.admin', 'platform.admin'
+	))
+)`;
+
+/** 0011 rebuilds role_sections without `studio`. Drop the grant first, and put the check back after. */
+async function hideStudio(): Promise<void> {
+  try {
+    await env.DB.prepare(`DELETE FROM role_sections WHERE section = 'studio'`).run();
+  } catch {
+    // The table is missing only while a down migration has dropped it.
+  }
+}
+
+async function restoreStudio(): Promise<void> {
+  const row = await env.DB.prepare(
+    `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'role_sections'`,
+  ).first<{ sql: string }>();
+  if (!row?.sql || row.sql.includes("'studio'")) {
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO role_sections (role_id, section)
+       SELECT role_id, 'studio' FROM role_sections WHERE section = 'shares'`,
+    ).run();
+    return;
+  }
+  await env.DB.prepare(STUDIO_CHECK).run();
+  await env.DB.prepare(
+    `INSERT INTO role_sections__studio (role_id, section) SELECT role_id, section FROM role_sections`,
+  ).run();
+  await env.DB.prepare(
+    `INSERT OR IGNORE INTO role_sections__studio (role_id, section)
+     SELECT role_id, 'studio' FROM role_sections WHERE section = 'shares'`,
+  ).run();
+  await env.DB.prepare(`DROP TABLE role_sections`).run();
+  await env.DB.prepare(`ALTER TABLE role_sections__studio RENAME TO role_sections`).run();
+}
+
 async function apply(sql: string): Promise<void> {
+  await hideStudio();
   for (const statement of statements(sql)) {
     try {
       await env.DB.prepare(statement).run();
@@ -45,6 +90,7 @@ describe('0011_knowledge', () => {
   afterAll(async () => {
     await apply(downSql);
     await apply(upSql);
+    await restoreStudio();
     await env.DB.prepare(`DELETE FROM users WHERE id = '01KNOWLEDGEUSER0000000000'`).run();
   });
 

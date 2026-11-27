@@ -30,6 +30,10 @@ import {
   signGrant,
   statDeltaOf,
   verifyOtp,
+  PASSWORD_ATTEMPT_LIMIT,
+  PASSWORD_WINDOW_MS,
+  signDocumentGrant,
+  verifyPassword,
   VIEWER_SESSION_MAX_MS,
   viewerSendAllowed,
   ViewerEventInput,
@@ -41,7 +45,7 @@ import {
   withNewViewerToken,
   type OtpDeps,
 } from '@vision/core';
-import { problemRoom, recordAudit, rooms, settingsRepo, viewers } from '@vision/db';
+import { documents, problemRoom, recordAudit, rooms, settingsRepo, viewers } from '@vision/db';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { getCookie, setCookie } from 'hono/cookie';
@@ -223,6 +227,8 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
   app.get(base, async (c) => {
     const { share } = await lookup(c);
     if (!isActive(share)) return c.json({ state: 'ended' });
+    const link = await documents.linkForShare(db, share.id);
+    if (link && !link.servable) return c.json({ state: 'ended' });
     return c.json({
       state: 'active',
       sender: { name: share.senderName },
@@ -230,6 +236,66 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
       itemCount: share.itemCount,
       expiresAt: share.expiresAt,
       access: { limited: share.domainLock !== null && share.domainLock.length > 0 },
+      ...(link
+        ? {
+            kind: 'document' as const,
+            document: {
+              fileType: link.fileType,
+              passwordRequired: link.passwordHash !== null,
+              download: link.downloadAllowed,
+            },
+          }
+        : {}),
+    });
+  });
+
+  app.post(`${base}/password`, async (c) => {
+    const { share, session } = await viewerContext(c);
+    const link = await documents.linkForShare(db, share.id);
+    if (!link?.servable || link.passwordHash === null) throw new AppError('not_found', 'Not found');
+    const { password } = await parseJson(c, z.object({ password: z.string().max(200) }));
+    const hit = await deps.rateLimiter.hit(
+      `document-password:${share.id}:${session.email}`,
+      PASSWORD_ATTEMPT_LIMIT,
+      PASSWORD_WINDOW_MS,
+    );
+    if (!hit.allowed || !(await verifyPassword(password, link.passwordHash))) {
+      throw new AppError('unauthenticated', 'Invalid password');
+    }
+    await documents.markPasswordOk(db, session.idHash);
+    return c.json({ ok: true });
+  });
+
+  app.post(`${base}/document-grant`, async (c) => {
+    const { share, session } = await viewerContext(c);
+    const link = await documents.linkForShare(db, share.id);
+    if (!link?.servable) throw new AppError('not_found', 'Not found');
+    if (link.passwordHash !== null && !session.passwordOk) {
+      throw new AppError('forbidden', 'Password required', { reason: 'password_required' });
+    }
+    const exp = Math.min(clock.now() + config.playbackGrantTtlSeconds * 1000, session.expiresAt);
+    const grant = await signDocumentGrant(
+      {
+        kind: 'document',
+        sub: `viewer:${session.viewerId}`,
+        shareId: share.id,
+        documentId: link.documentId,
+        versionId: link.versionId,
+        email: session.email,
+        exp,
+        watermark: link.watermark,
+        download: link.downloadAllowed,
+      },
+      config.secrets.playbackSecret,
+    );
+    return c.json({
+      grant,
+      fileType: link.fileType,
+      filename: link.filename,
+      watermark: link.watermark,
+      email: session.email,
+      download: link.downloadAllowed,
+      exp,
     });
   });
 
@@ -267,12 +333,14 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
 
     const { token, idHash } = await newViewerSessionToken(config.secrets.sessionPepper);
     const expiresAt = viewerSessionExpiry(share.expiresAt, now);
+    const passwordHash = await documents.passwordHashForShare(db, share.id);
     await viewers.createSession(db, {
       idHash,
       viewerId: viewer.id,
       shareId: share.id,
       expiresAt,
       createdAt: now,
+      passwordOk: passwordHash === null,
     });
     await recordAudit(db, {
       actorType: 'viewer',
