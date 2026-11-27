@@ -292,6 +292,28 @@ describe('registry parse limits', () => {
     expect(doc.blocks[1]?.text).toBe('123456789012345678');
   });
 
+  it('does not end a capped page on a torn character', async () => {
+    const emoji = 'Hello 😀';
+    const doc = document({
+      bytes: 4,
+      pages: [page(1)],
+      blocks: [{ id: 'p1-b1', page: 1, kind: 'text', text: emoji }],
+    });
+    const registry = createParserRegistry([
+      recordingParser({ ...LIMITS, maxBlocks: 5, maxPages: 5, maxCharsPerPage: 7 }, doc),
+    ]);
+    const result = await registry.parse(sniffed, 'worker', new Uint8Array(4), ctx);
+    if (!('markdown' in result)) throw new Error('expected a document');
+    expect(result.blocks.map((block) => block.text)).toEqual(['Hello ']);
+    expect(result.markdown).toBe('Hello ');
+    expect(result.warnings).toEqual([{ code: 'output_capped' }]);
+    const torn = [...result.markdown].some((char) => {
+      const code = char.codePointAt(0) ?? 0;
+      return code >= 0xd800 && code <= 0xdfff;
+    });
+    expect(torn).toBe(false);
+  });
+
   it('warns for both a dropped page and a block cap', async () => {
     const doc = document({
       bytes: 4,
