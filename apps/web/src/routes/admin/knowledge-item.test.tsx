@@ -106,7 +106,7 @@ describe('knowledge item text', () => {
     const fetchMock = stubApi({
       [`/api/admin/knowledge/items/${item.id}`]: () => json({ item, preview: 'Harbour.' }),
     });
-    renderRoutes(
+    const { router } = renderRoutes(
       [
         { path: '/knowledge/:id', element: <KnowledgeItemPage /> },
         { path: '/knowledge', element: <p>Knowledge</p> },
@@ -115,6 +115,7 @@ describe('knowledge item text', () => {
     );
     await user.click(await screen.findByRole('button', { name: 'Delete' }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(`/knowledge/${item.id}`);
     const sentDelete = () =>
       fetchMock.mock.calls.some((call) => {
         const init = (call as readonly unknown[])[1] as RequestInit | undefined;
@@ -130,6 +131,7 @@ describe('knowledge item text', () => {
     const before = itemGets();
     await user.click(screen.getByRole('button', { name: 'Delete this item' }));
     await waitFor(() => expect(sentDelete()).toBe(true));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/knowledge'));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(itemGets()).toBe(before);
   });
@@ -149,7 +151,7 @@ describe('knowledge item text', () => {
         return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
       }),
     );
-    renderRoutes(
+    const { router } = renderRoutes(
       [
         { path: '/knowledge/:id', element: <KnowledgeItemPage /> },
         { path: '/knowledge', element: <p>Knowledge list</p> },
@@ -160,7 +162,9 @@ describe('knowledge item text', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Delete this item' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Admin access required');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByRole('dialog')).toHaveTextContent('EU proposal');
+    expect(router.state.location.pathname).toBe(`/knowledge/${item.id}`);
     expect(screen.queryByText('Knowledge list')).not.toBeInTheDocument();
   });
 });
