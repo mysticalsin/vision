@@ -227,6 +227,17 @@ html.dark {
   color-scheme: dark;
 }
 
+/* The reserved scrollbar column is the light page background. On a full-page hero that
+   column reads as a pale bar, and the corner shapes stop short of it. Drop the empty
+   column while a backdrop is on screen. A scrollbar that does show sits on the hero. */
+html:has(.vx-backdrop) {
+  scrollbar-gutter: auto;
+  background-color: #2b0058;
+  background-image: var(--gradient-hero);
+  background-attachment: fixed;
+  color-scheme: dark;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
