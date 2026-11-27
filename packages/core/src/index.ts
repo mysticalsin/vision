@@ -36,6 +36,7 @@ export * from './analytics.js';
 export * from './viewer.js';
 export * from './tracking.js';
 export * from './rooms.js';
+export * from './landing-pack.js';
 export * from './state-machine.js';
 export * from './watermark-state.js';
 export * from './data-view.js';

@@ -71,6 +71,20 @@
       "when": 1793502077532,
       "tag": "0011_knowledge",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1793502077533,
+      "tag": "0012_studio",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1793502077534,
+      "tag": "0013_landing_pack",
+      "breakpoints": true
     }
   ]
 }

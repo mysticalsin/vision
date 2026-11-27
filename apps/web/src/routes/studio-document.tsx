@@ -86,7 +86,7 @@ export default function StudioDocumentPage() {
         title={document?.title ?? 'Document'}
         actions={
           <Button variant="secondary" asChild>
-            <Link to="/studio">Library</Link>
+            <Link to="/studio/documents">Documents</Link>
           </Button>
         }
       />

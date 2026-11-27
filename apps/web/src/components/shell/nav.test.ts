@@ -52,6 +52,12 @@ describe('navFor', () => {
     ]);
   });
 
+  it('shows Studio only for the studio section', () => {
+    expect(navFor(['studio']).primary.map((item) => item.label)).toEqual(['Studio']);
+    expect(navFor(['studio']).primary.map((item) => item.to)).toEqual(['/studio']);
+    expect(navFor(['videos', 'shares']).primary.map((item) => item.label)).not.toContain('Studio');
+  });
+
   it('shows Knowledge on its own, and only for the knowledge section', () => {
     const only = navFor(['knowledge']);
     expect(only.primary.map((item) => item.to)).toEqual(['/knowledge']);

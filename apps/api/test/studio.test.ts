@@ -54,6 +54,7 @@ describe('studio documents', () => {
       .run();
     const res = await call(app, 'GET', '/api/studio/documents', { cookie });
     expect(res.status).toBe(403);
+    expect((await call(app, 'GET', '/api/landings', { cookie })).status).toBe(403);
   });
 
   it('uploads a PDF, shares it, and serves the same bytes only through a viewer grant', async () => {

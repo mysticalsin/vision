@@ -1,6 +1,12 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { ComponentType } from 'react';
-import { Navigate, createBrowserRouter, useSearchParams, type RouteObject } from 'react-router';
+import {
+  Navigate,
+  createBrowserRouter,
+  useParams,
+  useSearchParams,
+  type RouteObject,
+} from 'react-router';
 import { fetchMe } from '@/lib/auth';
 import { ME_KEY } from '@/lib/query';
 import { RequireAdmin, RequireSection, RequireUser, Splash } from '@/components/guards';
@@ -102,6 +108,20 @@ export const createRoutes = (client: QueryClient): RouteObject[] => [
     errorElement: <RouteError />,
   },
   {
+    path: '/l/:slug',
+    caseSensitive: true,
+    lazy: () => loadDefault(() => import('@/routes/landing-pack')),
+    HydrateFallback: Splash,
+    errorElement: <RouteError />,
+  },
+  {
+    path: '/l/:slug/privacy',
+    caseSensitive: true,
+    lazy: () => loadDefault(() => import('@/routes/landing-pack-privacy')),
+    HydrateFallback: Splash,
+    errorElement: <RouteError />,
+  },
+  {
     path: '/s/:token/privacy',
     caseSensitive: true,
     lazy: () => loadDefault(() => import('@/routes/viewer/ScreeningPrivacy')),
@@ -127,8 +147,27 @@ export const createRoutes = (client: QueryClient): RouteObject[] => [
                 lazy: () => loadDefault(() => import('@/routes/studio')),
               },
               {
-                path: ':id',
+                path: 'documents',
+                lazy: () => loadDefault(() => import('@/routes/studio-documents')),
+              },
+              {
+                path: 'documents/:id',
                 lazy: () => loadDefault(() => import('@/routes/studio-document')),
+              },
+              {
+                path: 'landings',
+                lazy: () => loadDefault(() => import('@/routes/studio-landings')),
+              },
+              {
+                path: 'landings/:id',
+                lazy: () => loadDefault(() => import('@/routes/studio-landing')),
+              },
+              {
+                path: ':id',
+                Component: function StudioDocumentRedirect() {
+                  const { id = '' } = useParams();
+                  return <Navigate to={`/studio/documents/${id}`} replace />;
+                },
               },
             ],
           },

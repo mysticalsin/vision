@@ -6,7 +6,7 @@ import {
   shareState,
   type GrantClaims,
 } from '@vision/core';
-import { adminVideos, library, users, viewers } from '@vision/db';
+import { adminVideos, landings, library, users, viewers } from '@vision/db';
 import { Hono, type Context } from 'hono';
 import type { AppDeps } from '../deps.js';
 import { resolveRange } from '../http-range.js';
@@ -44,7 +44,8 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
    * Who may keep playing. User grants need a user who still exists and is not disabled. Viewer grants need their
    * Screening to be live (it exists, is not revoked, has not expired) and still to list this video, and the viewer
    * to belong to it; the published-version check is `authorizeManifest`'s. A viewer grant without a share is
-   * never honoured. Segments are not checked here: after a revoke or expiry, playback already under way ends
+   * never honoured. A landing grant needs that pack to be published and bound to this video, and it never carries
+   * a screening id. Segments are not checked here: after a revoke or expiry, playback already under way ends
    * when the grant expires (at most `PLAYBACK_GRANT_TTL_SECONDS`, 5 minutes by default; longer for native HLS).
    */
   async function authorizeSubject(claims: GrantClaims): Promise<void> {
@@ -60,6 +61,10 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
         videoId: claims.videoId,
       });
       if (share && shareState(share, clock.now()) === 'active') return;
+    }
+    if (kind === 'landing' && subjectId && !claims.shareId) {
+      const pack = await landings.findById(db, subjectId);
+      if (pack && pack.status === 'published' && pack.videoId === claims.videoId) return;
     }
     throw new AppError('forbidden', 'Playback is no longer available');
   }
