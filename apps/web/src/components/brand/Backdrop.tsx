@@ -11,7 +11,7 @@ export function Backdrop({ children, className }: { children: ReactNode; classNa
   return (
     <div
       className={cn(
-        'dark relative isolate flex min-h-dvh flex-col overflow-hidden bg-(image:--gradient-hero) text-foreground',
+        'vx-backdrop dark relative isolate flex min-h-dvh flex-col overflow-hidden bg-(image:--gradient-hero) text-foreground',
         className,
       )}
     >

@@ -38,6 +38,15 @@
   html.vx-scroll-locked {
     overflow: hidden;
   }
+  /*
+   * Linux Chrome reserves a classic scrollbar gutter (`scrollbar-gutter: stable` above).
+   * That strip paints the canvas, not the full-bleed hero, so sign-in and the screens that
+   * show a sent code or a failed send get a theme-colored band down the right edge.
+   * The gutter only accepts the canvas color; match the hero's outer stop.
+   */
+  html:has(.vx-backdrop) {
+    background-color: var(--purple-dark);
+  }
   body {
     min-height: 100dvh;
     font-size: 1rem;
