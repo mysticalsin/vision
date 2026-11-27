@@ -226,6 +226,19 @@ function peakPageChars(blocks: readonly { page: number; text: string }[]): numbe
   return peak;
 }
 
+/**
+ * Keeps at most `room` UTF-16 code units and does not stop between the two
+ * units of one character. A lead surrogate at the cut is left out.
+ */
+function cutText(text: string, room: number): string {
+  if (room <= 0) return '';
+  if (text.length <= room) return text;
+  let end = room;
+  const unit = text.charCodeAt(end - 1);
+  if (unit >= 0xd800 && unit <= 0xdbff) end -= 1;
+  return text.slice(0, end);
+}
+
 /** Trims block text so each page stays within `maxCharsPerPage`. `null` means it already fit. */
 function capPageText(
   blocks: readonly ParsedDocument['blocks'][number][],
@@ -247,8 +260,9 @@ function capPageText(
       used.set(block.page, usedOnPage + block.text.length);
       return block;
     }
-    used.set(block.page, limits.maxCharsPerPage);
-    return { ...block, text: block.text.slice(0, room) };
+    const text = cutText(block.text, room);
+    used.set(block.page, usedOnPage + text.length);
+    return { ...block, text };
   });
 }
 
