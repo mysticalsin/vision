@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { json, renderRoutes, stubApi } from '../../../test/helpers';
 import KnowledgeItemPage from './knowledge-item';
 
@@ -122,5 +122,42 @@ describe('knowledge item text', () => {
     expect(sentDelete()).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Delete this item' }));
     expect(sentDelete()).toBe(true);
+  });
+
+  it('shows an unknown item in one sentence and keeps the item they can see', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        if (path === `/api/admin/knowledge/items/${item.id}` && init?.method === 'DELETE') {
+          return json({ error: { code: 'not_found', message: 'Knowledge item not found' } }, 404);
+        }
+        if (path === `/api/admin/knowledge/items/${item.id}`) {
+          return json({ item, preview: 'Harbour external note' });
+        }
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    const view = renderRoutes(
+      [
+        { path: '/knowledge/:id', element: <KnowledgeItemPage /> },
+        { path: '/knowledge', element: <p>Knowledge list</p> },
+      ],
+      [`/knowledge/${item.id}`],
+    );
+    expect(await screen.findByText('Harbour external note')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    await user.click(screen.getByRole('button', { name: 'Delete this item' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Knowledge item not found');
+    expect(alert.textContent?.split(/[.!?]/).filter((part) => part.trim() !== '')).toEqual([
+      'Knowledge item not found',
+    ]);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('heading', { name: 'EU proposal' })).toBeInTheDocument();
+    expect(screen.getByText('Harbour external note')).toBeInTheDocument();
+    expect(view.container).not.toHaveTextContent('Knowledge list');
+    expect(screen.queryByText('Not found')).not.toBeInTheDocument();
   });
 });

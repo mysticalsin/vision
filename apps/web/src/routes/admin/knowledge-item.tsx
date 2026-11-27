@@ -50,7 +50,13 @@ export default function KnowledgeItemPage() {
         title={item?.title ?? 'Knowledge'}
         actions={
           item ? (
-            <Button variant="danger" onClick={() => setConfirm(true)}>
+            <Button
+              variant="danger"
+              onClick={() => {
+                remove.reset();
+                setConfirm(true);
+              }}
+            >
               Delete
             </Button>
           ) : null
@@ -97,6 +103,13 @@ export default function KnowledgeItemPage() {
             confirmLabel="Delete this item"
             danger
             pending={remove.isPending}
+            error={
+              remove.isError
+                ? remove.error instanceof Error
+                  ? remove.error.message
+                  : 'Knowledge item not found'
+                : null
+            }
             onConfirm={() => {
               remove.mutate(item.id, { onSuccess: () => navigate('/knowledge') });
             }}
