@@ -250,7 +250,23 @@ export function estimateSkew(src: Gray): number {
   return -best;
 }
 
-/** Rotate content counter-clockwise. The background is white. */
+/** The colour most of the page already is. A white frame around gray paper makes the recogniser skip the text. */
+function paperColor(src: Gray): number {
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < src.data.length; i += 1) {
+    const sample = src.data[i] ?? 255;
+    hist[sample] = (hist[sample] ?? 0) + 1;
+  }
+  const mid = Math.floor(src.data.length / 2);
+  let seen = 0;
+  for (let value = 0; value < 256; value += 1) {
+    seen += hist[value] ?? 0;
+    if (seen > mid) return value;
+  }
+  return 255;
+}
+
+/** Rotate content counter-clockwise. New corners keep the page colour. */
 export function rotate(src: Gray, degrees: number): Gray {
   if (Math.abs(degrees) < 0.05) return src;
   const theta = (degrees * Math.PI) / 180;
@@ -259,7 +275,8 @@ export function rotate(src: Gray, degrees: number): Gray {
   const width = Math.max(1, Math.ceil(src.width * Math.abs(cos) + src.height * Math.abs(sin)));
   const height = Math.max(1, Math.ceil(src.width * Math.abs(sin) + src.height * Math.abs(cos)));
   const data = new Uint8Array(width * height);
-  data.fill(255);
+  const paper = paperColor(src);
+  data.fill(paper);
   const cx = (src.width - 1) / 2;
   const cy = (src.height - 1) / 2;
   const ocx = (width - 1) / 2;
@@ -271,7 +288,7 @@ export function rotate(src: Gray, degrees: number): Gray {
       const sx = Math.round(dx * cos + dy * sin + cx);
       const sy = Math.round(-dx * sin + dy * cos + cy);
       if (sx >= 0 && sy >= 0 && sx < src.width && sy < src.height) {
-        data[y * width + x] = src.data[sy * src.width + sx] ?? 255;
+        data[y * width + x] = src.data[sy * src.width + sx] ?? paper;
       }
     }
   }

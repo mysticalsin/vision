@@ -139,6 +139,18 @@ describe('deskew', () => {
     expect(Math.abs(estimateSkew(rotate(lineAt(5), -skew)))).toBeLessThanOrEqual(1);
   });
 
+  it('fills the new corners with the page colour', () => {
+    const grayPage = rotate(
+      gray(40, 24, (x, y) => (x > 10 && x < 30 && y > 6 && y < 18 ? 0 : 180)),
+      20,
+    );
+    expect(grayPage.width).toBeGreaterThan(40);
+    expect(grayPage.data[0]).toBe(180);
+    expect(grayPage.data[grayPage.data.length - 1]).toBe(180);
+    const whitePage = rotate(gray(30, 16, 255), 15);
+    expect(whitePage.data[0]).toBe(255);
+  });
+
   it('leaves a zero-degree rotation pixel-identical', () => {
     const src = lineAt(0);
     const out = rotate(src, 0);
