@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -18,8 +18,17 @@ function RetentionForm({ current }: { current: number }) {
   const save = useSaveRetention();
   const [text, setText] = useState(String(current));
   const [error, setError] = useState<string | null>(null);
+  const monthsRef = useRef<HTMLInputElement>(null);
+  const submittedText = useRef<string | null>(null);
   // The same field stays mounted when the saved months arrive, so focus is not dropped.
+  // A digit typed after Save, while the caret is still in the field, is kept.
   useEffect(() => {
+    const sent = submittedText.current;
+    const latest = monthsRef.current?.value;
+    const submittedNumber = sent === null ? null : parseMonths(sent);
+    if (sent !== null && latest !== undefined && latest !== sent && submittedNumber === current) {
+      return;
+    }
     setText(String(current));
   }, [current]);
   const months = parseMonths(text);
@@ -27,7 +36,11 @@ function RetentionForm({ current }: { current: number }) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (months === null) return;
+    if (months === null || save.isPending) return;
+    // The save button disables while the request is in flight. Chrome then moves focus
+    // to the page, so the caret is gone when the saved months arrive. Put it back first.
+    submittedText.current = text;
+    monthsRef.current?.focus();
     setError(null);
     save.mutate(months, {
       onError: (err) => setError(errorMessage(err)),
@@ -39,6 +52,7 @@ function RetentionForm({ current }: { current: number }) {
       <div>
         <Label htmlFor="retention">Months to keep</Label>
         <Input
+          ref={monthsRef}
           id="retention"
           type="number"
           inputMode="numeric"
@@ -66,7 +80,15 @@ function RetentionForm({ current }: { current: number }) {
         </p>
       ) : null}
       <div>
-        <Button type="submit" loading={save.isPending} disabled={invalid || months === current}>
+        <Button
+          type="submit"
+          loading={save.isPending}
+          disabled={invalid || months === current}
+          onMouseDown={(event) => {
+            // Clicking would focus this button, which then disables and drops the caret.
+            event.preventDefault();
+          }}
+        >
           Save retention
         </Button>
       </div>
