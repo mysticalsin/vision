@@ -13,6 +13,7 @@ globalThis.ResizeObserver ??= class {
 /** Crockford base32, 26 characters: a synthetic video id the builder accepts. */
 const VIDEO_ID = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
 
+/** A published card. The reel reads `GET /api/videos/cards`; a missing card is "Unavailable video". */
 const video = {
   id: VIDEO_ID,
   title: 'Synthetic reel',
@@ -25,11 +26,6 @@ const video = {
   customers: [],
   ownerName: null,
   publishedAt: 1_700_000_000_000,
-  description: null,
-  summary: null,
-  chapters: [],
-  transcript: [],
-  useCases: [],
 };
 
 describe('new screening submit', () => {
@@ -55,7 +51,7 @@ describe('new screening submit', () => {
   it('two requestSubmit calls produce one POST', async () => {
     let posts = 0;
     stubApi({
-      [`/api/videos/${VIDEO_ID}`]: () => json(video),
+      '/api/videos/cards': () => json({ items: [video] }),
       '/api/shares/preflight': () => json({ gate: 'off', verdicts: [], unavailable: [] }),
       '/api/shares': () => {
         posts += 1;

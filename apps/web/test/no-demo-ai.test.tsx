@@ -19,6 +19,13 @@ function filesIn(dir: string): string[] {
   return out;
 }
 
+/**
+ * Words that must not appear in the interface. A property access such as
+ * `HTMLElement.prototype` is not that copy: the dot keeps it out.
+ */
+const BANNED_INTERFACE_COPY =
+  /Demo AI|non-confidential videos|Workers AI \(demo\)|(?<!\.)\bprototype\b|\bbeta\b|sample-only|test mode/i;
+
 describe('no demo AI wording', () => {
   it('does not render the demo banner, the Demo badge, or demo provider copy', async () => {
     stubApi({
@@ -41,10 +48,10 @@ describe('no demo AI wording', () => {
   });
 
   it('keeps demo, prototype, beta, and sample-only wording out of the interface source', () => {
-    const banned =
-      /Demo AI|non-confidential videos|Workers AI \(demo\)|\bprototype\b|\bbeta\b|sample-only|test mode/i;
+    expect('HTMLElement.prototype').not.toMatch(BANNED_INTERFACE_COPY);
+    expect('a prototype').toMatch(BANNED_INTERFACE_COPY);
     for (const file of filesIn(join(process.cwd(), 'src'))) {
-      expect(stripComments(readFileSync(file, 'utf8')), file).not.toMatch(banned);
+      expect(stripComments(readFileSync(file, 'utf8')), file).not.toMatch(BANNED_INTERFACE_COPY);
     }
   });
 });
