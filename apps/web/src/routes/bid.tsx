@@ -111,7 +111,7 @@ function SendBid({ id }: { id: string }) {
   const [typed, setTyped] = useState('');
   const [reviewedFor, setReviewedFor] = useState('');
   const [error, setError] = useState('');
-  const [sent, setSent] = useState('');
+  const [sent, setSent] = useState(false);
   const recipients = typedRecipients(typed);
   const current = preview.data && reviewedFor === typed ? preview.data : null;
 
@@ -128,7 +128,7 @@ function SendBid({ id }: { id: string }) {
         value={typed}
         onChange={(event) => {
           setTyped(event.target.value);
-          setSent('');
+          setSent(false);
           setError('');
         }}
       />
@@ -139,7 +139,7 @@ function SendBid({ id }: { id: string }) {
         disabled={recipients.length === 0}
         onClick={() => {
           setError('');
-          setSent('');
+          setSent(false);
           preview.mutate(recipients, {
             onSuccess: () => setReviewedFor(typed),
             onError: (err) => setError(err instanceof ApiError ? err.message : 'Could not review'),
@@ -167,15 +167,18 @@ function SendBid({ id }: { id: string }) {
             loading={send.isPending}
             onClick={() => {
               setError('');
+              setSent(false);
               send.mutate(
                 {
                   confirmation: current.confirmation,
                   recipients: current.recipients,
                 },
                 {
-                  onSuccess: (result) => setSent(result.sent.join(', ')),
-                  onError: (err) =>
-                    setError(err instanceof ApiError ? err.message : 'That message was not sent'),
+                  onSuccess: () => setSent(true),
+                  onError: (err) => {
+                    setSent(false);
+                    setError(err instanceof ApiError ? err.message : 'That message was not sent');
+                  },
                 },
               );
             }}
@@ -184,8 +187,12 @@ function SendBid({ id }: { id: string }) {
           </Button>
         </div>
       ) : null}
-      {sent ? <p>Sent</p> : null}
-      {error ? <p className="text-danger">{error}</p> : null}
+      {sent ? <p role="status">Sent</p> : null}
+      {error ? (
+        <p role="alert" className="text-danger">
+          {error}
+        </p>
+      ) : null}
     </section>
   );
 }
