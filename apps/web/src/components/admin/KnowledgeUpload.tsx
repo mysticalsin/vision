@@ -115,7 +115,9 @@ export function KnowledgeUpload({ fields }: { fields: KnowledgeUploadFields }) {
           return;
         }
       }
-      patch(job.id, { status: messageOf(err), error: messageOf(err) });
+      // A refusal keeps the server's sentence and drops the bar. A bar left at
+      // the saving mark reads as a finished upload.
+      patch(job.id, { status: messageOf(err), error: messageOf(err), progress: 0 });
     }
   };
 

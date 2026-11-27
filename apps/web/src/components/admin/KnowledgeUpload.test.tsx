@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderWithProviders } from '../../../test/helpers';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { json, renderWithProviders } from '../../../test/helpers';
 import { KnowledgeUpload } from './KnowledgeUpload';
 
 const prepare = vi.hoisted(() => vi.fn());
@@ -69,5 +69,66 @@ describe('KnowledgeUpload low pages', () => {
     await user.upload(input, new File(['x'], 'scan.png', { type: 'image/png' }));
     expect(await screen.findByText('Confidence 80')).toBeInTheDocument();
     expect(screen.queryByText(/^Low/)).not.toBeInTheDocument();
+  });
+});
+
+describe('KnowledgeUpload upload limit', () => {
+  beforeEach(() => {
+    prepare.mockReset();
+    prepare.mockResolvedValue({ kind: 'direct' });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('drops the bar when the server says too many requests', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        json(
+          {
+            error: {
+              code: 'rate_limited',
+              message: 'Too many requests',
+              details: { retryAfterMs: 60000 },
+            },
+          },
+          429,
+        ),
+      ),
+    );
+    renderWithProviders(<KnowledgeUpload fields={fields} />);
+    const input = document.querySelector('#knowledge-file');
+    if (!(input instanceof HTMLInputElement)) throw new Error('missing file input');
+    const file = new File(['Northwind keeps the regional proposal\n'], 'note-21.txt', {
+      type: 'text/plain',
+    });
+    await user.upload(input, file);
+    expect(await screen.findByText('Too many requests')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'note-21.txt' })).toHaveAttribute('value', '0');
+  });
+
+  it('fills the bar when the upload is stored', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({ created: true, item: { id: '01ITEM' } }, 201)),
+    );
+    renderWithProviders(<KnowledgeUpload fields={fields} />);
+    const input = document.querySelector('#knowledge-file');
+    if (!(input instanceof HTMLInputElement)) throw new Error('missing file input');
+    await user.upload(
+      input,
+      new File(['Northwind keeps the regional proposal\n'], 'note-01.txt', {
+        type: 'text/plain',
+      }),
+    );
+    expect(await screen.findByText('Uploaded')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'note-01.txt' })).toHaveAttribute(
+      'value',
+      '100',
+    );
   });
 });
