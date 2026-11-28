@@ -253,6 +253,45 @@ describe('shared landing document', () => {
     release(json({ ok: true }));
   });
 
+  it('clears a wrong password when the visitor changes it', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (path === '/api/public/d/tok' && method === 'GET') {
+          return json({
+            title: 'The film stays in the room.',
+            page: 'amaris',
+            passwordRequired: true,
+            signIn: 'otp',
+          });
+        }
+        if (path === '/api/public/d/tok/view') {
+          return json({ error: { code: 'forbidden', message: 'Password required' } }, 403);
+        }
+        if (path === '/api/public/d/tok/password' && method === 'POST') {
+          return json(
+            { error: { code: 'validation', message: 'That password is not right' } },
+            400,
+          );
+        }
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderRoutes([{ path: '/d/:token', element: <DocSharePage /> }], ['/d/tok']);
+    const password = await screen.findByLabelText('Password');
+    await user.type(password, 'wrong horse');
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('That password is not right');
+    expect(password).toHaveAttribute('aria-invalid', 'true');
+    expect(password).toHaveAttribute('aria-describedby', 'doc-password-error');
+    await user.type(password, 'x');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(password).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
   it('does not check a second code while the first is still going', async () => {
     const user = userEvent.setup();
     let verifies = 0;

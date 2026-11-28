@@ -233,13 +233,26 @@ export default function DocSharePage() {
               type="password"
               required
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              aria-invalid={error === 'That password is not right' ? true : undefined}
+              aria-describedby={
+                error === 'That password is not right' ? 'doc-password-error' : undefined
+              }
+              onChange={(event) => {
+                setPassword(event.target.value);
+                if (error === 'That password is not right') setError('');
+              }}
             />
           </label>
         ) : null}
         {error ? (
           <p
-            id={error === 'Enter the 6-digit code.' ? 'doc-code-error' : undefined}
+            id={
+              error === 'Enter the 6-digit code.'
+                ? 'doc-code-error'
+                : error === 'That password is not right'
+                  ? 'doc-password-error'
+                  : undefined
+            }
             role="alert"
             className="text-sm text-danger"
           >
