@@ -4,6 +4,8 @@ import type { Analysis, AnalysisVocab, NewTermKind } from './types.js';
 
 export const SUMMARY_MAX = 600;
 export const TITLE_MAX = 200;
+/** The editor saves at most this many chapters (`PatchAnalysisBody`). */
+export const ANALYSIS_CHAPTER_MAX = 60;
 
 /** What the model is asked to return, validated before anything is trusted. */
 export const rawAnalysisSchema = z.object({
@@ -40,7 +42,7 @@ function matchVocab(value: string, allowed: string[]): string | undefined {
 /**
  * Turns the model's validated answer into an `Analysis`: vocab values that are not in the vocabulary become
  * null (or are dropped from `useCases`) and are reported in `newTermSuggestions`; chapters are sorted, deduped
- * by start and clipped to the video; organisations are merged case-insensitively keeping the earliest mention (customer flag: any duplicate).
+ * by start, clipped to the video, and kept to the first 60 (what an edit can save); organisations are merged case-insensitively keeping the earliest mention (customer flag: any duplicate).
  */
 export function normalizeAnalysis(
   raw: RawAnalysis,
@@ -75,6 +77,7 @@ export function normalizeAnalysis(
   for (const c of [...raw.chapters].sort((a, b) => a.startMs - b.startMs)) {
     if (c.startMs < 0 || c.startMs > durationMs) continue;
     if (chapters.some((x) => x.startMs === c.startMs)) continue;
+    if (chapters.length >= ANALYSIS_CHAPTER_MAX) break;
     chapters.push({ startMs: c.startMs, title: c.title });
   }
 
