@@ -1,3 +1,4 @@
+import { landingDocumentSentence } from '@vision/core';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
@@ -64,11 +65,12 @@ describe('landing page studio', () => {
     expect(within(landing).queryByRole('link', { name: 'PowerPoint' })).not.toBeInTheDocument();
     expect(within(landing).queryByLabelText('Recipients')).not.toBeInTheDocument();
 
-    expect(
-      within(documents).getByText('Nothing is emailed. Download and watermark start off.', {
-        exact: false,
-      }),
-    ).toBeVisible();
+    const intro = within(documents).getByText(
+      'Nothing is emailed. Download and watermark start off.',
+      { exact: false },
+    );
+    expect(intro).toBeVisible();
+    expect(intro).toHaveTextContent(landingDocumentSentence());
     expect(within(documents).getAllByRole('link', { name: 'PowerPoint' })).toHaveLength(2);
     expect(within(documents).getAllByRole('link', { name: 'Word proposal' })).toHaveLength(2);
     expect(within(documents).getAllByRole('link', { name: 'Plain text' })).toHaveLength(2);

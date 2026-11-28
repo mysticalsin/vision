@@ -6,6 +6,7 @@ import {
   reviewLandingPack,
   rgbCssToHex,
   fontHolds,
+  landingDocumentSentence,
   titleMotionHolds,
   verifyPackSwatch,
   viewportHolds,
@@ -424,6 +425,7 @@ describe('landing pack', () => {
     expect(spec.document).toContain('PowerPoint');
     expect(spec.document).toContain('Word proposal');
     expect(spec.document).toContain('Plain text');
+    expect(landingDocumentSentence()).toBe('PowerPoint, Word proposal, and Plain text');
     const dropped: LandingPack = {
       ...pack,
       artifacts: {

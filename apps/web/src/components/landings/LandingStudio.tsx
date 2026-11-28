@@ -1,4 +1,4 @@
-import { landingStudioSearch, studioLandingDocuments } from '@vision/core';
+import { landingDocumentSentence, landingStudioSearch, studioLandingDocuments } from '@vision/core';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { CopyButton } from '@/components/share/CopyLink';
@@ -394,8 +394,8 @@ export function LandingStudio() {
           </h2>
           <p className="mt-3 text-base leading-relaxed text-muted-foreground">
             One copied link for a document. Nothing is emailed. Download and watermark start off.
-            The link uses the video and the anonymized flag from Landing pages. The PowerPoint, the
-            Word proposal, and the plain text need a sign-in.
+            The link uses the video and the anonymized flag from Landing pages.{' '}
+            {landingDocumentSentence()} need a sign-in.
           </p>
         </div>
         <div className="grid min-w-0">

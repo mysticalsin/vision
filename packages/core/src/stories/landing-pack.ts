@@ -126,6 +126,14 @@ export const LANDING_DOCUMENT_FORMATS = [
   { format: 'txt', label: 'Plain text' },
 ] as const;
 
+/** The file names in the order shown, with "and" before the last. */
+export function landingDocumentSentence(): string {
+  const labels = LANDING_DOCUMENT_FORMATS.map((item) => item.label);
+  if (labels.length <= 1) return labels[0] ?? '';
+  const last = labels[labels.length - 1] ?? '';
+  return `${labels.slice(0, -1).join(', ')}, and ${last}`;
+}
+
 function sideFiles(page: LandingShown): Partial<Record<LandingArtifactName, unknown>> {
   return {
     'recon-report': {
