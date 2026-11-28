@@ -32,6 +32,12 @@ describe('rawAnalysisSchema', () => {
     ).toBe(false);
   });
 
+  it('drops bidi marks from a summary and keeps line breaks', () => {
+    const parsed = rawAnalysisSchema.parse(raw({ summary: 'See\u202e the point\nNext' }));
+    const analysis = normalizeAnalysis(parsed, vocab, 60_000);
+    expect(analysis.summary).toBe('See the point\nNext');
+  });
+
   it('rejects a summary over 600 characters and accepts exactly 600', () => {
     expect(rawAnalysisSchema.safeParse(raw({ summary: 'a'.repeat(601) })).success).toBe(false);
     expect(rawAnalysisSchema.safeParse(raw({ summary: 'a'.repeat(600) })).success).toBe(true);

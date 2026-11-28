@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CreateShareBody,
+  PatchAnalysisBody,
   RequestOtpBody,
   VerifyOtpBody,
   ViewerEventBody,
@@ -190,6 +191,15 @@ describe('CreateTaxonomyTermBody', () => {
     expect(CreateTaxonomyTermBody.safeParse({ kind: 'offer', name: 'x'.repeat(81) }).success).toBe(
       false,
     );
+  });
+});
+
+describe('PatchAnalysisBody', () => {
+  it('drops bidi marks from an edited summary and keeps line breaks', () => {
+    expect(PatchAnalysisBody.parse({ summary: 'See\u202e the point\nNext' }).summary).toBe(
+      'See the point\nNext',
+    );
+    expect(PatchAnalysisBody.parse({ summary: null }).summary).toBeNull();
   });
 });
 
