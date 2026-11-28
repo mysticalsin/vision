@@ -192,14 +192,16 @@ function LandingPage({ page }: { page: StudioPage }) {
           id={`film-${slug}`}
           value={film}
           placeholder="https:// address or a Vision asset path"
+          aria-invalid={rejected ? true : undefined}
+          aria-describedby={rejected ? `film-error-${slug} film-hint-${slug}` : `film-hint-${slug}`}
           onChange={(event) => setFilm(event.target.value)}
         />
         {rejected ? (
-          <p className="mt-2 text-sm text-danger" role="alert">
+          <p id={`film-error-${slug}`} className="mt-2 text-sm text-danger" role="alert">
             That film cannot be used.
           </p>
         ) : null}
-        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+        <p id={`film-hint-${slug}`} className="mt-2 text-sm leading-relaxed text-muted-foreground">
           Leave this empty and the local sample film stays on the page.
         </p>
       </div>

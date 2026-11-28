@@ -300,4 +300,17 @@ describe('landing page studio', () => {
       within(documents).getByRole('button', { name: 'Revoke the Amaris link for bea@example.com' }),
     ).toBeVisible();
   });
+
+  it('marks the chosen video invalid when the film cannot be used', async () => {
+    const user = userEvent.setup();
+    renderStudio();
+    const landing = screen.getByRole('region', { name: 'Landing pages' });
+    const film = within(landing).getAllByLabelText('Chosen video')[0]!;
+    expect(film).not.toHaveAttribute('aria-invalid', 'true');
+    await user.type(film, 'javascript:alert(1)');
+    expect(film).toHaveAttribute('aria-invalid', 'true');
+    expect(film).toHaveAccessibleDescription(/That film cannot be used/);
+    await user.clear(film);
+    expect(film).not.toHaveAttribute('aria-invalid', 'true');
+  });
 });
