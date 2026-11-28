@@ -29,7 +29,7 @@ describe('landing observation', () => {
       const page = await browser.newPage();
       await page.setViewportSize({ width: 390, height: 800 });
       await page.setContent(`<!doctype html>
-        <div class="story-page" data-accent="#FFFFFF" data-highlight="#FFFFFF" data-font="Space Grotesk" data-motion="off" style="background-color:#17121A; --story-accent:#6600AE">
+        <div class="story-page" data-accent="#FFFFFF" data-highlight="#FFFFFF" data-font="Arial" data-motion="off" style="background-color:#17121A; --story-accent:#6600AE; font-family:'Space Grotesk', sans-serif">
           <img class="story-mark-img" src="/brand/symbol-white.png" alt="">
           <h1 class="story-title" style="border-bottom: 3px solid #F8F060">Mantu</h1>
           <div data-region="film"></div>
@@ -47,7 +47,7 @@ describe('landing observation', () => {
       );
       expect(review.passed).toBe(true);
       await page.setContent(`<!doctype html>
-        <div class="story-page" data-accent="#6600AE" data-highlight="#F8F060" data-font="Space Grotesk" data-motion="off" style="background-color:#17121A; --story-accent:#6600AE">
+        <div class="story-page" data-accent="#6600AE" data-highlight="#F8F060" data-font="Space Grotesk" data-motion="off" style="background-color:#17121A; --story-accent:#6600AE; font-family:'Space Grotesk', sans-serif">
           <img class="story-mark-img" src="/brand/symbol-white.png" alt="">
           <h1 class="story-title" style="border-bottom: 3px solid #111111">Mantu</h1>
           <div data-region="film"></div>
@@ -66,7 +66,7 @@ describe('landing observation', () => {
       expect(liedReview.passed).toBe(false);
       expect(liedReview.findings.join('\n')).toContain('Highlight');
       await page.setContent(`<!doctype html>
-        <div class="story-page" data-accent="#6600AE" data-highlight="#FFFFFF" data-font="Space Grotesk" data-motion="off" style="background-color:#17121A; --story-accent:#111111">
+        <div class="story-page" data-accent="#6600AE" data-highlight="#FFFFFF" data-font="Space Grotesk" data-motion="off" style="background-color:#17121A; --story-accent:#111111; font-family:'Space Grotesk', sans-serif">
           <img class="story-mark-img" src="/brand/symbol-white.png" alt="">
           <h1 class="story-title" style="border-bottom: 3px solid #F8F060">Mantu</h1>
           <div data-region="film"></div>
@@ -84,6 +84,25 @@ describe('landing observation', () => {
       );
       expect(paintedReview.passed).toBe(false);
       expect(paintedReview.findings.join('\n')).toContain('Accent');
+      await page.setContent(`<!doctype html>
+        <div class="story-page" data-accent="#FFFFFF" data-highlight="#FFFFFF" data-font="Space Grotesk" data-motion="off" style="background-color:#17121A; --story-accent:#6600AE; font-family:Arial, sans-serif">
+          <img class="story-mark-img" src="/brand/symbol-white.png" alt="">
+          <h1 class="story-title" style="border-bottom: 3px solid #F8F060">Mantu</h1>
+          <div data-region="film"></div>
+          <div data-region="work"></div>
+          <div data-region="story"></div>
+        </div>`);
+      const typed = await readLandingSurface(page);
+      const typedReview = critiqueLandingSurface(
+        {
+          ...typed,
+          background: rgbCssToHex(typed.background) ?? '',
+          highlight: rgbCssToHex(typed.highlight) ?? '',
+        },
+        { customer: 'montu', reducedMotion: true },
+      );
+      expect(typedReview.passed).toBe(false);
+      expect(typedReview.findings.join('\n')).toContain('Font');
       expect(observed.accent).toBe('#6600AE');
       expect(observed.width).toBe(390);
       await page.setContent('<p class="rule" style="border-bottom: 3px solid #F8F060">Mantu</p>');

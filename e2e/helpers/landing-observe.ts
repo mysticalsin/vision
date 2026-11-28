@@ -60,7 +60,7 @@ export async function readLandingSurface(page: Page): Promise<ReadLandingSurface
     return {
       accent: getComputedStyle(root).getPropertyValue('--story-accent').trim(),
       highlight,
-      font: root.getAttribute('data-font') ?? '',
+      font: getComputedStyle(root).fontFamily,
       motion,
       animation,
       width: window.innerWidth,
