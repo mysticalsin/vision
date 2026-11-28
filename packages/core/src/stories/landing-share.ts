@@ -298,6 +298,13 @@ export function localLandingFilm(src: string): string | null {
   return value;
 }
 
+/** The still beside a local landing film. An outside address is not a still. */
+export function localLandingStill(src: string): string | null {
+  const value = citedFilmSrc(src);
+  if (!value || !/^\/landings\/(?:amaris|montu)\.jpg$/.test(value)) return null;
+  return value;
+}
+
 function landingDocumentVideos(page: ComposedPage): ProposalDocument['videos'] {
   const videos: ProposalDocument['videos'] = [];
   for (const video of page.videos) {

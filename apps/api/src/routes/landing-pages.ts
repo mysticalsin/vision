@@ -25,6 +25,7 @@ import {
   landingOfficeText,
   LANDING_MARK,
   localLandingFilm,
+  localLandingStill,
   landingPasswordPolicy,
   landingRecipientProblem,
   landingRecipients,
@@ -120,6 +121,7 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
   async function officeMedia(document: {
     images: readonly { id: string }[];
     videos: readonly { id: string; name: string }[];
+    sections?: readonly { id: string; value: string }[];
   }): Promise<OfficeMedia[]> {
     const media: OfficeMedia[] = [];
     if (document.images.some((image) => image.id === LANDING_MARK.id)) {
@@ -144,6 +146,20 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
         kind: 'video',
         name: path,
         mediaType: 'video/mp4',
+        bytes,
+      });
+    }
+    for (const section of document.sections ?? []) {
+      if (!section.id.startsWith('film-')) continue;
+      const poster = localLandingStill(section.value.split('\n')[2] ?? '');
+      if (!poster) continue;
+      const bytes = await deps.landingAsset?.(poster);
+      if (!bytes || bytes.byteLength === 0) continue;
+      media.push({
+        id: poster,
+        kind: 'image',
+        name: poster,
+        mediaType: 'image/jpeg',
         bytes,
       });
     }
@@ -577,7 +593,7 @@ export async function readLandingAsset(
   fetchAsset: (url: string) => Promise<Response>,
   path: string,
 ): Promise<Uint8Array | null> {
-  const film = localLandingFilm(path);
+  const film = localLandingFilm(path) ?? localLandingStill(path);
   if (!film) return null;
   const response = await fetchAsset(`https://vision.local${film}`);
   if (!response.ok) return null;

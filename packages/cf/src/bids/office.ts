@@ -76,6 +76,18 @@ function nameMedia(items: readonly OfficeMedia[]): NamedMedia[] {
   }));
 }
 
+function stemOf(name: string): string {
+  const base = name.split('/').pop() ?? name;
+  const dot = base.lastIndexOf('.');
+  return (dot === -1 ? base : base.slice(0, dot)).toLowerCase();
+}
+
+/** The still named like the film. The first picture is only the fallback. */
+function posterFor(videoName: string, images: readonly NamedMedia[]): NamedMedia | undefined {
+  const stem = stemOf(videoName);
+  return images.find((image) => stemOf(image.name) === stem) ?? images[0];
+}
+
 async function zipPackage(files: ReadonlyMap<string, string | Uint8Array>): Promise<Uint8Array> {
   const zip = new JSZip();
   for (const [name, body] of files) {
@@ -304,7 +316,6 @@ export async function proposalPptx(
   const files = new Map<string, string | Uint8Array>();
   for (const image of images) files.set(`ppt/media/${image.fileName}`, image.bytes);
   for (const video of videos) files.set(`ppt/media/${video.fileName}`, video.bytes);
-  const poster = images[0]?.fileName ?? 'poster.png';
   if (!images[0]) files.set('ppt/media/poster.png', POSTER_PNG);
 
   const paint = slidePaint(doc.theme);
@@ -312,7 +323,13 @@ export async function proposalPptx(
     textSlide(doc.title, doc.companyLabel, paint),
     ...doc.sections.map((section) => textSlide(section.label, section.value, paint)),
     ...images.map((image) => imageSlide('Picture', image.name, image.fileName)),
-    ...videos.map((video) => videoSlide(video.name, video.fileName, poster)),
+    ...videos.map((video) =>
+      videoSlide(
+        video.name,
+        video.fileName,
+        posterFor(video.name, images)?.fileName ?? 'poster.png',
+      ),
+    ),
   ];
 
   const textCount = 1 + doc.sections.length;
@@ -446,9 +463,11 @@ export async function proposalDocx(
       docxParagraph(section.value, false, paint?.ink),
     );
   }
+  const imageRelByFile = new Map<string, string>();
   for (const image of images) {
     const id = `rId${relCount}`;
     relCount += 1;
+    imageRelByFile.set(image.fileName, id);
     rels.push(rel(id, `${REL_NS}/image`, `media/${image.fileName}`));
     paragraphs.push(
       docxParagraph('Picture', true, paint?.ink),
@@ -457,20 +476,25 @@ export async function proposalDocx(
     paragraphs.push(docxDrawing(drawingId, image.name, id, null));
     drawingId += 1;
   }
-  const posterRel = images[0] ? 'rId1' : `rId${relCount}`;
   if (!images[0]) {
-    rels.push(rel(posterRel, `${REL_NS}/image`, 'media/poster.png'));
+    const posterRel = `rId${relCount}`;
     relCount += 1;
+    rels.push(rel(posterRel, `${REL_NS}/image`, 'media/poster.png'));
+    imageRelByFile.set('poster.png', posterRel);
   }
   for (const video of videos) {
     const id = `rId${relCount}`;
     relCount += 1;
     rels.push(rel(id, `${REL_NS}/video`, `media/${video.fileName}`));
+    const poster = posterFor(video.name, images);
+    const posterRel = poster
+      ? imageRelByFile.get(poster.fileName)
+      : imageRelByFile.get('poster.png');
     paragraphs.push(
       docxParagraph('Video', true, paint?.ink),
       docxParagraph(video.name, false, paint?.ink),
     );
-    paragraphs.push(docxDrawing(drawingId, video.name, posterRel, id));
+    paragraphs.push(docxDrawing(drawingId, video.name, posterRel ?? id, id));
     drawingId += 1;
   }
 

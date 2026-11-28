@@ -464,6 +464,13 @@ describe('landing page studio', () => {
     }, '/landings/montu.mp4');
     expect(filmUrl).toBe('https://vision.local/landings/montu.mp4');
     expect(filmBytes).toEqual(Uint8Array.from([9]));
+    let stillUrl = '';
+    const stillBytes = await readLandingAsset(async (url) => {
+      stillUrl = url;
+      return new Response(Uint8Array.from([8]));
+    }, '/landings/montu.jpg');
+    expect(stillUrl).toBe('https://vision.local/landings/montu.jpg');
+    expect(stillBytes).toEqual(Uint8Array.from([8]));
   });
 
   it('puts the page film in the named document', async () => {
@@ -484,7 +491,7 @@ describe('landing page studio', () => {
     });
     expect(deck.status).toBe(200);
     expect(containsBytes(new Uint8Array(await deck.arrayBuffer()), film)).toBe(true);
-    expect(asked).toEqual(['/landings/montu.mp4']);
+    expect(asked).toEqual(['/landings/montu.mp4', '/landings/montu.jpg']);
     const hidden = await call(filmed, 'GET', '/api/landing-pages/montu/pptx?anon=1', {
       cookie: admin.cookie,
     });

@@ -115,6 +115,37 @@ describe('proposal office files', () => {
     expect(joined).toContain('media/image1.png');
   });
 
+  it('uses the film still as the video poster, not the first picture', async () => {
+    const jpg = Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]);
+    const still: OfficeMedia[] = [
+      { id: 'logo', kind: 'image', name: 'symbol-white.png', mediaType: 'image/png', bytes: PNG },
+      { id: 'still', kind: 'image', name: 'harbour.jpg', mediaType: 'image/jpeg', bytes: jpg },
+      { id: 'clip', kind: 'video', name: 'harbour.mp4', mediaType: 'video/mp4', bytes: MP4 },
+    ];
+    const filmed: ProposalDocument = {
+      ...doc,
+      images: [
+        { id: 'logo', kind: 'image', name: 'symbol-white.png' },
+        { id: 'still', kind: 'image', name: 'harbour.jpg' },
+      ],
+    };
+    const slides = await entries(await proposalPptx(filmed, still));
+    const videoRels = [...slides.entries()]
+      .filter(([name]) => name.endsWith('.rels'))
+      .map(([, bytes]) => new TextDecoder().decode(bytes))
+      .find((text) => text.includes('media/video1.mp4'));
+    expect(videoRels).toBeDefined();
+    expect(videoRels).toContain('media/image2.jpg');
+    expect(videoRels).not.toContain('media/image1.png');
+    const word = await entries(await proposalDocx(filmed, still));
+    const rels = new TextDecoder().decode(word.get('word/_rels/document.xml.rels'));
+    const document = new TextDecoder().decode(word.get('word/document.xml'));
+    const jpgRel = /Id="(rId\d+)" Type="[^"]*\/image" Target="media\/image2\.jpg"/.exec(rels);
+    const videoEmbed = /<a:videoFile r:link="rId\d+"[\s\S]*?r:embed="(rId\d+)"/.exec(document);
+    expect(jpgRel?.[1]).toBeDefined();
+    expect(videoEmbed?.[1]).toBe(jpgRel?.[1]);
+  });
+
   it('paints a landing theme onto the slides and the document', async () => {
     const themed: ProposalDocument = {
       ...doc,
