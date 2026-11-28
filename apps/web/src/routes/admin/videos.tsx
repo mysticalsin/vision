@@ -110,7 +110,6 @@ export default function VideosPage() {
     <>
       <PageHeader
         title="Videos"
-        description="Every video in the library, published or not."
         actions={
           <Button asChild>
             <Link to="/admin/upload">Upload</Link>
