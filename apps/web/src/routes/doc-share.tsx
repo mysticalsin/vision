@@ -131,6 +131,10 @@ export default function DocSharePage() {
             sendCode();
             return;
           }
+          if (!/^\d{6}$/.test(code)) {
+            setError('Enter the 6-digit code.');
+            return;
+          }
           void api(`/api/public/d/${token}/otp/verify`, {
             method: 'POST',
             body: { email, code },
@@ -176,7 +180,15 @@ export default function DocSharePage() {
                     autoComplete="one-time-code"
                     required
                     value={code}
-                    onChange={(event) => setCode(event.target.value)}
+                    aria-invalid={error === 'Enter the 6-digit code.' ? true : undefined}
+                    aria-describedby={
+                      error === 'Enter the 6-digit code.' ? 'doc-code-error' : undefined
+                    }
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      setCode(next);
+                      if (/^\d{6}$/.test(next)) setError('');
+                    }}
                   />
                 </label>
                 <Button type="button" variant="secondary" onClick={sendCode} disabled={codePending}>
@@ -200,7 +212,11 @@ export default function DocSharePage() {
           </label>
         ) : null}
         {error ? (
-          <p role="alert" className="text-sm text-danger">
+          <p
+            id={error === 'Enter the 6-digit code.' ? 'doc-code-error' : undefined}
+            role="alert"
+            className="text-sm text-danger"
+          >
             {error}
           </p>
         ) : null}

@@ -175,4 +175,48 @@ describe('shared landing document', () => {
     release(json({ ok: true }, 202));
     expect(await screen.findByLabelText('Code')).toBeVisible();
   });
+
+  it('does not open with a code that is not 6 digits', async () => {
+    const user = userEvent.setup();
+    let verifies = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (path === '/api/public/d/tok' && method === 'GET') {
+          return json({
+            title: 'The film stays in the room.',
+            page: 'amaris',
+            passwordRequired: false,
+            signIn: 'otp',
+          });
+        }
+        if (path === '/api/public/d/tok/view') {
+          return json({ error: { code: 'unauthenticated', message: 'Sign in required' } }, 401);
+        }
+        if (path === '/api/public/d/tok/otp/request') return json({ ok: true }, 202);
+        if (path === '/api/public/d/tok/otp/verify') {
+          verifies += 1;
+          return json(
+            { error: { code: 'validation', message: 'That code is invalid or expired' } },
+            400,
+          );
+        }
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderRoutes([{ path: '/d/:token', element: <DocSharePage /> }], ['/d/tok']);
+    await user.type(await screen.findByLabelText('Email'), 'ada@example.com');
+    await user.click(screen.getByRole('button', { name: 'Send a code' }));
+    const code = await screen.findByLabelText('Code');
+    await user.type(code, '12345');
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    expect(verifies).toBe(0);
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter the 6-digit code.');
+    expect(code).toHaveAttribute('aria-invalid', 'true');
+    await user.type(code, '6');
+    expect(code).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });
