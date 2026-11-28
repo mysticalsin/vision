@@ -28,6 +28,10 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      - name: Install WebKit for the root checks
+        run: npx playwright install --with-deps webkit
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: .cache/ms-playwright
       - run: npm test
 
   media:
