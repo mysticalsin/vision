@@ -277,7 +277,7 @@ describe('bid answers', () => {
     expect(screen.queryByTestId('proposal-page')).not.toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Accept tracking?' })).toBeVisible();
     const story = document.querySelector('.story-page');
-    expect(story).toHaveAttribute('data-customer', 'montu');
+    expect(story).toHaveAttribute('data-customer', 'mantu');
     expect(story?.querySelector('.story-mark-img')).toHaveAttribute(
       'src',
       '/brand/symbol-white.png',

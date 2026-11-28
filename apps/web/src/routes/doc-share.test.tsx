@@ -80,7 +80,7 @@ describe('shared landing document', () => {
       release = resolve;
     });
     const next = composePage({
-      customer: 'montu',
+      customer: 'mantu',
       story: storySource(null),
       meeting: meetingSource(null),
       news: newsSource(null),
@@ -98,7 +98,7 @@ describe('shared landing document', () => {
         gate.then(() =>
           json({
             title: 'The next room.',
-            page: 'montu',
+            page: 'mantu',
             passwordRequired: false,
             signIn: 'otp',
           }),

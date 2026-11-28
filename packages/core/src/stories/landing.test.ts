@@ -23,14 +23,15 @@ describe('customer stories', () => {
     const source = storySource(null);
     expect(source.id).toBe('local-sample');
     const amaris = await source.landing('amaris');
-    const montu = await source.landing('Montu');
+    const montu = await source.landing('Mantu');
+    expect(await source.landing('montu')).toBeNull();
     expect(amaris?.name).toBe('Amaris');
     expect(amaris?.story.title).toBe('Customer films stay in the room');
     expect(amaris?.video.src).toBe('/landings/amaris.mp4');
     expect(montu?.name).toBe('Mantu');
     expect(montu?.name).not.toBe('Montu');
     expect(montu?.story.title).toBe('The operations review, watched before the bid');
-    expect(montu?.video.src).toBe('/landings/montu.mp4');
+    expect(montu?.video.src).toBe('/landings/mantu.mp4');
     expect(amaris?.origin).toBe('local-sample');
     expect(await source.landing('other')).toBeNull();
   });
@@ -101,10 +102,13 @@ describe('landing cookie gate', () => {
     expect(
       acceptLandingOpen({ choice: 'accepted', pageId: 'Mantu', label: 'Ada', at: 22 }),
     ).toEqual({
-      pageId: 'montu',
+      pageId: 'mantu',
       label: 'Ada',
       at: 22,
     });
+    expect(
+      acceptLandingOpen({ choice: 'accepted', pageId: 'montu', label: 'Ada', at: 22 }),
+    ).toBeNull();
   });
 });
 
@@ -123,7 +127,8 @@ describe('landing source note', () => {
 describe('composePage', () => {
   it('serves Amaris and Montu from the local sample', () => {
     const amaris = composePage({ customer: 'Amaris', story: storySource(null) });
-    const montu = composePage({ customer: 'Montu', story: storySource(null) });
+    const montu = composePage({ customer: 'Mantu', story: storySource(null) });
+    expect(composePage({ customer: 'montu', story: storySource(null) })).toBeNull();
     expect(amaris?.origin).toBe('local-sample');
     expect(amaris?.name).toBe('Amaris');
     expect(amaris?.headline).toBe('The film stays in the room.');
@@ -133,38 +138,38 @@ describe('composePage', () => {
     expect(amaris?.videos[0]?.src).toBe('/landings/amaris.mp4');
     expect(montu?.name).toBe('Mantu');
     expect(montu?.name).not.toBe('Montu');
-    expect(montu?.slug).toBe('montu');
+    expect(montu?.slug).toBe('mantu');
     expect(montu?.sections.find((section) => section.kind === 'story')?.heading).toBe(
       'The operations review, watched before the bid',
     );
-    expect(montu?.videos[0]?.src).toBe('/landings/montu.mp4');
+    expect(montu?.videos[0]?.src).toBe('/landings/mantu.mp4');
     expect(composePage({ customer: 'other', story: storySource(null) })).toBeNull();
   });
 
   it('shows the sample film once when the chosen film is the same file', () => {
     const page = composePage({
-      customer: 'montu',
+      customer: 'mantu',
       story: storySource(null),
       videos: [
         {
           kind: 'asset',
-          id: '/landings/montu.mp4',
+          id: '/landings/mantu.mp4',
           title: 'Chosen film',
-          src: '/landings/montu.mp4',
+          src: '/landings/mantu.mp4',
         },
       ],
     });
-    const films = page?.videos.filter((video) => video.src === '/landings/montu.mp4') ?? [];
+    const films = page?.videos.filter((video) => video.src === '/landings/mantu.mp4') ?? [];
     expect(films).toHaveLength(1);
     expect(films[0]?.title).toBe('Operations review, embedded for Mantu');
-    expect(films[0]?.poster).toBe('/landings/montu.jpg');
+    expect(films[0]?.poster).toBe('/landings/mantu.jpg');
     const both = composePage({
-      customer: 'montu',
+      customer: 'mantu',
       story: storySource(null),
       videos: [{ kind: 'url', url: 'https://cdn.example/other.mp4', title: 'Other reel' }],
     });
     expect(both?.videos.map((video) => video.src)).toEqual([
-      '/landings/montu.mp4',
+      '/landings/mantu.mp4',
       'https://cdn.example/other.mp4',
     ]);
   });
