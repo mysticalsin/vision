@@ -1,5 +1,5 @@
 import { landingDocumentSentence } from '@vision/core';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -567,5 +567,43 @@ describe('landing page studio', () => {
     expect(within(documents).queryByLabelText('Amaris Document link')).not.toBeInTheDocument();
     await user.click(within(landing).getByRole('checkbox', { name: 'Amaris Anonymized' }));
     expect(film).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('does not create a link when the expiry is outside the window', async () => {
+    const user = userEvent.setup();
+    let posts = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (path.endsWith('/shares') && method === 'POST') {
+          posts += 1;
+          return json({ url: 'http://localhost:8787/d/amaris-document' }, 201);
+        }
+        if (path.endsWith('/shares') && method === 'GET') return json({ shares: [] });
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderStudio();
+    const documents = screen.getByRole('region', { name: 'Documents send' });
+    const expiry = within(documents).getByLabelText('Amaris Expiry');
+    fireEvent.change(expiry, { target: { value: '2020-01-01T00:00' } });
+    expect(expiry).toHaveAttribute('aria-invalid', 'true');
+    expect(within(documents).getByRole('alert')).toHaveTextContent(
+      'Choose an expiry between 5 minutes and 366 days.',
+    );
+    await user.type(within(documents).getByLabelText('Amaris Recipients'), 'ada@example.com');
+    await user.click(within(documents).getByRole('button', { name: 'Create the Amaris link' }));
+    expect(posts).toBe(0);
+    expect(within(documents).queryByLabelText('Amaris Document link')).not.toBeInTheDocument();
+    const later = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const pad = (value: number) => String(value).padStart(2, '0');
+    fireEvent.change(expiry, {
+      target: {
+        value: `${later.getFullYear()}-${pad(later.getMonth() + 1)}-${pad(later.getDate())}T${pad(later.getHours())}:${pad(later.getMinutes())}`,
+      },
+    });
+    expect(expiry).not.toHaveAttribute('aria-invalid', 'true');
   });
 });

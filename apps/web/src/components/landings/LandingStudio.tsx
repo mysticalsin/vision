@@ -1,6 +1,7 @@
 import {
   landingDocumentSentence,
   landingPasswordPolicy,
+  landingShareExpiryAllowed,
   landingStudioChoice,
   landingStudioSearch,
   studioLandingDocuments,
@@ -52,6 +53,8 @@ function useStudioPage(slug: string) {
   const rejected = film.trim() !== '' && !search.includes('film=');
   const hiddenAsset = anonymized && landingStudioChoice(film, '1').video?.kind === 'asset';
   const passwordProblem = password !== '' && landingPasswordPolicy(password) !== 'ok';
+  const expiryProblem =
+    expires !== '' && !landingShareExpiryAllowed(new Date(expires).getTime(), Date.now());
 
   async function load() {
     try {
@@ -87,6 +90,7 @@ function useStudioPage(slug: string) {
     }
     if (hiddenAsset) return;
     if (passwordProblem) return;
+    if (expiryProblem) return;
     creating.current = true;
     setCreatePending(true);
     const recipientEmails = recipients
@@ -159,6 +163,7 @@ function useStudioPage(slug: string) {
     rejected,
     hiddenAsset,
     passwordProblem,
+    expiryProblem,
     createShare,
     showLink,
     revoke,
@@ -285,6 +290,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
     error,
     createPending,
     passwordProblem,
+    expiryProblem,
     createShare,
     showLink,
     revoke,
@@ -328,8 +334,15 @@ function DocumentSend({ page }: { page: StudioPage }) {
               type="datetime-local"
               required
               value={expires}
+              aria-invalid={expiryProblem ? true : undefined}
+              aria-describedby={expiryProblem ? `expiry-error-${slug}` : undefined}
               onChange={(event) => setExpires(event.target.value)}
             />
+            {expiryProblem ? (
+              <p id={`expiry-error-${slug}`} className="mt-2 text-sm text-danger" role="alert">
+                Choose an expiry between 5 minutes and 366 days.
+              </p>
+            ) : null}
           </div>
           <div>
             <Label htmlFor={`password-${slug}`}>Password</Label>
