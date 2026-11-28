@@ -14,6 +14,11 @@ describe('share page recon', () => {
       '/api/public/d/tok/docx',
       '/api/public/d/tok/txt',
     ]);
+    expect(offer.documents.map((item) => item.label)).toEqual([
+      'PowerPoint',
+      'Word proposal',
+      'Plain text',
+    ]);
     expect(reconShareOffer(offer, offer).passed).toBe(true);
     expect(JSON.stringify(offer)).not.toContain('Art Director');
     const quiet = shareOffer({ token: 'tok', download: false, videos: page.videos });
@@ -22,6 +27,12 @@ describe('share page recon', () => {
     const drifted = reconShareOffer(offer, { films: offer.films, documents: [] });
     expect(drifted.passed).toBe(false);
     expect(drifted.findings.join('\n')).toContain('document');
+    const renamed = reconShareOffer(offer, {
+      films: offer.films,
+      documents: offer.documents.map((item) => ({ ...item, label: 'Wrong file' })),
+    });
+    expect(renamed.passed).toBe(false);
+    expect(renamed.findings).toContain('The document names do not match the share.');
     const library = shareOffer({
       token: 'tok',
       download: false,

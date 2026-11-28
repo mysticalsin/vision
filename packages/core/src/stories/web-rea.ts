@@ -39,5 +39,11 @@ export function reconShareOffer(
     expectedHrefs.length === readHrefs.length &&
     expectedHrefs.every((href, index) => readHrefs[index] === href);
   if (!sameDocuments) findings.push('The document links do not match the share.');
+  const expectedNames = expected.documents.map((item) => item.label);
+  const readNames = reading.documents.map((item) => item.label);
+  const sameNames =
+    expectedNames.length === readNames.length &&
+    expectedNames.every((label, index) => readNames[index] === label);
+  if (!sameNames) findings.push('The document names do not match the share.');
   return { passed: findings.length === 0, findings };
 }
