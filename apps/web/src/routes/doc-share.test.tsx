@@ -1,6 +1,7 @@
 import { composePage, meetingSource, newsSource, storySource } from '@vision/core';
 import { screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { json, renderRoutes, stubApi } from '../../test/helpers';
 import DocSharePage from './doc-share';
 
@@ -42,5 +43,51 @@ describe('shared landing document', () => {
       'href',
       '/api/public/d/tok/txt',
     );
+  });
+
+  it('sends a new code when the email changes', async () => {
+    const user = userEvent.setup();
+    const calls: { path: string; body: string }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (method !== 'GET') calls.push({ path, body: String(init?.body ?? '') });
+        if (path === '/api/public/d/tok' && method === 'GET') {
+          return json({
+            title: 'The film stays in the room.',
+            page: 'amaris',
+            passwordRequired: false,
+            signIn: 'otp',
+          });
+        }
+        if (path === '/api/public/d/tok/view') {
+          return json({ error: { code: 'unauthenticated', message: 'Sign in required' } }, 401);
+        }
+        if (path === '/api/public/d/tok/otp/request') return json({ ok: true }, 202);
+        if (path === '/api/public/d/tok/otp/verify') {
+          return json(
+            { error: { code: 'validation', message: 'That code is invalid or expired' } },
+            400,
+          );
+        }
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderRoutes([{ path: '/d/:token', element: <DocSharePage /> }], ['/d/tok']);
+    const email = await screen.findByLabelText('Email');
+    await user.type(email, 'ada@example.com');
+    await user.click(screen.getByRole('button', { name: 'Send a code' }));
+    expect(await screen.findByLabelText('Code')).toBeVisible();
+    await user.clear(email);
+    await user.type(email, 'bea@example.com');
+    await user.click(screen.getByRole('button', { name: 'Send a code' }));
+    const requests = calls.filter((call) => call.path.endsWith('/otp/request'));
+    expect(requests.map((call) => call.body)).toEqual([
+      JSON.stringify({ email: 'ada@example.com' }),
+      JSON.stringify({ email: 'bea@example.com' }),
+    ]);
+    expect(calls.some((call) => call.path.endsWith('/otp/verify'))).toBe(false);
   });
 });

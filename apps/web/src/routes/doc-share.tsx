@@ -20,6 +20,7 @@ export default function DocSharePage() {
   const { token = '' } = useParams();
   const [title, setTitle] = useState<Title | null | undefined>(undefined);
   const [email, setEmail] = useState('');
+  const [sentTo, setSentTo] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [step, setStep] = useState<'email' | 'code' | 'password' | 'ready'>('email');
@@ -106,7 +107,11 @@ export default function DocSharePage() {
           }
           if (step === 'email') {
             void api(`/api/public/d/${token}/otp/request`, { method: 'POST', body: { email } })
-              .then(() => setStep('code'))
+              .then(() => {
+                setSentTo(email);
+                setCode('');
+                setStep('code');
+              })
               .catch((err: unknown) => {
                 setError(err instanceof Error ? err.message : 'Could not send a code');
               });
@@ -136,7 +141,14 @@ export default function DocSharePage() {
                 type="email"
                 required
                 value={email}
-                onChange={(event) => setEmail(event.target.value)}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setEmail(next);
+                  if (step === 'code' && next !== sentTo) {
+                    setCode('');
+                    setStep('email');
+                  }
+                }}
               />
             </label>
             {step === 'code' ? (
