@@ -1,6 +1,7 @@
 import {
   landingDocumentSentence,
   landingPasswordPolicy,
+  landingStudioChoice,
   landingStudioSearch,
   studioLandingDocuments,
 } from '@vision/core';
@@ -49,6 +50,7 @@ function useStudioPage(slug: string) {
 
   const search = landingStudioSearch(film, anonymized);
   const rejected = film.trim() !== '' && !search.includes('film=');
+  const hiddenAsset = anonymized && landingStudioChoice(film, '1').video?.kind === 'asset';
   const passwordProblem = password !== '' && landingPasswordPolicy(password) !== 'ok';
 
   async function load() {
@@ -83,6 +85,7 @@ function useStudioPage(slug: string) {
       setError('That film cannot be used.');
       return;
     }
+    if (hiddenAsset) return;
     if (passwordProblem) return;
     creating.current = true;
     setCreatePending(true);
@@ -154,6 +157,7 @@ function useStudioPage(slug: string) {
     createPending,
     search,
     rejected,
+    hiddenAsset,
     passwordProblem,
     createShare,
     showLink,
@@ -200,7 +204,8 @@ function Choice({
 }
 
 function LandingPage({ page }: { page: StudioPage }) {
-  const { slug, name, film, setFilm, anonymized, setAnonymized, search, rejected } = page;
+  const { slug, name, film, setFilm, anonymized, setAnonymized, search, rejected, hiddenAsset } =
+    page;
   return (
     <article className="grid min-w-0 gap-8 border-t border-border py-10 first:border-t-0 first:pt-0 sm:py-12">
       <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
@@ -221,13 +226,24 @@ function LandingPage({ page }: { page: StudioPage }) {
           aria-label={`${name} Chosen video`}
           value={film}
           placeholder="https:// address or a Vision asset path"
-          aria-invalid={rejected ? true : undefined}
-          aria-describedby={rejected ? `film-error-${slug} film-hint-${slug}` : `film-hint-${slug}`}
+          aria-invalid={rejected || hiddenAsset ? true : undefined}
+          aria-describedby={
+            rejected
+              ? `film-error-${slug} film-hint-${slug}`
+              : hiddenAsset
+                ? `film-asset-${slug} film-hint-${slug}`
+                : `film-hint-${slug}`
+          }
           onChange={(event) => setFilm(event.target.value)}
         />
         {rejected ? (
           <p id={`film-error-${slug}`} className="mt-2 text-sm text-danger" role="alert">
             That film cannot be used.
+          </p>
+        ) : null}
+        {hiddenAsset ? (
+          <p id={`film-asset-${slug}`} className="mt-2 text-sm text-danger" role="alert">
+            An anonymized page cannot use a Vision asset path.
           </p>
         ) : null}
         <p id={`film-hint-${slug}`} className="mt-2 text-sm leading-relaxed text-muted-foreground">

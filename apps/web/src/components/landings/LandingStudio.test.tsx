@@ -534,4 +534,38 @@ describe('landing page studio', () => {
     await user.clear(password);
     expect(password).not.toHaveAttribute('aria-invalid', 'true');
   });
+
+  it('does not create a link for an asset path on an anonymized page', async () => {
+    const user = userEvent.setup();
+    let posts = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (path.endsWith('/shares') && method === 'POST') {
+          posts += 1;
+          return json({ url: 'http://localhost:8787/d/amaris-document' }, 201);
+        }
+        if (path.endsWith('/shares') && method === 'GET') return json({ shares: [] });
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderStudio();
+    const landing = screen.getByRole('region', { name: 'Landing pages' });
+    const documents = screen.getByRole('region', { name: 'Documents send' });
+    const film = within(landing).getByLabelText('Amaris Chosen video');
+    await user.click(within(landing).getByRole('checkbox', { name: 'Amaris Anonymized' }));
+    await user.type(film, '/landings/extra.mp4');
+    expect(film).toHaveAttribute('aria-invalid', 'true');
+    expect(within(landing).getByRole('alert')).toHaveTextContent(
+      'An anonymized page cannot use a Vision asset path.',
+    );
+    await user.type(within(documents).getByLabelText('Amaris Recipients'), 'ada@example.com');
+    await user.click(within(documents).getByRole('button', { name: 'Create the Amaris link' }));
+    expect(posts).toBe(0);
+    expect(within(documents).queryByLabelText('Amaris Document link')).not.toBeInTheDocument();
+    await user.click(within(landing).getByRole('checkbox', { name: 'Amaris Anonymized' }));
+    expect(film).not.toHaveAttribute('aria-invalid', 'true');
+  });
 });
