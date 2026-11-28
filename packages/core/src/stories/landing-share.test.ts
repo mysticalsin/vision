@@ -115,6 +115,7 @@ describe('landing document share', () => {
     const text = landingOfficeText(document);
     expect(text).toContain('The film stays in the room.');
     expect(text).toContain('Amaris');
+    expect(text).toContain('mailing finished explainers');
     expect(text).not.toContain('<');
   });
 
@@ -263,7 +264,7 @@ describe('landing document share', () => {
       slug: 'amaris',
       name: 'Ama\nris\u0000',
       headline: 'The\nfilm\u0000',
-      lede: '',
+      lede: 'Open\ning\u0000',
       anonymized: false,
       sections: [],
       videos: [],
@@ -273,5 +274,8 @@ describe('landing document share', () => {
     expect(text).not.toContain('The\nfilm');
     expect(text).not.toContain('Ama\nris');
     expect(text).not.toContain('\u0000');
+    expect(text).toContain('Opening');
+    expect(text).toContain('Open ing');
+    expect(text).not.toContain('Open\ning');
   });
 });

@@ -199,6 +199,12 @@ export function landingOfficeDocument(
   watermark: string | null,
 ): ProposalDocument {
   const sections = page.sections.map(officeSection).filter((section) => section.value !== '');
+  const title = documentLine(page.headline) || documentLine(page.name) || 'Landing page';
+  const company = documentLine(page.name) || 'Vision';
+  const opening = documentLine(page.lede);
+  if (opening !== '' && opening !== title) {
+    sections.unshift({ id: 'lede', label: 'Opening', value: opening });
+  }
   sections.push({
     id: 'anonymized',
     label: 'Anonymized',
@@ -218,8 +224,6 @@ export function landingOfficeDocument(
   if (mark !== '') {
     sections.push({ id: 'watermark', label: 'Watermark', value: mark });
   }
-  const title = documentLine(page.headline) || documentLine(page.name) || 'Landing page';
-  const company = documentLine(page.name) || 'Vision';
   return {
     title,
     companyLabel: company,
