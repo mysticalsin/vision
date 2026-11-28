@@ -72,6 +72,13 @@ describe('branded customer page', () => {
     );
   });
 
+  it('hides the Mantu mark when the page is anonymized', () => {
+    renderWithProviders(<CustomerLanding slug="montu" anonymized onTrack={vi.fn()} />);
+    expect(screen.getByText('Anonymized')).toBeVisible();
+    expect(screen.queryByText('Mantu', { exact: true })).not.toBeInTheDocument();
+    expect(document.querySelector('.story-mark-img')).toBeNull();
+  });
+
   it('records montu when the address says mantu', async () => {
     const user = userEvent.setup();
     const track = vi.fn();

@@ -241,7 +241,7 @@ function StoryPage({
       <header className="story-bar">
         <div className="story-wrap story-bar-inner">
           <p className="story-mark">
-            {page.slug === 'montu' ? (
+            {page.slug === 'montu' && !page.anonymized ? (
               <img className="story-mark-img" src={MANTU_MARK} alt="" />
             ) : null}
             {page.name || 'Vision'}
