@@ -28,8 +28,10 @@ export default function DocSharePage() {
   const [error, setError] = useState('');
   const [codePending, setCodePending] = useState(false);
   const [passwordPending, setPasswordPending] = useState(false);
+  const [verifyPending, setVerifyPending] = useState(false);
   const sendingCode = useRef(false);
   const sendingPassword = useRef(false);
+  const verifying = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -144,6 +146,9 @@ export default function DocSharePage() {
             setError('Enter the 6-digit code.');
             return;
           }
+          if (verifying.current) return;
+          verifying.current = true;
+          setVerifyPending(true);
           void api(`/api/public/d/${token}/otp/verify`, {
             method: 'POST',
             body: { email, code },
@@ -151,6 +156,10 @@ export default function DocSharePage() {
             .then(() => loadView())
             .catch((err: unknown) => {
               setError(err instanceof Error ? err.message : 'That code is invalid or expired');
+            })
+            .finally(() => {
+              verifying.current = false;
+              setVerifyPending(false);
             });
         }}
       >
@@ -230,7 +239,7 @@ export default function DocSharePage() {
           </p>
         ) : null}
         {title.signIn === 'otp' || step === 'password' ? (
-          <Button type="submit" disabled={codePending || passwordPending}>
+          <Button type="submit" disabled={codePending || passwordPending || verifyPending}>
             {step === 'email' ? 'Send a code' : 'Open'}
           </Button>
         ) : title.page ? (
