@@ -178,6 +178,12 @@ describe('CreateTaxonomyTermBody', () => {
       false,
     );
   });
+
+  it('drops bidi marks from a term name', () => {
+    expect(CreateTaxonomyTermBody.parse({ kind: 'service_line', name: 'Cloud\u202e' }).name).toBe(
+      'Cloud',
+    );
+  });
 });
 
 describe('ViewerEventBody', () => {
