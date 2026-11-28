@@ -1,5 +1,6 @@
 import '../zod-jitless.js';
 import { z } from 'zod';
+import { ANALYSIS_CHAPTER_MAX } from '../ai/analysis-schema.js';
 import { MAX_RETENTION_MONTHS, MIN_RETENTION_MONTHS } from '../audit.js';
 import { EmailSchema, IdSchema } from './common.js';
 
@@ -105,7 +106,7 @@ export const PatchAnalysisBody = z
           title: z.string().trim().min(1).max(120),
         }),
       )
-      .max(60)
+      .max(ANALYSIS_CHAPTER_MAX)
       .optional(),
   })
   .refine((b) => b.summary !== undefined || b.chapters !== undefined, {

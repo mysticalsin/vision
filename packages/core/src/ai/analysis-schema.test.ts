@@ -128,6 +128,17 @@ describe('normalizeAnalysis', () => {
     ]);
   });
 
+  it('keeps the first 60 chapters, which is as many as an edit can save', () => {
+    const chapters = Array.from({ length: 80 }, (_, i) => ({
+      startMs: i * 1000,
+      title: `Part ${i}`,
+    }));
+    const out = normalizeAnalysis(parse({ chapters }), vocab, 200_000);
+    expect(out.chapters).toHaveLength(60);
+    expect(out.chapters[0]).toEqual({ startMs: 0, title: 'Part 0' });
+    expect(out.chapters[59]).toEqual({ startMs: 59_000, title: 'Part 59' });
+  });
+
   it('merges repeated organisations case-insensitively keeping the earliest mention', () => {
     const out = normalizeAnalysis(
       parse({
