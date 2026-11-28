@@ -52,7 +52,7 @@ export function landingShareLive(
 }
 
 export function landingPasswordPolicy(password: string): 'ok' | 'short' | 'long' {
-  if (password.length < 8) return 'short';
+  if (password.trim().length < 8) return 'short';
   if (password.length > 200) return 'long';
   return 'ok';
 }

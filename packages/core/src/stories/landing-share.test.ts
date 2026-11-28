@@ -67,6 +67,9 @@ describe('landing document share', () => {
     expect(landingPasswordPolicy('short')).toBe('short');
     expect(landingPasswordPolicy('a'.repeat(201))).toBe('long');
     expect(landingPasswordPolicy('correct horse')).toBe('ok');
+    expect(landingPasswordPolicy('        ')).toBe('short');
+    expect(landingPasswordPolicy('  short  ')).toBe('short');
+    expect(landingPasswordPolicy('  correct horse  ')).toBe('ok');
     const stored = await hashLandingPassword('correct horse');
     expect(await verifyLandingPassword('correct horse', stored)).toBe(true);
     expect(await verifyLandingPassword('wrong horse', stored)).toBe(false);
