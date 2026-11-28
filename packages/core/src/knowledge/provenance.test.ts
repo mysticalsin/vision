@@ -43,6 +43,13 @@ const item = (provenance: unknown) => ({
 });
 
 describe('knowledge port', () => {
+  it('drops bidi and control characters from the stored title', () => {
+    const source = uploadKnowledgeSource();
+    const provenance = valid();
+    provenance.title = `Harbour${'\u202E'}${'\u007F'} note`;
+    expect(feedKnowledge(source, item(provenance)).provenance.title).toBe('Harbour note');
+  });
+
   it('rejects invalid provenance at the port', () => {
     const source = uploadKnowledgeSource();
     const accepted = feedKnowledge(source, item(valid()));
