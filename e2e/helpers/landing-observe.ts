@@ -26,6 +26,12 @@ export interface ReadLandingSurface {
   lede: string;
   /** The hero kicker. The story kicker is a different line. */
   kicker: string;
+  /** Anonymized or not, as painted in the bar. */
+  flag: string;
+  /** The prepared line in the bar. */
+  prepared: string;
+  /** The first source note. A watermark note is a later line. */
+  source: string;
 }
 
 /** A computed CSS colour from our own page, such as `rgb(248, 240, 96)`. */
@@ -132,6 +138,9 @@ export async function readLandingSurface(page: Page): Promise<ReadLandingSurface
       headline: text(root.querySelector('.story-title')),
       lede: text(root.querySelector('.story-lede')),
       kicker: text(hero?.querySelector('.story-kicker') ?? null),
+      flag: text(root.querySelector('.story-flag')),
+      prepared: text(root.querySelector('.story-prepared')),
+      source: text(root.querySelector('.story-note')),
     };
   });
 }

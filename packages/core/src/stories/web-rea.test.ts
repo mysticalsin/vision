@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { composePage, storySource } from './landing.js';
-import { reconLandingHero, reconLandingSurfaces, reconShareOffer, shareOffer } from './web-rea.js';
+import { composePage, landingSourceNote, storySource } from './landing.js';
+import {
+  reconLandingHero,
+  reconLandingIdentity,
+  reconLandingSurfaces,
+  reconShareOffer,
+  shareOffer,
+} from './web-rea.js';
 
 describe('share page recon', () => {
   it('matches the film and the document links a visitor was offered', () => {
@@ -125,5 +131,34 @@ describe('share page recon', () => {
     const empty = reconLandingHero(page, { headline: '', lede: '', kicker: '' });
     expect(empty.passed).toBe(false);
     expect(empty.findings).toHaveLength(3);
+  });
+
+  it('fails when the flag, the prepared line, and the source on the page do not match', () => {
+    const page = composePage({ customer: 'montu', story: storySource(null) });
+    expect(page).not.toBeNull();
+    if (!page) return;
+    const reading = {
+      flag: page.anonymized ? 'Anonymized' : 'Not anonymized',
+      prepared: 'Prepared with Vision',
+      source: landingSourceNote(page.origin),
+    };
+    expect(reading.source).not.toBe('');
+    expect(reconLandingIdentity(page, reading).passed).toBe(true);
+    const lied = reconLandingIdentity(page, {
+      flag: 'Anonymized',
+      prepared: 'Prepared with someone else',
+      source: 'Stories on this page were pulled from somewhere else.',
+    });
+    expect(lied.passed).toBe(false);
+    expect(lied.findings).toEqual([
+      'The flag on the page does not match the landing.',
+      'The prepared line on the page does not match the landing.',
+      'The source on the page does not match the landing.',
+    ]);
+    const flagOnly = reconLandingIdentity(page, { ...reading, flag: 'Anonymized' });
+    expect(flagOnly.findings).toEqual(['The flag on the page does not match the landing.']);
+    const blank = reconLandingIdentity(page, { flag: '', prepared: '', source: '' });
+    expect(blank.passed).toBe(false);
+    expect(blank.findings).toHaveLength(3);
   });
 });

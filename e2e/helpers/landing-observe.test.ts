@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { composePage, storySource } from '../../packages/core/src/stories/landing.js';
+import {
+  composePage,
+  landingSourceNote,
+  storySource,
+} from '../../packages/core/src/stories/landing.js';
 import {
   contrastHolds,
   contrastRatio,
@@ -14,7 +18,11 @@ import {
   verifyPackSwatch,
   viewportHolds,
 } from '../../packages/core/src/stories/landing-pack.js';
-import { reconLandingHero, reconLandingSurfaces } from '../../packages/core/src/stories/web-rea.js';
+import {
+  reconLandingHero,
+  reconLandingIdentity,
+  reconLandingSurfaces,
+} from '../../packages/core/src/stories/web-rea.js';
 
 const landingCss = readFileSync(
   new URL('../../apps/web/src/styles/landings.css', import.meta.url),
@@ -593,6 +601,40 @@ describe('landing observation', () => {
       const empty = reconLandingHero(composed, await readLandingSurface(page));
       expect(empty.passed).toBe(false);
       expect(empty.findings).toHaveLength(3);
+    } finally {
+      await browser.close();
+    }
+  }, 20_000);
+
+  it('reads the flag, the prepared line, and the source from our own page', async () => {
+    const composed = composePage({ customer: 'montu', story: storySource(null) });
+    expect(composed).not.toBeNull();
+    if (!composed) return;
+    const source = landingSourceNote(composed.origin);
+    const html = (lie: boolean) => `<!doctype html>
+      <div class="story-page">
+        <p class="story-flag">${lie ? 'Anonymized' : 'Not anonymized'}</p>
+        <p class="story-prepared">${lie ? 'Prepared with someone else' : 'Prepared with Vision'}</p>
+        <p class="story-note">${lie ? 'Stories on this page were pulled from somewhere else.' : source}</p>
+        <p class="story-note">Watermark ada@example.com</p>
+      </div>`;
+    const browser = await webkit.launch();
+    try {
+      const page = await browser.newPage();
+      await page.setContent(html(false));
+      const review = reconLandingIdentity(composed, await readLandingSurface(page));
+      expect(review.passed, review.findings.join('\n')).toBe(true);
+      await page.setContent(html(true));
+      const lied = reconLandingIdentity(composed, await readLandingSurface(page));
+      expect(lied.findings).toEqual([
+        'The flag on the page does not match the landing.',
+        'The prepared line on the page does not match the landing.',
+        'The source on the page does not match the landing.',
+      ]);
+      await page.setContent('<div class="story-page"></div>');
+      const blank = reconLandingIdentity(composed, await readLandingSurface(page));
+      expect(blank.passed).toBe(false);
+      expect(blank.findings).toHaveLength(3);
     } finally {
       await browser.close();
     }

@@ -1,4 +1,4 @@
-import { playableVideoSrc, type ComposedPage } from './landing.js';
+import { landingSourceNote, playableVideoSrc, type ComposedPage } from './landing.js';
 import { publicLandingDocuments } from './landing-share.js';
 
 /** What a shared page offers: the films it can play, the files the sender turned on, and the watermark. */
@@ -141,6 +141,34 @@ export function reconLandingHero(
   const kicker = page.name.trim() === '' ? '' : `Work with ${page.name.trim()}`;
   if (line(reading.kicker) !== kicker) {
     findings.push('The kicker on the page does not match the landing.');
+  }
+  return { passed: findings.length === 0, findings };
+}
+
+/** Flag, prepared line, and source note as read from our own page. */
+export interface LandingIdentityReading {
+  flag: string;
+  prepared: string;
+  source: string;
+}
+
+/**
+ * The identity lines on our own page, against the page that was composed.
+ * The hero, the film, the work, and the story are separate readings.
+ */
+export function reconLandingIdentity(
+  page: ComposedPage,
+  reading: LandingIdentityReading,
+): { passed: boolean; findings: readonly string[] } {
+  const findings: string[] = [];
+  const flag = page.anonymized ? 'Anonymized' : 'Not anonymized';
+  if (line(reading.flag) !== flag)
+    findings.push('The flag on the page does not match the landing.');
+  if (line(reading.prepared) !== 'Prepared with Vision') {
+    findings.push('The prepared line on the page does not match the landing.');
+  }
+  if (line(reading.source) !== line(landingSourceNote(page.origin))) {
+    findings.push('The source on the page does not match the landing.');
   }
   return { passed: findings.length === 0, findings };
 }
