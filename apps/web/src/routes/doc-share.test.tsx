@@ -135,4 +135,44 @@ describe('shared landing document', () => {
     ]);
     expect(calls.some((call) => call.path.endsWith('/otp/verify'))).toBe(false);
   });
+
+  it('does not send a second code while the first is still going', async () => {
+    const user = userEvent.setup();
+    let requests = 0;
+    let release: (value: Response) => void = () => {};
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (path === '/api/public/d/tok' && method === 'GET') {
+          return json({
+            title: 'The film stays in the room.',
+            page: 'amaris',
+            passwordRequired: false,
+            signIn: 'otp',
+          });
+        }
+        if (path === '/api/public/d/tok/view') {
+          return json({ error: { code: 'unauthenticated', message: 'Sign in required' } }, 401);
+        }
+        if (path === '/api/public/d/tok/otp/request') {
+          requests += 1;
+          return new Promise<Response>((resolve) => {
+            release = resolve;
+          });
+        }
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderRoutes([{ path: '/d/:token', element: <DocSharePage /> }], ['/d/tok']);
+    await user.type(await screen.findByLabelText('Email'), 'ada@example.com');
+    const send = screen.getByRole('button', { name: 'Send a code' });
+    await user.click(send);
+    if (!send.hasAttribute('disabled')) await user.click(send);
+    expect(requests).toBe(1);
+    expect(send).toBeDisabled();
+    release(json({ ok: true }, 202));
+    expect(await screen.findByLabelText('Code')).toBeVisible();
+  });
 });

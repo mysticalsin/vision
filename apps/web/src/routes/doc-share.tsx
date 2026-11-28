@@ -1,5 +1,5 @@
 import { publicLandingDocuments, type ComposedPage } from '@vision/core';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { CustomerLanding } from '@/components/landings/CustomerLanding';
 import { Button } from '@/components/ui/button';
@@ -26,6 +26,8 @@ export default function DocSharePage() {
   const [step, setStep] = useState<'email' | 'code' | 'password' | 'ready'>('email');
   const [ready, setReady] = useState<Ready | null>(null);
   const [error, setError] = useState('');
+  const [codePending, setCodePending] = useState(false);
+  const sendingCode = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -54,6 +56,9 @@ export default function DocSharePage() {
   }, [token]);
 
   function sendCode() {
+    if (sendingCode.current) return;
+    sendingCode.current = true;
+    setCodePending(true);
     setError('');
     void api(`/api/public/d/${token}/otp/request`, { method: 'POST', body: { email } })
       .then(() => {
@@ -63,6 +68,10 @@ export default function DocSharePage() {
       })
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : 'Could not send a code');
+      })
+      .finally(() => {
+        sendingCode.current = false;
+        setCodePending(false);
       });
   }
 
@@ -170,7 +179,7 @@ export default function DocSharePage() {
                     onChange={(event) => setCode(event.target.value)}
                   />
                 </label>
-                <Button type="button" variant="secondary" onClick={sendCode}>
+                <Button type="button" variant="secondary" onClick={sendCode} disabled={codePending}>
                   Send a new code
                 </Button>
               </>
@@ -196,7 +205,9 @@ export default function DocSharePage() {
           </p>
         ) : null}
         {title.signIn === 'otp' || step === 'password' ? (
-          <Button type="submit">{step === 'email' ? 'Send a code' : 'Open'}</Button>
+          <Button type="submit" disabled={codePending}>
+            {step === 'email' ? 'Send a code' : 'Open'}
+          </Button>
         ) : (
           <Button asChild>
             <a href={`/for/${title.page}`}>Landing page</a>
