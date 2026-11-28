@@ -6,7 +6,7 @@ import {
   constantTimeEqual,
   MailerDisabledError,
   OTP_TTL_MS,
-  composePage,
+  buildLanding,
   decryptShareToken,
   encryptShareToken,
   enforceOtpVerifyLimit,
@@ -57,14 +57,16 @@ function secure(c: Context<AppEnv>): boolean {
 
 function pageOf(pageId: string, film: string | null, anonymized: boolean): ComposedPage | null {
   const choice = landingStudioChoice(film, anonymized ? '1' : null);
-  return composePage({
-    customer: pageId,
-    story: storySource(null),
-    meeting: meetingSource(null),
-    news: newsSource(null),
-    ...(choice.video ? { videos: [choice.video] } : {}),
-    anonymized,
-  });
+  return (
+    buildLanding({
+      customer: pageId,
+      story: storySource(null),
+      meeting: meetingSource(null),
+      news: newsSource(null),
+      ...(choice.video ? { videos: [choice.video] } : {}),
+      anonymized,
+    })?.page ?? null
+  );
 }
 
 function fileResponse(bytes: Uint8Array, type: string, filename: string): Response {

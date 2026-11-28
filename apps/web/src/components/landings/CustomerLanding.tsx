@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   LANDING_REFUSAL_KEY,
-  composePage,
+  buildLanding,
   landingChoice,
   landingOpenEvent,
   meetingSource,
@@ -257,15 +257,17 @@ function composedFrom(
   },
 ): ComposedPage | null {
   if (!landing) return null;
-  return composePage({
-    customer: slug,
-    resolved: landing,
-    meeting: extras.meeting,
-    news: extras.news,
-    bid: extras.bid,
-    videos: extras.videos,
-    anonymized: extras.anonymized,
-  });
+  return (
+    buildLanding({
+      customer: slug,
+      resolved: landing,
+      meeting: extras.meeting,
+      news: extras.news,
+      bid: extras.bid,
+      videos: extras.videos,
+      anonymized: extras.anonymized,
+    })?.page ?? null
+  );
 }
 
 /** The customer page and the bid page. One document, one renderer. */
