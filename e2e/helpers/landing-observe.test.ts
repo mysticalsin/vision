@@ -178,4 +178,24 @@ describe('landing observation', () => {
       await browser.close();
     }
   }, 20_000);
+
+  it('keeps the outcome rule visible on the paper', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await browser.newPage();
+      for (const customer of ['amaris', 'montu', '']) {
+        const marked = customer === '' ? '' : ` data-customer="${customer}"`;
+        await page.setContent(`<!doctype html><style>${landingCss}</style>
+          <div class="story-page"${marked}>
+            <p class="story-outcome">They send this page.</p>
+          </div>`);
+        const paper = await readComputedColor(page, '.story-page', 'background-color');
+        const rule = await readComputedColor(page, '.story-outcome', 'border-left-color');
+        const name = customer === '' ? 'default' : customer;
+        expect(contrastHolds(rule, paper), `${name} outcome ${rule} on ${paper}`).toBe(true);
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 20_000);
 });
