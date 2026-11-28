@@ -110,11 +110,17 @@ export const knowledgeResource = {
     const data = body.items;
     return { data, total: data.length };
   },
-  async getOne(id: string): Promise<{ data: KnowledgeItem; preview: string }> {
-    const body = await api<{ item: KnowledgeItem; preview: string }>(
+  async getOne(
+    id: string,
+  ): Promise<{ data: KnowledgeItem; preview: string; previewTruncated: boolean }> {
+    const body = await api<{ item: KnowledgeItem; preview: string; previewTruncated?: boolean }>(
       `/api/admin/knowledge/items/${id}`,
     );
-    return { data: body.item, preview: body.preview };
+    return {
+      data: body.item,
+      preview: body.preview,
+      previewTruncated: body.previewTruncated === true,
+    };
   },
   async create(
     file: File,

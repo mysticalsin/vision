@@ -68,6 +68,23 @@ describe('knowledge item text', () => {
     );
   });
 
+  it('says when the preview is only the start of the text', async () => {
+    stubApi({
+      [`/api/admin/knowledge/items/${item.id}`]: () =>
+        json({ item, preview: 'Harbour.', previewTruncated: true }),
+    });
+    renderRoutes(
+      [
+        { path: '/knowledge/:id', element: <KnowledgeItemPage /> },
+        { path: '/knowledge', element: <p>Knowledge</p> },
+      ],
+      [`/knowledge/${item.id}`],
+    );
+    expect(
+      await screen.findByText('The preview is only the start of the text.'),
+    ).toBeInTheDocument();
+  });
+
   it('marks a page under 80 and leaves 80 unmarked', async () => {
     const withOcr = {
       ...item,

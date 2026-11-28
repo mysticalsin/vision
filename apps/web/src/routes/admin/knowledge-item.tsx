@@ -103,6 +103,7 @@ export default function KnowledgeItemPage() {
               </a>
             </p>
           ) : null}
+          {query.data?.previewTruncated ? <p>The preview is only the start of the text.</p> : null}
           <KnowledgeText text={query.data?.preview ?? ''} />
           <ConfirmDialog
             open={confirm}

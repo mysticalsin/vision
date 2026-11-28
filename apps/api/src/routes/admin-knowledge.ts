@@ -335,7 +335,11 @@ export function adminKnowledgeRoutes(deps: AppDeps): Hono<AppEnv> {
     );
     if (!row) throw new AppError('not_found', 'Knowledge item not found');
     const preview = await knowledge.knowledgePreview(deps.db, row.id);
-    return c.json({ item: present(row), preview });
+    return c.json({
+      item: present(row),
+      preview: preview.text,
+      previewTruncated: preview.truncated,
+    });
   });
 
   app.get('/api/admin/knowledge/items/:id/file', async (c) => {

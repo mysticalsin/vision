@@ -1,6 +1,7 @@
 import {
   AppError,
   chunkDocument,
+  clipKnowledgePreview,
   MAX_KNOWLEDGE_CHUNKS,
   type DataSource,
   type KnowledgeItem,
@@ -145,16 +146,16 @@ export async function knowledgeChunkText(
 }
 
 /** The extracted text, chunks in order, capped so a detail response stays small. */
-export async function knowledgePreview(db: Db, itemId: string): Promise<string> {
+export async function knowledgePreview(
+  db: Db,
+  itemId: string,
+): Promise<{ text: string; truncated: boolean }> {
   const chunks = await db
     .select({ text: knowledgeChunks.text })
     .from(knowledgeChunks)
     .where(eq(knowledgeChunks.itemId, itemId))
     .orderBy(asc(knowledgeChunks.ordinal));
-  return chunks
-    .map((chunk) => chunk.text)
-    .join('\n\n')
-    .slice(0, 4000);
+  return clipKnowledgePreview(chunks.map((chunk) => chunk.text).join('\n\n'));
 }
 
 export interface NewKnowledgeItem {
