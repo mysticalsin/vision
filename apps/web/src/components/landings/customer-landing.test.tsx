@@ -72,6 +72,21 @@ describe('branded customer page', () => {
     );
   });
 
+  it('records montu when the address says mantu', async () => {
+    const user = userEvent.setup();
+    const track = vi.fn();
+    renderWithProviders(<CustomerLanding slug="mantu" onTrack={track} />);
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: 'Watch the operations review before the bid.',
+      }),
+    ).toBeVisible();
+    expect(document.querySelector('.story-page')).toHaveAttribute('data-customer', 'montu');
+    await user.click(screen.getByRole('button', { name: 'Accept' }));
+    expect(track).toHaveBeenCalledWith(expect.objectContaining({ customer: 'montu' }));
+  });
+
   it('renders a Spotlight Rev story when that source is passed', async () => {
     const client: SpotlightRevClient = {
       successStories: () =>

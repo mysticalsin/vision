@@ -414,7 +414,7 @@ export function CustomerLanding({
   }, [ready?.headline, ready?.name, ready?.origin]);
 
   const publish = (label: string) => {
-    const event = landingOpenEvent(slug, 'accepted', Date.now(), label);
+    const event = landingOpenEvent(ready?.slug ?? slug, 'accepted', Date.now(), label);
     if (!event) return;
     const result = onTrack(event);
     if (!event.label) {
