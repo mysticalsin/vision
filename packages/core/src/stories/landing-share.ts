@@ -177,7 +177,11 @@ export function landingFilmValue(video: ChosenVideo | null): string | null {
 export function landingFilmNamesCustomer(film: string, name: string, slug: string): boolean {
   const hay = film.trim().toLowerCase();
   if (hay === '') return false;
-  return [name, slug].some((token) => {
+  const tokens = [name, slug];
+  if (name.trim().toLowerCase() === 'mantu' || slug.trim().toLowerCase() === 'mantu') {
+    tokens.push('montu');
+  }
+  return tokens.some((token) => {
     const needle = token.trim().toLowerCase();
     return needle.length >= 3 && hay.includes(needle);
   });
@@ -276,7 +280,7 @@ export function landingOfficeDocument(
     title,
     companyLabel: company,
     sections,
-    images: page.anonymized || canonicalLandingSlug(page.slug) !== 'montu' ? [] : [LANDING_MARK],
+    images: page.anonymized || canonicalLandingSlug(page.slug) !== 'mantu' ? [] : [LANDING_MARK],
     videos: [],
     ...(theme ? { theme } : {}),
   };

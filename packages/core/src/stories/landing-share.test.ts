@@ -34,10 +34,10 @@ describe('landing document share', () => {
       { label: 'Word proposal', href: '/api/public/d/tok%2Fen/docx' },
       { label: 'Plain text', href: '/api/public/d/tok%2Fen/txt' },
     ]);
-    expect(studioLandingDocuments('montu', '?film=1').map((item) => item.href)).toEqual([
-      '/api/landing-pages/montu/pptx?film=1',
-      '/api/landing-pages/montu/docx?film=1',
-      '/api/landing-pages/montu/txt?film=1',
+    expect(studioLandingDocuments('mantu', '?film=1').map((item) => item.href)).toEqual([
+      '/api/landing-pages/mantu/pptx?film=1',
+      '/api/landing-pages/mantu/docx?film=1',
+      '/api/landing-pages/mantu/txt?film=1',
     ]);
   });
 
@@ -103,7 +103,7 @@ describe('landing document share', () => {
 
   it('leaves a film that names the customer out of an anonymized studio link', () => {
     const amaris = { name: 'Amaris', slug: 'amaris' };
-    const mantu = { name: 'Mantu', slug: 'montu' };
+    const mantu = { name: 'Mantu', slug: 'mantu' };
     expect(landingStudioSearch('https://cdn.example/amaris.mp4', true, amaris)).toBe('?anon=1');
     expect(landingStudioSearch('https://cdn.example/reel.mp4', true, amaris)).toBe(
       '?film=https%3A%2F%2Fcdn.example%2Freel.mp4&anon=1',
@@ -328,10 +328,10 @@ describe('landing document share', () => {
   });
 
   it('wears the page brand on a named document and leaves it off when anonymized', () => {
-    const mantu = composePage({ customer: 'montu', story: storySource(null) });
+    const mantu = composePage({ customer: 'mantu', story: storySource(null) });
     const amaris = composePage({ customer: 'amaris', story: storySource(null) });
     const hidden = composePage({
-      customer: 'montu',
+      customer: 'mantu',
       story: storySource(null),
       anonymized: true,
     });

@@ -512,10 +512,10 @@ function DocumentSend({ page }: { page: StudioPage }) {
 /** Two parts on Bid Pipeline: public landing pages, and one copied link per document. */
 export function LandingStudio() {
   const amaris = useStudioPage('amaris', 'Amaris');
-  const montu = useStudioPage('montu', 'Mantu');
+  const mantu = useStudioPage('mantu', 'Mantu');
   const pages: StudioPage[] = [
     { slug: 'amaris', name: 'Amaris', ...amaris },
-    { ...montu, slug: 'montu', name: 'Mantu' },
+    { ...mantu, slug: 'mantu', name: 'Mantu' },
   ];
 
   return (
@@ -526,7 +526,7 @@ export function LandingStudio() {
             Landing pages
           </h2>
           <p className="mt-3 text-base leading-relaxed text-muted-foreground">
-            Amaris and Mantu are public. A visitor opens a page with no sign-in.
+            Mantu is the company. Amaris is part of Mantu. A visitor opens a page with no sign-in.
           </p>
         </div>
         <div className="grid min-w-0">

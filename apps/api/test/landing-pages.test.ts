@@ -97,7 +97,7 @@ describe('landing page studio', () => {
       },
     });
     expect(kept.status).toBe(201);
-    const montu = await call(app, 'POST', '/api/landing-pages/montu/shares', {
+    const montu = await call(app, 'POST', '/api/landing-pages/mantu/shares', {
       cookie: admin.cookie,
       json: {
         recipientEmails: ['ada@example.com'],
@@ -288,7 +288,7 @@ describe('landing page studio', () => {
     expect(revoked.status).toBe(404);
     expect(await revoked.json()).toEqual(await unknown.json());
 
-    const again = await call(app, 'POST', '/api/landing-pages/montu/shares', {
+    const again = await call(app, 'POST', '/api/landing-pages/mantu/shares', {
       cookie: admin.cookie,
       json: {
         recipientEmails: ['ada@example.com'],
@@ -338,7 +338,7 @@ describe('landing page studio', () => {
     const words = await text.text();
     expect(words).toContain('The film stays in the room.');
     expect(words).not.toContain('<');
-    const listed = await call(app, 'GET', '/api/landing-pages/montu/shares', {
+    const listed = await call(app, 'GET', '/api/landing-pages/mantu/shares', {
       cookie: admin.cookie,
     });
     const shares = (await listed.json()) as {
@@ -412,7 +412,7 @@ describe('landing page studio', () => {
     const markedDeps = testDeps({ landingMark: async () => mark });
     const marked = testApp(markedDeps);
     const admin = await signedIn(markedDeps, 'admin');
-    const mantu = await call(marked, 'GET', '/api/landing-pages/montu/pptx', {
+    const mantu = await call(marked, 'GET', '/api/landing-pages/mantu/pptx', {
       cookie: admin.cookie,
     });
     expect(mantu.status).toBe(200);
@@ -422,7 +422,7 @@ describe('landing page studio', () => {
     });
     expect(amaris.status).toBe(200);
     expect(containsBytes(new Uint8Array(await amaris.arrayBuffer()), mark)).toBe(false);
-    const word = await call(marked, 'GET', '/api/landing-pages/montu/docx', {
+    const word = await call(marked, 'GET', '/api/landing-pages/mantu/docx', {
       cookie: admin.cookie,
     });
     expect(word.status).toBe(200);

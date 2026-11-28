@@ -52,7 +52,7 @@ describe('landing page studio', () => {
     );
     expect(within(landing).getByRole('link', { name: 'Open Mantu' })).toHaveAttribute(
       'href',
-      '/for/montu',
+      '/for/mantu',
     );
     expect(within(landing).queryByRole('link', { name: 'Open Montu' })).not.toBeInTheDocument();
     expect(within(documents).getByRole('button', { name: 'Create the Mantu link' })).toBeVisible();
@@ -95,7 +95,7 @@ describe('landing page studio', () => {
     );
     expect(within(documents).getByRole('link', { name: 'Mantu PowerPoint' })).toHaveAttribute(
       'href',
-      '/api/landing-pages/montu/pptx',
+      '/api/landing-pages/mantu/pptx',
     );
     expect(within(documents).getByRole('link', { name: 'Amaris Word proposal' })).toHaveAttribute(
       'href',
@@ -103,7 +103,7 @@ describe('landing page studio', () => {
     );
     expect(within(documents).getByRole('link', { name: 'Mantu Plain text' })).toHaveAttribute(
       'href',
-      '/api/landing-pages/montu/txt',
+      '/api/landing-pages/mantu/txt',
     );
     expect(within(documents).getByRole('link', { name: 'Amaris Pack' })).toHaveAttribute(
       'href',

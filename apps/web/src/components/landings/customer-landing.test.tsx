@@ -50,18 +50,20 @@ describe('branded customer page', () => {
     expect(screen.queryByText('05')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Meeting' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Harbour note' })).not.toBeInTheDocument();
+    expect(screen.getAllByText('Part of Mantu').length).toBeGreaterThan(0);
+    expect(screen.getByText(/Amaris is part of Mantu, not a customer/)).toBeVisible();
   });
 
-  it('renders a Montu story and an embedded video', () => {
-    renderWithProviders(<CustomerLanding slug="montu" onTrack={vi.fn()} />);
+  it('renders a Mantu story and an embedded video', () => {
+    renderWithProviders(<CustomerLanding slug="mantu" onTrack={vi.fn()} />);
     expect(
       screen.getByRole('heading', { name: 'The operations review, watched before the bid' }),
     ).toBeVisible();
-    expect(document.querySelector('video')).toHaveAttribute('src', '/landings/montu.mp4');
+    expect(document.querySelector('video')).toHaveAttribute('src', '/landings/mantu.mp4');
     expect(screen.getByText('Mantu', { exact: true })).toBeVisible();
     expect(screen.queryByText('Montu', { exact: true })).not.toBeInTheDocument();
     const mantu = document.querySelector('.story-page');
-    expect(mantu).toHaveAttribute('data-customer', 'montu');
+    expect(mantu).toHaveAttribute('data-customer', 'mantu');
     expect(mantu).toHaveAttribute('data-accent', '#6600AE');
     expect(mantu).toHaveAttribute('data-highlight', '#F8F060');
     expect(mantu).toHaveAttribute('data-font', 'Space Grotesk');
@@ -70,10 +72,20 @@ describe('branded customer page', () => {
       'src',
       '/brand/symbol-white.png',
     );
+    expect(screen.queryByText('01')).not.toBeInTheDocument();
+    expect(screen.getByText('A short operations film cut for the review.')).toBeVisible();
+    expect(
+      screen.getByText(
+        'The written scope beside the film: one region, the delivery plan, the open questions.',
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByText('A page that stays readable on a phone in the corridor before the meeting.'),
+    ).toBeVisible();
   });
 
   it('hides the Mantu mark when the page is anonymized', () => {
-    renderWithProviders(<CustomerLanding slug="montu" anonymized onTrack={vi.fn()} />);
+    renderWithProviders(<CustomerLanding slug="mantu" anonymized onTrack={vi.fn()} />);
     expect(screen.getByText('Anonymized')).toBeVisible();
     expect(screen.queryByText('Mantu', { exact: true })).not.toBeInTheDocument();
     expect(document.querySelector('.story-mark-img')).toBeNull();
@@ -81,11 +93,11 @@ describe('branded customer page', () => {
 
   it('does not wear the customer brand when the page is anonymized', () => {
     const { unmount } = renderWithProviders(
-      <CustomerLanding slug="montu" anonymized onTrack={vi.fn()} />,
+      <CustomerLanding slug="mantu" anonymized onTrack={vi.fn()} />,
     );
     const mantu = document.querySelector('.story-page');
     expect(mantu).toHaveAttribute('data-anonymized', 'true');
-    expect(mantu).not.toHaveAttribute('data-customer', 'montu');
+    expect(mantu).not.toHaveAttribute('data-customer', 'mantu');
     expect(mantu).not.toHaveAttribute('data-accent', '#6600AE');
     expect(mantu).not.toHaveAttribute('data-highlight', '#F8F060');
     unmount();
@@ -99,14 +111,14 @@ describe('branded customer page', () => {
   it('does not send the customer when an anonymized page is accepted', async () => {
     const user = userEvent.setup();
     const track = vi.fn();
-    renderWithProviders(<CustomerLanding slug="montu" anonymized onTrack={track} />);
+    renderWithProviders(<CustomerLanding slug="mantu" anonymized onTrack={track} />);
     await user.click(screen.getByRole('button', { name: 'Accept' }));
     expect(track).not.toHaveBeenCalled();
     expect(screen.queryByLabelText('Your name')).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Accept tracking?' })).not.toBeInTheDocument();
   });
 
-  it('records montu when the address says mantu', async () => {
+  it('records mantu for the company page and does not open montu', async () => {
     const user = userEvent.setup();
     const track = vi.fn();
     renderWithProviders(<CustomerLanding slug="mantu" onTrack={track} />);
@@ -116,9 +128,12 @@ describe('branded customer page', () => {
         name: 'Watch the operations review before the bid.',
       }),
     ).toBeVisible();
-    expect(document.querySelector('.story-page')).toHaveAttribute('data-customer', 'montu');
+    expect(document.querySelector('.story-page')).toHaveAttribute('data-customer', 'mantu');
     await user.click(screen.getByRole('button', { name: 'Accept' }));
-    expect(track).toHaveBeenCalledWith(expect.objectContaining({ customer: 'montu' }));
+    expect(track).toHaveBeenCalledWith(expect.objectContaining({ customer: 'mantu' }));
+    renderWithProviders(<CustomerLanding slug="montu" onTrack={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: 'This page is not available.' })).toBeVisible();
+    expect(screen.queryByText('Montu')).not.toBeInTheDocument();
   });
 
   it('renders a Spotlight Rev story when that source is passed', async () => {
@@ -228,7 +243,7 @@ describe('reduced motion', () => {
         return false;
       },
     }));
-    renderWithProviders(<CustomerLanding slug="montu" onTrack={vi.fn()} />);
+    renderWithProviders(<CustomerLanding slug="mantu" onTrack={vi.fn()} />);
     expect(document.querySelector('.story-page')).toHaveAttribute('data-motion', 'off');
     vi.unstubAllGlobals();
   });
@@ -269,14 +284,14 @@ describe('cookie gate', () => {
   it('Refuse hides the notice and does not set a tracking cookie', async () => {
     const user = userEvent.setup();
     const track = vi.fn();
-    const view = renderWithProviders(<CustomerLanding slug="montu" onTrack={track} />);
+    const view = renderWithProviders(<CustomerLanding slug="mantu" onTrack={track} />);
     await user.click(screen.getByRole('button', { name: 'Refuse' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(document.querySelector('.story-page')).toHaveAttribute('data-sheet', 'closed');
     expect(document.cookie).not.toContain(LANDING_TRACK_COOKIE);
     expect(track).not.toHaveBeenCalled();
     view.unmount();
-    renderWithProviders(<CustomerLanding slug="montu" onTrack={track} />);
+    renderWithProviders(<CustomerLanding slug="mantu" onTrack={track} />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(document.cookie).not.toContain(LANDING_TRACK_COOKIE);
     expect(track).not.toHaveBeenCalled();
