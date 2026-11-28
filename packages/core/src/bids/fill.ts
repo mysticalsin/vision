@@ -202,14 +202,17 @@ export function labeledLine(
   text: string,
   label: string,
 ): { value: string; start: number; end: number } | null {
-  const match = new RegExp(`^${label}:[ \\t]*([^\\n\\r]+)$`, 'm').exec(text);
-  if (!match?.[1]) return null;
-  const value = match[1].trim();
-  if (value === '') return null;
-  const start = match.index;
-  const end = start + match[0].length;
-  if (end - start > CITATION_SPAN_MAX || end - start === 0) return null;
-  return { value, start, end };
+  const pattern = new RegExp(`^${label}:[ \\t]*([^\\n\\r]*)$`, 'gm');
+  for (const match of text.matchAll(pattern)) {
+    const value = (match[1] ?? '').trim();
+    if (value === '') continue;
+    const start = match.index;
+    if (start === undefined) continue;
+    const end = start + match[0].length;
+    if (end - start > CITATION_SPAN_MAX || end <= start) continue;
+    return { value, start, end };
+  }
+  return null;
 }
 
 export function sliceSpan(text: string, start: number, end: number): string | null {

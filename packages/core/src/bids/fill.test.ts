@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { chunkDocument } from '../knowledge/chunk.js';
-import { checkClaim, coverage, fillProposal, PROPOSAL_FIELDS, quoteSpan } from './fill.js';
+import {
+  checkClaim,
+  coverage,
+  fillProposal,
+  labeledLine,
+  PROPOSAL_FIELDS,
+  quoteSpan,
+} from './fill.js';
 import { SAMPLE_CONTEXT, SAMPLE_RFP } from './sample.js';
 
 const NOW = 1_700_000_000_000;
@@ -177,6 +184,26 @@ describe('proposal fill', () => {
     expect(meter.filled).toBe(fields.filter((item) => item.status === 'filled').length);
     expect(meter.filled).toBeGreaterThan(0);
     expect(meter.filled).toBeLessThan(meter.total);
+  });
+
+  it('fills the need from the next line when the first Need line is blank', () => {
+    const text = 'Need:   \nNeed: A warehouse plan\n';
+    expect(labeledLine(text, 'Need')).toEqual({
+      value: 'A warehouse plan',
+      start: text.indexOf('Need: A warehouse plan'),
+      end: text.indexOf('Need: A warehouse plan') + 'Need: A warehouse plan'.length,
+    });
+    const need = fillProposal({
+      company: 'mantu',
+      now: NOW,
+      facts: [],
+      rfpText: text,
+      context: '',
+      passages: [],
+      knowledgeAllowed: false,
+    }).find((item) => item.id === 'need');
+    expect(need?.status).toBe('filled');
+    expect(need?.value).toBe('A warehouse plan');
   });
 
   it('finds a quote in the sample and still leaves pricing for a person to save', () => {
