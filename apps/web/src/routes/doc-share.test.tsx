@@ -68,10 +68,38 @@ describe('shared landing document', () => {
 
   it('lets the visitor read the shared document on the page', async () => {
     renderRoutes([{ path: '/d/:token', element: <DocSharePage /> }], ['/d/tok']);
-    const document = await screen.findByRole('region', { name: 'Document' });
-    expect(within(document).getByRole('heading', { name: 'Anonymized' })).toBeVisible();
-    expect(within(document).getByText('No')).toBeVisible();
-    expect(within(document).getByText(/mailing finished explainers/)).toBeVisible();
+    const region = await screen.findByRole('region', { name: 'Document' });
+    expect(within(region).getByRole('heading', { name: 'Anonymized' })).toBeVisible();
+    expect(within(region).getByText('No')).toBeVisible();
+    expect(within(region).getByText(/mailing finished explainers/)).toBeVisible();
+  });
+
+  it('shows the pictures and films the file contains', async () => {
+    const montu = composePage({
+      customer: 'montu',
+      story: storySource(null),
+      meeting: meetingSource(null),
+      news: newsSource(null),
+    });
+    expect(montu).not.toBeNull();
+    stubApi({
+      '/api/public/d/tok': () =>
+        json({
+          title: 'The film stays in the room.',
+          page: 'montu',
+          passwordRequired: false,
+          signIn: 'otp',
+        }),
+      '/api/public/d/tok/view': () => json({ page: montu, download: true, watermark: null }),
+    });
+    renderRoutes([{ path: '/d/:token', element: <DocSharePage /> }], ['/d/tok']);
+    const region = await screen.findByRole('region', { name: 'Document' });
+    const picture = region.querySelector('img');
+    const film = region.querySelector('video');
+    expect(picture).not.toBeNull();
+    expect(picture).toHaveAttribute('src', '/brand/symbol-white.png');
+    expect(film).not.toBeNull();
+    expect(film).toHaveAttribute('src', '/landings/montu.mp4');
   });
 
   it('drops the previous share before the next link loads', async () => {

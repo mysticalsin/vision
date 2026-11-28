@@ -146,6 +146,16 @@ export default function DocSharePage() {
                 <p className="whitespace-pre-wrap">{section.value}</p>
               </div>
             ))}
+            {shared.images.map((image) => (
+              <figure key={image.id} className="grid gap-2">
+                <img src={image.name} alt={image.name} />
+              </figure>
+            ))}
+            {shared.videos.map((video) => (
+              <figure key={video.id} className="grid gap-2">
+                <video src={video.name} controls playsInline aria-label={video.name} />
+              </figure>
+            ))}
           </section>
         }
       />
