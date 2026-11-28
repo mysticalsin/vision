@@ -60,6 +60,15 @@ describe('canPublish', () => {
     expect(result).toMatchObject({ ok: false });
   });
 
+  it('Anonymised refuses a confirmed detection that is not linked to a customer', () => {
+    const result = canPublish(
+      ready,
+      [{ status: 'confirmed', matchedCustomerId: null }],
+      anonymised,
+    );
+    expect(result.ok).toBe(false);
+  });
+
   it('lists every reason at once', () => {
     const result = canPublish({ status: 'failed' }, [pending, confirmed('c1')], {
       section: 'anonymised',
