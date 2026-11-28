@@ -88,6 +88,17 @@
   outline-offset: 3px;
 }
 
+/* The app link token is for the light product surface. On this page it loses to the ink. */
+.story-page a:link,
+.story-page a:visited {
+  color: var(--story-ink);
+}
+
+.story-page a.story-skip:link,
+.story-page a.story-skip:visited {
+  color: var(--story-accent-ink);
+}
+
 .story-bar {
   padding: 1.35rem 0 0.25rem;
 }

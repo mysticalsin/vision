@@ -238,4 +238,36 @@ describe('landing observation', () => {
       await browser.close();
     }
   }, 20_000);
+
+  it('keeps landing links readable on the paper', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await browser.newPage();
+      await page.setViewportSize({ width: 390, height: 800 });
+      const customers = ['amaris', 'montu', ''] as const;
+      for (const customer of customers) {
+        const attr = customer === '' ? '' : ` data-customer="${customer}"`;
+        await page.setContent(`<!doctype html><style>
+          :root { --link: #6600ae; }
+          a, a:link, a:visited { color: var(--link); }
+          ${landingCss}
+        </style>
+          <div class="story-page"${attr}>
+            <a class="story-skip" href="#story">Skip to the story</a>
+            <p class="story-note"><a href="/api/public/d/tok/pptx">PowerPoint</a></p>
+          </div>`);
+        const name = customer === '' ? 'default' : customer;
+        const paper = await readComputedColor(page, '.story-page', 'background-color');
+        const link = await readComputedColor(page, '.story-note a', 'color');
+        expect(contrastHolds(link, paper), `${name} link ${link} on ${paper}`).toBe(true);
+        const skipInk = await readComputedColor(page, '.story-skip', 'color');
+        const skipPaper = await readComputedColor(page, '.story-skip', 'background-color');
+        expect(contrastHolds(skipInk, skipPaper), `${name} skip ${skipInk} on ${skipPaper}`).toBe(
+          true,
+        );
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 20_000);
 });
