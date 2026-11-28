@@ -245,4 +245,4 @@ export const useSearch = (q: string) =>
   });
 
 export const videoPath = (id: string, atMs?: number | null) =>
-  atMs ? `/videos/${id}?t=${Math.round(atMs)}` : `/videos/${id}`;
+  typeof atMs === 'number' && atMs >= 0 ? `/videos/${id}?t=${Math.round(atMs)}` : `/videos/${id}`;
