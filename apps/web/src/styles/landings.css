@@ -36,7 +36,7 @@
   font-family: 'Space Grotesk', sans-serif;
 }
 
-.story-page[data-customer='montu'] {
+.story-page[data-customer='mantu'] {
   --story-paper: #17121a;
   --story-ink: #ffffff;
   --story-muted: #d6d6d6;
@@ -245,6 +245,10 @@
   font-variant-numeric: lining-nums tabular-nums;
 }
 
+.story-page[data-customer='mantu'] .story-work li {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .story-page[data-customer='amaris'] .story-work li {
   display: block;
   padding: 1.15rem 1.15rem 1.25rem;
@@ -409,7 +413,7 @@
 }
 
 @media (min-width: 900px) {
-  .story-page[data-customer='montu'] .story-hero {
+  .story-page[data-customer='mantu'] .story-hero {
     grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
     align-items: end;
     gap: 2.5rem;

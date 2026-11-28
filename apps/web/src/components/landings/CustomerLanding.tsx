@@ -206,7 +206,7 @@ function StoryPage({
     (section) => section.kind !== 'work' && section.kind !== 'story' && section.kind !== 'outcome',
   );
   const pack =
-    page.slug === 'amaris' || page.slug === 'montu'
+    page.slug === 'amaris' || page.slug === 'mantu'
       ? composeLanding({ customer: page.slug, reducedMotion: reducedMotion() })
       : null;
   const note = landingSourceNote(page.origin) || null;
@@ -241,7 +241,7 @@ function StoryPage({
       <header className="story-bar">
         <div className="story-wrap story-bar-inner">
           <p className="story-mark">
-            {page.slug === 'montu' ? (
+            {page.slug === 'mantu' ? (
               <img className="story-mark-img" src={MANTU_MARK} alt="" />
             ) : null}
             {page.name || 'Vision'}
@@ -253,7 +253,11 @@ function StoryPage({
       <main id="story">
         <section className="story-wrap story-hero">
           <div>
-            {page.name ? <p className="story-kicker">Work with {page.name}</p> : null}
+            {page.slug === 'amaris' ? (
+              <p className="story-kicker">Part of Mantu</p>
+            ) : page.name ? (
+              <p className="story-kicker">Work with {page.name}</p>
+            ) : null}
             {page.headline ? <h1 className="story-title">{page.headline}</h1> : null}
             {page.lede ? <p className="story-lede">{page.lede}</p> : null}
           </div>
@@ -265,11 +269,19 @@ function StoryPage({
             data-region="work"
             aria-labelledby="work-heading"
           >
-            <h2 id="work-heading">{page.name ? `Work with ${page.name}` : 'Work'}</h2>
+            <h2 id="work-heading">
+              {page.slug === 'amaris'
+                ? 'Part of Mantu'
+                : page.name
+                  ? `Work with ${page.name}`
+                  : 'Work'}
+            </h2>
             <ol className="story-work">
               {work.map((item, index) => (
                 <li key={item.id}>
-                  <span className="story-index">{String(index + 1).padStart(2, '0')}</span>
+                  {page.slug === 'mantu' ? null : (
+                    <span className="story-index">{String(index + 1).padStart(2, '0')}</span>
+                  )}
                   <p>{item.body}</p>
                 </li>
               ))}
