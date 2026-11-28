@@ -60,7 +60,7 @@ describe('landing observation', () => {
         </div>`);
       const observed = await readLandingSurface(page);
       const review = runLandingFactory({
-        customer: 'montu',
+        customer: 'mantu',
         reducedMotion: true,
         observed,
       });
@@ -76,7 +76,7 @@ describe('landing observation', () => {
         </div>`);
       const lied = await readLandingSurface(page);
       const liedReview = runLandingFactory({
-        customer: 'montu',
+        customer: 'mantu',
         reducedMotion: true,
         observed: lied,
       });
@@ -97,7 +97,7 @@ describe('landing observation', () => {
           background: rgbCssToHex(painted.background) ?? '',
           highlight: rgbCssToHex(painted.highlight) ?? '',
         },
-        { customer: 'montu', reducedMotion: true },
+        { customer: 'mantu', reducedMotion: true },
       );
       expect(paintedReview.passed).toBe(false);
       expect(paintedReview.findings.join('\n')).toContain('Accent');
@@ -116,7 +116,7 @@ describe('landing observation', () => {
           background: rgbCssToHex(typed.background) ?? '',
           highlight: rgbCssToHex(typed.highlight) ?? '',
         },
-        { customer: 'montu', reducedMotion: true },
+        { customer: 'mantu', reducedMotion: true },
       );
       expect(typedReview.passed).toBe(false);
       expect(typedReview.findings.join('\n')).toContain('Font');
@@ -136,7 +136,7 @@ describe('landing observation', () => {
           background: rgbCssToHex(split.background) ?? '',
           highlight: rgbCssToHex(split.highlight) ?? '',
         },
-        { customer: 'montu', reducedMotion: true },
+        { customer: 'mantu', reducedMotion: true },
       );
       expect(splitReview.passed).toBe(false);
       expect(splitReview.findings.join('\n')).toContain('column');
@@ -184,7 +184,7 @@ describe('landing observation', () => {
         readings.push(await readLandingSurface(page));
       }
       const made = surveyLanding({
-        customer: 'montu',
+        customer: 'mantu',
         reducedMotion: true,
         readings,
       });
@@ -192,7 +192,7 @@ describe('landing observation', () => {
       expect(made.recon.widths).toEqual([390, 768, 1280]);
       expect(made.page.name).toBe('Mantu');
       const desktop = surveyLanding({
-        customer: 'montu',
+        customer: 'mantu',
         reducedMotion: true,
         readings: readings.filter((reading) => reading.width === 1280),
       });
@@ -214,7 +214,7 @@ describe('landing observation', () => {
         </div>`);
       const moving = await readTitleMotion(page);
       const made = recordTitleMotion({
-        customer: 'montu',
+        customer: 'mantu',
         reducedMotion: false,
         duration: moving.duration,
         easing: moving.easing,
@@ -228,7 +228,7 @@ describe('landing observation', () => {
         </div>`);
       const quiet = await readTitleMotion(page);
       const still = recordTitleMotion({
-        customer: 'montu',
+        customer: 'mantu',
         reducedMotion: true,
         duration: quiet.duration,
         easing: quiet.easing,
@@ -241,7 +241,7 @@ describe('landing observation', () => {
         </div>`);
       const lied = await readTitleMotion(page);
       const drifted = recordTitleMotion({
-        customer: 'montu',
+        customer: 'mantu',
         reducedMotion: false,
         duration: lied.duration,
         easing: lied.easing,
@@ -256,7 +256,7 @@ describe('landing observation', () => {
     const browser = await webkit.launch();
     try {
       const page = await browser.newPage();
-      for (const customer of ['amaris', 'montu', '']) {
+      for (const customer of ['amaris', 'mantu', '']) {
         const marked = customer === '' ? '' : ` data-customer="${customer}"`;
         await page.setContent(`<!doctype html><style>${landingCss}</style>
           <div class="story-page"${marked}>
@@ -279,7 +279,7 @@ describe('landing observation', () => {
     const browser = await webkit.launch();
     try {
       const page = await browser.newPage();
-      for (const customer of ['amaris', 'montu', '']) {
+      for (const customer of ['amaris', 'mantu', '']) {
         const marked = customer === '' ? '' : ` data-customer="${customer}"`;
         await page.setContent(`<!doctype html><style>${landingCss}</style>
           <div class="story-page"${marked}>
@@ -340,7 +340,7 @@ describe('landing observation', () => {
     try {
       const page = await browser.newPage();
       await page.setViewportSize({ width: 390, height: 800 });
-      const customers = ['amaris', 'montu', ''] as const;
+      const customers = ['amaris', 'mantu', ''] as const;
       for (const customer of customers) {
         const attr = customer === '' ? '' : ` data-customer="${customer}"`;
         await page.setContent(`<!doctype html><style>
@@ -372,7 +372,7 @@ describe('landing observation', () => {
     try {
       const page = await browser.newPage();
       await page.setViewportSize({ width: 390, height: 800 });
-      for (const customer of ['amaris', 'montu'] as const) {
+      for (const customer of ['amaris', 'mantu'] as const) {
         await page.setContent(`<!doctype html><style>
           :root { --ring: #6600ae; }
           :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
@@ -415,7 +415,7 @@ describe('landing observation', () => {
     try {
       const page = await browser.newPage();
       await page.setViewportSize({ width: 390, height: 800 });
-      for (const customer of ['amaris', 'montu', ''] as const) {
+      for (const customer of ['amaris', 'mantu', ''] as const) {
         const attr = customer === '' ? '' : ` data-customer="${customer}"`;
         await page.setContent(`<!doctype html><style>${landingCss}</style>
           <div class="story-page"${attr}>
@@ -450,7 +450,7 @@ describe('landing observation', () => {
     try {
       const page = await browser.newPage();
       await page.setViewportSize({ width: 390, height: 800 });
-      for (const customer of ['amaris', 'montu'] as const) {
+      for (const customer of ['amaris', 'mantu'] as const) {
         await page.setContent(`<!doctype html><style>${landingCss}</style>
           <div class="story-page" data-customer="${customer}" data-sheet="open">
             <form class="story-cookie">
@@ -482,7 +482,7 @@ describe('landing observation', () => {
     try {
       const page = await browser.newPage();
       await page.setViewportSize({ width: 390, height: 800 });
-      for (const customer of ['amaris', 'montu', ''] as const) {
+      for (const customer of ['amaris', 'mantu', ''] as const) {
         const attr = customer === '' ? '' : ` data-customer="${customer}"`;
         await page.setContent(`<!doctype html><style>${landingCss}</style>
           <div class="story-page"${attr}>
