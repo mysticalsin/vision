@@ -71,9 +71,9 @@ describe('landing page studio', () => {
     );
     expect(intro).toBeVisible();
     expect(intro).toHaveTextContent(landingDocumentSentence());
-    expect(within(documents).getAllByRole('link', { name: 'PowerPoint' })).toHaveLength(2);
-    expect(within(documents).getAllByRole('link', { name: 'Word proposal' })).toHaveLength(2);
-    expect(within(documents).getAllByRole('link', { name: 'Plain text' })).toHaveLength(2);
+    expect(within(documents).getAllByRole('link', { name: /PowerPoint/ })).toHaveLength(2);
+    expect(within(documents).getAllByRole('link', { name: /Word proposal/ })).toHaveLength(2);
+    expect(within(documents).getAllByRole('link', { name: /Plain text/ })).toHaveLength(2);
     expect(within(documents).queryByRole('link', { name: 'Open Amaris' })).not.toBeInTheDocument();
 
     const recipients = within(documents).getAllByLabelText('Recipients');
@@ -85,6 +85,30 @@ describe('landing page studio', () => {
     await user.click(within(documents).getByRole('button', { name: 'Copy the Amaris link' }));
     expect(writeText).toHaveBeenCalledWith('http://localhost:8787/d/amaris-document');
     expect(within(documents).getByRole('button', { name: 'Copied' })).toBeVisible();
+  });
+
+  it('names each document file for its customer', () => {
+    renderStudio();
+    const documents = screen.getByRole('region', { name: 'Documents send' });
+    expect(within(documents).getByRole('link', { name: 'Amaris PowerPoint' })).toHaveAttribute(
+      'href',
+      '/api/landing-pages/amaris/pptx',
+    );
+    expect(within(documents).getByRole('link', { name: 'Mantu PowerPoint' })).toHaveAttribute(
+      'href',
+      '/api/landing-pages/montu/pptx',
+    );
+    expect(within(documents).getByRole('link', { name: 'Amaris Word proposal' })).toHaveAttribute(
+      'href',
+      '/api/landing-pages/amaris/docx',
+    );
+    expect(within(documents).getByRole('link', { name: 'Mantu Plain text' })).toHaveAttribute(
+      'href',
+      '/api/landing-pages/montu/txt',
+    );
+    expect(
+      within(documents).queryByRole('link', { name: 'Montu PowerPoint' }),
+    ).not.toBeInTheDocument();
   });
 
   it('does not create a link when the chosen film cannot be used', async () => {

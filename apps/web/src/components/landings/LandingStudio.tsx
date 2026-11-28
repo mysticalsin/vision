@@ -252,6 +252,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
               key={file.href}
               className="font-medium text-heading underline decoration-border underline-offset-4 hover:decoration-heading"
               href={file.href}
+              aria-label={`${name} ${file.label}`}
             >
               {file.label}
             </a>
