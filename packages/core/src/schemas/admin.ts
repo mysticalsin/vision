@@ -102,7 +102,10 @@ export const PatchAnalysisBody = z
       .array(
         z.object({
           startMs: z.number().int().min(0).max(86_400_000),
-          title: z.string().trim().min(1).max(120),
+          title: z
+            .string()
+            .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+            .pipe(z.string().trim().min(1).max(120)),
         }),
       )
       .max(60)

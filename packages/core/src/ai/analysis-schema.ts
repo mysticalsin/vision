@@ -5,6 +5,11 @@ import type { Analysis, AnalysisVocab, NewTermKind } from './types.js';
 export const SUMMARY_MAX = 600;
 export const TITLE_MAX = 200;
 
+/** A chapter title is a heading. Drop control and format characters, including bidi marks. */
+function plainHeading(value: string): string {
+  return value.replace(/[\p{Cc}\p{Cf}]/gu, '').trim();
+}
+
 /** What the model is asked to return, validated before anything is trusted. */
 export const rawAnalysisSchema = z.object({
   title: z.string().trim().min(1).max(TITLE_MAX),
@@ -75,7 +80,9 @@ export function normalizeAnalysis(
   for (const c of [...raw.chapters].sort((a, b) => a.startMs - b.startMs)) {
     if (c.startMs < 0 || c.startMs > durationMs) continue;
     if (chapters.some((x) => x.startMs === c.startMs)) continue;
-    chapters.push({ startMs: c.startMs, title: c.title });
+    const title = plainHeading(c.title);
+    if (title === '') continue;
+    chapters.push({ startMs: c.startMs, title });
   }
 
   const organizations: Analysis['organizations'] = [];

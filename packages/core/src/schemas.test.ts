@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CreateShareBody,
+  PatchAnalysisBody,
   RequestOtpBody,
   VerifyOtpBody,
   ViewerEventBody,
@@ -177,6 +178,15 @@ describe('CreateTaxonomyTermBody', () => {
     expect(CreateTaxonomyTermBody.safeParse({ kind: 'offer', name: 'x'.repeat(81) }).success).toBe(
       false,
     );
+  });
+});
+
+describe('PatchAnalysisBody', () => {
+  it('drops bidi marks from an edited chapter title', () => {
+    expect(
+      PatchAnalysisBody.parse({ chapters: [{ startMs: 0, title: 'Intro\u202e' }] }).chapters?.[0]
+        ?.title,
+    ).toBe('Intro');
   });
 });
 

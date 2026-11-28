@@ -26,6 +26,14 @@ describe('rawAnalysisSchema', () => {
     expect(rawAnalysisSchema.safeParse(raw()).success).toBe(true);
   });
 
+  it('drops bidi marks from a chapter title', () => {
+    const parsed = rawAnalysisSchema.parse(
+      raw({ chapters: [{ startMs: 0, title: 'Intro\u202e' }] }),
+    );
+    const analysis = normalizeAnalysis(parsed, vocab, 60_000);
+    expect(analysis.chapters[0]?.title).toBe('Intro');
+  });
+
   it('rejects chapters with negative ms', () => {
     expect(
       rawAnalysisSchema.safeParse(raw({ chapters: [{ startMs: -1, title: 'x' }] })).success,
