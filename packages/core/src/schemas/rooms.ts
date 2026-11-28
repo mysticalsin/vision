@@ -25,13 +25,33 @@ import { IdSchema } from './common.js';
 
 const DOMAIN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
-/** Exact domains only: `*.client.com`, `@client.com` or a URL are rejected rather than guessed at. */
-export const DomainLockSchema = z
-  .array(
-    z.string().trim().toLowerCase().max(253).regex(DOMAIN, 'Use exact domains like client.com'),
-  )
-  .max(DOMAIN_LOCK_MAX)
-  .transform((domains) => [...new Set(domains)]);
+const domainItem = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(253)
+  .regex(DOMAIN, 'Use exact domains like client.com');
+
+/**
+ * Exact domains only: `*.client.com`, `@client.com` or a URL are rejected rather than guessed at.
+ * Repeats are one domain, so the cap counts names, not copies.
+ */
+export const DomainLockSchema = z.preprocess((value) => {
+  if (!Array.isArray(value)) return value;
+  const seen = new Set<string>();
+  const out: unknown[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string') {
+      out.push(item);
+      continue;
+    }
+    const key = item.trim().toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
+}, z.array(domainItem).max(DOMAIN_LOCK_MAX));
 
 /** A calendar date the owner picked. Stored as 23:59:59 UTC that day; a clock instant is not accepted. */
 const calendarDate = z

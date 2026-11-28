@@ -127,6 +127,13 @@ describe('domainLockAllows', () => {
       expect(DomainLockSchema.safeParse([bad]).success).toBe(false);
     }
   });
+
+  it('counts a repeated domain once against the cap', () => {
+    const repeated = Array.from({ length: 21 }, () => ' Buyer.Example ');
+    expect(DomainLockSchema.parse(repeated)).toEqual(['buyer.example']);
+    const many = Array.from({ length: 21 }, (_, index) => `c${index}.example`);
+    expect(DomainLockSchema.safeParse(many).success).toBe(false);
+  });
 });
 
 describe('consent', () => {
