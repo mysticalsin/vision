@@ -317,7 +317,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
         ) : null}
       </form>
       {link ? (
-        <div className="grid max-w-2xl gap-4 rounded-3xl bg-accent px-5 py-5 sm:px-6">
+        <div className="grid max-w-2xl gap-4 border-t border-border pt-8">
           <Label htmlFor={`link-${slug}`}>Document link</Label>
           <Input
             id={`link-${slug}`}

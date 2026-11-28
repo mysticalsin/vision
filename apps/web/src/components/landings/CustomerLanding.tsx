@@ -99,44 +99,8 @@ function NameForm({ error, onSave }: { error: boolean; onSave: (name: string) =>
   );
 }
 
-function useStep(count: number, ms: number): number {
-  const [index, setIndex] = useState(0);
-  useEffect(() => {
-    if (count < 2) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const id = window.setInterval(() => setIndex((current) => (current + 1) % count), ms);
-    return () => window.clearInterval(id);
-  }, [count, ms]);
-  return index;
-}
-
-function StoryTitle({ text, phrases = [] }: { text: string; phrases?: readonly string[] }) {
-  const clean = text.trim();
-  const words = clean.split(/\s+/);
-  const rolling = phrases.length > 1;
-  const head = rolling ? words.slice(0, -3).join(' ') : clean;
-  const step = useStep(phrases.length, 2200);
-  return (
-    <h1 className="story-title" aria-label={clean}>
-      <span className="story-word" aria-hidden="true">
-        {head}
-        {rolling ? ' ' : ''}
-      </span>
-      {rolling ? (
-        <span className="story-roll" aria-hidden="true">
-          {phrases.map((phrase, index) => {
-            const previous = (step + phrases.length - 1) % phrases.length;
-            const moving = index === step ? 'is-on' : index === previous ? 'is-out' : undefined;
-            return (
-              <span key={phrase} className={moving}>
-                {phrase}
-              </span>
-            );
-          })}
-        </span>
-      ) : null}
-    </h1>
-  );
+function StoryTitle({ text }: { text: string }) {
+  return <h1 className="story-title">{text.trim()}</h1>;
 }
 
 function WorkLine({ item, index }: { item: PageSection; index: number }) {
@@ -198,7 +162,7 @@ function Films({ videos }: { videos: readonly PageVideo[] }) {
   return (
     <div className="story-films">
       {playable.map((video) => (
-        <figure key={`${video.kind}:${video.id}:${video.src}`} className="story-film story-stage">
+        <figure key={`${video.kind}:${video.id}:${video.src}`} className="story-film">
           <video
             controls
             playsInline
@@ -283,21 +247,12 @@ function StoryPage({
         <header className="story-bar">
           <div className="story-wrap story-bar-inner">
             <Mark page={page} />
-            <p className="story-prepared">Prepared with Vision</p>
-            <p className="story-flag">{page.anonymized ? 'Anonymized' : 'Not anonymized'}</p>
+            {page.anonymized ? <p className="story-flag">Anonymized</p> : null}
           </div>
         </header>
         <section className="story-wrap story-hero">
           <div className="story-copy">
-            {page.relation ? <p className="story-kicker">{page.relation}</p> : null}
-            {page.headline ? (
-              <StoryTitle
-                text={page.headline}
-                phrases={
-                  page.slug === 'mantu' ? ['before the bid.', 'in the room.', 'on this page.'] : []
-                }
-              />
-            ) : null}
+            {page.headline ? <StoryTitle text={page.headline} /> : null}
             {page.lede ? <p className="story-lede">{page.lede}</p> : null}
           </div>
           <Films videos={page.videos} />
@@ -323,7 +278,6 @@ function StoryPage({
             className="story-wrap story-section story-statement"
             aria-labelledby="story-heading"
           >
-            <p className="story-kicker">Success story</p>
             {story ? <h2 id="story-heading">{story.heading}</h2> : null}
             {outcome?.body ? <p className="story-outcome">{outcome.body}</p> : null}
             {story?.body ? <p className="story-summary">{story.body}</p> : null}
