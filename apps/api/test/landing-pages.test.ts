@@ -77,6 +77,16 @@ describe('landing page studio', () => {
     expect(await created.json()).toMatchObject({
       error: { message: 'An anonymized page cannot use a film that names the customer.' },
     });
+    const encoded = await call(app, 'POST', '/api/landing-pages/amaris/shares', {
+      cookie: admin.cookie,
+      json: {
+        recipientEmails: ['ada@example.com'],
+        expiresAt,
+        film: 'https://cdn.example/%61maris.mp4',
+        anonymized: true,
+      },
+    });
+    expect(encoded.status).toBe(400);
     const plain = await call(app, 'POST', '/api/landing-pages/amaris/shares', {
       cookie: admin.cookie,
       json: {

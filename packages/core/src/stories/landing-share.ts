@@ -173,10 +173,19 @@ export function landingFilmValue(video: ChosenVideo | null): string | null {
   return null;
 }
 
+function readableFilm(film: string): string {
+  const played = landingFilmValue(landingStudioChoice(film, null).video) ?? film;
+  try {
+    return decodeURIComponent(played);
+  } catch {
+    return played;
+  }
+}
+
 /** True when the film text contains the customer name or the page slug. */
 export function landingFilmNamesCustomer(film: string, name: string, slug: string): boolean {
-  const hay = film.trim().toLowerCase();
-  if (hay === '') return false;
+  const hay = `${film}\n${readableFilm(film)}`.toLowerCase();
+  if (hay.trim() === '') return false;
   return [name, slug].some((token) => {
     const needle = token.trim().toLowerCase();
     return needle.length >= 3 && hay.includes(needle);

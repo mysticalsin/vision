@@ -120,6 +120,7 @@ describe('landing document share', () => {
     );
     expect(landingStudioSearch('https://cdn.example/montu.mp4', true, mantu)).toBe('?anon=1');
     expect(landingStudioSearch('https://cdn.example/mantu-reel.mp4', true, mantu)).toBe('?anon=1');
+    expect(landingStudioSearch('https://cdn.example/%61maris.mp4', true, amaris)).toBe('?anon=1');
   });
 
   it('writes the local sample into the Vision document and leaves meeting and news out', () => {
