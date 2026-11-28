@@ -14,6 +14,7 @@ import {
   playableVideoSrc,
   storySource,
   trackingCookieAssignment,
+  visitorLabelFromLink,
   type SpotlightRevClient,
 } from './landing.js';
 
@@ -379,5 +380,13 @@ describe('composePage', () => {
       body: '2026-11-03',
       url: 'https://news.example/warehouse',
     });
+  });
+});
+
+describe('visitorLabelFromLink', () => {
+  it('drops bidi and other format characters from a name on the link', () => {
+    expect(visitorLabelFromLink(`Ada${'\u202E'} Lovelace`)).toBe('Ada Lovelace');
+    expect(visitorLabelFromLink('\u202E')).toBe('');
+    expect(visitorLabelFromLink('Ada')).toBe('Ada');
   });
 });
