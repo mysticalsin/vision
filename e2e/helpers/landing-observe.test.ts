@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   critiqueLandingSurface,
   rgbCssToHex,
+  titleMotionHolds,
   verifyPackSwatch,
 } from '../../packages/core/src/stories/landing-pack.js';
 
@@ -11,7 +12,8 @@ process.env['PLAYWRIGHT_BROWSERS_PATH'] ??= new URL(
 ).pathname;
 
 const { webkit } = await import('@playwright/test');
-const { readComputedColor, readLandingSurface } = await import('./landing-observe');
+const { readComputedAnimationName, readComputedColor, readLandingSurface } =
+  await import('./landing-observe');
 
 describe('landing observation', () => {
   it('reads our own landing marks in the browser', async () => {
@@ -32,6 +34,14 @@ describe('landing observation', () => {
       const computed = await readComputedColor(page, '.rule', 'border-bottom-color');
       const hex = rgbCssToHex(computed);
       expect(verifyPackSwatch('#F8F060', hex ?? '').passed).toBe(true);
+      await page.setContent(
+        '<h1 class="story-title" style="animation-name: story-rule">Mantu</h1>',
+      );
+      const moving = await readComputedAnimationName(page, '.story-title');
+      expect(titleMotionHolds(moving, 'on')).toBe(true);
+      await page.setContent('<h1 class="story-title" style="animation-name: none">Mantu</h1>');
+      const still = await readComputedAnimationName(page, '.story-title');
+      expect(titleMotionHolds(still, 'off')).toBe(true);
     } finally {
       await browser.close();
     }

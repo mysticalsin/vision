@@ -253,6 +253,17 @@ export function verifyPackSwatch(
   return { passed: mismatch === 0, mismatch, similarity };
 }
 
+/** The title rule runs only when motion is on. Reduced motion leaves the name `none`. */
+export function titleMotionHolds(animationName: string, motion: 'on' | 'off'): boolean {
+  const names = animationName
+    .split(',')
+    .map((name) => name.trim())
+    .filter((name) => name !== '');
+  const running = names.some((name) => name !== 'none');
+  if (motion === 'off') return !running;
+  return names.includes('story-rule');
+}
+
 /** Compare a rendered page with the pack. A drift or a missing region fails. */
 export function critiqueLandingSurface(
   observed: ObservedLanding,

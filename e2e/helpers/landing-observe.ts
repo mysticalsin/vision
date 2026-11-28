@@ -20,6 +20,14 @@ export async function readComputedColor(
   return value.trim();
 }
 
+/** The computed animation name on our own page. */
+export async function readComputedAnimationName(page: Page, selector: string): Promise<string> {
+  const value = await page.locator(selector).evaluate((element) => {
+    return getComputedStyle(element).animationName;
+  });
+  return value.trim();
+}
+
 /** Read the landing marks from our own page. This does not open another site. */
 export async function readLandingSurface(page: Page): Promise<ReadLandingSurface> {
   return page.locator('.story-page').evaluate((root) => {

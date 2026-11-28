@@ -4,6 +4,7 @@ import {
   critiqueLandingSurface,
   reviewLandingPack,
   rgbCssToHex,
+  titleMotionHolds,
   verifyPackSwatch,
   type LandingPack,
 } from './landing-pack.js';
@@ -99,5 +100,12 @@ describe('landing pack', () => {
     expect(rgbCssToHex('rgb(248, 240, 96)')).toBe('#F8F060');
     expect(verifyPackSwatch('#F8F060', rgbCssToHex('rgb(248, 240, 96)') ?? '').passed).toBe(true);
     expect(rgbCssToHex('transparent')).toBeNull();
+  });
+
+  it('keeps the title rule only when motion is on', () => {
+    expect(titleMotionHolds('none', 'off')).toBe(true);
+    expect(titleMotionHolds('story-rule', 'off')).toBe(false);
+    expect(titleMotionHolds('story-rule', 'on')).toBe(true);
+    expect(titleMotionHolds('none', 'on')).toBe(false);
   });
 });
