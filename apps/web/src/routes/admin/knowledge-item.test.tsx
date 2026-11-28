@@ -62,6 +62,10 @@ describe('knowledge item text', () => {
     expect(view.container.querySelector('img')).toBeNull();
     expect(view.container.innerHTML).not.toContain('<script>');
     expect(view.container.innerHTML).not.toContain('<img');
+    expect(screen.getByRole('link', { name: 'Download the file' })).toHaveAttribute(
+      'href',
+      `/api/admin/knowledge/items/${item.id}/file`,
+    );
   });
 
   it('marks a page under 80 and leaves 80 unmarked', async () => {

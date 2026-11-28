@@ -17,9 +17,10 @@ import {
   type DataSource,
   type KnowledgeKind,
 } from '@vision/core';
-import { access, knowledge, type KnowledgeRow } from '@vision/db';
+import { access, knowledge, recordAudit, type KnowledgeRow } from '@vision/db';
 import { Hono } from 'hono';
 import { auditFor } from '../admin-audit.js';
+import { attachmentDisposition } from '../content-disposition.js';
 import type { AppDeps } from '../deps.js';
 import { currentUser } from '../middleware/auth.js';
 import type { AppEnv } from '../types.js';
@@ -57,6 +58,15 @@ function present(row: KnowledgeRow) {
       region: row.region,
     },
   };
+}
+
+/** The name stored for an upload. Other adapters have no original file here. */
+function uploadFilename(locator: unknown): string | null {
+  if (typeof locator !== 'object' || locator === null) return null;
+  const record = locator as { adapter?: unknown; filename?: unknown };
+  if (record.adapter !== 'upload' || typeof record.filename !== 'string') return null;
+  const name = record.filename.trim();
+  return name === '' ? null : name;
 }
 
 function textField(form: FormData, key: string): string | undefined {
@@ -326,6 +336,41 @@ export function adminKnowledgeRoutes(deps: AppDeps): Hono<AppEnv> {
     if (!row) throw new AppError('not_found', 'Knowledge item not found');
     const preview = await knowledge.knowledgePreview(deps.db, row.id);
     return c.json({ item: present(row), preview });
+  });
+
+  app.get('/api/admin/knowledge/items/:id/file', async (c) => {
+    const user = currentUser(c);
+    const id = idParam(c, 'id');
+    const row = await knowledge.findKnowledgeById(
+      deps.db,
+      UPLOAD_TENANT_ID,
+      id,
+      await knowledgeViewer(deps, user),
+    );
+    if (!row) throw new AppError('not_found', 'Knowledge item not found');
+    const filename = uploadFilename(row.locator);
+    if (!filename) throw new AppError('not_found', 'Knowledge item not found');
+    const object = await deps.storage.get(knowledgeOriginalKey(id));
+    if (!object) throw new AppError('not_found', 'Knowledge item not found');
+    // Audited before any byte is sent. The filename stays out of the audit entry.
+    await recordAudit(
+      deps.db,
+      auditFor(deps, c, {
+        action: 'knowledge.download',
+        targetType: 'knowledge_item',
+        targetId: id,
+        metadata: { size: object.size },
+      }),
+    );
+    return new Response(object.body, {
+      headers: {
+        // A download, never a rendered page. The stored type is not echoed.
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': String(object.size),
+        'Content-Disposition': attachmentDisposition(filename),
+        'Cache-Control': 'private, no-store',
+      },
+    });
   });
 
   app.delete('/api/admin/knowledge/items/:id', async (c) => {

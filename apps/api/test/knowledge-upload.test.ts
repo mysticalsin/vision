@@ -54,6 +54,39 @@ describe('knowledge upload', () => {
     ]);
   });
 
+  it('sends the stored file back under the name it was uploaded with', async () => {
+    const { app, admin } = await knowledgeApp();
+    const uploaded = await call(app, 'POST', '/api/admin/knowledge/items', {
+      cookie: admin.cookie,
+      body: knowledgeForm(bytes, 'northwind.txt', {
+        confidentiality: 'internal',
+        title: 'Northwind proposal',
+      }),
+    });
+    expect(uploaded.status).toBe(201);
+    const created = (await uploaded.json()) as { item: { id: string } };
+    const file = await call(app, 'GET', `/api/admin/knowledge/items/${created.item.id}/file`, {
+      cookie: admin.cookie,
+    });
+    expect(file.status).toBe(200);
+    expect(file.headers.get('content-type')).toBe('application/octet-stream');
+    expect(file.headers.get('cache-control')).toContain('no-store');
+    const disposition = file.headers.get('content-disposition') ?? '';
+    expect(disposition).toContain('attachment');
+    expect(disposition).toContain('northwind.txt');
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(bytes);
+    expect(
+      await count(`SELECT count(*) AS n FROM audit_log WHERE action = 'knowledge.download'`),
+    ).toBe(1);
+    const missing = await call(
+      app,
+      'GET',
+      '/api/admin/knowledge/items/01ARZ3NDEKTSV4RRFFQ69G5FAV/file',
+      { cookie: admin.cookie },
+    );
+    expect(missing.status).toBe(404);
+  });
+
   it('accepts a text file at 25 MiB and one byte under, and refuses one byte over', async () => {
     const limit = 25 * 1024 * 1024;
     const { app, admin } = await knowledgeApp();

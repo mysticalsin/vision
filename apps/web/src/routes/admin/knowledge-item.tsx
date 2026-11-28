@@ -96,6 +96,13 @@ export default function KnowledgeItemPage() {
           {ocr?.low && low.length > 0 ? (
             <p>{lowPageSentence(low.map((page) => page.page))}</p>
           ) : null}
+          {item.provenance.adapter === 'upload' && item.provenance.locator.filename ? (
+            <p>
+              <a className="text-link" href={`/api/admin/knowledge/items/${item.id}/file`} download>
+                Download the file
+              </a>
+            </p>
+          ) : null}
           <KnowledgeText text={query.data?.preview ?? ''} />
           <ConfirmDialog
             open={confirm}

@@ -53,6 +53,7 @@ export const AUDIT_ACTIONS = [
   'knowledge.create',
   'knowledge.update',
   'knowledge.delete',
+  'knowledge.download',
   'problem.approve',
   'problem.bind',
   'problem.release',
