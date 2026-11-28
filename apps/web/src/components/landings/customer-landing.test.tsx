@@ -41,11 +41,12 @@ describe('branded customer page', () => {
     expect(document.querySelector('[data-region="film"]')).not.toBeNull();
     expect(document.querySelector('[data-region="work"]')).not.toBeNull();
     expect(document.querySelector('[data-region="story"]')).not.toBeNull();
-    expect(screen.getAllByText(/^\d{2}$/).map((node) => node.textContent)).toEqual([
-      '01',
-      '02',
-      '03',
-    ]);
+    expect(
+      screen.getByText(
+        'A screening room for the Talk to Data explainer, with chapters and no download.',
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText('01')).not.toBeInTheDocument();
     expect(screen.queryByText('05')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Meeting' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Harbour note' })).not.toBeInTheDocument();

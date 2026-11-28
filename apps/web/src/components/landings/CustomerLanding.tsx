@@ -247,14 +247,22 @@ function StoryPage({
                     ? `Work with ${page.name}`
                     : 'Work'}
             </h2>
-            <ol className="story-work">
-              {work.map((item, index) => (
-                <li key={item.id}>
-                  <span className="story-index">{String(index + 1).padStart(2, '0')}</span>
-                  <p>{item.body}</p>
-                </li>
-              ))}
-            </ol>
+            {page.slug === 'amaris' || page.slug === 'mantu' ? (
+              <div className="story-column">
+                {work.map((item) => (
+                  <p key={item.id}>{item.body}</p>
+                ))}
+              </div>
+            ) : (
+              <ol className="story-work">
+                {work.map((item, index) => (
+                  <li key={item.id}>
+                    <span className="story-index">{String(index + 1).padStart(2, '0')}</span>
+                    <p>{item.body}</p>
+                  </li>
+                ))}
+              </ol>
+            )}
           </section>
         ) : null}
         {story || outcome ? (

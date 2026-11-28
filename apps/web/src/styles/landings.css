@@ -267,17 +267,16 @@
   font-variant-numeric: lining-nums tabular-nums;
 }
 
-.story-page[data-customer='amaris'] .story-work li {
-  display: block;
-  padding: 1.15rem 1.15rem 1.25rem;
-  border: 0;
-  border-radius: 1.15rem;
-  background: var(--story-card);
+.story-column {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 40rem;
 }
 
-.story-page[data-customer='amaris'] .story-index {
-  display: block;
-  margin-bottom: 0.55rem;
+.story-column p {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.5;
 }
 
 .story-films {
@@ -415,10 +414,6 @@
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
     align-items: end;
     gap: 2.5rem;
-  }
-
-  .story-page[data-customer='amaris'] .story-work {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .story-page[data-customer='amaris'] .story-film {
