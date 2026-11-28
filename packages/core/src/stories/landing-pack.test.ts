@@ -138,6 +138,7 @@ describe('landing pack', () => {
         columns: 'none',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
+        name: 'Mantu',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -154,6 +155,7 @@ describe('landing pack', () => {
         columns: 'none',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
+        name: 'Mantu',
         regions: ['film'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -204,6 +206,28 @@ describe('landing pack', () => {
     expect(fontHolds('Arial, "Space Grotesk", sans-serif', 'Space Grotesk')).toBe(false);
   });
 
+  it('fails when the painted name is not the pack customer', () => {
+    const pack = composeLanding({ customer: 'montu', reducedMotion: true });
+    const wrong = critiqueLandingSurface(
+      {
+        name: 'Amaris',
+        accent: pack.page.accent,
+        highlight: pack.page.highlight,
+        background: pack.page.background,
+        font: '"Space Grotesk", sans-serif',
+        motion: 'off',
+        animation: 'none',
+        width: 1280,
+        columns: '1000px',
+        mark: '/brand/symbol-white.png',
+        regions: ['film', 'work', 'story'],
+      },
+      { customer: 'montu', reducedMotion: true },
+    );
+    expect(wrong.passed).toBe(false);
+    expect(wrong.findings.join('\n')).toContain('name');
+  });
+
   it('accepts a computed stack that names the pack face', () => {
     const pack = composeLanding({ customer: 'montu', reducedMotion: true });
     const stack = critiqueLandingSurface(
@@ -217,6 +241,7 @@ describe('landing pack', () => {
         columns: 'none',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
+        name: 'Mantu',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -233,6 +258,7 @@ describe('landing pack', () => {
         columns: 'none',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
+        name: 'Mantu',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -250,6 +276,7 @@ describe('landing pack', () => {
         columns: 'none',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
+        name: 'Mantu',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -271,6 +298,7 @@ describe('landing pack', () => {
         columns: 'none',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
+        name: 'Mantu',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -288,6 +316,7 @@ describe('landing pack', () => {
         columns: 'none',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
+        name: 'Mantu',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: false },
@@ -305,6 +334,7 @@ describe('landing pack', () => {
         columns: 'none',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
+        name: 'Mantu',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: false },
@@ -341,6 +371,7 @@ describe('landing pack', () => {
         columns: 'none',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
+        name: 'Mantu',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -358,6 +389,7 @@ describe('landing pack', () => {
         columns: '200px 200px',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
+        name: 'Mantu',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -378,6 +410,7 @@ describe('landing pack', () => {
         columns: 'none',
         background: '#0E0E10',
         mark: '/brand/symbol-white.png',
+        name: 'Mantu',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -395,6 +428,7 @@ describe('landing pack', () => {
         columns: 'none',
         background: rgbCssToHex('rgb(23, 18, 26)') ?? '',
         mark: '/brand/symbol-white.png',
+        name: 'Mantu',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -417,6 +451,7 @@ describe('landing pack', () => {
         columns: 'none',
         background: mantu.page.background,
         mark: null,
+        name: 'Mantu',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -437,6 +472,7 @@ describe('landing pack', () => {
         columns: 'none',
         background: amaris.page.background,
         mark: '/brand/symbol-white.png',
+        name: 'Amaris',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'amaris', reducedMotion: true },
@@ -454,6 +490,7 @@ describe('landing pack', () => {
         columns: 'none',
         background: amaris.page.background,
         mark: null,
+        name: 'Amaris',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'amaris', reducedMotion: true },
@@ -478,6 +515,7 @@ describe('landing pack', () => {
         columns: 'minmax(0, 0.9fr) minmax(0, 1.1fr)',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
+        name: 'Mantu',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -495,6 +533,7 @@ describe('landing pack', () => {
         columns: '350px',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
+        name: 'Mantu',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -515,6 +554,7 @@ describe('landing pack', () => {
         columns: 'none',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
+        name: 'Mantu',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -556,6 +596,7 @@ describe('landing pack', () => {
       width: 1280,
       columns: '1000px',
       mark: '/brand/symbol-white.png',
+      name: 'Mantu',
       regions: ['film', 'work', 'story'],
     };
     const made = runLandingFactory({
@@ -619,6 +660,7 @@ describe('landing pack', () => {
         width: 1280,
         columns: '1000px',
         mark: '/brand/symbol-white.png',
+        name: 'Mantu',
         regions: ['film', 'work', 'story'],
       },
     });
@@ -637,6 +679,7 @@ describe('landing pack', () => {
         width: 1280,
         columns: '1000px',
         mark: '/brand/symbol-white.png',
+        name: 'Mantu',
         regions: ['film', 'work', 'story'],
       },
     });
@@ -656,6 +699,7 @@ describe('landing pack', () => {
       width,
       columns,
       mark: '/brand/symbol-white.png',
+      name: 'Mantu',
       regions: ['film', 'work', 'story'],
     });
     const made = surveyLanding({

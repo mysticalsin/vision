@@ -11,6 +11,8 @@ export interface ReadLandingSurface {
   /** Computed background colour, such as `rgb(23, 18, 26)`. */
   background: string;
   mark: string | null;
+  /** The customer name painted on the page. */
+  name: string;
   regions: string[];
 }
 
@@ -73,6 +75,10 @@ export async function readLandingSurface(page: Page): Promise<ReadLandingSurface
     const motion = running ? 'on' : 'off';
     const highlight = title ? getComputedStyle(title).borderBottomColor : '';
     const mark = root.querySelector('.story-mark-img')?.getAttribute('src') ?? null;
+    const markLine = root.querySelector('.story-mark');
+    const name = (markLine?.textContent ?? root.querySelector('.story-title')?.textContent ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
     const hero = root.querySelector('.story-hero');
     const columns = hero ? getComputedStyle(hero).gridTemplateColumns : 'none';
     const regions = [...root.querySelectorAll('[data-region]')].map(
@@ -88,6 +94,7 @@ export async function readLandingSurface(page: Page): Promise<ReadLandingSurface
       columns,
       background: getComputedStyle(root).backgroundColor,
       mark,
+      name,
       regions,
     };
   });

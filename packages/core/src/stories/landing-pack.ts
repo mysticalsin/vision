@@ -331,6 +331,8 @@ export function composeLanding(request: LandingRequest): LandingPack {
 }
 
 export interface ObservedLanding {
+  /** The customer name painted on the page. */
+  name: string;
   accent: string;
   highlight: string;
   font: string;
@@ -510,6 +512,9 @@ export function critiqueLandingSurface(
 ): LandingQa {
   const pack = composeLanding(request);
   const findings: string[] = [];
+  if (observed.name.trim() !== pack.page.name) {
+    findings.push('The name does not match the pack.');
+  }
   if (!verifyPackSwatch(pack.page.accent, observed.accent).passed) {
     findings.push('Accent does not match the pack.');
   }
