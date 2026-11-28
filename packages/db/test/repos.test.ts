@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { CONSENT_POLICY_VERSION, newId, sha256Hex, summarizeViewers } from '@vision/core';
 import {
   adminAnalytics,
+  adminVideos,
   createDb,
   isForeignKeyViolation,
   isUniqueViolation,
@@ -1365,5 +1366,42 @@ describe('recordEvent', () => {
         .where(eq(schema.auditLog.action, 'viewer.watch_erasure')),
     ).toEqual(audits);
     expect(await stats.get(db, { shareId: share.id, viewerId, videoId })).toBeNull();
+  });
+});
+
+describe('admin video processing list', () => {
+  async function seedCurrent(status: 'uploading' | 'processing' | 'failed') {
+    const at = tick();
+    const videoId = newId(at);
+    const versionId = newId(at);
+    await db.insert(schema.videos).values({
+      id: videoId,
+      title: status,
+      status: 'processing',
+      createdAt: at,
+      updatedAt: at,
+    });
+    await db.insert(schema.videoVersions).values({
+      id: versionId,
+      videoId,
+      number: 1,
+      status,
+      createdAt: at,
+    });
+    await db
+      .update(schema.videos)
+      .set({ currentVersionId: versionId })
+      .where(eq(schema.videos.id, videoId));
+    return videoId;
+  }
+
+  it('counts an upload that has not finished as processing', async () => {
+    const uploading = await seedCurrent('uploading');
+    const processing = await seedCurrent('processing');
+    await seedCurrent('failed');
+
+    const page = await adminVideos.list(db, { versionStatus: 'processing', limit: 10 });
+    expect(page.items.map((item) => item.id).sort()).toEqual([uploading, processing].sort());
+    expect((await adminVideos.summaryCounts(db, tick())).processing).toBe(2);
   });
 });

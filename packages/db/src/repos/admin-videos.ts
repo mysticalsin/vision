@@ -62,7 +62,10 @@ export async function list(db: Db, f: AdminVideoFilter) {
     f.status ? eq(videos.status, f.status) : ne(videos.status, 'deleted'),
   ];
   if (f.section) conditions.push(eq(videos.section, f.section));
-  if (f.versionStatus) conditions.push(eq(videoVersions.status, f.versionStatus));
+  if (f.versionStatus === 'processing') {
+    // The admin list calls an upload that has not finished "Processing" as well.
+    conditions.push(inArray(videoVersions.status, ['uploading', 'processing']));
+  } else if (f.versionStatus) conditions.push(eq(videoVersions.status, f.versionStatus));
   if (f.q) conditions.push(sql`${videos.title} LIKE ${`%${escapeLike(f.q)}%`} ESCAPE '\\'`);
   if (f.cursor) {
     conditions.push(
@@ -145,7 +148,7 @@ export async function summaryCounts(db: Db, now: number) {
   const [row] = await db
     .select({
       needsReview: sql<number>`count(*) FILTER (WHERE ${videoVersions.status} = 'needs_review')`,
-      processing: sql<number>`count(*) FILTER (WHERE ${videoVersions.status} = 'processing')`,
+      processing: sql<number>`count(*) FILTER (WHERE ${videoVersions.status} IN ('uploading', 'processing'))`,
       failed: sql<number>`count(*) FILTER (WHERE ${videoVersions.status} = 'failed')`,
       published: sql<number>`count(*) FILTER (WHERE ${videos.status} = 'published')`,
     })
