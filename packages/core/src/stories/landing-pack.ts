@@ -376,7 +376,6 @@ export function critiqueLandingSurface(
     findings.push('Paper does not match the pack.');
   }
   if (!fontHolds(observed.font, pack.page.font)) findings.push('Font does not match the pack.');
-  if (observed.motion !== pack.page.motion) findings.push('Motion does not match the pack.');
   if (!titleMotionHolds(observed.animation, pack.page.motion)) {
     findings.push('Title motion does not match the pack.');
   }

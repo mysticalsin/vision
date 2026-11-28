@@ -50,9 +50,13 @@ export async function readComputedAnimationName(page: Page, selector: string): P
 /** Read the landing marks from our own page. This does not open another site. */
 export async function readLandingSurface(page: Page): Promise<ReadLandingSurface> {
   return page.locator('.story-page').evaluate((root) => {
-    const motion = root.getAttribute('data-motion') === 'off' ? 'off' : 'on';
     const title = root.querySelector('.story-title');
     const animation = title ? getComputedStyle(title).animationName : 'none';
+    const running = animation
+      .split(',')
+      .map((name) => name.trim())
+      .some((name) => name !== '' && name !== 'none');
+    const motion = running ? 'on' : 'off';
     const highlight = title ? getComputedStyle(title).borderBottomColor : '';
     const mark = root.querySelector('.story-mark-img')?.getAttribute('src') ?? null;
     const hero = root.querySelector('.story-hero');

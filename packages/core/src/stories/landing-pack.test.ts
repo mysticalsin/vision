@@ -83,8 +83,8 @@ describe('landing pack', () => {
         accent: '#0c5c4e',
         highlight: pack.page.highlight,
         font: pack.page.font,
-        motion: 'on',
-        animation: 'none',
+        motion: 'off',
+        animation: 'story-rule',
         width: 390,
         columns: 'none',
         background: pack.page.background,
@@ -95,7 +95,7 @@ describe('landing pack', () => {
     );
     expect(drift.passed).toBe(false);
     expect(drift.findings.join('\n')).toContain('Accent');
-    expect(drift.findings.join('\n')).toContain('Motion');
+    expect(drift.findings.join('\n')).toContain('Title motion');
     expect(drift.findings.join('\n')).toContain('work');
   });
 
@@ -417,6 +417,26 @@ describe('landing pack', () => {
       { customer: 'montu', reducedMotion: true },
     );
     expect(phone.passed).toBe(true);
+  });
+
+  it('ignores a motion mark when the title is still', () => {
+    const pack = composeLanding({ customer: 'montu', reducedMotion: true });
+    const still = critiqueLandingSurface(
+      {
+        accent: pack.page.accent,
+        highlight: pack.page.highlight,
+        font: pack.page.font,
+        motion: 'on',
+        animation: 'none',
+        width: 390,
+        columns: 'none',
+        background: pack.page.background,
+        mark: '/brand/symbol-white.png',
+        regions: ['film', 'work', 'story'],
+      },
+      { customer: 'montu', reducedMotion: true },
+    );
+    expect(still.passed).toBe(true);
   });
 
   it('names the document files in the send note', () => {

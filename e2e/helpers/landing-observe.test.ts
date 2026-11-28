@@ -29,7 +29,7 @@ describe('landing observation', () => {
       const page = await browser.newPage();
       await page.setViewportSize({ width: 390, height: 800 });
       await page.setContent(`<!doctype html>
-        <div class="story-page" data-accent="#FFFFFF" data-highlight="#FFFFFF" data-font="Arial" data-motion="off" style="background-color:#17121A; --story-accent:#6600AE; font-family:'Space Grotesk', sans-serif">
+        <div class="story-page" data-accent="#FFFFFF" data-highlight="#FFFFFF" data-font="Arial" data-motion="on" style="background-color:#17121A; --story-accent:#6600AE; font-family:'Space Grotesk', sans-serif">
           <img class="story-mark-img" src="/brand/symbol-white.png" alt="">
           <h1 class="story-title" style="border-bottom: 3px solid #F8F060">Mantu</h1>
           <div data-region="film"></div>
@@ -46,6 +46,7 @@ describe('landing observation', () => {
         { customer: 'montu', reducedMotion: true },
       );
       expect(review.passed).toBe(true);
+      expect(observed.motion).toBe('off');
       await page.setContent(`<!doctype html>
         <div class="story-page" data-accent="#6600AE" data-highlight="#F8F060" data-font="Space Grotesk" data-motion="off" style="background-color:#17121A; --story-accent:#6600AE; font-family:'Space Grotesk', sans-serif">
           <img class="story-mark-img" src="/brand/symbol-white.png" alt="">
