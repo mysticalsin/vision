@@ -10,6 +10,8 @@ import {
   rgbCssToHex,
   fontHolds,
   landingDocumentSentence,
+  landingType,
+  reconLandingType,
   titleMotionHolds,
   runLandingFactory,
   recordTitleMotion,
@@ -138,6 +140,29 @@ describe('landing pack', () => {
     expect(pack.page.slug).toBe('montu');
     expect(pack.page.name).toBe('Mantu');
     expect(pack.page.motion).toBe('on');
+  });
+
+  it('fails when the ink, the muted ink, and the accent ink do not match', () => {
+    const mantu = landingType('montu');
+    const amaris = landingType('amaris');
+    expect(mantu).toEqual({ ink: '#FFFFFF', muted: '#D6D6D6', accentInk: '#F8F060' });
+    expect(amaris).toEqual({ ink: '#FFFFFF', muted: '#C5CDD8', accentInk: '#FFDD77' });
+    expect(landingType('other')).toBeNull();
+    if (!mantu) return;
+    expect(reconLandingType('Mantu', mantu).passed).toBe(true);
+    const lied = reconLandingType('montu', {
+      ink: '#17241E',
+      muted: '#3F5148',
+      accentInk: '#F4F1EA',
+    });
+    expect(lied.passed).toBe(false);
+    expect(lied.findings).toEqual([
+      'The ink does not match the pack.',
+      'The muted ink does not match the pack.',
+      'The accent ink does not match the pack.',
+    ]);
+    const mutedOnly = reconLandingType('montu', { ...mantu, muted: '#C5CDD8' });
+    expect(mutedOnly.findings).toEqual(['The muted ink does not match the pack.']);
   });
 
   it('keeps Amaris navy and gold', () => {

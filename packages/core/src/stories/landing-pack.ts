@@ -76,6 +76,44 @@ const MANTU: Brand = {
   highlight: '#F8F060',
 };
 
+/** Body ink, muted ink, and the ink on an accent control. Not the paper or the highlight. */
+export interface LandingType {
+  ink: string;
+  muted: string;
+  accentInk: string;
+}
+
+const MANTU_TYPE: LandingType = { ink: '#FFFFFF', muted: '#D6D6D6', accentInk: '#F8F060' };
+const AMARIS_TYPE: LandingType = { ink: '#FFFFFF', muted: '#C5CDD8', accentInk: '#FFDD77' };
+
+/** The type colours a named page paints. An unknown customer has none. */
+export function landingType(customer: string): LandingType | null {
+  const slug = canonicalLandingSlug(customer);
+  if (slug === 'montu') return MANTU_TYPE;
+  if (slug === 'amaris') return AMARIS_TYPE;
+  return null;
+}
+
+/** Body, muted, and accent ink against the pack. One swapped role is not the brand. */
+export function reconLandingType(customer: string, reading: LandingType): LandingQa {
+  const expected = landingType(customer);
+  const findings: string[] = [];
+  if (!expected) {
+    findings.push('The page is not an Amaris or Mantu landing.');
+    return { passed: false, findings };
+  }
+  if (!verifyPackSwatch(expected.ink, reading.ink).passed) {
+    findings.push('The ink does not match the pack.');
+  }
+  if (!verifyPackSwatch(expected.muted, reading.muted).passed) {
+    findings.push('The muted ink does not match the pack.');
+  }
+  if (!verifyPackSwatch(expected.accentInk, reading.accentInk).passed) {
+    findings.push('The accent ink does not match the pack.');
+  }
+  return { passed: findings.length === 0, findings };
+}
+
 /** `montu` stays the address. `Mantu` and the older spelling both open that page. */
 export function canonicalLandingSlug(customer: string): 'amaris' | 'montu' | null {
   const key = customer.trim().toLowerCase();

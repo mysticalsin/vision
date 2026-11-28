@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import type { Page } from '@playwright/test';
 import {
   composePage,
   landingSourceNote,
@@ -13,6 +14,7 @@ import {
   rgbCssToHex,
   runLandingFactory,
   recordTitleMotion,
+  reconLandingType,
   surveyLanding,
   titleMotionHolds,
   verifyPackSwatch,
@@ -635,6 +637,41 @@ describe('landing observation', () => {
       const blank = reconLandingIdentity(composed, await readLandingSurface(page));
       expect(blank.passed).toBe(false);
       expect(blank.findings).toHaveLength(3);
+    } finally {
+      await browser.close();
+    }
+  }, 20_000);
+
+  it('reads the ink, the muted ink, and the accent ink from our own stylesheet', async () => {
+    const html = (customer: string) => `<!doctype html><style>${landingCss}</style>
+      <div class="story-page"${customer === '' ? '' : ` data-customer="${customer}"`}>
+        <p class="story-lede">Opening</p>
+        <button class="story-accept" type="button">Open</button>
+      </div>`;
+    const read = async (page: Page) => ({
+      ink: await readComputedColor(page, '.story-page', 'color'),
+      muted: await readComputedColor(page, '.story-lede', 'color'),
+      accentInk: await readComputedColor(page, '.story-accept', 'color'),
+    });
+    const browser = await webkit.launch();
+    try {
+      const page = await browser.newPage();
+      await page.setContent(html('montu'));
+      const review = reconLandingType('montu', await read(page));
+      expect(review.passed, review.findings.join('\n')).toBe(true);
+      await page.setContent(html('amaris'));
+      const other = reconLandingType('montu', await read(page));
+      expect(other.findings).toEqual([
+        'The muted ink does not match the pack.',
+        'The accent ink does not match the pack.',
+      ]);
+      await page.setContent(html(''));
+      const plain = reconLandingType('montu', await read(page));
+      expect(plain.findings).toEqual([
+        'The ink does not match the pack.',
+        'The muted ink does not match the pack.',
+        'The accent ink does not match the pack.',
+      ]);
     } finally {
       await browser.close();
     }
