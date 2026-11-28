@@ -22,6 +22,7 @@ import {
   landingOfficeDocument,
   landingOfficeText,
   landingPasswordPolicy,
+  landingRecipientProblem,
   landingRecipients,
   landingShareExpiryAllowed,
   landingShareLive,
@@ -187,6 +188,9 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
     ) {
       throw new AppError('validation', 'Add at least one recipient');
     }
+    const problem = landingRecipientProblem(body.recipientEmails);
+    if (problem === 'invalid') throw new AppError('validation', 'Enter an email address');
+    if (problem === 'long') throw new AppError('validation', 'Use at most 50 recipients.');
     const recipients = landingRecipients(body.recipientEmails);
     if (!recipients) throw new AppError('validation', 'Add at least one recipient');
     if (

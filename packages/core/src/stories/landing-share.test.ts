@@ -15,6 +15,7 @@ import {
   landingPasswordPolicy,
   publicLandingDocuments,
   studioLandingDocuments,
+  landingRecipientProblem,
   landingRecipients,
   landingShareExpiryAllowed,
   landingShareLive,
@@ -69,6 +70,13 @@ describe('landing document share', () => {
     ]);
     expect(landingRecipients([])).toBeNull();
     expect(landingRecipients(['not-an-email'])).toBeNull();
+    expect(landingRecipientProblem([])).toBe('empty');
+    expect(landingRecipientProblem(['not-an-email'])).toBe('invalid');
+    expect(landingRecipientProblem(['ada@example.com', 'not-an-email'])).toBe('invalid');
+    expect(
+      landingRecipientProblem(Array.from({ length: 51 }, (_, index) => `a${index}@example.com`)),
+    ).toBe('long');
+    expect(landingRecipientProblem(['Ada@Example.com'])).toBeNull();
   });
 
   it('accepts an https film or a Vision asset path and drops anything else', () => {

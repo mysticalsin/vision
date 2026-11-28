@@ -16,6 +16,22 @@ function codeFrom(text: string): string {
 }
 
 describe('landing page studio', () => {
+  it('says when a recipient is not an email address', async () => {
+    const admin = await signedIn(deps, 'admin');
+    const expiresAt = NOW + 7 * 24 * 60 * 60 * 1000;
+    const created = await call(app, 'POST', '/api/landing-pages/amaris/shares', {
+      cookie: admin.cookie,
+      json: { recipientEmails: ['not-an-email'], expiresAt },
+    });
+    expect(created.status).toBe(400);
+    expect(await created.json()).toMatchObject({ error: { message: 'Enter an email address' } });
+    const empty = await call(app, 'POST', '/api/landing-pages/amaris/shares', {
+      cookie: admin.cookie,
+      json: { recipientEmails: [], expiresAt },
+    });
+    expect(await empty.json()).toMatchObject({ error: { message: 'Add at least one recipient' } });
+  });
+
   beforeEach(async () => {
     await env.DB.batch([
       env.DB.prepare('DELETE FROM landing_doc_sessions'),

@@ -98,6 +98,18 @@ export async function landingCodeHash(
   return hmacSha256Hex(pepper, `landing-doc:${shareId}:${normalizeEmail(email)}:${code}`);
 }
 
+export type LandingRecipientProblem = 'empty' | 'invalid' | 'long';
+
+/** Why a recipient list cannot be stored. Null when every entry is an address. */
+export function landingRecipientProblem(emails: readonly string[]): LandingRecipientProblem | null {
+  if (emails.length < 1) return 'empty';
+  if (emails.length > 50) return 'long';
+  for (const raw of emails) {
+    if (typeof raw !== 'string' || !EmailSchema.safeParse(raw).success) return 'invalid';
+  }
+  return null;
+}
+
 /** Distinct addresses, or null when the list is empty, too long, or not all addresses. */
 export function landingRecipients(emails: readonly string[]): string[] | null {
   if (emails.length < 1 || emails.length > 50) return null;
