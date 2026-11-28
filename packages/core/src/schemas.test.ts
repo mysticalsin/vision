@@ -6,6 +6,8 @@ import {
   ViewerEventBody,
   CreateTaxonomyTermBody,
   PatchVideoBody,
+  ViewerQuestionBody,
+  AnswerQuestionBody,
   createShareBodySchema,
 } from './index.js';
 import { normalizeEmail } from './ids.js';
@@ -203,5 +205,16 @@ describe('ViewerEventBody', () => {
 
   it('rejects unknown event types', () => {
     expect(ViewerEventBody.safeParse(ev({ type: 'seek' })).success).toBe(false);
+  });
+});
+
+describe('question text', () => {
+  it('drops a bidi mark from a question and an answer', () => {
+    expect(ViewerQuestionBody.parse({ body: `Where${'\u202E'} is it` }).body).toBe('Where is it');
+    expect(AnswerQuestionBody.parse({ answer: `Here${'\u202E'}` }).answer).toBe('Here');
+  });
+
+  it('rejects a question that is only a bidi mark', () => {
+    expect(ViewerQuestionBody.safeParse({ body: '\u202E' }).success).toBe(false);
   });
 });
