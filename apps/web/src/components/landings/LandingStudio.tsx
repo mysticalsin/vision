@@ -6,6 +6,7 @@ import {
   landingStudioChoice,
   landingStudioSearch,
   studioLandingDocuments,
+  studioLandingPack,
 } from '@vision/core';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
@@ -320,6 +321,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
     showLink,
     revoke,
   } = page;
+  const packLink = studioLandingPack(slug);
 
   return (
     <article className="grid min-w-0 gap-10 border-t border-border py-12 first:border-t-0 first:pt-0 sm:py-16">
@@ -336,6 +338,13 @@ function DocumentSend({ page }: { page: StudioPage }) {
               {file.label}
             </a>
           ))}
+          <a
+            className="font-medium text-heading underline decoration-border underline-offset-4 hover:decoration-heading"
+            href={packLink.href}
+            aria-label={`${name} ${packLink.label}`}
+          >
+            {packLink.label}
+          </a>
         </p>
       </div>
       <form className="grid max-w-2xl gap-8" onSubmit={(event) => void createShare(event)}>

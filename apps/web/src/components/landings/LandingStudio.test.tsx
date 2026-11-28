@@ -105,6 +105,14 @@ describe('landing page studio', () => {
       'href',
       '/api/landing-pages/montu/txt',
     );
+    expect(within(documents).getByRole('link', { name: 'Amaris Pack' })).toHaveAttribute(
+      'href',
+      '/api/landing-pages/amaris/pack',
+    );
+    expect(within(documents).getByRole('link', { name: 'Mantu Pack' })).toHaveAttribute(
+      'href',
+      '/api/landing-pages/montu/pack',
+    );
     expect(
       within(documents).queryByRole('link', { name: 'Montu PowerPoint' }),
     ).not.toBeInTheDocument();

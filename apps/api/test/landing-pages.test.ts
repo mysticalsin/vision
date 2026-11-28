@@ -441,6 +441,30 @@ describe('landing page studio', () => {
     const missing = await readLandingMark(async () => new Response(null, { status: 404 }));
     expect(missing).toBeNull();
   });
+
+  it('returns the landing side files to staff', async () => {
+    const admin = await signedIn(deps, 'admin');
+    expect((await call(app, 'GET', '/api/landing-pages/montu/pack')).status).toBe(401);
+    const mantu = await call(app, 'GET', '/api/landing-pages/montu/pack', { cookie: admin.cookie });
+    expect(mantu.status).toBe(200);
+    const body = (await mantu.json()) as {
+      artifacts: {
+        'design-tokens': { accent: string };
+        'qa-report': { passed: boolean };
+        'recon-report': { customer: string };
+      };
+    };
+    expect(JSON.stringify(body)).not.toContain('Art Director');
+    expect(body.artifacts['design-tokens'].accent).toBe('#6600AE');
+    expect(body.artifacts['qa-report'].passed).toBe(true);
+    expect(body.artifacts['recon-report'].customer).toBe('Mantu');
+    const amaris = await call(app, 'GET', '/api/landing-pages/amaris/pack', {
+      cookie: admin.cookie,
+    });
+    expect(amaris.status).toBe(200);
+    const painted = (await amaris.json()) as { artifacts: { 'design-tokens': { accent: string } } };
+    expect(painted.artifacts['design-tokens'].accent).toBe('#1C2567');
+  });
 });
 
 function containsBytes(haystack: Uint8Array, needle: Uint8Array): boolean {

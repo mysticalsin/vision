@@ -325,6 +325,14 @@ export function studioLandingDocuments(slug: string, search: string): LandingDoc
   }));
 }
 
+/** The side files the factory keeps beside the page. Staff only. */
+export function studioLandingPack(slug: string): LandingDocumentLink {
+  return {
+    label: 'Pack',
+    href: `/api/landing-pages/${encodeURIComponent(slug)}/pack`,
+  };
+}
+
 /** Visitor links. Download off means no file. */
 export function publicLandingDocuments(token: string, download: boolean): LandingDocumentLink[] {
   if (!download) return [];

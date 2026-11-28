@@ -6,6 +6,7 @@ import {
   constantTimeEqual,
   MailerDisabledError,
   OTP_TTL_MS,
+  composeLanding,
   composePage,
   decryptShareToken,
   encryptShareToken,
@@ -34,6 +35,7 @@ import {
   newId,
   newShareToken,
   newsSource,
+  reviewLandingPack,
   sha256Hex,
   storySource,
   verifyLandingPassword,
@@ -163,6 +165,13 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
   app.get('/api/landing-pages/:customer/docx', (c) => sendOffice(c, 'docx'));
   app.get('/api/landing-pages/:customer/pptx', (c) => sendOffice(c, 'pptx'));
   app.get('/api/landing-pages/:customer/txt', (c) => sendOffice(c, 'txt'));
+
+  app.get('/api/landing-pages/:customer/pack', (c) => {
+    const story = localPage(c.req.param('customer') ?? '');
+    const pack = composeLanding({ customer: story.slug, reducedMotion: false });
+    c.header('Cache-Control', 'no-store');
+    return c.json({ artifacts: pack.artifacts, passed: reviewLandingPack(pack).passed });
+  });
 
   app.get('/api/landing-pages/:customer/shares', async (c) => {
     const story = localPage(c.req.param('customer') ?? '');
