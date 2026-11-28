@@ -20,7 +20,7 @@ export default function CustomersPage() {
 
   return (
     <>
-      <PageHeader title="Customers" description="Videos grouped by the customer they feature." />
+      <PageHeader title="Customers" />
       {customers.isPending ? (
         <div role="status" className={GRID}>
           <span className="sr-only">Loading customers</span>
