@@ -178,6 +178,8 @@ describe('GET /auth/staff', () => {
     ['https://evil.example', '/'],
     ['/\\evil.example', '/'],
     ['javascript:alert(1)', '/'],
+    ['/.//evil.com', '/'],
+    ['/a/..//evil.com', '/'],
     ['/admin/users', '/admin/users'],
   ])('only follows a same-origin relative next (%s)', async (next, expected) => {
     const res = await get(accessApp(), `/auth/staff?next=${encodeURIComponent(next)}`, {
