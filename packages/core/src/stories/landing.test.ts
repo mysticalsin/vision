@@ -306,6 +306,12 @@ describe('composePage', () => {
     expect(playableVideoSrc('/landings/%252e%252e/secret')).toBeNull();
   });
 
+  it('does not turn a same-origin path into a protocol-relative video address', () => {
+    expect(playableVideoSrc('/.//evil.com/film.mp4')).toBeNull();
+    expect(playableVideoSrc('/%2e%2e//evil.com/film.mp4')).toBeNull();
+    expect(playableVideoSrc('/landings/amaris.mp4')).toBe('/landings/amaris.mp4');
+  });
+
   it('adds nothing from a meeting or news source that is not connected', () => {
     expect(meetingSource(null).lines()).toBeNull();
     expect(newsSource(null).items()).toBeNull();
