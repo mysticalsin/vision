@@ -349,4 +349,36 @@ describe('landing observation', () => {
       await browser.close();
     }
   }, 20_000);
+
+  it('keeps the tracking sheet controls visible on the sheet', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await browser.newPage();
+      await page.setViewportSize({ width: 390, height: 800 });
+      for (const customer of ['amaris', 'montu'] as const) {
+        await page.setContent(`<!doctype html><style>${landingCss}</style>
+          <div class="story-page" data-customer="${customer}" data-sheet="open">
+            <form class="story-cookie">
+              <input id="landing-visitor-name" class="story-name-field">
+              <button type="button" class="story-refuse">Refuse</button>
+            </form>
+          </div>`);
+        const sheet = await readComputedColor(page, '.story-cookie', 'background-color');
+        for (const selector of ['.story-name-field', '.story-refuse']) {
+          const edge = await readComputedColor(page, selector, 'border-top-color');
+          const width = await page.locator(selector).evaluate((element) => {
+            return Number.parseFloat(getComputedStyle(element).borderTopWidth) || 0;
+          });
+          const ratio = contrastRatio(edge, sheet);
+          expect(width, `${customer} ${selector} border`).toBeGreaterThan(0);
+          expect(
+            ratio !== null && ratio >= 3,
+            `${customer} ${selector} ${edge} on ${sheet} (${ratio})`,
+          ).toBe(true);
+        }
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 20_000);
 });
