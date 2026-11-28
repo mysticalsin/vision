@@ -52,13 +52,14 @@ export async function readLandingSurface(page: Page): Promise<ReadLandingSurface
     const motion = root.getAttribute('data-motion') === 'off' ? 'off' : 'on';
     const title = root.querySelector('.story-title');
     const animation = title ? getComputedStyle(title).animationName : 'none';
+    const highlight = title ? getComputedStyle(title).borderBottomColor : '';
     const mark = root.querySelector('.story-mark-img')?.getAttribute('src') ?? null;
     const regions = [...root.querySelectorAll('[data-region]')].map(
       (node) => node.getAttribute('data-region') ?? '',
     );
     return {
       accent: root.getAttribute('data-accent') ?? '',
-      highlight: root.getAttribute('data-highlight') ?? '',
+      highlight,
       font: root.getAttribute('data-font') ?? '',
       motion,
       animation,
