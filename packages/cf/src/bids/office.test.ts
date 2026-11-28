@@ -104,4 +104,28 @@ describe('proposal office files', () => {
     expect(joined).toContain('media/video1.mp4');
     expect(joined).toContain('media/image1.png');
   });
+
+  it('paints a landing theme onto the slides and the document', async () => {
+    const themed: ProposalDocument = {
+      ...doc,
+      theme: { background: '#17121A', highlight: '#F8F060', ink: '#FFFFFF' },
+    };
+    const slides = await entries(await proposalPptx(themed, []));
+    const first = new TextDecoder().decode(slides.get('ppt/slides/slide1.xml'));
+    expect(first).toContain('17121A');
+    expect(first).toContain('F8F060');
+    expect(first).toContain('FFFFFF');
+    const plain = new TextDecoder().decode(
+      (await entries(await proposalPptx(doc, []))).get('ppt/slides/slide1.xml'),
+    );
+    expect(plain).not.toContain('17121A');
+    const word = await entries(await proposalDocx(themed, []));
+    const document = new TextDecoder().decode(word.get('word/document.xml'));
+    expect(document).toContain('17121A');
+    expect(document).toContain('F8F060');
+    expect(document).toContain('FFFFFF');
+    expect(new TextDecoder().decode(word.get('word/settings.xml'))).toContain(
+      'displayBackgroundShape',
+    );
+  });
 });

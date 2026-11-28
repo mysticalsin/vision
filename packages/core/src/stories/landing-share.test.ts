@@ -326,4 +326,30 @@ describe('landing document share', () => {
     expect(text).toContain('Open ing');
     expect(text).not.toContain('Open\ning');
   });
+
+  it('wears the page brand on a named document and leaves it off when anonymized', () => {
+    const mantu = composePage({ customer: 'montu', story: storySource(null) });
+    const amaris = composePage({ customer: 'amaris', story: storySource(null) });
+    const hidden = composePage({
+      customer: 'montu',
+      story: storySource(null),
+      anonymized: true,
+    });
+    expect(mantu).not.toBeNull();
+    expect(amaris).not.toBeNull();
+    expect(hidden).not.toBeNull();
+    if (!mantu || !amaris || !hidden) return;
+    expect(landingOfficeDocument(mantu, null).theme).toEqual({
+      background: '#17121A',
+      highlight: '#F8F060',
+      ink: '#FFFFFF',
+    });
+    expect(landingOfficeDocument(amaris, null).theme).toEqual({
+      background: '#0E0E10',
+      highlight: '#FFDD77',
+      ink: '#FFFFFF',
+    });
+    expect(landingOfficeDocument(hidden, null).theme).toBeUndefined();
+    expect(JSON.stringify(landingOfficeDocument(mantu, null))).not.toContain('Art Director');
+  });
 });

@@ -20,7 +20,7 @@ import {
   type ComposedPage,
   type PageSection,
 } from './landing.js';
-import { LANDING_DOCUMENT_FORMATS } from './landing-pack.js';
+import { LANDING_DOCUMENT_FORMATS, canonicalLandingSlug, composeLanding } from './landing-pack.js';
 
 /** Safety cap. Not a retention period. */
 export const LANDING_SHARE_MIN_MS = 5 * 60 * 1000;
@@ -266,12 +266,27 @@ export function landingOfficeDocument(
   if (mark !== '') {
     sections.push({ id: 'watermark', label: 'Watermark', value: mark });
   }
+  const theme = landingDocumentTheme(page);
   return {
     title,
     companyLabel: company,
     sections,
     images: [],
     videos: [],
+    ...(theme ? { theme } : {}),
+  };
+}
+
+/** Named Amaris and Mantu pages wear their pack. An anonymized page does not. */
+function landingDocumentTheme(page: ComposedPage): ProposalDocument['theme'] {
+  if (page.anonymized) return undefined;
+  const slug = canonicalLandingSlug(page.slug);
+  if (!slug) return undefined;
+  const pack = composeLanding({ customer: slug, reducedMotion: true });
+  return {
+    background: pack.page.background,
+    highlight: pack.page.highlight,
+    ink: '#FFFFFF',
   };
 }
 

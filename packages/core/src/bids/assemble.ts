@@ -18,12 +18,23 @@ export interface ProposalMedia {
   name: string;
 }
 
+/** Colours for a landing document. Absent on a bid answer and on an anonymized page. */
+export interface ProposalTheme {
+  /** Page ground, `#RRGGBB`. */
+  background: string;
+  /** The single highlight, `#RRGGBB`. */
+  highlight: string;
+  /** Body type, `#RRGGBB`. */
+  ink: string;
+}
+
 export interface ProposalDocument {
   title: string;
   companyLabel: string;
   sections: ProposalSection[];
   images: ProposalMedia[];
   videos: ProposalMedia[];
+  theme?: ProposalTheme;
 }
 
 export type AnswerBlock = 'open' | 'media' | 'review' | 'ready';

@@ -119,11 +119,13 @@ function textShape(
   cx: number,
   cy: number,
   size: number,
+  ink?: string,
 ): string {
+  const fill = ink ? `<a:solidFill><a:srgbClr val="${ink}"/></a:solidFill>` : '';
   const runs = textLines(text)
     .map((line, index) => {
       const br = index === 0 ? '' : '<a:br/>';
-      return `${br}<a:r><a:rPr lang="en-US" sz="${size}" dirty="0"/><a:t xml:space="preserve">${xmlText(line)}</a:t></a:r>`;
+      return `${br}<a:r><a:rPr lang="en-US" sz="${size}" dirty="0">${fill}</a:rPr><a:t xml:space="preserve">${xmlText(line)}</a:t></a:r>`;
     })
     .join('');
   return `<p:sp>
@@ -171,10 +173,14 @@ function pictureShape(
 </p:pic>`;
 }
 
-function slideXml(shapes: string): string {
+function slideXml(shapes: string, background?: string): string {
+  const ground = background
+    ? `<p:bg><p:bgPr><a:solidFill><a:srgbClr val="${background}"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>`
+    : '';
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
   <p:cSld>
+    ${ground}
     <p:spTree>
       <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
       <p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>
@@ -190,12 +196,46 @@ interface BuiltSlide {
   rels: string[];
 }
 
-function textSlide(title: string, body: string): BuiltSlide {
+interface SlidePaint {
+  background: string;
+  highlight: string;
+  ink: string;
+}
+
+function hexChannel(value: string): string | null {
+  const match = /^#([0-9a-f]{6})$/i.exec(value.trim());
+  return match?.[1]?.toUpperCase() ?? null;
+}
+
+function slidePaint(theme: ProposalDocument['theme']): SlidePaint | null {
+  if (!theme) return null;
+  const background = hexChannel(theme.background);
+  const highlight = hexChannel(theme.highlight);
+  const ink = hexChannel(theme.ink);
+  if (!background || !highlight || !ink) return null;
+  return { background, highlight, ink };
+}
+
+function highlightRule(color: string): string {
+  return `<p:sp>
+  <p:nvSpPr><p:cNvPr id="4" name="Rule"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+  <p:spPr>
+    <a:xfrm><a:off x="457200" y="1005840"/><a:ext cx="1828800" cy="45720"/></a:xfrm>
+    <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+    <a:solidFill><a:srgbClr val="${color}"/></a:solidFill>
+  </p:spPr>
+</p:sp>`;
+}
+
+function textSlide(title: string, body: string, paint: SlidePaint | null): BuiltSlide {
   const shapes = [
-    textShape(2, title, 457_200, 365_760, 11_247_120, 640_080, 3200),
-    ...(body === '' ? [] : [textShape(3, body, 457_200, 1_188_720, 11_247_120, 4_572_000, 2000)]),
+    textShape(2, title, 457_200, 365_760, 11_247_120, 640_080, 3200, paint?.ink),
+    ...(paint ? [highlightRule(paint.highlight)] : []),
+    ...(body === ''
+      ? []
+      : [textShape(3, body, 457_200, 1_188_720, 11_247_120, 4_572_000, 2000, paint?.ink)]),
   ];
-  return { xml: slideXml(shapes.join('\n')), rels: [] };
+  return { xml: slideXml(shapes.join('\n'), paint?.background), rels: [] };
 }
 
 function imageSlide(title: string, name: string, fileName: string): BuiltSlide {
@@ -244,9 +284,10 @@ export async function proposalPptx(
   const poster = images[0]?.fileName ?? 'poster.png';
   if (!images[0]) files.set('ppt/media/poster.png', POSTER_PNG);
 
+  const paint = slidePaint(doc.theme);
   const slides: BuiltSlide[] = [
-    textSlide(doc.title, doc.companyLabel),
-    ...doc.sections.map((section) => textSlide(section.label, section.value)),
+    textSlide(doc.title, doc.companyLabel, paint),
+    ...doc.sections.map((section) => textSlide(section.label, section.value, paint)),
     ...images.map((image) => imageSlide('Picture', image.name, image.fileName)),
     ...videos.map((video) => videoSlide(video.name, video.fileName, poster)),
   ];
@@ -299,17 +340,21 @@ ${slides.map((_, index) => `    <p:sldId id="${256 + index}" r:id="rId${index + 
   return zipPackage(files);
 }
 
-function docxParagraph(text: string, bold: boolean): string {
+function docxParagraph(text: string, bold: boolean, ink?: string, rule?: string): string {
+  const color = ink ? `<w:color w:val="${ink}"/>` : '';
   const props = bold
-    ? '<w:rPr><w:b/><w:sz w:val="32"/></w:rPr>'
-    : '<w:rPr><w:sz w:val="24"/></w:rPr>';
+    ? `<w:rPr><w:b/><w:sz w:val="32"/>${color}</w:rPr>`
+    : `<w:rPr><w:sz w:val="24"/>${color}</w:rPr>`;
+  const border = rule
+    ? `<w:pPr><w:pBdr><w:bottom w:val="single" w:sz="12" w:space="1" w:color="${rule}"/></w:pBdr></w:pPr>`
+    : '';
   const runs = textLines(text)
     .map((line, index) => {
       const br = index === 0 ? '' : '<w:br/>';
       return `<w:r>${props}${br}<w:t xml:space="preserve">${xmlText(line)}</w:t></w:r>`;
     })
     .join('');
-  return `<w:p>${runs}</w:p>`;
+  return `<w:p>${border}${runs}</w:p>`;
 }
 
 function docxDrawing(id: number, name: string, imageRel: string, videoRel: string | null): string {
@@ -349,21 +394,28 @@ export async function proposalDocx(
   for (const video of videos) files.set(`word/media/${video.fileName}`, video.bytes);
   if (!images[0]) files.set('word/media/poster.png', POSTER_PNG);
 
+  const paint = slidePaint(doc.theme);
   const rels: string[] = [];
   const paragraphs: string[] = [
-    docxParagraph(doc.title, true),
-    docxParagraph(doc.companyLabel, false),
+    docxParagraph(doc.title, true, paint?.ink, paint?.highlight),
+    docxParagraph(doc.companyLabel, false, paint?.ink),
   ];
   let relCount = 1;
   let drawingId = 2;
   for (const section of doc.sections) {
-    paragraphs.push(docxParagraph(section.label, true), docxParagraph(section.value, false));
+    paragraphs.push(
+      docxParagraph(section.label, true, paint?.ink),
+      docxParagraph(section.value, false, paint?.ink),
+    );
   }
   for (const image of images) {
     const id = `rId${relCount}`;
     relCount += 1;
     rels.push(rel(id, `${REL_NS}/image`, `media/${image.fileName}`));
-    paragraphs.push(docxParagraph('Picture', true), docxParagraph(image.name, false));
+    paragraphs.push(
+      docxParagraph('Picture', true, paint?.ink),
+      docxParagraph(image.name, false, paint?.ink),
+    );
     paragraphs.push(docxDrawing(drawingId, image.name, id, null));
     drawingId += 1;
   }
@@ -376,15 +428,32 @@ export async function proposalDocx(
     const id = `rId${relCount}`;
     relCount += 1;
     rels.push(rel(id, `${REL_NS}/video`, `media/${video.fileName}`));
-    paragraphs.push(docxParagraph('Video', true), docxParagraph(video.name, false));
+    paragraphs.push(
+      docxParagraph('Video', true, paint?.ink),
+      docxParagraph(video.name, false, paint?.ink),
+    );
     paragraphs.push(docxDrawing(drawingId, video.name, posterRel, id));
     drawingId += 1;
   }
 
+  if (paint) {
+    const settingsId = `rId${relCount}`;
+    rels.push(rel(settingsId, `${REL_NS}/settings`, 'settings.xml'));
+    files.set(
+      'word/settings.xml',
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:displayBackgroundShape/>
+</w:settings>`,
+    );
+  }
+
+  const ground = paint ? `<w:background w:color="${paint.background}"/>` : '';
   files.set(
     'word/document.xml',
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
+  ${ground}
   <w:body>
     ${paragraphs.join('\n')}
     <w:sectPr>
@@ -404,6 +473,11 @@ export async function proposalDocx(
     contentTypes(
       [
         `<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>`,
+        ...(paint
+          ? [
+              `<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>`,
+            ]
+          : []),
       ],
       [
         `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>`,
