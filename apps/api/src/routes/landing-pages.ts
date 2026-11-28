@@ -487,7 +487,7 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
     const { share, session, page } = await ready(c);
     c.header('Cache-Control', 'no-store');
     return c.json({
-      page,
+      page: share.anonymized ? { ...page, slug: '' } : page,
       download: share.downloadAllowed,
       watermark: share.watermarkEnabled ? session.email : null,
     });

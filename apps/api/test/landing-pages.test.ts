@@ -192,6 +192,34 @@ describe('landing page studio', () => {
     );
   });
 
+  it('does not name the customer in an opened anonymized document', async () => {
+    const admin = await signedIn(deps, 'admin');
+    const expiresAt = NOW + 7 * 24 * 60 * 60 * 1000;
+    const created = await call(app, 'POST', '/api/landing-pages/amaris/shares', {
+      cookie: admin.cookie,
+      json: { recipientEmails: ['ada@example.com'], expiresAt, anonymized: true },
+    });
+    expect(created.status).toBe(201);
+    const body = (await created.json()) as { url: string };
+    const token = body.url.split('/d/')[1] ?? '';
+    const asked = await call(app, 'POST', `/api/public/d/${token}/otp/request`, {
+      json: { email: 'ada@example.com' },
+    });
+    expect(asked.status).toBe(202);
+    const messages = await devOutbox.listLatest(deps.db, 5, { to: 'ada@example.com' });
+    const code = codeFrom(messages[0]?.text ?? '');
+    const verified = await call(app, 'POST', `/api/public/d/${token}/otp/verify`, {
+      json: { email: 'ada@example.com', code },
+    });
+    const cookie = (verified.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+    const view = await call(app, 'GET', `/api/public/d/${token}/view`, { cookie });
+    expect(view.status).toBe(200);
+    const opened = (await view.json()) as { page: { slug: string; anonymized: boolean } };
+    expect(JSON.stringify(opened).toLowerCase()).not.toContain('amaris');
+    expect(opened.page.anonymized).toBe(true);
+    expect(opened.page.slug).toBe('');
+  });
+
   beforeEach(async () => {
     await env.DB.batch([
       env.DB.prepare('DELETE FROM landing_doc_sessions'),
