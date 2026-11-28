@@ -105,14 +105,34 @@ export const PutRoomSettingsBody = z.object({
 });
 export type PutRoomSettingsBody = z.infer<typeof PutRoomSettingsBody>;
 
+/** Control and bidi characters are not part of what someone wrote. Line breaks stay. */
+function withoutFormat(value: string): string {
+  let out = '';
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code === 0x09 || code === 0x0a || code === 0x0d) {
+      out += char;
+      continue;
+    }
+    if (code <= 0x1f || code === 0x7f || (code >= 0x80 && code <= 0x9f) || /\p{Cf}/u.test(char)) {
+      continue;
+    }
+    out += char;
+  }
+  return out.trim();
+}
+
+const written = (max: number, empty: string) =>
+  z.string().trim().max(max).transform(withoutFormat).pipe(z.string().min(1, empty));
+
 export const ViewerQuestionBody = z.object({
-  body: z.string().trim().min(1, 'Write your question').max(QUESTION_MAX),
+  body: written(QUESTION_MAX, 'Write your question'),
   videoId: IdSchema.optional(),
 });
 export type ViewerQuestionBody = z.infer<typeof ViewerQuestionBody>;
 
 export const AnswerQuestionBody = z.object({
-  answer: z.string().trim().min(1, 'Write an answer').max(ANSWER_MAX),
+  answer: written(ANSWER_MAX, 'Write an answer'),
   /** Status the caller loaded. Omitted, the write reads the row and matches that. */
   status: z.enum(QUESTION_STATUSES).optional(),
 });
