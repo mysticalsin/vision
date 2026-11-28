@@ -203,6 +203,7 @@ function StoryPage({
           : undefined
       }
       data-choice={choice}
+      data-sheet={choice === 'pending' || askName ? 'open' : 'closed'}
       data-tracked={choice === 'accepted' ? 'on' : 'off'}
       data-origin={page.origin}
       data-anonymized={page.anonymized ? 'true' : 'false'}

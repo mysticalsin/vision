@@ -49,8 +49,9 @@
   font-family: 'Space Grotesk', sans-serif;
 }
 
-.story-page[data-choice='pending'] {
-  padding-bottom: 13rem;
+.story-page[data-choice='pending'],
+.story-page[data-sheet='open'] {
+  padding-bottom: 22rem;
 }
 
 .story-page h1,

@@ -198,4 +198,44 @@ describe('landing observation', () => {
       await browser.close();
     }
   }, 20_000);
+
+  it('keeps the tracking sheet from covering the page', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await browser.newPage();
+      const sheets = [
+        `<div class="story-cookie" role="dialog">
+          <h2>Accept tracking?</h2>
+          <p>This page can record that you opened it. That happens only if you accept. Refuse, and no tracking cookie is stored.</p>
+          <div class="story-cookie-actions"><button type="button">Refuse</button><button type="button">Accept</button></div>
+        </div>`,
+        `<form class="story-cookie">
+          <label for="landing-visitor-name">Your name</label>
+          <input id="landing-visitor-name" class="story-name-field">
+          <p>The person who sent this page can see this name.</p>
+          <button type="submit">Save my name</button>
+        </form>`,
+      ];
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 800 });
+        for (const sheet of sheets) {
+          await page.setContent(`<!doctype html><style>${landingCss}</style>
+            <div class="story-page" data-customer="amaris" data-sheet="open">${sheet}</div>`);
+          const clearance = await page.evaluate(() => {
+            const dock = document.querySelector('.story-cookie');
+            const root = document.querySelector('.story-page');
+            if (!dock || !root) return { ok: false, pad: 0, need: 0 };
+            const box = dock.getBoundingClientRect();
+            const bottom = Number.parseFloat(getComputedStyle(dock).bottom) || 0;
+            const pad = Number.parseFloat(getComputedStyle(root).paddingBottom) || 0;
+            const need = box.height + bottom;
+            return { ok: pad >= need, pad, need };
+          });
+          expect(clearance.ok, `${width}px pad ${clearance.pad} need ${clearance.need}`).toBe(true);
+        }
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 20_000);
 });
