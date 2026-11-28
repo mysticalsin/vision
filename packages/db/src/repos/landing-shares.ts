@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { isUniqueViolation } from '../errors.js';
 import {
@@ -105,6 +105,15 @@ export async function countForwarded(db: Db, shareId: string): Promise<number> {
     .from(landingDocOpens)
     .where(and(eq(landingDocOpens.shareId, shareId), eq(landingDocOpens.forwarded, true)));
   return Number(row?.n ?? 0);
+}
+
+/** Addresses that opened the document, earliest first. */
+export async function listOpens(db: Db, shareId: string): Promise<{ email: string; at: number }[]> {
+  return db
+    .select({ email: landingDocOpens.email, at: landingDocOpens.createdAt })
+    .from(landingDocOpens)
+    .where(eq(landingDocOpens.shareId, shareId))
+    .orderBy(asc(landingDocOpens.createdAt), asc(landingDocOpens.email));
 }
 
 export async function revoke(db: Db, id: string, at: number): Promise<boolean> {

@@ -746,4 +746,39 @@ describe('landing page studio', () => {
     const documents = screen.getByRole('region', { name: 'Documents send' });
     expect(await within(documents).findByText(/Forwarded/)).toBeVisible();
   });
+
+  it('names the address that opened the document', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const path = String(input).split('?')[0] ?? '';
+        if (path.endsWith('/shares')) {
+          return json({
+            shares: path.includes('/amaris/')
+              ? [
+                  {
+                    id: 'share-bea',
+                    expiresAt: Date.UTC(2026, 11, 5),
+                    revokedAt: null,
+                    downloadAllowed: false,
+                    watermarkEnabled: false,
+                    anonymized: false,
+                    recipients: ['ada@example.com'],
+                    opens: 1,
+                    forwarded: 0,
+                    film: null,
+                    password: false,
+                    opened: [{ email: 'bea@example.com', at: Date.UTC(2026, 10, 28, 12) }],
+                  },
+                ]
+              : [],
+          });
+        }
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderStudio();
+    const documents = screen.getByRole('region', { name: 'Documents send' });
+    expect(await within(documents).findByText('bea@example.com')).toBeVisible();
+  });
 });
