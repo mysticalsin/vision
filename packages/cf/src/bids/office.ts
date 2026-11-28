@@ -273,27 +273,41 @@ function textSlide(title: string, body: string, paint: SlidePaint | null): Built
   return { xml: slideXml(shapes.join('\n'), paint?.background), rels: [] };
 }
 
-function imageSlide(title: string, name: string, fileName: string): BuiltSlide {
+function imageSlide(
+  title: string,
+  name: string,
+  fileName: string,
+  paint: SlidePaint | null,
+): BuiltSlide {
   return {
     xml: slideXml(
       [
-        textShape(2, title, 457_200, 274_320, 11_247_120, 548_640, 2800),
-        textShape(3, name, 457_200, 822_960, 11_247_120, 365_760, 1400),
-        pictureShape(4, name, 'rId1'),
+        textShape(2, title, 457_200, 274_320, 11_247_120, 548_640, 2800, paint?.ink),
+        ...(paint ? [highlightRule(paint.highlight)] : []),
+        textShape(3, name, 457_200, 822_960, 11_247_120, 365_760, 1400, paint?.ink),
+        pictureShape(paint ? 5 : 4, name, 'rId1'),
       ].join('\n'),
+      paint?.background,
     ),
     rels: [rel('rId1', `${REL_NS}/image`, `../media/${fileName}`)],
   };
 }
 
-function videoSlide(name: string, fileName: string, poster: string): BuiltSlide {
+function videoSlide(
+  name: string,
+  fileName: string,
+  poster: string,
+  paint: SlidePaint | null,
+): BuiltSlide {
   return {
     xml: slideXml(
       [
-        textShape(2, 'Video', 457_200, 274_320, 11_247_120, 548_640, 2800),
-        textShape(3, name, 457_200, 822_960, 11_247_120, 365_760, 1400),
-        pictureShape(4, name, 'rId1', { link: 'rId2', embed: 'rId3' }),
+        textShape(2, 'Video', 457_200, 274_320, 11_247_120, 548_640, 2800, paint?.ink),
+        ...(paint ? [highlightRule(paint.highlight)] : []),
+        textShape(3, name, 457_200, 822_960, 11_247_120, 365_760, 1400, paint?.ink),
+        pictureShape(paint ? 5 : 4, name, 'rId1', { link: 'rId2', embed: 'rId3' }),
       ].join('\n'),
+      paint?.background,
     ),
     rels: [
       rel('rId1', `${REL_NS}/image`, `../media/${poster}`),
@@ -322,12 +336,13 @@ export async function proposalPptx(
   const slides: BuiltSlide[] = [
     textSlide(doc.title, doc.companyLabel, paint),
     ...doc.sections.map((section) => textSlide(section.label, section.value, paint)),
-    ...images.map((image) => imageSlide('Picture', image.name, image.fileName)),
+    ...images.map((image) => imageSlide('Picture', image.name, image.fileName, paint)),
     ...videos.map((video) =>
       videoSlide(
         video.name,
         video.fileName,
         posterFor(video.name, images)?.fileName ?? 'poster.png',
+        paint,
       ),
     ),
   ];

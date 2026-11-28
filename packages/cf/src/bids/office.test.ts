@@ -169,4 +169,29 @@ describe('proposal office files', () => {
       'displayBackgroundShape',
     );
   });
+
+  it('paints the theme on the picture slide and the film slide', async () => {
+    const themed: ProposalDocument = {
+      ...doc,
+      theme: { background: '#17121A', highlight: '#F8F060', ink: '#FFFFFF' },
+    };
+    const files = await entries(await proposalPptx(themed, media));
+    const slides = [...files.entries()]
+      .filter(([name]) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+      .map(([, bytes]) => new TextDecoder().decode(bytes));
+    const picture = slides.find((slide) => slide.includes('harbour.png'));
+    const film = slides.find((slide) => slide.includes('>Video</a:t>'));
+    expect(picture).toBeDefined();
+    expect(film).toBeDefined();
+    for (const slide of [picture, film]) {
+      expect(slide).toContain('17121A');
+      expect(slide).toContain('F8F060');
+      expect(slide).toContain('FFFFFF');
+    }
+    const plain = [...(await entries(await proposalPptx(doc, media))).entries()]
+      .filter(([name]) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+      .map(([, bytes]) => new TextDecoder().decode(bytes))
+      .find((slide) => slide.includes('harbour.png'));
+    expect(plain).not.toContain('17121A');
+  });
 });
