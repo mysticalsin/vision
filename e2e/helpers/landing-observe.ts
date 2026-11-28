@@ -58,7 +58,7 @@ export async function readLandingSurface(page: Page): Promise<ReadLandingSurface
       (node) => node.getAttribute('data-region') ?? '',
     );
     return {
-      accent: root.getAttribute('data-accent') ?? '',
+      accent: getComputedStyle(root).getPropertyValue('--story-accent').trim(),
       highlight,
       font: root.getAttribute('data-font') ?? '',
       motion,
