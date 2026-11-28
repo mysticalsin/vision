@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -253,6 +253,41 @@ describe('reduced motion', () => {
     }));
     renderWithProviders(<CustomerLanding slug="montu" onTrack={vi.fn()} />);
     expect(document.querySelector('.story-page')).toHaveAttribute('data-motion', 'off');
+    vi.unstubAllGlobals();
+  });
+
+  it('turns landing motion back on when the visitor stops asking for reduced motion', () => {
+    let onChange: (() => void) | undefined;
+    const query = {
+      matches: true,
+      media: '(prefers-reduced-motion: reduce)',
+      addEventListener(_type: string, listener: () => void) {
+        onChange = listener;
+      },
+      removeEventListener() {
+        onChange = undefined;
+      },
+      dispatchEvent() {
+        return false;
+      },
+    };
+    vi.stubGlobal('matchMedia', (media: string) => {
+      if (media === '(prefers-reduced-motion: reduce)') return query;
+      return {
+        matches: false,
+        media,
+        addEventListener() {},
+        removeEventListener() {},
+        dispatchEvent() {
+          return false;
+        },
+      };
+    });
+    renderWithProviders(<CustomerLanding slug="montu" onTrack={vi.fn()} />);
+    expect(document.querySelector('.story-page')).toHaveAttribute('data-motion', 'off');
+    query.matches = false;
+    act(() => onChange?.());
+    expect(document.querySelector('.story-page')).toHaveAttribute('data-motion', 'on');
     vi.unstubAllGlobals();
   });
 });

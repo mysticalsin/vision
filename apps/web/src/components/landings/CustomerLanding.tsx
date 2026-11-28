@@ -42,6 +42,20 @@ function reducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+/** Follows the visitor's reduced-motion setting, including a change after the page has opened. */
+function useReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() => reducedMotion());
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const apply = () => setReduced(query.matches);
+    apply();
+    query.addEventListener('change', apply);
+    return () => query.removeEventListener('change', apply);
+  }, []);
+  return reduced;
+}
+
 function readChoice(): LandingChoice {
   try {
     return landingChoice(document.cookie, localStorage.getItem(LANDING_REFUSAL_KEY));
@@ -210,7 +224,8 @@ function StoryPage({
     (section) => section.kind !== 'work' && section.kind !== 'story' && section.kind !== 'outcome',
   );
   const brand = landingBrandSlug(page);
-  const pack = brand ? composeLanding({ customer: brand, reducedMotion: reducedMotion() }) : null;
+  const reduced = useReducedMotion();
+  const pack = brand ? composeLanding({ customer: brand, reducedMotion: reduced }) : null;
   const note = landingSourceNote(page.origin) || null;
   return (
     <div
