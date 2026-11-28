@@ -174,6 +174,15 @@ describe('describeNotification', () => {
     expect(forwarded.text).toContain('pat@client.com');
   });
 
+  it('encodes an id before putting it in the path', () => {
+    expect(
+      describeNotification({ kind: 'version_failed', payload: { videoId: 'a/b?c#d' } }).to,
+    ).toBe('/admin/videos/a%2Fb%3Fc%23d');
+    expect(describeNotification({ kind: 'share_flagged', payload: { shareId: 's/1?x' } }).to).toBe(
+      '/screenings/s%2F1%3Fx',
+    );
+  });
+
   it('still shows a kind it does not know, without a link', () => {
     expect(describeNotification({ kind: 'something_new', payload: null })).toEqual({
       text: 'You have a new notification.',
