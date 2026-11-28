@@ -227,6 +227,29 @@ function highlightRule(color: string): string {
 </p:sp>`;
 }
 
+function notesXml(text: string): string {
+  const runs = textLines(text)
+    .map((line, index) => {
+      const br = index === 0 ? '' : '<a:br/>';
+      return `${br}<a:r><a:rPr lang="en-US" dirty="0"/><a:t xml:space="preserve">${xmlText(line)}</a:t></a:r>`;
+    })
+    .join('');
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:notes xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+  <p:cSld>
+    <p:spTree>
+      <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
+      <p:grpSpPr/>
+      <p:sp>
+        <p:nvSpPr><p:cNvPr id="2" name="Notes"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+        <p:spPr/>
+        <p:txBody><a:bodyPr/><a:lstStyle/><a:p>${runs}</a:p></p:txBody>
+      </p:sp>
+    </p:spTree>
+  </p:cSld>
+</p:notes>`;
+}
+
 function textSlide(title: string, body: string, paint: SlidePaint | null): BuiltSlide {
   const shapes = [
     textShape(2, title, 457_200, 365_760, 11_247_120, 640_080, 3200, paint?.ink),
@@ -292,8 +315,17 @@ export async function proposalPptx(
     ...videos.map((video) => videoSlide(video.name, video.fileName, poster)),
   ];
 
+  const textCount = 1 + doc.sections.length;
   slides.forEach((slide, index) => {
     const n = index + 1;
+    if (n <= textCount) {
+      const note =
+        n === 1
+          ? [doc.title, doc.companyLabel].filter((line) => line !== '').join('\n')
+          : (doc.sections[n - 2]?.value ?? '');
+      files.set(`ppt/notesSlides/notesSlide${n}.xml`, notesXml(note));
+      slide.rels.push(rel('rId1', `${REL_NS}/notesSlide`, `../notesSlides/notesSlide${n}.xml`));
+    }
     files.set(`ppt/slides/slide${n}.xml`, slide.xml);
     if (slide.rels.length > 0) {
       files.set(`ppt/slides/_rels/slide${n}.xml.rels`, relationships(slide.rels));
@@ -325,6 +357,12 @@ ${slides.map((_, index) => `    <p:sldId id="${256 + index}" r:id="rId${index + 
       (_, index) =>
         `<Override PartName="/ppt/slides/slide${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`,
     ),
+    ...slides
+      .slice(0, 1 + doc.sections.length)
+      .map(
+        (_, index) =>
+          `<Override PartName="/ppt/notesSlides/notesSlide${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml"/>`,
+      ),
   ];
   files.set(
     '[Content_Types].xml',

@@ -88,6 +88,16 @@ describe('proposal office files', () => {
     );
   });
 
+  it('puts the field text in the notes of that slide', async () => {
+    const files = await entries(await proposalPptx(doc, []));
+    const notes = files.get('ppt/notesSlides/notesSlide2.xml');
+    expect(notes).toBeDefined();
+    expect(new TextDecoder().decode(notes)).toContain('TEST Harbour');
+    expect(new TextDecoder().decode(files.get('ppt/slides/_rels/slide2.xml.rels'))).toContain(
+      'notesSlide2.xml',
+    );
+  });
+
   it('places the picture and the video on slides and keeps the field text', async () => {
     const bytes = await proposalPptx(doc, media);
     const text = await parseDocument(bytes, PPTX);
