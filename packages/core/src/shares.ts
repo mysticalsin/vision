@@ -48,9 +48,10 @@ export function resolveExpiry(expiry: ShareExpiry, now: number): number | null {
   }
 }
 
-/** First video title, plus " + N more" for the others; at most 200 characters (the first title is cut to fit). */
+/** First non-blank video title, plus " + N more" for the others; at most 200 characters (the first title is cut to fit). */
 export function defaultShareTitle(titles: readonly string[]): string {
-  const [first = 'Screening', ...rest] = titles;
+  const named = titles.map((title) => title.trim()).filter((title) => title !== '');
+  const [first = 'Screening', ...rest] = named;
   const suffix = rest.length > 0 ? ` + ${rest.length} more` : '';
   return first.slice(0, SHARE_TITLE_MAX - suffix.length) + suffix;
 }
