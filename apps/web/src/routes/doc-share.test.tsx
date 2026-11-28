@@ -343,6 +343,49 @@ describe('shared landing document', () => {
     );
   });
 
+  it('does not leave the code step while a code check is still going', async () => {
+    const user = userEvent.setup();
+    let release: (value: Response) => void = () => {};
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (path === '/api/public/d/tok' && method === 'GET') {
+          return json({
+            title: 'The film stays in the room.',
+            page: 'amaris',
+            passwordRequired: false,
+            signIn: 'otp',
+          });
+        }
+        if (path === '/api/public/d/tok/view') {
+          return json({ error: { code: 'unauthenticated', message: 'Sign in required' } }, 401);
+        }
+        if (path === '/api/public/d/tok/otp/request') return json({ ok: true }, 202);
+        if (path === '/api/public/d/tok/otp/verify') {
+          return new Promise<Response>((resolve) => {
+            release = resolve;
+          });
+        }
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderRoutes([{ path: '/d/:token', element: <DocSharePage /> }], ['/d/tok']);
+    const email = await screen.findByLabelText('Email');
+    await user.type(email, 'ada@example.com');
+    await user.click(screen.getByRole('button', { name: 'Send a code' }));
+    await user.type(await screen.findByLabelText('Code'), '123456');
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    expect(email).toBeDisabled();
+    expect(screen.getByLabelText('Code')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Open' })).toBeDisabled();
+    release(
+      json({ error: { code: 'validation', message: 'That code is invalid or expired' } }, 400),
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('That code is invalid or expired');
+  });
+
   it('does not open with a code that is not 6 digits', async () => {
     const user = userEvent.setup();
     let verifies = 0;

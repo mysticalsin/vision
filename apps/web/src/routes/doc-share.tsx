@@ -176,8 +176,10 @@ export default function DocSharePage() {
                 className="h-12 rounded-xl border px-4"
                 type="email"
                 required
+                disabled={verifyPending}
                 value={email}
                 onChange={(event) => {
+                  if (verifying.current) return;
                   const next = event.target.value;
                   setEmail(next);
                   if (step === 'code' && next !== sentTo) {
@@ -197,6 +199,7 @@ export default function DocSharePage() {
                     inputMode="numeric"
                     autoComplete="one-time-code"
                     required
+                    disabled={verifyPending}
                     value={code}
                     aria-invalid={error === 'Enter the 6-digit code.' ? true : undefined}
                     aria-describedby={
