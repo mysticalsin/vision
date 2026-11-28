@@ -4,6 +4,7 @@ import {
   FACT_COMPANY_LABEL,
   answerPendingMessage,
   assembleProposal,
+  bidLandingDocuments,
   composePage,
   meetingSource,
   newsSource,
@@ -120,7 +121,13 @@ export function AnswerScreen({
     });
     return (
       <div data-testid={testId} className="grid min-w-0 gap-8">
-        {page ? <CustomerLanding slug={draft.bid.id} page={page} /> : null}
+        {page ? (
+          <CustomerLanding
+            slug={draft.bid.id}
+            page={page}
+            documents={bidLandingDocuments(draft.bid.id)}
+          />
+        ) : null}
         {actions}
       </div>
     );

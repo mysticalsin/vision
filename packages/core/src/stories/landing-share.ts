@@ -342,6 +342,15 @@ export function studioLandingDocuments(slug: string, search: string): LandingDoc
   }));
 }
 
+/** The proposal files on a bid landing. Same names as the customer page, the bid answer routes. */
+export function bidLandingDocuments(id: string): LandingDocumentLink[] {
+  const safe = encodeURIComponent(id);
+  return LANDING_DOCUMENT_FORMATS.map((item) => ({
+    label: item.label,
+    href: `/api/bids/${safe}/answers/${item.format}`,
+  }));
+}
+
 /** The side files the factory keeps beside the page. Staff only. */
 export function studioLandingPack(slug: string): LandingDocumentLink {
   return {

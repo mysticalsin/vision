@@ -181,5 +181,17 @@ describe('bid answers', () => {
       'src',
       '/brand/symbol-white.png',
     );
+    expect(screen.getByRole('link', { name: 'PowerPoint' })).toHaveAttribute(
+      'href',
+      `/api/bids/${BID}/answers/pptx`,
+    );
+    expect(screen.getByRole('link', { name: 'Word proposal' })).toHaveAttribute(
+      'href',
+      `/api/bids/${BID}/answers/docx`,
+    );
+    expect(screen.getByRole('link', { name: 'Plain text' })).toHaveAttribute(
+      'href',
+      `/api/bids/${BID}/answers/txt`,
+    );
   });
 });

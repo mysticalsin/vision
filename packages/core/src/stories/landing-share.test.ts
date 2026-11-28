@@ -14,6 +14,7 @@ import {
   landingOfficeDocument,
   landingOfficeText,
   landingPasswordPolicy,
+  bidLandingDocuments,
   publicLandingDocuments,
   studioLandingDocuments,
   landingRecipientProblem,
@@ -39,6 +40,11 @@ describe('landing document share', () => {
       '/api/landing-pages/montu/pptx?film=1',
       '/api/landing-pages/montu/docx?film=1',
       '/api/landing-pages/montu/txt?film=1',
+    ]);
+    expect(bidLandingDocuments('01ARZ3NDEKTSV4RRFFQ69G5FAV')).toEqual([
+      { label: 'PowerPoint', href: '/api/bids/01ARZ3NDEKTSV4RRFFQ69G5FAV/answers/pptx' },
+      { label: 'Word proposal', href: '/api/bids/01ARZ3NDEKTSV4RRFFQ69G5FAV/answers/docx' },
+      { label: 'Plain text', href: '/api/bids/01ARZ3NDEKTSV4RRFFQ69G5FAV/answers/txt' },
     ]);
   });
 
