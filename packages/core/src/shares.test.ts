@@ -50,6 +50,9 @@ describe('defaultShareTitle', () => {
   it('uses the first title, plus a count of the rest, within 200 characters', () => {
     expect(defaultShareTitle(['Invoice matching'])).toBe('Invoice matching');
     expect(defaultShareTitle(['A', 'B', 'C'])).toBe('A + 2 more');
+    expect(defaultShareTitle([''])).toBe('Screening');
+    expect(defaultShareTitle(['   ', 'Harbour'])).toBe('Harbour');
+    expect(defaultShareTitle(['', 'Harbour', 'Second'])).toBe('Harbour + 1 more');
     const long = defaultShareTitle(['x'.repeat(300), 'B']);
     expect(long.length).toBeLessThanOrEqual(200);
     expect(long.endsWith(' + 1 more')).toBe(true);
