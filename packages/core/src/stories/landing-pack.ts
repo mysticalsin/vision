@@ -204,3 +204,34 @@ export function composeLanding(request: LandingRequest): LandingPack {
   artifacts = { ...artifacts, 'qa-report': qa };
   return { page, artifacts };
 }
+
+export interface ObservedLanding {
+  accent: string;
+  highlight: string;
+  font: string;
+  motion: 'on' | 'off';
+  regions: readonly string[];
+}
+
+const SURFACE_REGIONS = ['film', 'work', 'story'] as const;
+
+/** Compare a rendered page with the pack. A drift or a missing region fails. */
+export function critiqueLandingSurface(
+  observed: ObservedLanding,
+  request: LandingRequest,
+): LandingQa {
+  const pack = composeLanding(request);
+  const findings: string[] = [];
+  if (observed.accent.toLowerCase() !== pack.page.accent.toLowerCase()) {
+    findings.push('Accent does not match the pack.');
+  }
+  if (observed.highlight.toLowerCase() !== pack.page.highlight.toLowerCase()) {
+    findings.push('Highlight does not match the pack.');
+  }
+  if (observed.font !== pack.page.font) findings.push('Font does not match the pack.');
+  if (observed.motion !== pack.page.motion) findings.push('Motion does not match the pack.');
+  for (const region of SURFACE_REGIONS) {
+    if (!observed.regions.includes(region)) findings.push(`Missing region ${region}.`);
+  }
+  return { passed: findings.length === 0, findings };
+}

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { composeLanding, reviewLandingPack, type LandingPack } from './landing-pack.js';
+import {
+  composeLanding,
+  critiqueLandingSurface,
+  reviewLandingPack,
+  type LandingPack,
+} from './landing-pack.js';
 
 describe('landing pack', () => {
   it('names the customer Mantu and keeps the montu address', () => {
@@ -46,5 +51,34 @@ describe('landing pack', () => {
     expect(review.passed).toBe(false);
     expect(review.findings.join('\n')).toContain('Montu');
     expect(review.findings.join('\n')).toContain('motion-spec');
+  });
+
+  it('accepts a surface that matches the pack and names a drift', () => {
+    const pack = composeLanding({ customer: 'montu', reducedMotion: true });
+    const match = critiqueLandingSurface(
+      {
+        accent: pack.page.accent,
+        highlight: pack.page.highlight,
+        font: pack.page.font,
+        motion: pack.page.motion,
+        regions: ['film', 'work', 'story'],
+      },
+      { customer: 'montu', reducedMotion: true },
+    );
+    expect(match.passed).toBe(true);
+    const drift = critiqueLandingSurface(
+      {
+        accent: '#0c5c4e',
+        highlight: pack.page.highlight,
+        font: pack.page.font,
+        motion: 'on',
+        regions: ['film'],
+      },
+      { customer: 'montu', reducedMotion: true },
+    );
+    expect(drift.passed).toBe(false);
+    expect(drift.findings.join('\n')).toContain('Accent');
+    expect(drift.findings.join('\n')).toContain('Motion');
+    expect(drift.findings.join('\n')).toContain('work');
   });
 });

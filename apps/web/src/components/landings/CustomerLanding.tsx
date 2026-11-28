@@ -114,7 +114,7 @@ function Films({ videos }: { videos: readonly PageVideo[] }) {
   });
   if (playable.length === 0) return null;
   return (
-    <div className="story-films">
+    <div className="story-films" data-region="film">
       {playable.map((video) => (
         <figure key={`${video.kind}:${video.id}:${video.src}`} className="story-film">
           <video
@@ -231,7 +231,11 @@ function StoryPage({
           <Films videos={page.videos} />
         </section>
         {work.length > 0 ? (
-          <section className="story-wrap story-section" aria-labelledby="work-heading">
+          <section
+            className="story-wrap story-section"
+            data-region="work"
+            aria-labelledby="work-heading"
+          >
             <h2 id="work-heading">{page.name ? `Work with ${page.name}` : 'Work'}</h2>
             <ol className="story-work">
               {work.map((item, index) => (
@@ -244,7 +248,11 @@ function StoryPage({
           </section>
         ) : null}
         {story || outcome ? (
-          <section className="story-wrap story-section" aria-labelledby="story-heading">
+          <section
+            className="story-wrap story-section"
+            data-region="story"
+            aria-labelledby="story-heading"
+          >
             <p className="story-kicker">Success story</p>
             {story ? <h2 id="story-heading">{story.heading}</h2> : null}
             {story?.body ? <p className="story-summary">{story.body}</p> : null}
