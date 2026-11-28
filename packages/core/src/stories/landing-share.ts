@@ -10,6 +10,7 @@ import { base64url, constantTimeEqual, fromBase64url, hmacSha256Hex } from '../c
 import { normalizeEmail } from '../ids.js';
 import { EmailSchema } from '../schemas/common.js';
 import {
+  citedFilmSrc,
   playableVideoSrc,
   publicHttpsUrl,
   type ChosenVideo,
@@ -205,10 +206,12 @@ export function landingOfficeDocument(
     value: page.anonymized ? 'Yes' : 'No',
   });
   page.videos.forEach((video, index) => {
+    const src = citedFilmSrc(video.src);
+    if (!src) return;
     sections.push({
       id: `film-${index + 1}`,
       label: 'Film',
-      value: `${video.title}\n${video.src}`,
+      value: `${video.title}\n${src}`,
     });
   });
   if (watermark && watermark.trim() !== '') {

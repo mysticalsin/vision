@@ -311,6 +311,19 @@ export function playableVideoSrc(value: string): string | null {
   return publicHttpsUrl(trimmed);
 }
 
+/**
+ * A film address the document may cite.
+ * A playable source is cited as the page would play it.
+ * A library id is cited as itself. Any other value is omitted.
+ */
+export function citedFilmSrc(value: string): string | null {
+  const playable = playableVideoSrc(value);
+  if (playable) return playable;
+  const trimmed = value.trim();
+  if (ULID.test(trimmed)) return trimmed;
+  return null;
+}
+
 function videoOf(video: LandingVideo): LandingVideo {
   if (!video.poster) return { src: video.src, title: video.title };
   return { src: video.src, title: video.title, poster: video.poster };

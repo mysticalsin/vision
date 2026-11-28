@@ -150,4 +150,46 @@ describe('landing document share', () => {
     expect(text).not.toContain('javascript:');
     expect(text).toContain('https://example.com/room');
   });
+
+  it('leaves a film out of the document when the page would not play it', () => {
+    const library = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+    const page: ComposedPage = {
+      origin: 'bid',
+      slug: 'amaris',
+      name: 'Amaris',
+      headline: 'Note',
+      lede: '',
+      anonymized: false,
+      sections: [],
+      videos: [
+        {
+          id: 'bad',
+          kind: 'url',
+          title: 'Bad film',
+          src: 'javascript:alert(1)',
+          anonymized: false,
+        },
+        {
+          id: library,
+          kind: 'library',
+          title: 'Library film',
+          src: library,
+          anonymized: true,
+        },
+        {
+          id: 'good',
+          kind: 'sample',
+          title: 'Good film',
+          src: '/landings/amaris.mp4',
+          anonymized: false,
+        },
+      ],
+    };
+    const text = landingOfficeText(landingOfficeDocument(page, null));
+    expect(text).not.toContain('javascript:');
+    expect(text).not.toContain('Bad film');
+    expect(text).toContain(library);
+    expect(text).toContain('/landings/amaris.mp4');
+    expect(text).toContain('Good film');
+  });
 });
