@@ -2,6 +2,7 @@ import {
   landingDocumentSentence,
   landingPasswordPolicy,
   landingShareExpiryAllowed,
+  landingFilmNamesCustomer,
   landingStudioChoice,
   landingStudioSearch,
   studioLandingDocuments,
@@ -35,7 +36,7 @@ function defaultExpiry(): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function useStudioPage(slug: string) {
+function useStudioPage(slug: string, name: string) {
   const [film, setFilm] = useState('');
   const [anonymized, setAnonymized] = useState(false);
   const [recipients, setRecipients] = useState('');
@@ -49,9 +50,14 @@ function useStudioPage(slug: string) {
   const [createPending, setCreatePending] = useState(false);
   const creating = useRef(false);
 
-  const search = landingStudioSearch(film, anonymized);
+  const search = landingStudioSearch(film, anonymized, { name, slug });
   const hiddenAsset = anonymized && landingStudioChoice(film, '1').video?.kind === 'asset';
-  const rejected = film.trim() !== '' && !search.includes('film=') && !hiddenAsset;
+  const namedFilm =
+    anonymized &&
+    !hiddenAsset &&
+    landingStudioChoice(film, '1').video?.kind === 'url' &&
+    landingFilmNamesCustomer(film, name, slug);
+  const rejected = film.trim() !== '' && !search.includes('film=') && !hiddenAsset && !namedFilm;
   const passwordProblem = password !== '' && landingPasswordPolicy(password) !== 'ok';
   const expiryProblem =
     expires !== '' && !landingShareExpiryAllowed(new Date(expires).getTime(), Date.now());
@@ -89,6 +95,7 @@ function useStudioPage(slug: string) {
       return;
     }
     if (hiddenAsset) return;
+    if (namedFilm) return;
     if (passwordProblem) return;
     if (expiryProblem) return;
     creating.current = true;
@@ -162,6 +169,7 @@ function useStudioPage(slug: string) {
     search,
     rejected,
     hiddenAsset,
+    namedFilm,
     passwordProblem,
     expiryProblem,
     createShare,
@@ -209,8 +217,18 @@ function Choice({
 }
 
 function LandingPage({ page }: { page: StudioPage }) {
-  const { slug, name, film, setFilm, anonymized, setAnonymized, search, rejected, hiddenAsset } =
-    page;
+  const {
+    slug,
+    name,
+    film,
+    setFilm,
+    anonymized,
+    setAnonymized,
+    search,
+    rejected,
+    hiddenAsset,
+    namedFilm,
+  } = page;
   return (
     <article className="grid min-w-0 gap-8 border-t border-border py-10 first:border-t-0 first:pt-0 sm:py-12">
       <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
@@ -231,13 +249,15 @@ function LandingPage({ page }: { page: StudioPage }) {
           aria-label={`${name} Chosen video`}
           value={film}
           placeholder="https:// address or a Vision asset path"
-          aria-invalid={rejected || hiddenAsset ? true : undefined}
+          aria-invalid={rejected || hiddenAsset || namedFilm ? true : undefined}
           aria-describedby={
             rejected
               ? `film-error-${slug} film-hint-${slug}`
               : hiddenAsset
                 ? `film-asset-${slug} film-hint-${slug}`
-                : `film-hint-${slug}`
+                : namedFilm
+                  ? `film-named-${slug} film-hint-${slug}`
+                  : `film-hint-${slug}`
           }
           onChange={(event) => setFilm(event.target.value)}
         />
@@ -249,6 +269,11 @@ function LandingPage({ page }: { page: StudioPage }) {
         {hiddenAsset ? (
           <p id={`film-asset-${slug}`} className="mt-2 text-sm text-danger" role="alert">
             An anonymized page cannot use a Vision asset path.
+          </p>
+        ) : null}
+        {namedFilm ? (
+          <p id={`film-named-${slug}`} className="mt-2 text-sm text-danger" role="alert">
+            An anonymized page cannot use a film that names the customer.
           </p>
         ) : null}
         <p id={`film-hint-${slug}`} className="mt-2 text-sm leading-relaxed text-muted-foreground">
@@ -477,8 +502,8 @@ function DocumentSend({ page }: { page: StudioPage }) {
 
 /** Two parts on Bid Pipeline: public landing pages, and one copied link per document. */
 export function LandingStudio() {
-  const amaris = useStudioPage('amaris');
-  const montu = useStudioPage('montu');
+  const amaris = useStudioPage('amaris', 'Amaris');
+  const montu = useStudioPage('montu', 'Mantu');
   const pages: StudioPage[] = [
     { slug: 'amaris', name: 'Amaris', ...amaris },
     { ...montu, slug: 'montu', name: 'Mantu' },

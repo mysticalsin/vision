@@ -581,6 +581,51 @@ describe('landing page studio', () => {
     );
   });
 
+  it('does not open an anonymized page on a film that names the customer', async () => {
+    const user = userEvent.setup();
+    let posts = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (path.endsWith('/shares') && method === 'POST') {
+          posts += 1;
+          return json({ url: 'http://localhost:8787/d/amaris-document' }, 201);
+        }
+        if (path.endsWith('/shares') && method === 'GET') return json({ shares: [] });
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderStudio();
+    const landing = screen.getByRole('region', { name: 'Landing pages' });
+    const documents = screen.getByRole('region', { name: 'Documents send' });
+    const film = within(landing).getByLabelText('Amaris Chosen video');
+    await user.click(within(landing).getByRole('checkbox', { name: 'Amaris Anonymized' }));
+    await user.type(film, 'https://cdn.example/amaris.mp4');
+    expect(film).toHaveAttribute('aria-invalid', 'true');
+    expect(within(landing).getByRole('alert')).toHaveTextContent(
+      'An anonymized page cannot use a film that names the customer.',
+    );
+    expect(within(landing).getByRole('link', { name: 'Open Amaris' })).toHaveAttribute(
+      'href',
+      '/for/amaris?anon=1',
+    );
+    expect(within(documents).getByRole('link', { name: 'Amaris PowerPoint' })).toHaveAttribute(
+      'href',
+      '/api/landing-pages/amaris/pptx?anon=1',
+    );
+    await user.type(within(documents).getByLabelText('Amaris Recipients'), 'ada@example.com');
+    await user.click(within(documents).getByRole('button', { name: 'Create the Amaris link' }));
+    expect(posts).toBe(0);
+    await user.click(within(landing).getByRole('checkbox', { name: 'Amaris Anonymized' }));
+    expect(film).not.toHaveAttribute('aria-invalid', 'true');
+    expect(within(landing).getByRole('link', { name: 'Open Amaris' })).toHaveAttribute(
+      'href',
+      '/for/amaris?film=https%3A%2F%2Fcdn.example%2Famaris.mp4',
+    );
+  });
+
   it('does not create a link when the expiry is outside the window', async () => {
     const user = userEvent.setup();
     let posts = 0;

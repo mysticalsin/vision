@@ -101,6 +101,20 @@ describe('landing document share', () => {
     );
   });
 
+  it('leaves a film that names the customer out of an anonymized studio link', () => {
+    const amaris = { name: 'Amaris', slug: 'amaris' };
+    const mantu = { name: 'Mantu', slug: 'montu' };
+    expect(landingStudioSearch('https://cdn.example/amaris.mp4', true, amaris)).toBe('?anon=1');
+    expect(landingStudioSearch('https://cdn.example/reel.mp4', true, amaris)).toBe(
+      '?film=https%3A%2F%2Fcdn.example%2Freel.mp4&anon=1',
+    );
+    expect(landingStudioSearch('https://cdn.example/amaris.mp4', false, amaris)).toBe(
+      '?film=https%3A%2F%2Fcdn.example%2Famaris.mp4',
+    );
+    expect(landingStudioSearch('https://cdn.example/montu.mp4', true, mantu)).toBe('?anon=1');
+    expect(landingStudioSearch('https://cdn.example/mantu-reel.mp4', true, mantu)).toBe('?anon=1');
+  });
+
   it('writes the local sample into the Vision document and leaves meeting and news out', () => {
     const page = composePage({
       customer: 'amaris',
