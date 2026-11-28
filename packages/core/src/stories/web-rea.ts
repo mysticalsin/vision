@@ -1,10 +1,12 @@
 import { playableVideoSrc } from './landing.js';
 import { publicLandingDocuments } from './landing-share.js';
 
-/** What a shared page offers: the films it can play, and the files the sender turned on. */
+/** What a shared page offers: the films it can play, the files the sender turned on, and the watermark. */
 export interface ShareOffer {
   films: readonly string[];
   documents: readonly { label: string; href: string }[];
+  /** The viewer's address when the sender turned the watermark on. Null when it is off. */
+  watermark: string | null;
 }
 
 /**
@@ -15,12 +17,15 @@ export function shareOffer(input: {
   token: string;
   download: boolean;
   videos: readonly { src: string }[];
+  /** The viewer's address when the sender turned the watermark on. */
+  watermark?: string | null;
 }): ShareOffer {
   const films = input.videos.flatMap((video) => {
     const src = playableVideoSrc(video.src);
     return src ? [src] : [];
   });
-  return { films, documents: publicLandingDocuments(input.token, input.download) };
+  const watermark = input.watermark?.trim() ? input.watermark.trim() : null;
+  return { films, documents: publicLandingDocuments(input.token, input.download), watermark };
 }
 
 /** A browser reading of our own share page against the offer. */
@@ -45,5 +50,8 @@ export function reconShareOffer(
     expectedNames.length === readNames.length &&
     expectedNames.every((label, index) => readNames[index] === label);
   if (!sameNames) findings.push('The document names do not match the share.');
+  if (expected.watermark !== reading.watermark) {
+    findings.push('The watermark does not match the share.');
+  }
   return { passed: findings.length === 0, findings };
 }

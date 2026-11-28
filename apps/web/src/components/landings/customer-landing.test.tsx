@@ -379,6 +379,7 @@ describe('cookie gate', () => {
     const reading = reconShareOffer(offer, {
       films: films.filter((src): src is string => src !== null),
       documents,
+      watermark: null,
     });
     expect(reading.passed, reading.findings.join('\n')).toBe(true);
     view.unmount();

@@ -24,15 +24,30 @@ describe('share page recon', () => {
     const quiet = shareOffer({ token: 'tok', download: false, videos: page.videos });
     expect(quiet.documents).toEqual([]);
     expect(reconShareOffer(quiet, quiet).passed).toBe(true);
-    const drifted = reconShareOffer(offer, { films: offer.films, documents: [] });
+    const drifted = reconShareOffer(offer, {
+      films: offer.films,
+      documents: [],
+      watermark: null,
+    });
     expect(drifted.passed).toBe(false);
     expect(drifted.findings.join('\n')).toContain('document');
     const renamed = reconShareOffer(offer, {
       films: offer.films,
       documents: offer.documents.map((item) => ({ ...item, label: 'Wrong file' })),
+      watermark: null,
     });
     expect(renamed.passed).toBe(false);
     expect(renamed.findings).toContain('The document names do not match the share.');
+    const marked = shareOffer({
+      token: 'tok',
+      download: true,
+      videos: page.videos,
+      watermark: 'ada@example.com',
+    });
+    expect(marked.watermark).toBe('ada@example.com');
+    const bare = reconShareOffer(marked, { ...marked, watermark: null });
+    expect(bare.passed).toBe(false);
+    expect(bare.findings).toContain('The watermark does not match the share.');
     const library = shareOffer({
       token: 'tok',
       download: false,
