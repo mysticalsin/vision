@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CreateShareBody,
+  PutMappingBody,
   RequestOtpBody,
   VerifyOtpBody,
   ViewerEventBody,
@@ -177,6 +178,18 @@ describe('CreateTaxonomyTermBody', () => {
     expect(CreateTaxonomyTermBody.safeParse({ kind: 'offer', name: 'x'.repeat(81) }).success).toBe(
       false,
     );
+  });
+});
+
+describe('director groups', () => {
+  it('drops bidi marks from a director group', () => {
+    expect(
+      PutMappingBody.parse({
+        directorGroup: 'Directors\u202e',
+        reason: 'Needed',
+        entries: [],
+      }).directorGroup,
+    ).toBe('Directors');
   });
 });
 

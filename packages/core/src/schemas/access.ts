@@ -11,7 +11,11 @@ const sectionList = z
   .refine((list) => new Set(list).size === list.length, 'Duplicate section');
 
 export const PutMappingBody = z.object({
-  directorGroup: z.string().trim().max(120),
+  /** Shown on the access mapping. Drop control and format characters, including bidi marks. */
+  directorGroup: z
+    .string()
+    .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+    .pipe(z.string().trim().max(120)),
   reason,
   entries: z
     .array(
