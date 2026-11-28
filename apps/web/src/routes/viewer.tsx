@@ -53,8 +53,17 @@ export default function ViewerPage() {
   const landing = useLanding(token);
   const reel = useScreeningReel(token);
   const [lost, setLost] = useState<'ended' | 'session' | null>(null);
-  const onGone = useCallback(() => setLost('ended'), []);
-  const onSessionLost = useCallback(() => setLost('session'), []);
+  const [lostFor, setLostFor] = useState<string | null>(null);
+  const remember = useCallback(
+    (next: 'ended' | 'session' | null) => {
+      setLostFor(token);
+      setLost(next);
+    },
+    [token],
+  );
+  const activeLost = lostFor === token ? lost : null;
+  const onGone = useCallback(() => remember('ended'), [remember]);
+  const onSessionLost = useCallback(() => remember('session'), [remember]);
 
   const { refetch } = reel;
   const onVerified = useCallback(async () => {
@@ -64,16 +73,17 @@ export default function ViewerPage() {
       throw result.error;
     }
     // Any other failure leaves the reel in error, which shows the retry card instead of a silent landing page.
-    setLost(null);
-  }, [refetch]);
+    remember(null);
+  }, [refetch, remember]);
 
   // Ended whatever the reason: the server answers identically for revoked, expired and unknown links.
+  // A previous link's ended flag does not apply to the token in the address.
   const ended =
-    lost === 'ended' ||
+    activeLost === 'ended' ||
     isStatus(reel.error, 410) ||
     (landing.data !== undefined && landing.data.state === 'ended');
 
-  if (reel.data && lost !== 'session' && !ended) {
+  if (reel.data && activeLost !== 'session' && !ended) {
     return (
       <ScreeningRoom token={token} reel={reel.data} onGone={onGone} onSessionLost={onSessionLost} />
     );
@@ -96,7 +106,7 @@ export default function ViewerPage() {
       <ScreeningLanding
         token={token}
         landing={landing.data}
-        sessionLost={lost === 'session'}
+        sessionLost={activeLost === 'session'}
         onVerified={onVerified}
       />
     );
