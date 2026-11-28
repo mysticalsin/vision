@@ -188,6 +188,36 @@ function StoryPage({
       data-anonymized={page.anonymized ? 'true' : 'false'}
       data-open={saved ? 'saved' : 'idle'}
     >
+      <div className="story-field" aria-hidden="true">
+        <span className="story-capsule story-capsule-a" />
+        <span className="story-capsule story-capsule-b" />
+        <svg className="story-constellation" viewBox="0 0 480 720">
+          <g fill="none" stroke="currentColor" strokeWidth="1.2">
+            <path d="M40 80 L160 140 L120 260 L240 220 L300 80" />
+            <path d="M160 140 L280 180 L360 120" />
+            <path d="M120 260 L200 360 L320 300 L420 380" />
+            <path d="M240 220 L320 300" />
+            <path d="M80 480 L180 420 L260 520 L400 460" />
+            <path d="M200 360 L180 420" />
+          </g>
+          <g fill="currentColor">
+            <circle cx="40" cy="80" r="3" />
+            <circle cx="160" cy="140" r="3.5" />
+            <circle cx="120" cy="260" r="3" />
+            <circle cx="240" cy="220" r="4" />
+            <circle cx="300" cy="80" r="3" />
+            <circle cx="280" cy="180" r="3" />
+            <circle cx="360" cy="120" r="3" />
+            <circle cx="200" cy="360" r="3.5" />
+            <circle cx="320" cy="300" r="3" />
+            <circle cx="420" cy="380" r="3" />
+            <circle cx="80" cy="480" r="3" />
+            <circle cx="180" cy="420" r="3" />
+            <circle cx="260" cy="520" r="3.5" />
+            <circle cx="400" cy="460" r="3" />
+          </g>
+        </svg>
+      </div>
       <a className="story-skip" href="#story">
         Skip to the story
       </a>

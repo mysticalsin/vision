@@ -5,6 +5,8 @@
  */
 
 .story-page {
+  position: relative;
+  overflow-x: clip;
   --story-paper: #f4f1f6;
   --story-ink: #1c2567;
   --story-muted: #3d3c3e;
@@ -75,7 +77,50 @@
   color: var(--story-cookie-ink);
 }
 
+.story-field {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--story-accent);
+}
+
+.story-capsule {
+  position: absolute;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  opacity: 0.3;
+}
+
+.story-capsule-a {
+  top: -8rem;
+  left: -10rem;
+  width: 28rem;
+  height: 12rem;
+  transform: rotate(42deg);
+}
+
+.story-capsule-b {
+  right: -12rem;
+  bottom: -6rem;
+  width: 34rem;
+  height: 14rem;
+  transform: rotate(18deg);
+}
+
+.story-constellation {
+  position: absolute;
+  top: 4rem;
+  right: 0;
+  width: min(42vw, 34rem);
+  height: auto;
+  opacity: 0.55;
+}
+
 .story-wrap {
+  position: relative;
+  z-index: 1;
   width: min(72rem, calc(100% - 2rem));
   margin-inline: auto;
 }
@@ -100,6 +145,8 @@
 }
 
 .story-bar {
+  position: relative;
+  z-index: 1;
   padding: 1.35rem 0 0.25rem;
 }
 
@@ -140,20 +187,26 @@
 }
 
 .story-kicker {
-  margin: 0 0 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  margin: 0 0 1rem;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--story-accent);
+  border-radius: 999px;
   color: var(--story-accent);
-  font-size: 0.82rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 1;
   text-transform: uppercase;
 }
 
 .story-title {
   margin: 0;
   max-width: 14ch;
-  font-size: clamp(2.5rem, 7vw, 4.6rem);
-  font-weight: 700;
-  letter-spacing: -0.045em;
+  font-size: clamp(2.6rem, 7vw, 4.8rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
   line-height: 0.96;
 }
 
@@ -174,8 +227,8 @@
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
-  border: 0;
-  border-radius: 1.25rem;
+  border: 1px solid color-mix(in srgb, var(--story-accent) 45%, transparent);
+  border-radius: 1.75rem;
   background: #000;
   object-fit: cover;
 }
@@ -409,8 +462,31 @@
   }
 }
 
+@media (max-width: 900px) {
+  .story-constellation {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .story-capsule-a {
+    animation: story-drift 22s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes story-drift {
+  from {
+    transform: rotate(42deg) translateY(0);
+  }
+  to {
+    transform: rotate(48deg) translateY(-18px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .story-skip {
+  .story-skip,
+  .story-capsule-a {
     transition: none;
+    animation: none;
   }
 }
