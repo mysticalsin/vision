@@ -231,6 +231,8 @@ export interface ObservedLanding {
   motion: 'on' | 'off';
   /** Computed animation name. `none` when the title rule is still. */
   animation: string;
+  /** Measured viewport width in CSS pixels. */
+  width: number;
   regions: readonly string[];
 }
 
@@ -318,6 +320,7 @@ export function critiqueLandingSurface(
   if (!titleMotionHolds(observed.animation, pack.page.motion)) {
     findings.push('Title motion does not match the pack.');
   }
+  if (!viewportHolds(observed.width)) findings.push('Viewport does not match the pack.');
   for (const region of SURFACE_REGIONS) {
     if (!observed.regions.includes(region)) findings.push(`Missing region ${region}.`);
   }

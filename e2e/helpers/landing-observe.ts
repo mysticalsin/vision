@@ -6,6 +6,7 @@ export interface ReadLandingSurface {
   font: string;
   motion: 'on' | 'off';
   animation: string;
+  width: number;
   regions: string[];
 }
 
@@ -57,6 +58,7 @@ export async function readLandingSurface(page: Page): Promise<ReadLandingSurface
       font: root.getAttribute('data-font') ?? '',
       motion,
       animation,
+      width: window.innerWidth,
       regions,
     };
   });

@@ -27,6 +27,7 @@ describe('landing observation', () => {
     const browser = await webkit.launch();
     try {
       const page = await browser.newPage();
+      await page.setViewportSize({ width: 390, height: 800 });
       await page.setContent(`<!doctype html>
         <div class="story-page" data-accent="#6600AE" data-highlight="#F8F060" data-font="Space Grotesk" data-motion="off">
           <div data-region="film"></div>
@@ -37,6 +38,7 @@ describe('landing observation', () => {
       const review = critiqueLandingSurface(observed, { customer: 'montu', reducedMotion: true });
       expect(review.passed).toBe(true);
       expect(observed.accent).toBe('#6600AE');
+      expect(observed.width).toBe(390);
       await page.setContent('<p class="rule" style="border-bottom: 3px solid #F8F060">Mantu</p>');
       const computed = await readComputedColor(page, '.rule', 'border-bottom-color');
       const hex = rgbCssToHex(computed);

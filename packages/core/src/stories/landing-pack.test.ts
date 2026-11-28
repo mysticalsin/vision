@@ -67,6 +67,7 @@ describe('landing pack', () => {
         font: pack.page.font,
         motion: pack.page.motion,
         animation: 'none',
+        width: 390,
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -79,6 +80,7 @@ describe('landing pack', () => {
         font: pack.page.font,
         motion: 'on',
         animation: 'none',
+        width: 390,
         regions: ['film'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -137,6 +139,7 @@ describe('landing pack', () => {
         font: '"Space Grotesk", sans-serif',
         motion: pack.page.motion,
         animation: 'none',
+        width: 390,
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -149,6 +152,7 @@ describe('landing pack', () => {
         font: 'Arial, sans-serif',
         motion: pack.page.motion,
         animation: 'none',
+        width: 390,
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -166,6 +170,7 @@ describe('landing pack', () => {
         font: pack.page.font,
         motion: 'off',
         animation: 'story-rule',
+        width: 390,
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -179,6 +184,7 @@ describe('landing pack', () => {
         font: '"Space Grotesk", sans-serif',
         motion: 'on',
         animation: 'none',
+        width: 390,
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: false },
@@ -192,6 +198,7 @@ describe('landing pack', () => {
         font: '"Space Grotesk", sans-serif',
         motion: 'on',
         animation: 'story-rule',
+        width: 390,
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: false },
@@ -213,5 +220,36 @@ describe('landing pack', () => {
     const review = reviewLandingPack(dropped);
     expect(review.passed).toBe(false);
     expect(review.findings.join('\n')).toContain('Plain text');
+  });
+
+  it('rejects a viewport that is not a pack width', () => {
+    const pack = composeLanding({ customer: 'montu', reducedMotion: true });
+    const narrow = critiqueLandingSurface(
+      {
+        accent: pack.page.accent,
+        highlight: pack.page.highlight,
+        font: pack.page.font,
+        motion: 'off',
+        animation: 'none',
+        width: 400,
+        regions: ['film', 'work', 'story'],
+      },
+      { customer: 'montu', reducedMotion: true },
+    );
+    expect(narrow.passed).toBe(false);
+    expect(narrow.findings.join('\n')).toContain('Viewport');
+    const tablet = critiqueLandingSurface(
+      {
+        accent: pack.page.accent,
+        highlight: pack.page.highlight,
+        font: '"Space Grotesk", sans-serif',
+        motion: 'off',
+        animation: 'none',
+        width: 768,
+        regions: ['film', 'work', 'story'],
+      },
+      { customer: 'montu', reducedMotion: true },
+    );
+    expect(tablet.passed).toBe(true);
   });
 });
