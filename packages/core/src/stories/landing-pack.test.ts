@@ -417,4 +417,25 @@ describe('landing pack', () => {
     );
     expect(phone.passed).toBe(true);
   });
+
+  it('names the document files in the send note', () => {
+    const pack = composeLanding({ customer: 'montu', reducedMotion: true });
+    const spec = pack.artifacts['interaction-spec'] as { document: string };
+    expect(spec.document).toContain('PowerPoint');
+    expect(spec.document).toContain('Word proposal');
+    expect(spec.document).toContain('Plain text');
+    const dropped: LandingPack = {
+      ...pack,
+      artifacts: {
+        ...pack.artifacts,
+        'interaction-spec': {
+          ...spec,
+          document: 'One copied link. Download and watermark start off.',
+        },
+      },
+    };
+    const review = reviewLandingPack(dropped);
+    expect(review.passed).toBe(false);
+    expect(review.findings.join('\n')).toContain('document files');
+  });
 });

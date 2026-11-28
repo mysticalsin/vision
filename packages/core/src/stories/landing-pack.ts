@@ -151,7 +151,7 @@ function sideFiles(page: LandingShown): Partial<Record<LandingArtifactName, unkn
     'interaction-spec': {
       open: page.openLabel,
       create: page.createLabel,
-      document: 'One copied link. Download and watermark start off.',
+      document: `${LANDING_DOCUMENT_FORMATS.map((item) => item.label).join(', ')}. One copied link. Download and watermark start off.`,
     },
     'motion-spec': {
       motion: page.motion,
@@ -191,6 +191,13 @@ export function reviewLandingPack(pack: LandingPack): LandingQa {
   if (typeof assets === 'object' && assets !== null && 'logo' in assets) {
     const logo = typeof assets.logo === 'string' && assets.logo !== '' ? assets.logo : null;
     if (!markHolds(pack.page.slug, logo)) findings.push('Mark does not match the pack.');
+  }
+  const spec = pack.artifacts['interaction-spec'];
+  const note =
+    typeof spec === 'object' && spec !== null && 'document' in spec ? spec.document : undefined;
+  if (typeof note === 'string') {
+    const named = LANDING_DOCUMENT_FORMATS.every((item) => note.includes(item.label));
+    if (!named) findings.push('The send note does not name the document files.');
   }
   const map = pack.artifacts['page-map'];
   const documents =
