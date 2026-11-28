@@ -104,7 +104,11 @@ function useStudioPage(slug: string) {
 
   function revoke(id: string) {
     void api(`/api/landing-pages/shares/${id}/revoke`, { method: 'POST' }).then(
-      () => load(),
+      () => {
+        setLink('');
+        setError('');
+        return load();
+      },
       () => setError('Could not revoke the link'),
     );
   }

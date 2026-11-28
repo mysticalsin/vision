@@ -1,5 +1,5 @@
 import { landingDocumentSentence } from '@vision/core';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -98,5 +98,55 @@ describe('landing page studio', () => {
     await user.click(within(documents).getByRole('button', { name: 'Create the Amaris link' }));
     expect(within(documents).getByRole('alert')).toHaveTextContent('That film cannot be used.');
     expect(within(documents).queryByLabelText('Document link')).not.toBeInTheDocument();
+  });
+
+  it('clears the document link when that share is revoked', async () => {
+    const user = userEvent.setup();
+    let revoked = false;
+    const share = {
+      id: 'share-ada',
+      expiresAt: Date.UTC(2026, 11, 5),
+      revokedAt: null as number | null,
+      downloadAllowed: false,
+      watermarkEnabled: false,
+      anonymized: false,
+      recipients: ['ada@example.com'],
+      opens: 1,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (path === '/api/landing-pages/shares/share-ada/link' && method === 'GET') {
+          return json({ url: 'http://localhost:8787/d/amaris-document' });
+        }
+        if (path === '/api/landing-pages/shares/share-ada/revoke' && method === 'POST') {
+          revoked = true;
+          return json({ ok: true });
+        }
+        if (path.endsWith('/shares') && method === 'GET') {
+          return json({
+            shares: path.includes('/amaris/')
+              ? [{ ...share, revokedAt: revoked ? Date.UTC(2026, 10, 28) : null }]
+              : [],
+          });
+        }
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderStudio();
+    const documents = screen.getByRole('region', { name: 'Documents send' });
+    await user.click(
+      await within(documents).findByRole('button', { name: 'Show the Amaris link' }),
+    );
+    expect(await within(documents).findByLabelText('Document link')).toHaveValue(
+      'http://localhost:8787/d/amaris-document',
+    );
+    await user.click(within(documents).getByRole('button', { name: 'Revoke' }));
+    await waitFor(() => {
+      expect(within(documents).queryByLabelText('Document link')).not.toBeInTheDocument();
+    });
+    expect(within(documents).getByText(/Revoked/)).toBeVisible();
   });
 });
