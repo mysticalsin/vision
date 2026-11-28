@@ -233,6 +233,8 @@ export interface ObservedLanding {
   animation: string;
   /** Measured viewport width in CSS pixels. */
   width: number;
+  /** Page ground, as `#RRGGBB`. */
+  background: string;
   regions: readonly string[];
 }
 
@@ -314,6 +316,9 @@ export function critiqueLandingSurface(
   }
   if (!verifyPackSwatch(pack.page.highlight, observed.highlight).passed) {
     findings.push('Highlight does not match the pack.');
+  }
+  if (!verifyPackSwatch(pack.page.background, observed.background).passed) {
+    findings.push('Paper does not match the pack.');
   }
   if (!fontHolds(observed.font, pack.page.font)) findings.push('Font does not match the pack.');
   if (observed.motion !== pack.page.motion) findings.push('Motion does not match the pack.');

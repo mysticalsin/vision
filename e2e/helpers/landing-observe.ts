@@ -7,6 +7,8 @@ export interface ReadLandingSurface {
   motion: 'on' | 'off';
   animation: string;
   width: number;
+  /** Computed background colour, such as `rgb(23, 18, 26)`. */
+  background: string;
   regions: string[];
 }
 
@@ -59,6 +61,7 @@ export async function readLandingSurface(page: Page): Promise<ReadLandingSurface
       motion,
       animation,
       width: window.innerWidth,
+      background: getComputedStyle(root).backgroundColor,
       regions,
     };
   });

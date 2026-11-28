@@ -68,6 +68,7 @@ describe('landing pack', () => {
         motion: pack.page.motion,
         animation: 'none',
         width: 390,
+        background: pack.page.background,
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -81,6 +82,7 @@ describe('landing pack', () => {
         motion: 'on',
         animation: 'none',
         width: 390,
+        background: pack.page.background,
         regions: ['film'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -140,6 +142,7 @@ describe('landing pack', () => {
         motion: pack.page.motion,
         animation: 'none',
         width: 390,
+        background: pack.page.background,
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -153,6 +156,7 @@ describe('landing pack', () => {
         motion: pack.page.motion,
         animation: 'none',
         width: 390,
+        background: pack.page.background,
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -171,6 +175,7 @@ describe('landing pack', () => {
         motion: 'off',
         animation: 'story-rule',
         width: 390,
+        background: pack.page.background,
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -185,6 +190,7 @@ describe('landing pack', () => {
         motion: 'on',
         animation: 'none',
         width: 390,
+        background: pack.page.background,
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: false },
@@ -199,6 +205,7 @@ describe('landing pack', () => {
         motion: 'on',
         animation: 'story-rule',
         width: 390,
+        background: pack.page.background,
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: false },
@@ -232,6 +239,7 @@ describe('landing pack', () => {
         motion: 'off',
         animation: 'none',
         width: 400,
+        background: pack.page.background,
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -246,10 +254,44 @@ describe('landing pack', () => {
         motion: 'off',
         animation: 'none',
         width: 768,
+        background: pack.page.background,
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
     );
     expect(tablet.passed).toBe(true);
+  });
+
+  it('rejects a paper colour that is not the pack ground', () => {
+    const pack = composeLanding({ customer: 'montu', reducedMotion: true });
+    const other = critiqueLandingSurface(
+      {
+        accent: pack.page.accent,
+        highlight: pack.page.highlight,
+        font: pack.page.font,
+        motion: 'off',
+        animation: 'none',
+        width: 390,
+        background: '#0E0E10',
+        regions: ['film', 'work', 'story'],
+      },
+      { customer: 'montu', reducedMotion: true },
+    );
+    expect(other.passed).toBe(false);
+    expect(other.findings.join('\n')).toContain('Paper');
+    const held = critiqueLandingSurface(
+      {
+        accent: pack.page.accent,
+        highlight: pack.page.highlight,
+        font: '"Space Grotesk", sans-serif',
+        motion: 'off',
+        animation: 'none',
+        width: 390,
+        background: rgbCssToHex('rgb(23, 18, 26)') ?? '',
+        regions: ['film', 'work', 'story'],
+      },
+      { customer: 'montu', reducedMotion: true },
+    );
+    expect(held.passed).toBe(true);
   });
 });
