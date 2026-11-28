@@ -117,9 +117,12 @@ export function AnswerScreen({
     name: asset.name,
     url: `/api/bids/${id}/assets/${asset.id}`,
   }));
-  const sections = draft.fields
-    .filter((field) => field.status === 'filled' && field.value.trim() !== '')
-    .map((field) => ({ id: field.id, label: field.label, value: field.value }));
+  const sections = assembleProposal({
+    title: draft.bid.title,
+    company: draft.bid.company,
+    fields: draft.fields,
+    media: [],
+  }).sections;
   if (layout === 'page') {
     const chosen: ChosenVideo[] = draft.assets
       .filter((asset) => asset.kind === 'video')

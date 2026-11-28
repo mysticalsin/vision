@@ -142,6 +142,41 @@ describe('bid answers', () => {
     );
   });
 
+  it('shows the Word proposal in the same order as the file', async () => {
+    stubApi({
+      ...signedInAs(owner),
+      '/api/bids': () => json({ bids: [] }),
+      [`/api/bids/${BID}`]: () =>
+        json(
+          draft({
+            fields: [{ ...filled, id: 'price', label: 'Pricing', value: 'EUR 500 a day' }, filled],
+            assets: [
+              {
+                id: '01ARZ3NDEKTSV4RRFFQ69G5FB2',
+                kind: 'image',
+                name: 'harbour.png',
+                mediaType: 'image/png',
+              },
+              {
+                id: '01ARZ3NDEKTSV4RRFFQ69G5FB3',
+                kind: 'video',
+                name: 'harbour.mp4',
+                mediaType: 'video/mp4',
+              },
+            ],
+            review: { at: 1 },
+          }),
+        ),
+    });
+    renderRoutes(createRoutes, [`/bids/${BID}/document`]);
+    await screen.findByRole('link', { name: 'Download the Word proposal' });
+    const labels = screen.getAllByRole('heading').map((heading) => heading.textContent);
+    const buyer = labels.indexOf('Buyer');
+    const pricing = labels.indexOf('Pricing');
+    expect(buyer).toBeGreaterThanOrEqual(0);
+    expect(pricing).toBeGreaterThan(buyer);
+  });
+
   it('shows the passage the words were taken from when the answer is reviewed', async () => {
     stubApi({
       ...signedInAs(owner),
