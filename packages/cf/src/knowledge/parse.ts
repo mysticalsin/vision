@@ -33,13 +33,26 @@ function unreadable(): never {
   throw new AppError('validation', 'That file could not be read');
 }
 
+function xmlScalar(code: number, raw: string): string {
+  if (!Number.isInteger(code) || code <= 0 || code > 0x10ffff) return raw;
+  if (code >= 0xd800 && code <= 0xdfff) return raw;
+  return String.fromCodePoint(code);
+}
+
+/** One pass. `&amp;lt;` stays `&lt;`, and `&#10;` is a line break. */
 function decodeXml(value: string): string {
-  return value
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&');
+  return value.replace(
+    /&(?:#x([0-9a-fA-F]+)|#(\d+)|lt|gt|quot|apos|amp);/g,
+    (match, hex: string | undefined, dec: string | undefined) => {
+      if (hex !== undefined) return xmlScalar(Number.parseInt(hex, 16), match);
+      if (dec !== undefined) return xmlScalar(Number(dec), match);
+      if (match === '&lt;') return '<';
+      if (match === '&gt;') return '>';
+      if (match === '&quot;') return '"';
+      if (match === '&apos;') return "'";
+      return '&';
+    },
+  );
 }
 
 /** Reads zip local headers only. A data descriptor or an extreme ratio is refused before inflate. */

@@ -58,6 +58,21 @@ describe('parseDocument', () => {
     ).toBe('First\nSecond\nTenth');
   });
 
+  it('reads a line break stored as an XML character reference', async () => {
+    const book = new JSZip();
+    book.file(
+      'xl/worksheets/sheet1.xml',
+      '<?xml version="1.0"?><worksheet><sheetData><row><c t="inlineStr"><is><t>A&#xA;B&#10;C &amp; D &amp;#10;</t></is></c></row></sheetData></worksheet>',
+    );
+    const xlsx = await book.generateAsync({ type: 'uint8array', compression: 'STORE' });
+    expect(
+      await parseDocument(
+        xlsx,
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      ),
+    ).toBe('A\nB\nC & D &#10;');
+  });
+
   it('rejects a spreadsheet whose local header hides a large inflate', async () => {
     const row = '<row><c t="inlineStr"><is><t>Harbour</t></is></c></row>';
     const xml = `<?xml version="1.0"?><worksheet><sheetData>${row.repeat(200_000)}</sheetData></worksheet>`;
