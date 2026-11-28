@@ -351,5 +351,10 @@ describe('landing document share', () => {
     });
     expect(landingOfficeDocument(hidden, null).theme).toBeUndefined();
     expect(JSON.stringify(landingOfficeDocument(mantu, null))).not.toContain('Art Director');
+    expect(landingOfficeDocument(mantu, null).images).toEqual([
+      { id: 'mantu-mark', kind: 'image', name: '/brand/symbol-white.png' },
+    ]);
+    expect(landingOfficeDocument(amaris, null).images).toEqual([]);
+    expect(landingOfficeDocument(hidden, null).images).toEqual([]);
   });
 });

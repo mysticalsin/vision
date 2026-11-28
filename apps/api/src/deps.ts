@@ -45,6 +45,8 @@ export interface AppDeps {
   scopeSignals?: ScopeSignalProvider;
   /** Raw `RETENTION_PURGE` Worker var. Unset means the purge is on. */
   retentionPurge?: string;
+  /** The supplied Mantu symbol, read from the site assets. Unset in tests that do not place it. */
+  landingMark?: () => Promise<Uint8Array | null>;
 }
 
 export const systemClock: Clock = { now: () => Date.now() };

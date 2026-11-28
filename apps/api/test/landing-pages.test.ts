@@ -3,6 +3,7 @@ import { parseDocument } from '@vision/cf';
 import { devOutbox } from '@vision/db';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { call, signedIn, testApp, testDeps } from './helpers.js';
+import { readLandingMark } from '../src/routes/landing-pages.js';
 
 const deps = testDeps();
 const app = testApp(deps);
@@ -403,4 +404,56 @@ describe('landing page studio', () => {
     });
     expect(dead.status).toBe(404);
   });
+
+  it('places the supplied Mantu mark in the named document', async () => {
+    const mark = Uint8Array.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x4d, 0x41, 0x52, 0x4b,
+    ]);
+    const markedDeps = testDeps({ landingMark: async () => mark });
+    const marked = testApp(markedDeps);
+    const admin = await signedIn(markedDeps, 'admin');
+    const mantu = await call(marked, 'GET', '/api/landing-pages/montu/pptx', {
+      cookie: admin.cookie,
+    });
+    expect(mantu.status).toBe(200);
+    expect(containsBytes(new Uint8Array(await mantu.arrayBuffer()), mark)).toBe(true);
+    const amaris = await call(marked, 'GET', '/api/landing-pages/amaris/pptx', {
+      cookie: admin.cookie,
+    });
+    expect(amaris.status).toBe(200);
+    expect(containsBytes(new Uint8Array(await amaris.arrayBuffer()), mark)).toBe(false);
+    const word = await call(marked, 'GET', '/api/landing-pages/montu/docx', {
+      cookie: admin.cookie,
+    });
+    expect(word.status).toBe(200);
+    expect(containsBytes(new Uint8Array(await word.arrayBuffer()), mark)).toBe(true);
+  });
+
+  it('reads the supplied mark from the site assets', async () => {
+    const mark = Uint8Array.from([1, 2, 3, 4]);
+    let asked = '';
+    const bytes = await readLandingMark(async (url) => {
+      asked = url;
+      return new Response(mark);
+    });
+    expect(asked).toBe('https://vision.local/brand/symbol-white.png');
+    expect(bytes).toEqual(mark);
+    const missing = await readLandingMark(async () => new Response(null, { status: 404 }));
+    expect(missing).toBeNull();
+  });
 });
+
+function containsBytes(haystack: Uint8Array, needle: Uint8Array): boolean {
+  if (needle.length === 0 || needle.length > haystack.length) return false;
+  for (let start = 0; start <= haystack.length - needle.length; start += 1) {
+    let same = true;
+    for (let index = 0; index < needle.length; index += 1) {
+      if (haystack[start + index] !== needle[index]) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return true;
+  }
+  return false;
+}

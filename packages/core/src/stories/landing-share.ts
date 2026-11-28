@@ -20,7 +20,12 @@ import {
   type ComposedPage,
   type PageSection,
 } from './landing.js';
-import { LANDING_DOCUMENT_FORMATS, canonicalLandingSlug, composeLanding } from './landing-pack.js';
+import {
+  LANDING_DOCUMENT_FORMATS,
+  MANTU_MARK,
+  canonicalLandingSlug,
+  composeLanding,
+} from './landing-pack.js';
 
 /** Safety cap. Not a retention period. */
 export const LANDING_SHARE_MIN_MS = 5 * 60 * 1000;
@@ -271,11 +276,18 @@ export function landingOfficeDocument(
     title,
     companyLabel: company,
     sections,
-    images: [],
+    images: page.anonymized || canonicalLandingSlug(page.slug) !== 'montu' ? [] : [LANDING_MARK],
     videos: [],
     ...(theme ? { theme } : {}),
   };
 }
+
+/** The supplied Mantu symbol. It is not redrawn. Amaris and an anonymized page do not use it. */
+export const LANDING_MARK = {
+  id: 'mantu-mark',
+  kind: 'image' as const,
+  name: MANTU_MARK,
+};
 
 /** Named Amaris and Mantu pages wear their pack. An anonymized page does not. */
 function landingDocumentTheme(page: ComposedPage): ProposalDocument['theme'] {

@@ -1,4 +1,4 @@
-import { proposalDocx, proposalPptx } from '@vision/cf/bids/office';
+import { proposalDocx, proposalPptx, type OfficeMedia } from '@vision/cf/bids/office';
 import {
   AppError,
   EmailSchema,
@@ -22,6 +22,7 @@ import {
   landingFilmValue,
   landingOfficeDocument,
   landingOfficeText,
+  LANDING_MARK,
   landingPasswordPolicy,
   landingRecipientProblem,
   landingRecipients,
@@ -113,6 +114,23 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
     return story;
   }
 
+  async function officeMedia(document: {
+    images: readonly { id: string }[];
+  }): Promise<OfficeMedia[]> {
+    if (!document.images.some((image) => image.id === LANDING_MARK.id)) return [];
+    const bytes = await deps.landingMark?.();
+    if (!bytes || bytes.byteLength === 0) return [];
+    return [
+      {
+        id: LANDING_MARK.id,
+        kind: 'image',
+        name: LANDING_MARK.name,
+        mediaType: 'image/png',
+        bytes,
+      },
+    ];
+  }
+
   async function sendOffice(c: Context<AppEnv>, format: 'docx' | 'pptx' | 'txt') {
     const story = localPage(c.req.param('customer') ?? '');
     const choice = landingStudioChoice(c.req.query('film'), c.req.query('anon'));
@@ -120,12 +138,13 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
     const page = pageOf(story.slug, landingFilmValue(choice.video), choice.anonymized);
     if (!page) notFound();
     const document = landingOfficeDocument(page, null);
+    const media = await officeMedia(document);
     const bytes =
       format === 'txt'
         ? new TextEncoder().encode(landingOfficeText(document))
         : format === 'docx'
-          ? await proposalDocx(document, [])
-          : await proposalPptx(document, []);
+          ? await proposalDocx(document, media)
+          : await proposalPptx(document, media);
     const at = deps.clock.now();
     await recordAudit(
       deps.db,
@@ -500,16 +519,27 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
     const format = asked === 'pptx' || asked === 'txt' ? asked : 'docx';
     const watermark = share.watermarkEnabled ? session.email : null;
     const document = landingOfficeDocument(page, watermark);
+    const media = await officeMedia(document);
     const bytes =
       format === 'txt'
         ? new TextEncoder().encode(landingOfficeText(document))
         : format === 'docx'
-          ? await proposalDocx(document, [])
-          : await proposalPptx(document, []);
+          ? await proposalDocx(document, media)
+          : await proposalPptx(document, media);
     const type = format === 'txt' ? TEXT : format === 'docx' ? DOCX : PPTX;
     const filename = share.anonymized ? `landing.${format}` : `${share.pageId}-landing.${format}`;
     return fileResponse(bytes, type, filename);
   });
 
   return app;
+}
+
+/** Read the supplied Mantu symbol from the site assets. A missing file leaves the document without it. */
+export async function readLandingMark(
+  fetchAsset: (url: string) => Promise<Response>,
+): Promise<Uint8Array | null> {
+  const response = await fetchAsset('https://vision.local/brand/symbol-white.png');
+  if (!response.ok) return null;
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  return bytes.byteLength === 0 ? null : bytes;
 }
