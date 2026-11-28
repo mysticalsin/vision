@@ -18,6 +18,7 @@ export default function BidReviewPage() {
       description="This is the answer written from the filled fields. Nothing is emailed."
       layout="page"
       showWhen={(block) => block === 'review' || block === 'ready'}
+      sources
       testId="bid-review"
       actions={
         <div className="grid gap-4">

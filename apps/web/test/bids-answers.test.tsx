@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createRoutes } from '@/router';
 import { MEMBER, json, renderRoutes, signedInAs, stubApi } from './helpers';
@@ -140,6 +140,72 @@ describe('bid answers', () => {
       'href',
       `/api/bids/${BID}/answers/docx`,
     );
+  });
+
+  it('shows the passage the words were taken from when the answer is reviewed', async () => {
+    stubApi({
+      ...signedInAs(owner),
+      '/api/bids': () => json({ bids: [] }),
+      [`/api/bids/${BID}`]: () =>
+        json(
+          draft({
+            fields: [filled],
+            assets: [
+              {
+                id: '01ARZ3NDEKTSV4RRFFQ69G5FB2',
+                kind: 'image',
+                name: 'harbour.png',
+                mediaType: 'image/png',
+              },
+              {
+                id: '01ARZ3NDEKTSV4RRFFQ69G5FB3',
+                kind: 'video',
+                name: 'harbour.mp4',
+                mediaType: 'video/mp4',
+              },
+            ],
+            review: null,
+          }),
+        ),
+    });
+    renderRoutes(createRoutes, [`/bids/${BID}/review`]);
+    const sources = await screen.findByRole('region', { name: 'Sources' });
+    expect(within(sources).getByRole('heading', { name: 'Buyer' })).toBeVisible();
+    expect(within(sources).getByText('Buyer: TEST Harbour')).toBeVisible();
+  });
+
+  it('keeps that passage off the landing page', async () => {
+    stubApi({
+      ...signedInAs(owner),
+      '/api/bids': () => json({ bids: [] }),
+      [`/api/bids/${BID}`]: () =>
+        json(
+          draft({
+            fields: [filled],
+            assets: [
+              {
+                id: '01ARZ3NDEKTSV4RRFFQ69G5FB2',
+                kind: 'image',
+                name: 'harbour.png',
+                mediaType: 'image/png',
+              },
+              {
+                id: '01ARZ3NDEKTSV4RRFFQ69G5FB3',
+                kind: 'video',
+                name: 'harbour.mp4',
+                mediaType: 'video/mp4',
+              },
+            ],
+            review: { at: 1 },
+          }),
+        ),
+    });
+    renderRoutes(createRoutes, [`/bids/${BID}/page`]);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'TEST Harbour bid' }),
+    ).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Sources' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Buyer: TEST Harbour')).not.toBeInTheDocument();
   });
 
   it('renders the bid page with the same landing and the chosen video', async () => {

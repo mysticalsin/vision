@@ -15,8 +15,31 @@ import { CustomerLanding } from '@/components/landings/CustomerLanding';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { bidAnswerBlock, useBid } from '@/lib/bids';
+import { bidAnswerBlock, useBid, type BidField } from '@/lib/bids';
 import { ProposalView } from './ProposalView';
+
+function ReviewSources({ fields }: { fields: readonly BidField[] }) {
+  const cited = fields.filter(
+    (field) =>
+      field.status === 'filled' && field.citation !== null && field.citation.span.trim() !== '',
+  );
+  if (cited.length === 0) return null;
+  return (
+    <section className="grid gap-4" aria-labelledby="review-sources">
+      <h2 id="review-sources" className="text-xl text-heading">
+        Sources
+      </h2>
+      <ul className="grid gap-4">
+        {cited.map((field) => (
+          <li key={field.id} className="grid gap-1">
+            <h3 className="text-sm font-medium text-muted-foreground">{field.label}</h3>
+            <blockquote className="text-base leading-relaxed">{field.citation?.span}</blockquote>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 function pending(block: AnswerBlock): string {
   if (block === 'open') return 'A field is still open. Fill it on the bid, then come back.';
@@ -36,6 +59,7 @@ export function AnswerScreen({
   actions,
   testId,
   titleFromBid = false,
+  sources = false,
 }: {
   id: string;
   title: string;
@@ -49,6 +73,8 @@ export function AnswerScreen({
   testId?: string;
   /** The landing page is titled with the bid. The other screens keep their own title. */
   titleFromBid?: boolean;
+  /** Staff review only. The landing page and the downloaded files stay without these passages. */
+  sources?: boolean;
 }) {
   const bid = useBid(id);
   if (bid.isPending) {
@@ -128,6 +154,7 @@ export function AnswerScreen({
             documents={bidLandingDocuments(draft.bid.id)}
           />
         ) : null}
+        {sources ? <ReviewSources fields={draft.fields} /> : null}
         {actions}
       </div>
     );
