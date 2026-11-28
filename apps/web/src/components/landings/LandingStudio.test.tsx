@@ -468,4 +468,37 @@ describe('landing page studio', () => {
     expect(locked).toHaveTextContent('Password');
     expect(open).not.toHaveTextContent('Password');
   });
+
+  it('does not create a second link while the first is still going', async () => {
+    const user = userEvent.setup();
+    let posts = 0;
+    let release: (value: Response) => void = () => {};
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (path.endsWith('/shares') && method === 'POST') {
+          posts += 1;
+          return new Promise<Response>((resolve) => {
+            release = resolve;
+          });
+        }
+        if (path.endsWith('/shares') && method === 'GET') return json({ shares: [] });
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderStudio();
+    const documents = screen.getByRole('region', { name: 'Documents send' });
+    await user.type(within(documents).getByLabelText('Amaris Recipients'), 'ada@example.com');
+    const create = within(documents).getByRole('button', { name: 'Create the Amaris link' });
+    await user.click(create);
+    if (!create.hasAttribute('disabled')) await user.click(create);
+    expect(posts).toBe(1);
+    expect(create).toBeDisabled();
+    release(json({ url: 'http://localhost:8787/d/amaris-document' }, 201));
+    expect(await within(documents).findByLabelText('Amaris Document link')).toHaveValue(
+      'http://localhost:8787/d/amaris-document',
+    );
+  });
 });

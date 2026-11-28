@@ -39,6 +39,8 @@ function useStudioPage(slug: string) {
   const [shares, setShares] = useState<ShareRow[]>([]);
   const [link, setLink] = useState('');
   const [error, setError] = useState('');
+  const [createPending, setCreatePending] = useState(false);
+  const creating = useRef(false);
 
   const search = landingStudioSearch(film, anonymized);
   const rejected = film.trim() !== '' && !search.includes('film=');
@@ -69,11 +71,14 @@ function useStudioPage(slug: string) {
 
   async function createShare(event: FormEvent) {
     event.preventDefault();
+    if (creating.current) return;
     setError('');
     if (rejected) {
       setError('That film cannot be used.');
       return;
     }
+    creating.current = true;
+    setCreatePending(true);
     const recipientEmails = recipients
       .split(/[\s,]+/)
       .map((item) => item.trim())
@@ -96,6 +101,9 @@ function useStudioPage(slug: string) {
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create the link');
+    } finally {
+      creating.current = false;
+      setCreatePending(false);
     }
   }
 
@@ -136,6 +144,7 @@ function useStudioPage(slug: string) {
     shares,
     link,
     error,
+    createPending,
     search,
     rejected,
     createShare,
@@ -250,6 +259,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
     shares,
     link,
     error,
+    createPending,
     createShare,
     showLink,
     revoke,
@@ -328,7 +338,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
           />
         </div>
         <div>
-          <Button type="submit">{`Create the ${name} link`}</Button>
+          <Button type="submit" disabled={createPending}>{`Create the ${name} link`}</Button>
         </div>
         {error ? (
           <p role="alert" className="text-sm text-danger">
