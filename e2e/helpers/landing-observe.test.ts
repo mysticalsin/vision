@@ -314,4 +314,39 @@ describe('landing observation', () => {
       await browser.close();
     }
   }, 20_000);
+
+  it('keeps the work row line visible on the paper', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await browser.newPage();
+      await page.setViewportSize({ width: 390, height: 800 });
+      for (const customer of ['amaris', 'montu', ''] as const) {
+        const attr = customer === '' ? '' : ` data-customer="${customer}"`;
+        await page.setContent(`<!doctype html><style>${landingCss}</style>
+          <div class="story-page"${attr}>
+            <ol class="story-work"><li><span class="story-index">01</span><p>One sentence.</p></li></ol>
+          </div>`);
+        const row = await page.evaluate(() => {
+          const item = document.querySelector('.story-work li');
+          const root = document.querySelector('.story-page');
+          if (!item || !root) return { width: 0, line: '', paper: '' };
+          const style = getComputedStyle(item);
+          return {
+            width: Number.parseFloat(style.borderTopWidth) || 0,
+            line: style.borderTopColor,
+            paper: getComputedStyle(root).backgroundColor,
+          };
+        });
+        const name = customer === '' ? 'default' : customer;
+        if (row.width === 0) continue;
+        const ratio = contrastRatio(row.line, row.paper);
+        expect(
+          ratio !== null && ratio >= 3,
+          `${name} line ${row.line} on ${row.paper} (${ratio})`,
+        ).toBe(true);
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 20_000);
 });
