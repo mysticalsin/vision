@@ -51,6 +51,12 @@ function nonEmpty(value: unknown, max: number): string | null {
   return trimmed;
 }
 
+/** Control and format characters, including bidi marks that reverse the author label. */
+function withoutFormat(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  return value.replace(/[\p{Cc}\p{Cf}]/gu, '');
+}
+
 function readAdapter(value: unknown): KnowledgeAdapter {
   if (typeof value !== 'string' || !ADAPTERS.has(value)) {
     throw new AppError('validation', 'Provenance needs a locator');
@@ -248,7 +254,9 @@ export function validateProvenance(input: unknown): Provenance {
     throw new AppError('validation', 'That address is not available');
   }
   const author =
-    input.author === null || input.author === undefined ? null : nonEmpty(input.author, 200);
+    input.author === null || input.author === undefined
+      ? null
+      : nonEmpty(withoutFormat(input.author), 200);
   if (
     input.author !== null &&
     input.author !== undefined &&

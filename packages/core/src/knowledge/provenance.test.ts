@@ -109,4 +109,12 @@ describe('knowledge port', () => {
       pages: [{ page: 1, confidence: 40 }],
     });
   });
+
+  it('stores an author without bidi or other format marks', () => {
+    const source = uploadKnowledgeSource();
+    const provenance = valid();
+    provenance.author = 'Ada\u202e Lovelace';
+    const accepted = feedKnowledge(source, item(provenance));
+    expect(accepted.provenance.author).toBe('Ada Lovelace');
+  });
 });
