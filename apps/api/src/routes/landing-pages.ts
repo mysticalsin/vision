@@ -24,6 +24,7 @@ import {
   landingOfficeDocument,
   landingOfficeText,
   LANDING_MARK,
+  localLandingFilm,
   landingPasswordPolicy,
   landingRecipientProblem,
   landingRecipients,
@@ -118,19 +119,35 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
 
   async function officeMedia(document: {
     images: readonly { id: string }[];
+    videos: readonly { id: string; name: string }[];
   }): Promise<OfficeMedia[]> {
-    if (!document.images.some((image) => image.id === LANDING_MARK.id)) return [];
-    const bytes = await deps.landingMark?.();
-    if (!bytes || bytes.byteLength === 0) return [];
-    return [
-      {
-        id: LANDING_MARK.id,
-        kind: 'image',
-        name: LANDING_MARK.name,
-        mediaType: 'image/png',
+    const media: OfficeMedia[] = [];
+    if (document.images.some((image) => image.id === LANDING_MARK.id)) {
+      const bytes = await deps.landingMark?.();
+      if (bytes && bytes.byteLength > 0) {
+        media.push({
+          id: LANDING_MARK.id,
+          kind: 'image',
+          name: LANDING_MARK.name,
+          mediaType: 'image/png',
+          bytes,
+        });
+      }
+    }
+    for (const video of document.videos) {
+      const path = localLandingFilm(video.name);
+      if (!path) continue;
+      const bytes = await deps.landingAsset?.(path);
+      if (!bytes || bytes.byteLength === 0) continue;
+      media.push({
+        id: video.id,
+        kind: 'video',
+        name: path,
+        mediaType: 'video/mp4',
         bytes,
-      },
-    ];
+      });
+    }
+    return media;
   }
 
   async function sendOffice(c: Context<AppEnv>, format: 'docx' | 'pptx' | 'txt') {
@@ -548,6 +565,19 @@ export async function readLandingMark(
   fetchAsset: (url: string) => Promise<Response>,
 ): Promise<Uint8Array | null> {
   const response = await fetchAsset('https://vision.local/brand/symbol-white.png');
+  if (!response.ok) return null;
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  return bytes.byteLength === 0 ? null : bytes;
+}
+
+/** Read one of our own landing films. An outside address is not requested. */
+export async function readLandingAsset(
+  fetchAsset: (url: string) => Promise<Response>,
+  path: string,
+): Promise<Uint8Array | null> {
+  const film = localLandingFilm(path);
+  if (!film) return null;
+  const response = await fetchAsset(`https://vision.local${film}`);
   if (!response.ok) return null;
   const bytes = new Uint8Array(await response.arrayBuffer());
   return bytes.byteLength === 0 ? null : bytes;

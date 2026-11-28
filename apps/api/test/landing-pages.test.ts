@@ -3,7 +3,7 @@ import { parseDocument } from '@vision/cf';
 import { devOutbox } from '@vision/db';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { call, signedIn, testApp, testDeps } from './helpers.js';
-import { readLandingMark } from '../src/routes/landing-pages.js';
+import { readLandingAsset, readLandingMark } from '../src/routes/landing-pages.js';
 
 const deps = testDeps();
 const app = testApp(deps);
@@ -440,6 +440,43 @@ describe('landing page studio', () => {
     expect(bytes).toEqual(mark);
     const missing = await readLandingMark(async () => new Response(null, { status: 404 }));
     expect(missing).toBeNull();
+    const outside = await readLandingAsset(async () => {
+      throw new Error('an outside address must not be fetched');
+    }, 'https://cdn.example/reel.mp4');
+    expect(outside).toBeNull();
+    let filmUrl = '';
+    const filmBytes = await readLandingAsset(async (url) => {
+      filmUrl = url;
+      return new Response(Uint8Array.from([9]));
+    }, '/landings/montu.mp4');
+    expect(filmUrl).toBe('https://vision.local/landings/montu.mp4');
+    expect(filmBytes).toEqual(Uint8Array.from([9]));
+  });
+
+  it('puts the page film in the named document', async () => {
+    const film = Uint8Array.from([
+      0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x6f, 0x6e, 0x74,
+    ]);
+    const asked: string[] = [];
+    const filmedDeps = testDeps({
+      landingAsset: async (path) => {
+        asked.push(path);
+        return path === '/landings/montu.mp4' ? film : null;
+      },
+    });
+    const filmed = testApp(filmedDeps);
+    const admin = await signedIn(filmedDeps, 'admin');
+    const deck = await call(filmed, 'GET', '/api/landing-pages/montu/pptx', {
+      cookie: admin.cookie,
+    });
+    expect(deck.status).toBe(200);
+    expect(containsBytes(new Uint8Array(await deck.arrayBuffer()), film)).toBe(true);
+    expect(asked).toEqual(['/landings/montu.mp4']);
+    const hidden = await call(filmed, 'GET', '/api/landing-pages/montu/pptx?anon=1', {
+      cookie: admin.cookie,
+    });
+    expect(hidden.status).toBe(200);
+    expect(containsBytes(new Uint8Array(await hidden.arrayBuffer()), film)).toBe(false);
   });
 
   it('returns the landing side files to staff', async () => {

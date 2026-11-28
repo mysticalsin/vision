@@ -357,4 +357,33 @@ describe('landing document share', () => {
     expect(landingOfficeDocument(amaris, null).images).toEqual([]);
     expect(landingOfficeDocument(hidden, null).images).toEqual([]);
   });
+
+  it('puts the page film in the named document and leaves an outside address out', () => {
+    const mantu = composePage({ customer: 'montu', story: storySource(null) });
+    const hidden = composePage({
+      customer: 'montu',
+      story: storySource(null),
+      anonymized: true,
+    });
+    expect(mantu).not.toBeNull();
+    expect(hidden).not.toBeNull();
+    if (!mantu || !hidden) return;
+    expect(landingOfficeDocument(mantu, null).videos).toEqual([
+      { id: 'sample:montu', kind: 'video', name: '/landings/montu.mp4' },
+    ]);
+    expect(landingOfficeDocument(hidden, null).videos).toEqual([]);
+    const outside: ComposedPage = {
+      ...mantu,
+      videos: [
+        {
+          id: 'cdn',
+          kind: 'url',
+          title: 'Reel',
+          src: 'https://cdn.example/reel.mp4',
+          anonymized: false,
+        },
+      ],
+    };
+    expect(landingOfficeDocument(outside, null).videos).toEqual([]);
+  });
 });

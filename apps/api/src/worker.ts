@@ -37,7 +37,7 @@ import { loadConfig, type AppConfig } from './config.js';
 import { systemClock } from './deps.js';
 import { httpsRedirect } from './https.js';
 import type { Env } from './env.js';
-import { readLandingMark } from './routes/landing-pages.js';
+import { readLandingAsset, readLandingMark } from './routes/landing-pages.js';
 import { runScheduled } from './scheduled.js';
 import { recomputeAll } from './access-scope.js';
 import type { AppEnv } from './types.js';
@@ -123,6 +123,7 @@ function buildApp(env: Env): Hono<AppEnv> {
       mcp: createMcp(config),
       ...(env.RETENTION_PURGE !== undefined ? { retentionPurge: env.RETENTION_PURGE } : {}),
       landingMark: () => readLandingMark((url) => env.ASSETS.fetch(url)),
+      landingAsset: (path) => readLandingAsset((url) => env.ASSETS.fetch(url), path),
       ...(config.auth.provider === 'cloudflare-access'
         ? {
             accessVerifier: new CloudflareAccessVerifier({

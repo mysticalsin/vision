@@ -277,9 +277,26 @@ export function landingOfficeDocument(
     companyLabel: company,
     sections,
     images: page.anonymized || canonicalLandingSlug(page.slug) !== 'montu' ? [] : [LANDING_MARK],
-    videos: [],
+    videos: landingDocumentVideos(page),
     ...(theme ? { theme } : {}),
   };
+}
+
+/** A film that lives on our own page. An outside address is not fetched. */
+export function localLandingFilm(src: string): string | null {
+  const value = citedFilmSrc(src);
+  if (!value || !/^\/landings\/(?:amaris|montu)\.mp4$/.test(value)) return null;
+  return value;
+}
+
+function landingDocumentVideos(page: ComposedPage): ProposalDocument['videos'] {
+  const videos: ProposalDocument['videos'] = [];
+  for (const video of page.videos) {
+    const src = localLandingFilm(video.src);
+    if (!src) continue;
+    videos.push({ id: video.id, kind: 'video', name: src });
+  }
+  return videos;
 }
 
 /** The supplied Mantu symbol. It is not redrawn. Amaris and an anonymized page do not use it. */

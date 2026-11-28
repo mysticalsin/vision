@@ -47,6 +47,8 @@ export interface AppDeps {
   retentionPurge?: string;
   /** The supplied Mantu symbol, read from the site assets. Unset in tests that do not place it. */
   landingMark?: () => Promise<Uint8Array | null>;
+  /** A film that lives on our own page. Unset in tests that do not place it. */
+  landingAsset?: (path: string) => Promise<Uint8Array | null>;
 }
 
 export const systemClock: Clock = { now: () => Date.now() };
