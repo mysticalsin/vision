@@ -185,7 +185,7 @@ export function PrivacyNoticeFull({
             <>
               Write to{' '}
               <a
-                href={`mailto:${contact}`}
+                href={`mailto:${encodeURIComponent(contact)}`}
                 className="text-white underline underline-offset-4 hover:text-yellow"
               >
                 {contact}
