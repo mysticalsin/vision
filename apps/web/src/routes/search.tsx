@@ -179,10 +179,7 @@ export default function SearchPage() {
 
   return (
     <>
-      <PageHeader
-        title="Search"
-        description="Find a video by what is said, shown or written in it."
-      />
+      <PageHeader title="Search" />
       <form
         onSubmit={(e) => {
           e.preventDefault();
