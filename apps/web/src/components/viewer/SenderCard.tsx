@@ -1,6 +1,6 @@
 import { Clock, Mail } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { formatLongDate, initialsOf } from '@/lib/format';
+import { formatLongDate, initialsOf, plainText } from '@/lib/format';
 
 export interface SenderCardProps {
   sender: { name: string; email: string };
@@ -14,6 +14,7 @@ export interface SenderCardProps {
 /** Who shared the screening, a way to answer them, and when the link stops working. */
 export function SenderCard({ sender, title, message, expiresAt }: SenderCardProps) {
   const subject = encodeURIComponent(title ? `Re: ${title}` : 'Re: your screening');
+  const note = message ? plainText(message) : '';
   return (
     <section
       aria-label="Shared by"
@@ -28,13 +29,15 @@ export function SenderCard({ sender, title, message, expiresAt }: SenderCardProp
         </span>
         <div className="min-w-0">
           <p className="text-xs font-medium uppercase tracking-widest text-white/70">Shared by</p>
-          <p className="truncate text-lg font-medium text-white">{sender.name}</p>
+          <p className="truncate text-lg font-medium text-white">
+            {plainText(sender.name) || sender.email}
+          </p>
           <p className="truncate text-sm text-white/75">{sender.email}</p>
         </div>
       </div>
-      {message ? (
+      {note ? (
         <blockquote className="whitespace-pre-line break-words border-l-2 border-purple-soft pl-4 text-sm leading-relaxed text-white/85">
-          {message}
+          {note}
         </blockquote>
       ) : null}
       <Button asChild variant="secondary">

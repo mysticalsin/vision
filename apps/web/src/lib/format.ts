@@ -92,6 +92,23 @@ export function initialsOf(name: string, email: string): string {
   return letters.map((w) => w.charAt(0).toUpperCase()).join('') || '?';
 }
 
+/** Text a person wrote, without control or bidi characters. Line breaks stay. */
+export function plainText(value: string): string {
+  let out = '';
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code === 0x09 || code === 0x0a || code === 0x0d) {
+      out += char;
+      continue;
+    }
+    if (code <= 0x1f || code === 0x7f || (code >= 0x80 && code <= 0x9f) || /\p{Cf}/u.test(char)) {
+      continue;
+    }
+    out += char;
+  }
+  return out;
+}
+
 const PERCENT = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFractionDigits: 0 });
 
 /** `0.734` -> `73%`. */
