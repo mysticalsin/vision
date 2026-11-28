@@ -8,10 +8,11 @@ export default function BidDocumentPage() {
     <AnswerScreen
       id={id}
       title="Word proposal"
-      description="The file holds the same words, picture, and video."
+      description="The Word file holds the picture and the video. The plain text holds the same words."
       layout="document"
       showWhen={(block) => block === 'ready'}
       download={{ href: `/api/bids/${id}/answers/docx`, label: 'Download the Word proposal' }}
+      also={{ href: `/api/bids/${id}/answers/txt`, label: 'Download the plain text' }}
       testId="word-proposal"
     />
   );

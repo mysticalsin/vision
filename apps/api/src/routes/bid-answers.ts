@@ -4,6 +4,7 @@ import {
   answerPendingMessage,
   answerBlock,
   assembleProposal,
+  proposalText,
   bidAssetKey,
   bidAssetName,
   bidAssetTooLarge,
@@ -69,7 +70,7 @@ function fileResponse(bytes: Uint8Array, type: string, filename: string): Respon
   });
 }
 
-/** Pictures, videos, the review, and the Word and PowerPoint files. The caller already holds `bid`. */
+/** Pictures, videos, the review, and the Word, PowerPoint, and plain-text files. The caller already holds `bid`. */
 export function mountBidAnswerRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
   app.post(`/api/bids/:id{${ID}}/assets`, async (c) => {
     const user = currentUser(c);
@@ -206,11 +207,10 @@ export function mountBidAnswerRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
     return c.json({ href: `/bids/${view.row.id}`, reviewedAt: at });
   });
 
-  async function sendOffice(c: Context<AppEnv>, format: 'docx' | 'pptx') {
+  async function sendOffice(c: Context<AppEnv>, format: 'docx' | 'pptx' | 'txt') {
     const view = await loadBidView(deps, idParam(c, 'id'));
     const message = answerPendingMessage(blockOf(view));
     if (message) throw new AppError('conflict', message);
-    const parts = await officeParts(deps, view);
     const document = assembleProposal({
       title: view.row.title,
       company: view.row.company,
@@ -223,7 +223,11 @@ export function mountBidAnswerRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
       media: view.assets.map((asset) => ({ id: asset.id, kind: asset.kind, name: asset.name })),
     });
     const bytes =
-      format === 'docx' ? await proposalDocx(document, parts) : await proposalPptx(document, parts);
+      format === 'txt'
+        ? new TextEncoder().encode(proposalText(document))
+        : format === 'docx'
+          ? await proposalDocx(document, await officeParts(deps, view))
+          : await proposalPptx(document, await officeParts(deps, view));
     const at = deps.clock.now();
     await recordAudit(
       deps.db,
@@ -235,13 +239,13 @@ export function mountBidAnswerRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
         at,
       }),
     );
-    return fileResponse(
-      bytes,
-      format === 'docx' ? DOCX : PPTX,
-      format === 'docx' ? 'proposal.docx' : 'proposal.pptx',
-    );
+    const type = format === 'txt' ? 'text/plain; charset=utf-8' : format === 'docx' ? DOCX : PPTX;
+    const filename =
+      format === 'txt' ? 'proposal.txt' : format === 'docx' ? 'proposal.docx' : 'proposal.pptx';
+    return fileResponse(bytes, type, filename);
   }
 
   app.get(`/api/bids/:id{${ID}}/answers/docx`, (c) => sendOffice(c, 'docx'));
   app.get(`/api/bids/:id{${ID}}/answers/pptx`, (c) => sendOffice(c, 'pptx'));
+  app.get(`/api/bids/:id{${ID}}/answers/txt`, (c) => sendOffice(c, 'txt'));
 }

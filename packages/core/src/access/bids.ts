@@ -38,7 +38,8 @@ function isBidItemPath(path: string): boolean {
     rest === '/review' ||
     rest === '/assets' ||
     rest === '/answers/docx' ||
-    rest === '/answers/pptx'
+    rest === '/answers/pptx' ||
+    rest === '/answers/txt'
   ) {
     return true;
   }

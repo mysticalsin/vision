@@ -12,6 +12,7 @@ describe('bid answer paths', () => {
       `/api/bids/${ID}/assets/${ID}`,
       `/api/bids/${ID}/answers/docx`,
       `/api/bids/${ID}/answers/pptx`,
+      `/api/bids/${ID}/answers/txt`,
       `/api/bids/${ID}/fields/price/validate`,
     ]) {
       expect(bidAccess(['bid'], path)).toBe('ok');

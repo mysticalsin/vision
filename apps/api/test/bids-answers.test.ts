@@ -181,6 +181,10 @@ describe('bid answers', () => {
       (await call(app, 'GET', `/api/bids/${draft.bid.id}/answers/docx`, { cookie: admin.cookie }))
         .status,
     ).toBe(409);
+    expect(
+      (await call(app, 'GET', `/api/bids/${draft.bid.id}/answers/txt`, { cookie: admin.cookie }))
+        .status,
+    ).toBe(409);
 
     const reviewed = await call(app, 'POST', `/api/bids/${draft.bid.id}/review`, {
       cookie: admin.cookie,
@@ -197,6 +201,16 @@ describe('bid answers', () => {
     });
     expect(pptx.status).toBe(200);
     expect(docx.status).toBe(200);
+    const txt = await call(app, 'GET', `/api/bids/${draft.bid.id}/answers/txt`, {
+      cookie: admin.cookie,
+    });
+    expect(txt.status).toBe(200);
+    expect(txt.headers.get('content-type')).toContain('text/plain');
+    expect(txt.headers.get('content-disposition')).toContain('proposal.txt');
+    const words = await txt.text();
+    expect(words).toContain('TEST Harbour');
+    expect(words).toContain('EUR 500 a day');
+    expect(words).not.toContain('harbour.png');
     expect(pptx.headers.get('content-type')).toBe(PPTX);
     expect(docx.headers.get('content-type')).toBe(DOCX);
     const pptxBytes = new Uint8Array(await pptx.arrayBuffer());

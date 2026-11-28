@@ -105,6 +105,43 @@ describe('bid answers', () => {
     );
   });
 
+  it('offers the plain text beside the Word file', async () => {
+    stubApi({
+      ...signedInAs(owner),
+      '/api/bids': () => json({ bids: [] }),
+      [`/api/bids/${BID}`]: () =>
+        json(
+          draft({
+            fields: [filled],
+            assets: [
+              {
+                id: '01ARZ3NDEKTSV4RRFFQ69G5FB2',
+                kind: 'image',
+                name: 'harbour.png',
+                mediaType: 'image/png',
+              },
+              {
+                id: '01ARZ3NDEKTSV4RRFFQ69G5FB3',
+                kind: 'video',
+                name: 'harbour.mp4',
+                mediaType: 'video/mp4',
+              },
+            ],
+            review: { at: 1 },
+          }),
+        ),
+    });
+    renderRoutes(createRoutes, [`/bids/${BID}/document`]);
+    expect(await screen.findByRole('link', { name: 'Download the plain text' })).toHaveAttribute(
+      'href',
+      `/api/bids/${BID}/answers/txt`,
+    );
+    expect(screen.getByRole('link', { name: 'Download the Word proposal' })).toHaveAttribute(
+      'href',
+      `/api/bids/${BID}/answers/docx`,
+    );
+  });
+
   it('renders the bid page with the same landing and the chosen video', async () => {
     const videoId = '01ARZ3NDEKTSV4RRFFQ69G5FB3';
     stubApi({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerBlock, answerPendingMessage, assembleProposal } from './assemble.js';
+import { answerBlock, answerPendingMessage, assembleProposal, proposalText } from './assemble.js';
 
 const field = (
   id: string,
@@ -47,5 +47,22 @@ describe('assemble proposal', () => {
     expect(doc.sections.map((section) => section.id)).toEqual(['buyer', 'price']);
     expect(doc.images.map((item) => item.name)).toEqual(['harbour.png']);
     expect(doc.videos.map((item) => item.name)).toEqual(['harbour.mp4']);
+  });
+
+  it('writes the filled words as plain text and leaves the pictures out', () => {
+    const doc = assembleProposal({
+      title: 'TEST Harbour bid',
+      company: 'mantu',
+      fields: [field('price', 'Pricing', 'EUR 500 a day'), field('buyer', 'Buyer', 'TEST Harbour')],
+      media: [
+        { id: 'v', kind: 'video', name: 'harbour.mp4' },
+        { id: 'p', kind: 'image', name: 'harbour.png' },
+      ],
+    });
+    expect(proposalText(doc)).toBe(
+      'TEST Harbour bid\nMantu\n\nBuyer\nTEST Harbour\n\nPricing\nEUR 500 a day\n',
+    );
+    expect(proposalText(doc)).not.toContain('harbour.png');
+    expect(proposalText(doc)).not.toContain('harbour.mp4');
   });
 });

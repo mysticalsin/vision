@@ -86,3 +86,12 @@ export function assembleProposal(input: {
     videos: input.media.filter((item) => item.kind === 'video'),
   };
 }
+
+/** The filled words, in template order. Pictures and videos stay in the office files. */
+export function proposalText(doc: ProposalDocument): string {
+  const lines = [doc.title, doc.companyLabel, ''];
+  for (const section of doc.sections) {
+    lines.push(section.label, section.value, '');
+  }
+  return lines.join('\n');
+}

@@ -31,6 +31,7 @@ export function AnswerScreen({
   layout,
   showWhen,
   download,
+  also,
   actions,
   testId,
   titleFromBid = false,
@@ -41,6 +42,8 @@ export function AnswerScreen({
   layout: 'page' | 'slides' | 'document';
   showWhen: (block: AnswerBlock) => boolean;
   download?: { href: string; label: string };
+  /** A second file of the same answer, such as the plain text beside Word. */
+  also?: { href: string; label: string };
   actions?: ReactNode;
   testId?: string;
   /** The landing page is titled with the bid. The other screens keep their own title. */
@@ -129,11 +132,20 @@ export function AnswerScreen({
         description={description ?? FACT_COMPANY_LABEL[draft.bid.company]}
         actions={
           download ? (
-            <Button asChild variant="secondary">
-              <a href={download.href} download>
-                {download.label}
-              </a>
-            </Button>
+            <>
+              <Button asChild variant="secondary">
+                <a href={download.href} download>
+                  {download.label}
+                </a>
+              </Button>
+              {also ? (
+                <Button asChild variant="secondary">
+                  <a href={also.href} download>
+                    {also.label}
+                  </a>
+                </Button>
+              ) : null}
+            </>
           ) : null
         }
       />
