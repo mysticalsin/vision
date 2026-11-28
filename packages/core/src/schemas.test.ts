@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CreateShareBody,
+  PutMappingBody,
   RequestOtpBody,
   VerifyOtpBody,
   ViewerEventBody,
@@ -177,6 +178,17 @@ describe('CreateTaxonomyTermBody', () => {
     expect(CreateTaxonomyTermBody.safeParse({ kind: 'offer', name: 'x'.repeat(81) }).success).toBe(
       false,
     );
+  });
+});
+
+describe('mapping labels', () => {
+  it('drops bidi marks from a mapping value and region', () => {
+    const parsed = PutMappingBody.parse({
+      directorGroup: 'Directors',
+      reason: 'Needed',
+      entries: [{ kind: 'team', value: 'Finance\u202e', region: 'EU\u202e' }],
+    });
+    expect(parsed.entries[0]).toEqual({ kind: 'team', value: 'Finance', region: 'EU' });
   });
 });
 

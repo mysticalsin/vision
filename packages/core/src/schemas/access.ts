@@ -5,6 +5,13 @@ import { SIGNAL_KINDS } from '../access/scope.js';
 import { IdSchema } from './common.js';
 
 const reason = z.string().trim().min(1).max(500);
+
+/** A mapping value or region is shown in the table. Drop control and format characters. */
+const mappingLabel = (max: number) =>
+  z
+    .string()
+    .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+    .pipe(z.string().trim().min(1).max(max));
 const sectionList = z
   .array(z.enum(SECTIONS))
   .max(SECTIONS.length)
@@ -17,8 +24,8 @@ export const PutMappingBody = z.object({
     .array(
       z.object({
         kind: z.enum(SIGNAL_KINDS),
-        value: z.string().trim().min(1).max(200),
-        region: z.string().trim().min(1).max(64),
+        value: mappingLabel(200),
+        region: mappingLabel(64),
       }),
     )
     .max(500),
