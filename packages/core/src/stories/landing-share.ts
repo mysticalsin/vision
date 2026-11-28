@@ -172,7 +172,10 @@ export function landingStudioSearch(film: string, anonymized: boolean): string {
   const choice = landingStudioChoice(film, anonymized ? '1' : null);
   const pairs: string[] = [];
   const value = landingFilmValue(choice.video);
-  if (value) pairs.push(`film=${encodeURIComponent(value)}`);
+  // The page drops a Vision asset when the visit is anonymized, so the link must not name it.
+  if (value && !(anonymized && choice.video?.kind === 'asset')) {
+    pairs.push(`film=${encodeURIComponent(value)}`);
+  }
   if (anonymized) pairs.push('anon=1');
   return pairs.length === 0 ? '' : `?${pairs.join('&')}`;
 }

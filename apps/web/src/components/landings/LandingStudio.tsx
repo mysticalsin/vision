@@ -50,8 +50,8 @@ function useStudioPage(slug: string) {
   const creating = useRef(false);
 
   const search = landingStudioSearch(film, anonymized);
-  const rejected = film.trim() !== '' && !search.includes('film=');
   const hiddenAsset = anonymized && landingStudioChoice(film, '1').video?.kind === 'asset';
+  const rejected = film.trim() !== '' && !search.includes('film=') && !hiddenAsset;
   const passwordProblem = password !== '' && landingPasswordPolicy(password) !== 'ok';
   const expiryProblem =
     expires !== '' && !landingShareExpiryAllowed(new Date(expires).getTime(), Date.now());

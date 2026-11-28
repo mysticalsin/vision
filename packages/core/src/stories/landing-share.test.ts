@@ -20,6 +20,7 @@ import {
   landingShareExpiryAllowed,
   landingShareLive,
   landingStudioChoice,
+  landingStudioSearch,
   verifyLandingPassword,
 } from './landing-share.js';
 
@@ -90,6 +91,14 @@ describe('landing document share', () => {
     });
     expect(landingStudioChoice('javascript:alert(1)', null).rejected).toBe(true);
     expect(landingStudioChoice('', '1').anonymized).toBe(true);
+  });
+
+  it('leaves a Vision asset path out of an anonymized studio link', () => {
+    expect(landingStudioSearch('/landings/extra.mp4', true)).toBe('?anon=1');
+    expect(landingStudioSearch('/landings/extra.mp4', false)).toBe('?film=%2Flandings%2Fextra.mp4');
+    expect(landingStudioSearch('https://cdn.example/chosen.mp4', true)).toBe(
+      '?film=https%3A%2F%2Fcdn.example%2Fchosen.mp4&anon=1',
+    );
   });
 
   it('writes the local sample into the Vision document and leaves meeting and news out', () => {

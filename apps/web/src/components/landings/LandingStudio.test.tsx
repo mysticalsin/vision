@@ -561,12 +561,24 @@ describe('landing page studio', () => {
     expect(within(landing).getByRole('alert')).toHaveTextContent(
       'An anonymized page cannot use a Vision asset path.',
     );
+    expect(within(landing).getByRole('link', { name: 'Open Amaris' })).toHaveAttribute(
+      'href',
+      '/for/amaris?anon=1',
+    );
+    expect(within(documents).getByRole('link', { name: 'Amaris PowerPoint' })).toHaveAttribute(
+      'href',
+      '/api/landing-pages/amaris/pptx?anon=1',
+    );
     await user.type(within(documents).getByLabelText('Amaris Recipients'), 'ada@example.com');
     await user.click(within(documents).getByRole('button', { name: 'Create the Amaris link' }));
     expect(posts).toBe(0);
     expect(within(documents).queryByLabelText('Amaris Document link')).not.toBeInTheDocument();
     await user.click(within(landing).getByRole('checkbox', { name: 'Amaris Anonymized' }));
     expect(film).not.toHaveAttribute('aria-invalid', 'true');
+    expect(within(landing).getByRole('link', { name: 'Open Amaris' })).toHaveAttribute(
+      'href',
+      '/for/amaris?film=%2Flandings%2Fextra.mp4',
+    );
   });
 
   it('does not create a link when the expiry is outside the window', async () => {
