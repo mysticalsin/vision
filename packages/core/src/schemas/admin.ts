@@ -97,7 +97,16 @@ export type PrivacyEraseBody = z.infer<typeof PrivacyEraseBody>;
 /** An admin's edit of what the AI wrote: the summary and/or the chapter list (at least one). */
 export const PatchAnalysisBody = z
   .object({
-    summary: z.string().max(5000).nullable().optional(),
+    summary: z
+      .string()
+      .transform((value) =>
+        value.replace(/[\p{Cc}\p{Cf}]/gu, (char) =>
+          char === '\t' || char === '\n' || char === '\r' ? char : '',
+        ),
+      )
+      .pipe(z.string().max(5000))
+      .nullable()
+      .optional(),
     chapters: z
       .array(
         z.object({
