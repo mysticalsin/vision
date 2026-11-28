@@ -6,6 +6,7 @@ import {
   rgbCssToHex,
   titleMotionHolds,
   verifyPackSwatch,
+  viewportHolds,
   type LandingPack,
 } from './landing-pack.js';
 
@@ -107,5 +108,15 @@ describe('landing pack', () => {
     expect(titleMotionHolds('story-rule', 'off')).toBe(false);
     expect(titleMotionHolds('story-rule', 'on')).toBe(true);
     expect(titleMotionHolds('none', 'on')).toBe(false);
+  });
+
+  it('accepts the phone, tablet, and desktop widths from the pack', () => {
+    expect(viewportHolds(390)).toBe(true);
+    expect(viewportHolds(768)).toBe(true);
+    expect(viewportHolds(1280)).toBe(true);
+    expect(viewportHolds(400)).toBe(false);
+    const pack = composeLanding({ customer: 'amaris', reducedMotion: false });
+    const spec = pack.artifacts['responsive-spec'] as { widths: number[] };
+    expect(spec.widths).toEqual([390, 768, 1280]);
   });
 });

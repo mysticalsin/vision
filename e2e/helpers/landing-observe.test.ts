@@ -4,6 +4,7 @@ import {
   rgbCssToHex,
   titleMotionHolds,
   verifyPackSwatch,
+  viewportHolds,
 } from '../../packages/core/src/stories/landing-pack.js';
 
 process.env['PLAYWRIGHT_BROWSERS_PATH'] ??= new URL(
@@ -12,7 +13,7 @@ process.env['PLAYWRIGHT_BROWSERS_PATH'] ??= new URL(
 ).pathname;
 
 const { webkit } = await import('@playwright/test');
-const { readComputedAnimationName, readComputedColor, readLandingSurface } =
+const { readComputedAnimationName, readComputedColor, readLandingSurface, readViewportWidth } =
   await import('./landing-observe');
 
 describe('landing observation', () => {
@@ -42,6 +43,8 @@ describe('landing observation', () => {
       await page.setContent('<h1 class="story-title" style="animation-name: none">Mantu</h1>');
       const still = await readComputedAnimationName(page, '.story-title');
       expect(titleMotionHolds(still, 'off')).toBe(true);
+      await page.setViewportSize({ width: 390, height: 800 });
+      expect(viewportHolds(await readViewportWidth(page))).toBe(true);
     } finally {
       await browser.close();
     }

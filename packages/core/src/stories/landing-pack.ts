@@ -144,7 +144,7 @@ function sideFiles(page: LandingShown): Partial<Record<LandingArtifactName, unkn
           : 'One film. No extra motion library until a shot needs it.',
     },
     'responsive-spec': {
-      widths: [390, 768, 1280],
+      widths: [...LANDING_VIEWPORTS],
       type: 'The page stays one column on a phone.',
     },
     architecture: {
@@ -214,6 +214,14 @@ export interface ObservedLanding {
 }
 
 const SURFACE_REGIONS = ['film', 'work', 'story'] as const;
+
+/** Phone, tablet, and desktop widths the landing is built for. */
+export const LANDING_VIEWPORTS = [390, 768, 1280] as const;
+
+/** True when the measured width is one of the pack widths. */
+export function viewportHolds(width: number): boolean {
+  return (LANDING_VIEWPORTS as readonly number[]).includes(width);
+}
 const LUMA_C1 = (0.01 * 255) ** 2;
 
 /** A browser's computed colour, such as `rgb(248, 240, 96)`, as `#RRGGBB`. */

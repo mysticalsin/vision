@@ -20,6 +20,11 @@ export async function readComputedColor(
   return value.trim();
 }
 
+/** The viewport width of our own page. */
+export async function readViewportWidth(page: Page): Promise<number> {
+  return page.evaluate(() => window.innerWidth);
+}
+
 /** The computed animation name on our own page. */
 export async function readComputedAnimationName(page: Page, selector: string): Promise<string> {
   const value = await page.locator(selector).evaluate((element) => {
