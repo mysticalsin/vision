@@ -5,6 +5,11 @@ import type { Analysis, AnalysisVocab, NewTermKind } from './types.js';
 export const SUMMARY_MAX = 600;
 export const TITLE_MAX = 200;
 
+/** A suggested title is a heading. Drop control and format characters, including bidi marks. */
+function plainHeading(value: string): string {
+  return value.replace(/[\p{Cc}\p{Cf}]/gu, '').trim();
+}
+
 /** What the model is asked to return, validated before anything is trusted. */
 export const rawAnalysisSchema = z.object({
   title: z.string().trim().min(1).max(TITLE_MAX),
@@ -87,7 +92,7 @@ export function normalizeAnalysis(
   }
 
   return {
-    title: raw.title,
+    title: plainHeading(raw.title),
     summary: raw.summary,
     chapters,
     language: raw.language.toLowerCase(),

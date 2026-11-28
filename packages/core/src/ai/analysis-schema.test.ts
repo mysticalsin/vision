@@ -37,6 +37,12 @@ describe('rawAnalysisSchema', () => {
     expect(rawAnalysisSchema.safeParse(raw({ summary: 'a'.repeat(600) })).success).toBe(true);
   });
 
+  it('drops bidi marks from the suggested title', () => {
+    const parsed = rawAnalysisSchema.parse(raw({ title: 'Invoice\u202e matching' }));
+    const analysis = normalizeAnalysis(parsed, vocab, 60_000);
+    expect(analysis.title).toBe('Invoice matching');
+  });
+
   it('rejects a title over 200 characters', () => {
     expect(rawAnalysisSchema.safeParse(raw({ title: 't'.repeat(201) })).success).toBe(false);
   });
