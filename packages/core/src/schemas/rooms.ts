@@ -100,7 +100,11 @@ export type AnswerQuestionBody = z.infer<typeof AnswerQuestionBody>;
 
 const TemplateAssumption = z.object({
   id: z.string().trim().min(1).max(ASSUMPTION_ID_MAX),
-  name: z.string().trim().min(1).max(ASSUMPTION_NAME_MAX),
+  /** Shown next to the viewer's number. Drop control and format characters, including bidi marks. */
+  name: z
+    .string()
+    .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+    .pipe(z.string().trim().min(1).max(ASSUMPTION_NAME_MAX)),
   unit: z.string().trim().min(1).max(ASSUMPTION_UNIT_MAX),
   min: z.number().finite(),
   max: z.number().finite(),

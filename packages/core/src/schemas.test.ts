@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CreateShareBody,
+  ProblemTemplateBody,
   RequestOtpBody,
   VerifyOtpBody,
   ViewerEventBody,
@@ -177,6 +178,17 @@ describe('CreateTaxonomyTermBody', () => {
     expect(CreateTaxonomyTermBody.safeParse({ kind: 'offer', name: 'x'.repeat(81) }).success).toBe(
       false,
     );
+  });
+});
+
+describe('assumption names', () => {
+  it('drops bidi marks from an assumption name', () => {
+    const parsed = ProblemTemplateBody.parse({
+      name: 'Invoices',
+      statement: 'Invoices wait',
+      assumptions: [{ id: 'days', name: 'Days\u202e', unit: 'days', min: 0, max: 10 }],
+    });
+    expect(parsed.assumptions[0]?.name).toBe('Days');
   });
 });
 
