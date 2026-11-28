@@ -155,3 +155,46 @@ export function checkServerUrl(input: string, allowlist: readonly string[]): Ser
   }
   return { ok: true, origin: address.origin, url: address.href };
 }
+
+function bareHost(hostname: string): string {
+  return hostname
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.+$/, '');
+}
+
+function rebindingName(host: string): boolean {
+  if (host === '' || host.split('.').some((label) => label === '')) return true;
+  if (BLOCKED_HOSTS.has(host) || REBIND_SUFFIXES.some((suffix) => host.endsWith(suffix))) {
+    return true;
+  }
+  return host.endsWith('.metadata.goog') || host.endsWith('.metadata.google.internal');
+}
+
+/** `::ffff:7f00:1` is the form the URL parser emits for an IPv4-mapped address. */
+function mappedIpv4(host: string): string | null {
+  const match = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(host);
+  if (!match?.[1] || !match[2]) return null;
+  const high = Number.parseInt(match[1], 16);
+  const low = Number.parseInt(match[2], 16);
+  return `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`;
+}
+
+function pageIpv6Blocked(host: string): boolean {
+  if (host === '::' || host === '::1') return true;
+  if (/^fe[89ab]/i.test(host)) return true;
+  if (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('ff')) return true;
+  const mapped = mappedIpv4(host);
+  return mapped !== null && blockedIpv4(mapped);
+}
+
+/**
+ * A host a visitor's browser must not be sent to. Loopback, private, link-local, metadata,
+ * and rebinding names are dropped. A public address is kept, including a public IP literal.
+ */
+export function pageHostBlocked(hostname: string): boolean {
+  const host = bareHost(hostname);
+  if (rebindingName(host)) return true;
+  if (host.includes(':')) return pageIpv6Blocked(host);
+  return blockedIpv4(host);
+}
