@@ -324,6 +324,11 @@ export function citedFilmSrc(value: string): string | null {
   return null;
 }
 
+/** A film title as one document line. Controls and line breaks are removed. */
+export function citedFilmTitle(value: string): string {
+  return plain(value);
+}
+
 function videoOf(video: LandingVideo): LandingVideo {
   if (!video.poster) return { src: video.src, title: video.title };
   return { src: video.src, title: video.title, poster: video.poster };

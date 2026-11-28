@@ -192,4 +192,38 @@ describe('landing document share', () => {
     expect(text).toContain('/landings/amaris.mp4');
     expect(text).toContain('Good film');
   });
+
+  it('keeps a film title on one line in the document', () => {
+    const page: ComposedPage = {
+      origin: 'bid',
+      slug: 'amaris',
+      name: 'Amaris',
+      headline: 'Note',
+      lede: '',
+      anonymized: false,
+      sections: [],
+      videos: [
+        {
+          id: 'split',
+          kind: 'sample',
+          title: 'Good\nfilm\u0000',
+          src: '/landings/amaris.mp4',
+          anonymized: false,
+        },
+        {
+          id: 'empty',
+          kind: 'sample',
+          title: '\u0000',
+          src: '/landings/montu.mp4',
+          anonymized: false,
+        },
+      ],
+    };
+    const text = landingOfficeText(landingOfficeDocument(page, null));
+    expect(text).toContain('Good film');
+    expect(text).not.toContain('Good\nfilm');
+    expect(text).not.toContain('\u0000');
+    expect(text).toContain('/landings/amaris.mp4');
+    expect(text).not.toContain('/landings/montu.mp4');
+  });
 });

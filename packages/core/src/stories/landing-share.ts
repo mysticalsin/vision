@@ -11,6 +11,7 @@ import { normalizeEmail } from '../ids.js';
 import { EmailSchema } from '../schemas/common.js';
 import {
   citedFilmSrc,
+  citedFilmTitle,
   playableVideoSrc,
   publicHttpsUrl,
   type ChosenVideo,
@@ -206,12 +207,13 @@ export function landingOfficeDocument(
     value: page.anonymized ? 'Yes' : 'No',
   });
   page.videos.forEach((video, index) => {
+    const title = citedFilmTitle(video.title);
     const src = citedFilmSrc(video.src);
-    if (!src) return;
+    if (!src || title === '') return;
     sections.push({
       id: `film-${index + 1}`,
       label: 'Film',
-      value: `${video.title}\n${src}`,
+      value: `${title}\n${src}`,
     });
   });
   if (watermark && watermark.trim() !== '') {
