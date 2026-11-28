@@ -170,4 +170,13 @@ describe('privacy notice', () => {
     const { container } = render(<PrivacyNoticeShort sender="Ann" fullHref="/privacy" />);
     expect(container.textContent).toMatch(/what you watch is kept only after you allow it/);
   });
+
+  it('does not turn a contact address into extra mail headers', () => {
+    render(<PrivacyNoticeFull contact="privacy@mantu.com?bcc=evil@example.test" />);
+    const href = screen
+      .getByRole('link', { name: 'privacy@mantu.com?bcc=evil@example.test' })
+      .getAttribute('href');
+    expect(href).toBe(`mailto:${encodeURIComponent('privacy@mantu.com?bcc=evil@example.test')}`);
+    expect(href).not.toMatch(/[?&]bcc=/);
+  });
 });

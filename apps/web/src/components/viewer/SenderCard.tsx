@@ -13,6 +13,7 @@ export interface SenderCardProps {
 
 /** Who shared the screening, a way to answer them, and when the link stops working. */
 export function SenderCard({ sender, title, message, expiresAt }: SenderCardProps) {
+  const address = encodeURIComponent(sender.email);
   const subject = encodeURIComponent(title ? `Re: ${title}` : 'Re: your screening');
   return (
     <section
@@ -38,7 +39,7 @@ export function SenderCard({ sender, title, message, expiresAt }: SenderCardProp
         </blockquote>
       ) : null}
       <Button asChild variant="secondary">
-        <a href={`mailto:${sender.email}?subject=${subject}`}>
+        <a href={`mailto:${address}?subject=${subject}`}>
           <Mail aria-hidden="true" /> Reply by email
         </a>
       </Button>
