@@ -1,4 +1,4 @@
-import { publicLandingDocuments, type ComposedPage } from '@vision/core';
+import { shareOffer, type ComposedPage } from '@vision/core';
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { CustomerLanding } from '@/components/landings/CustomerLanding';
@@ -111,7 +111,13 @@ export default function DocSharePage() {
         slug={ready.page.slug}
         page={ready.page}
         watermark={ready.watermark}
-        documents={publicLandingDocuments(token, ready.download)}
+        documents={
+          shareOffer({
+            token,
+            download: ready.download,
+            videos: ready.page.videos,
+          }).documents
+        }
       />
     );
   }

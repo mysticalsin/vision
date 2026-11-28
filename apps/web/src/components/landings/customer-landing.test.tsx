@@ -6,6 +6,8 @@ import {
   LANDING_TRACK_COOKIE,
   meetingSource,
   newsSource,
+  reconShareOffer,
+  shareOffer,
   storySource,
   type SpotlightRevClient,
 } from '@vision/core';
@@ -301,5 +303,33 @@ describe('cookie gate', () => {
       expect.objectContaining({ customer: 'amaris', label: 'Ada' }),
     );
     expect(screen.getByText('Recorded.')).toBeVisible();
+  });
+
+  it('shows the film and the document links the share offered', () => {
+    const page = composePage({ customer: 'montu', story: storySource(null) });
+    expect(page).not.toBeNull();
+    if (!page) return;
+    const offer = shareOffer({ token: 'tok', download: true, videos: page.videos });
+    const view = renderWithProviders(
+      <CustomerLanding slug="montu" page={page} documents={offer.documents} onTrack={vi.fn()} />,
+    );
+    const films = [...document.querySelectorAll('[data-offer="film"]')].map((node) =>
+      node.getAttribute('src'),
+    );
+    const documents = [...document.querySelectorAll('[data-offer="document"]')].map((node) => ({
+      label: node.textContent ?? '',
+      href: node.getAttribute('href') ?? '',
+    }));
+    const reading = reconShareOffer(offer, {
+      films: films.filter((src): src is string => src !== null),
+      documents,
+    });
+    expect(reading.passed, reading.findings.join('\n')).toBe(true);
+    view.unmount();
+    const quiet = shareOffer({ token: 'tok', download: false, videos: page.videos });
+    renderWithProviders(
+      <CustomerLanding slug="montu" page={page} documents={quiet.documents} onTrack={vi.fn()} />,
+    );
+    expect(document.querySelectorAll('[data-offer="document"]')).toHaveLength(0);
   });
 });

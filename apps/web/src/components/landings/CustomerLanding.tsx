@@ -151,6 +151,7 @@ function Films({ videos }: { videos: readonly PageVideo[] }) {
             src={video.src}
             aria-label={video.title}
             data-video-kind={video.kind}
+            data-offer="film"
           />
           <figcaption>{video.title}</figcaption>
         </figure>
@@ -298,7 +299,9 @@ function StoryPage({
             {documents.map((file, index) => (
               <span key={file.href}>
                 {index > 0 ? ' · ' : null}
-                <a href={file.href}>{file.label}</a>
+                <a href={file.href} data-offer="document">
+                  {file.label}
+                </a>
               </span>
             ))}
           </p>
