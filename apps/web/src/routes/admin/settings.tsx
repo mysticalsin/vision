@@ -38,10 +38,7 @@ export default function SettingsPage() {
 
   return (
     <>
-      <PageHeader
-        title="Settings"
-        description="Service lines, customers, screening rooms, integrations, privacy, and the AI provider."
-      />
+      <PageHeader title="Settings" />
       <Tabs
         value={tab}
         onValueChange={(next) => {
