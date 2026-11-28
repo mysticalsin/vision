@@ -18,9 +18,20 @@ export async function accessEmail(
   return deps.accessVerifier.verify(token, audience);
 }
 
-/** A same-origin relative path only (`/library`, never `//host`, `/\host` or an absolute URL); else `/`. */
+/**
+ * A same-origin relative path only (`/library`, never `//host`, `/\host` or an absolute URL); else `/`.
+ * Dot segments are collapsed the way a browser will, so `/.//evil.com` cannot leave as a protocol-relative path.
+ */
 export function safeNext(next: string | undefined): string {
   if (!next || !/^\/(?![/\\])/.test(next)) return '/';
-  for (const ch of next) if (ch === '\\' || ch.charCodeAt(0) < 0x20) return '/';
-  return next;
+  for (const ch of next)
+    if (ch === '\\' || ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f) return '/';
+  try {
+    const url = new URL(next, 'https://vision.invalid');
+    if (url.origin !== 'https://vision.invalid') return '/';
+    const result = `${url.pathname}${url.search}${url.hash}`;
+    return /^\/(?!\/)/.test(result) ? result : '/';
+  } catch {
+    return '/';
+  }
 }
