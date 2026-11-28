@@ -142,10 +142,7 @@ export default function PrivacyPage() {
 
   return (
     <>
-      <PageHeader
-        title="Privacy"
-        description="Export or erase everything Vision holds for an email address, for example after a request from a viewer."
-      />
+      <PageHeader title="Privacy" />
       <div className="grid max-w-2xl gap-6">
         <form
           onSubmit={(e) => {
