@@ -485,14 +485,23 @@ function worksheetLines(xml: string, shared: readonly string[]): string[] {
   return lines;
 }
 
+/** sheet2 before sheet10. A plain string sort reads the tenth part first. */
+function numberedParts(names: Iterable<string>, pattern: RegExp): string[] {
+  return [...names]
+    .filter((name) => pattern.test(name))
+    .sort((left, right) => {
+      const a = Number(pattern.exec(left)?.[1]);
+      const b = Number(pattern.exec(right)?.[1]);
+      return a - b;
+    });
+}
+
 /** Worksheet text from the package XML: inline strings, shared strings and plain values. */
 async function extractXlsx(bytes: Uint8Array): Promise<string> {
   try {
     const files = await readZip(bytes);
     const shared = sharedFromXml(xmlText(files.get('xl/sharedStrings.xml') ?? new Uint8Array()));
-    const names = [...files.keys()]
-      .filter((name) => /^xl\/worksheets\/sheet\d+\.xml$/.test(name))
-      .sort();
+    const names = numberedParts(files.keys(), /^xl\/worksheets\/sheet(\d+)\.xml$/);
     const lines: string[] = [];
     for (const name of names) {
       const file = files.get(name);
@@ -509,9 +518,7 @@ async function extractXlsx(bytes: Uint8Array): Promise<string> {
 async function extractPptx(bytes: Uint8Array): Promise<string> {
   try {
     const files = await readZip(bytes);
-    const names = [...files.keys()]
-      .filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
-      .sort();
+    const names = numberedParts(files.keys(), /^ppt\/slides\/slide(\d+)\.xml$/);
     const lines: string[] = [];
     for (const name of names) {
       const file = files.get(name);

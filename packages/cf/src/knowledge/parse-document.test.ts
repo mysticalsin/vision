@@ -29,6 +29,35 @@ describe('parseDocument', () => {
     }
   });
 
+  it('reads slide 2 before slide 10, and sheet 2 before sheet 10', async () => {
+    const slide = (text: string) => `<p:sld><a:t>${text}</a:t></p:sld>`;
+    const deck = new JSZip();
+    deck.file('ppt/slides/slide10.xml', slide('Tenth'));
+    deck.file('ppt/slides/slide2.xml', slide('Second'));
+    deck.file('ppt/slides/slide1.xml', slide('First'));
+    const pptx = await deck.generateAsync({ type: 'uint8array', compression: 'STORE' });
+    expect(
+      await parseDocument(
+        pptx,
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      ),
+    ).toBe('First\nSecond\nTenth');
+
+    const book = new JSZip();
+    const sheet = (text: string) =>
+      `<?xml version="1.0"?><worksheet><sheetData><row><c t="inlineStr"><is><t>${text}</t></is></c></row></sheetData></worksheet>`;
+    book.file('xl/worksheets/sheet10.xml', sheet('Tenth'));
+    book.file('xl/worksheets/sheet2.xml', sheet('Second'));
+    book.file('xl/worksheets/sheet1.xml', sheet('First'));
+    const xlsx = await book.generateAsync({ type: 'uint8array', compression: 'STORE' });
+    expect(
+      await parseDocument(
+        xlsx,
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      ),
+    ).toBe('First\nSecond\nTenth');
+  });
+
   it('rejects a spreadsheet whose local header hides a large inflate', async () => {
     const row = '<row><c t="inlineStr"><is><t>Harbour</t></is></c></row>';
     const xml = `<?xml version="1.0"?><worksheet><sheetData>${row.repeat(200_000)}</sheetData></worksheet>`;
