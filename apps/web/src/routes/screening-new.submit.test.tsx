@@ -55,7 +55,8 @@ describe('new screening submit', () => {
   it('two requestSubmit calls produce one POST', async () => {
     let posts = 0;
     stubApi({
-      [`/api/videos/${VIDEO_ID}`]: () => json(video),
+      // The form loads the reel through the card batch, not the single-video detail.
+      '/api/videos/cards': () => json({ items: [video] }),
       '/api/shares/preflight': () => json({ gate: 'off', verdicts: [], unavailable: [] }),
       '/api/shares': () => {
         posts += 1;
