@@ -3,6 +3,7 @@ import {
   composeLanding,
   critiqueLandingSurface,
   reviewLandingPack,
+  rgbCssToHex,
   verifyPackSwatch,
   type LandingPack,
 } from './landing-pack.js';
@@ -92,5 +93,11 @@ describe('landing pack', () => {
     expect(other.passed).toBe(false);
     expect(other.mismatch).toBeGreaterThan(0);
     expect(other.similarity).toBeLessThan(1);
+  });
+
+  it('turns a computed rgb colour into the pack hex', () => {
+    expect(rgbCssToHex('rgb(248, 240, 96)')).toBe('#F8F060');
+    expect(verifyPackSwatch('#F8F060', rgbCssToHex('rgb(248, 240, 96)') ?? '').passed).toBe(true);
+    expect(rgbCssToHex('transparent')).toBeNull();
   });
 });

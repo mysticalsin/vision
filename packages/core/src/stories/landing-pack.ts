@@ -216,6 +216,14 @@ export interface ObservedLanding {
 const SURFACE_REGIONS = ['film', 'work', 'story'] as const;
 const LUMA_C1 = (0.01 * 255) ** 2;
 
+/** A browser's computed colour, such as `rgb(248, 240, 96)`, as `#RRGGBB`. */
+export function rgbCssToHex(value: string): string | null {
+  const match = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/.exec(value.trim());
+  const channels = [match?.[1], match?.[2], match?.[3]];
+  if (channels.some((channel) => channel === undefined || Number(channel) > 255)) return null;
+  return `#${channels.map((channel) => Number(channel).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+}
+
 function rgbOf(hex: string): [number, number, number] | null {
   const match = /^#([0-9a-f]{6})$/i.exec(hex.trim());
   const digits = match?.[1];

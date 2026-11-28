@@ -8,6 +8,18 @@ export interface ReadLandingSurface {
   regions: string[];
 }
 
+/** A computed CSS colour from our own page, such as `rgb(248, 240, 96)`. */
+export async function readComputedColor(
+  page: Page,
+  selector: string,
+  property: string,
+): Promise<string> {
+  const value = await page.locator(selector).evaluate((element, name) => {
+    return getComputedStyle(element).getPropertyValue(name);
+  }, property);
+  return value.trim();
+}
+
 /** Read the landing marks from our own page. This does not open another site. */
 export async function readLandingSurface(page: Page): Promise<ReadLandingSurface> {
   return page.locator('.story-page').evaluate((root) => {
