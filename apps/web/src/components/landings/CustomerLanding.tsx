@@ -216,7 +216,12 @@ function StoryPage({
       </a>
       <header className="story-bar">
         <div className="story-wrap story-bar-inner">
-          <p className="story-mark">{page.name || 'Vision'}</p>
+          <p className="story-mark">
+            {page.slug === 'montu' ? (
+              <img className="story-mark-img" src="/brand/symbol-white.png" alt="" />
+            ) : null}
+            {page.name || 'Vision'}
+          </p>
           <p className="story-prepared">Prepared with Vision</p>
           <p className="story-flag">{page.anonymized ? 'Anonymized' : 'Not anonymized'}</p>
         </div>

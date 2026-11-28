@@ -3,6 +3,7 @@ import {
   composeLanding,
   critiqueLandingSurface,
   reviewLandingPack,
+  verifyPackSwatch,
   type LandingPack,
 } from './landing-pack.js';
 
@@ -80,5 +81,16 @@ describe('landing pack', () => {
     expect(drift.findings.join('\n')).toContain('Accent');
     expect(drift.findings.join('\n')).toContain('Motion');
     expect(drift.findings.join('\n')).toContain('work');
+  });
+
+  it('measures a flat colour swatch against the pack', () => {
+    const same = verifyPackSwatch('#6600AE', '#6600ae');
+    expect(same.passed).toBe(true);
+    expect(same.mismatch).toBe(0);
+    expect(same.similarity).toBe(1);
+    const other = verifyPackSwatch('#6600AE', '#0c5c4e');
+    expect(other.passed).toBe(false);
+    expect(other.mismatch).toBeGreaterThan(0);
+    expect(other.similarity).toBeLessThan(1);
   });
 });

@@ -214,6 +214,36 @@ export interface ObservedLanding {
 }
 
 const SURFACE_REGIONS = ['film', 'work', 'story'] as const;
+const LUMA_C1 = (0.01 * 255) ** 2;
+
+function rgbOf(hex: string): [number, number, number] | null {
+  const match = /^#([0-9a-f]{6})$/i.exec(hex.trim());
+  const digits = match?.[1];
+  if (!digits) return null;
+  const value = Number.parseInt(digits, 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+/**
+ * Compare two flat colour swatches.
+ * Mismatch is the mean channel error. Similarity is the SSIM luminance term.
+ * A flat swatch has no variance, so the rest of SSIM is 1.
+ */
+export function verifyPackSwatch(
+  expected: string,
+  observed: string,
+): { passed: boolean; mismatch: number; similarity: number } {
+  const left = rgbOf(expected);
+  const right = rgbOf(observed);
+  if (!left || !right) return { passed: false, mismatch: 1, similarity: 0 };
+  const mismatch =
+    (Math.abs(left[0] - right[0]) + Math.abs(left[1] - right[1]) + Math.abs(left[2] - right[2])) /
+    (255 * 3);
+  const muX = (left[0] + left[1] + left[2]) / 3;
+  const muY = (right[0] + right[1] + right[2]) / 3;
+  const similarity = (2 * muX * muY + LUMA_C1) / (muX * muX + muY * muY + LUMA_C1);
+  return { passed: mismatch === 0, mismatch, similarity };
+}
 
 /** Compare a rendered page with the pack. A drift or a missing region fails. */
 export function critiqueLandingSurface(
@@ -222,10 +252,10 @@ export function critiqueLandingSurface(
 ): LandingQa {
   const pack = composeLanding(request);
   const findings: string[] = [];
-  if (observed.accent.toLowerCase() !== pack.page.accent.toLowerCase()) {
+  if (!verifyPackSwatch(pack.page.accent, observed.accent).passed) {
     findings.push('Accent does not match the pack.');
   }
-  if (observed.highlight.toLowerCase() !== pack.page.highlight.toLowerCase()) {
+  if (!verifyPackSwatch(pack.page.highlight, observed.highlight).passed) {
     findings.push('Highlight does not match the pack.');
   }
   if (observed.font !== pack.page.font) findings.push('Font does not match the pack.');

@@ -240,6 +240,21 @@
   display: grid;
   gap: 1rem;
   min-width: 0;
+  padding: 0.65rem;
+  border-radius: 1.5rem;
+  background: color-mix(in srgb, var(--story-accent) 78%, #000);
+}
+
+.story-mark {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.story-mark-img {
+  display: block;
+  width: 1.7rem;
+  height: auto;
 }
 
 .story-prose {
@@ -389,6 +404,18 @@
 @media (max-width: 380px) {
   .story-cookie-actions {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .story-page[data-motion='on'] .story-title {
+    animation: story-rule 0.7s ease-out both;
+  }
+}
+
+@keyframes story-rule {
+  from {
+    border-bottom-color: transparent;
   }
 }
 

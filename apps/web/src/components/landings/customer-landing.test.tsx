@@ -65,6 +65,10 @@ describe('branded customer page', () => {
     expect(mantu).toHaveAttribute('data-highlight', '#F8F060');
     expect(mantu).toHaveAttribute('data-font', 'Space Grotesk');
     expect(mantu).toHaveAttribute('data-motion', 'on');
+    expect(document.querySelector('.story-mark-img')).toHaveAttribute(
+      'src',
+      '/brand/symbol-white.png',
+    );
   });
 
   it('renders a Spotlight Rev story when that source is passed', async () => {
