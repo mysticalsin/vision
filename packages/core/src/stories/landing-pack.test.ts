@@ -69,6 +69,7 @@ describe('landing pack', () => {
         animation: 'none',
         width: 390,
         background: pack.page.background,
+        mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -83,6 +84,7 @@ describe('landing pack', () => {
         animation: 'none',
         width: 390,
         background: pack.page.background,
+        mark: '/brand/symbol-white.png',
         regions: ['film'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -143,6 +145,7 @@ describe('landing pack', () => {
         animation: 'none',
         width: 390,
         background: pack.page.background,
+        mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -157,6 +160,7 @@ describe('landing pack', () => {
         animation: 'none',
         width: 390,
         background: pack.page.background,
+        mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -176,6 +180,7 @@ describe('landing pack', () => {
         animation: 'story-rule',
         width: 390,
         background: pack.page.background,
+        mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -191,6 +196,7 @@ describe('landing pack', () => {
         animation: 'none',
         width: 390,
         background: pack.page.background,
+        mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: false },
@@ -206,6 +212,7 @@ describe('landing pack', () => {
         animation: 'story-rule',
         width: 390,
         background: pack.page.background,
+        mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: false },
@@ -240,6 +247,7 @@ describe('landing pack', () => {
         animation: 'none',
         width: 400,
         background: pack.page.background,
+        mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -255,6 +263,7 @@ describe('landing pack', () => {
         animation: 'none',
         width: 768,
         background: pack.page.background,
+        mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -273,6 +282,7 @@ describe('landing pack', () => {
         animation: 'none',
         width: 390,
         background: '#0E0E10',
+        mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -288,10 +298,67 @@ describe('landing pack', () => {
         animation: 'none',
         width: 390,
         background: rgbCssToHex('rgb(23, 18, 26)') ?? '',
+        mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
     );
     expect(held.passed).toBe(true);
+  });
+
+  it('keeps the supplied Mantu mark off the Amaris page', () => {
+    const mantu = composeLanding({ customer: 'montu', reducedMotion: true });
+    const mantuAssets = mantu.artifacts['asset-manifest'] as { logo: string };
+    expect(mantuAssets.logo).toBe('/brand/symbol-white.png');
+    const missing = critiqueLandingSurface(
+      {
+        accent: mantu.page.accent,
+        highlight: mantu.page.highlight,
+        font: mantu.page.font,
+        motion: 'off',
+        animation: 'none',
+        width: 390,
+        background: mantu.page.background,
+        mark: null,
+        regions: ['film', 'work', 'story'],
+      },
+      { customer: 'montu', reducedMotion: true },
+    );
+    expect(missing.passed).toBe(false);
+    expect(missing.findings.join('\n')).toContain('Mark');
+    const amaris = composeLanding({ customer: 'amaris', reducedMotion: true });
+    const amarisAssets = amaris.artifacts['asset-manifest'] as { logo: string };
+    expect(amarisAssets.logo).toBe('');
+    const borrowed = critiqueLandingSurface(
+      {
+        accent: amaris.page.accent,
+        highlight: amaris.page.highlight,
+        font: amaris.page.font,
+        motion: 'off',
+        animation: 'none',
+        width: 390,
+        background: amaris.page.background,
+        mark: '/brand/symbol-white.png',
+        regions: ['film', 'work', 'story'],
+      },
+      { customer: 'amaris', reducedMotion: true },
+    );
+    expect(borrowed.passed).toBe(false);
+    expect(borrowed.findings.join('\n')).toContain('Mark');
+    const plain = critiqueLandingSurface(
+      {
+        accent: amaris.page.accent,
+        highlight: amaris.page.highlight,
+        font: amaris.page.font,
+        motion: 'off',
+        animation: 'none',
+        width: 390,
+        background: amaris.page.background,
+        mark: null,
+        regions: ['film', 'work', 'story'],
+      },
+      { customer: 'amaris', reducedMotion: true },
+    );
+    expect(plain.passed).toBe(true);
   });
 });

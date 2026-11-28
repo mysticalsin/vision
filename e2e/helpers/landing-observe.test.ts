@@ -30,6 +30,7 @@ describe('landing observation', () => {
       await page.setViewportSize({ width: 390, height: 800 });
       await page.setContent(`<!doctype html>
         <div class="story-page" data-accent="#6600AE" data-highlight="#F8F060" data-font="Space Grotesk" data-motion="off" style="background-color:#17121A">
+          <img class="story-mark-img" src="/brand/symbol-white.png" alt="">
           <div data-region="film"></div>
           <div data-region="work"></div>
           <div data-region="story"></div>

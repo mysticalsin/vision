@@ -109,6 +109,16 @@ function shown(brand: Brand, reducedMotion: boolean): LandingShown {
   };
 }
 
+/** The supplied Mantu symbol. It is not redrawn, and Amaris does not use it. */
+export const MANTU_MARK = '/brand/symbol-white.png';
+
+/** Mantu shows the supplied symbol. Amaris shows no mark. */
+export function markHolds(slug: string, src: string | null): boolean {
+  if (slug === 'montu') return src === MANTU_MARK;
+  if (slug === 'amaris') return src === null || src === '';
+  return false;
+}
+
 /** The files a landing document can be saved as. Order is the order shown. */
 export const LANDING_DOCUMENT_FORMATS = [
   { format: 'pptx', label: 'PowerPoint' },
@@ -136,7 +146,7 @@ function sideFiles(page: LandingShown): Partial<Record<LandingArtifactName, unkn
     'asset-manifest': {
       film: `/landings/${page.slug}.mp4`,
       poster: `/landings/${page.slug}.jpg`,
-      logo: 'supplied brand file, not redrawn',
+      logo: page.slug === 'montu' ? MANTU_MARK : '',
     },
     'interaction-spec': {
       open: page.openLabel,
@@ -176,6 +186,11 @@ export function reviewLandingPack(pack: LandingPack): LandingQa {
   }
   for (const name of LANDING_ARTIFACTS) {
     if (pack.artifacts[name] === undefined) findings.push(`Missing ${name}.`);
+  }
+  const assets = pack.artifacts['asset-manifest'];
+  if (typeof assets === 'object' && assets !== null && 'logo' in assets) {
+    const logo = typeof assets.logo === 'string' && assets.logo !== '' ? assets.logo : null;
+    if (!markHolds(pack.page.slug, logo)) findings.push('Mark does not match the pack.');
   }
   const map = pack.artifacts['page-map'];
   const documents =
@@ -235,6 +250,8 @@ export interface ObservedLanding {
   width: number;
   /** Page ground, as `#RRGGBB`. */
   background: string;
+  /** Mark image address. Null when the page has no mark. */
+  mark: string | null;
   regions: readonly string[];
 }
 
@@ -326,6 +343,7 @@ export function critiqueLandingSurface(
     findings.push('Title motion does not match the pack.');
   }
   if (!viewportHolds(observed.width)) findings.push('Viewport does not match the pack.');
+  if (!markHolds(pack.page.slug, observed.mark)) findings.push('Mark does not match the pack.');
   for (const region of SURFACE_REGIONS) {
     if (!observed.regions.includes(region)) findings.push(`Missing region ${region}.`);
   }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   LANDING_REFUSAL_KEY,
+  MANTU_MARK,
   composeLanding,
   composePage,
   landingChoice,
@@ -218,7 +219,7 @@ function StoryPage({
         <div className="story-wrap story-bar-inner">
           <p className="story-mark">
             {page.slug === 'montu' ? (
-              <img className="story-mark-img" src="/brand/symbol-white.png" alt="" />
+              <img className="story-mark-img" src={MANTU_MARK} alt="" />
             ) : null}
             {page.name || 'Vision'}
           </p>

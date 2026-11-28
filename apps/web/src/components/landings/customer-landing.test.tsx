@@ -38,6 +38,7 @@ describe('branded customer page', () => {
     expect(amaris).toHaveAttribute('data-accent', '#1C2567');
     expect(amaris).toHaveAttribute('data-highlight', '#FFDD77');
     expect(amaris).toHaveAttribute('data-font', 'Space Grotesk');
+    expect(document.querySelector('.story-mark-img')).toBeNull();
     expect(document.querySelector('[data-region="film"]')).not.toBeNull();
     expect(document.querySelector('[data-region="work"]')).not.toBeNull();
     expect(document.querySelector('[data-region="story"]')).not.toBeNull();

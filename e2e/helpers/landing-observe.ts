@@ -9,6 +9,7 @@ export interface ReadLandingSurface {
   width: number;
   /** Computed background colour, such as `rgb(23, 18, 26)`. */
   background: string;
+  mark: string | null;
   regions: string[];
 }
 
@@ -51,6 +52,7 @@ export async function readLandingSurface(page: Page): Promise<ReadLandingSurface
     const motion = root.getAttribute('data-motion') === 'off' ? 'off' : 'on';
     const title = root.querySelector('.story-title');
     const animation = title ? getComputedStyle(title).animationName : 'none';
+    const mark = root.querySelector('.story-mark-img')?.getAttribute('src') ?? null;
     const regions = [...root.querySelectorAll('[data-region]')].map(
       (node) => node.getAttribute('data-region') ?? '',
     );
@@ -62,6 +64,7 @@ export async function readLandingSurface(page: Page): Promise<ReadLandingSurface
       animation,
       width: window.innerWidth,
       background: getComputedStyle(root).backgroundColor,
+      mark,
       regions,
     };
   });
