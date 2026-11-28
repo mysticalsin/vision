@@ -20,6 +20,7 @@ import {
   landingDocTokenFromCookie,
   landingFilmValue,
   landingOfficeDocument,
+  landingOfficeText,
   landingPasswordPolicy,
   landingRecipients,
   landingShareExpiryAllowed,
@@ -44,6 +45,7 @@ import type { AppEnv } from '../types.js';
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+const TEXT = 'text/plain; charset=utf-8';
 const CODE_MESSAGE = 'That code is invalid or expired';
 const PASSWORD_MESSAGE = 'That password is not right';
 
@@ -109,7 +111,7 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
     return story;
   }
 
-  async function sendOffice(c: Context<AppEnv>, format: 'docx' | 'pptx') {
+  async function sendOffice(c: Context<AppEnv>, format: 'docx' | 'pptx' | 'txt') {
     const story = localPage(c.req.param('customer') ?? '');
     const choice = landingStudioChoice(c.req.query('film'), c.req.query('anon'));
     if (choice.rejected) throw new AppError('validation', 'That film cannot be used.');
@@ -117,7 +119,11 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
     if (!page) notFound();
     const document = landingOfficeDocument(page, null);
     const bytes =
-      format === 'docx' ? await proposalDocx(document, []) : await proposalPptx(document, []);
+      format === 'txt'
+        ? new TextEncoder().encode(landingOfficeText(document))
+        : format === 'docx'
+          ? await proposalDocx(document, [])
+          : await proposalPptx(document, []);
     const at = deps.clock.now();
     await recordAudit(
       deps.db,
@@ -129,11 +135,13 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
         at,
       }),
     );
-    return fileResponse(bytes, format === 'docx' ? DOCX : PPTX, `${story.slug}-landing.${format}`);
+    const type = format === 'txt' ? TEXT : format === 'docx' ? DOCX : PPTX;
+    return fileResponse(bytes, type, `${story.slug}-landing.${format}`);
   }
 
   app.get('/api/landing-pages/:customer/docx', (c) => sendOffice(c, 'docx'));
   app.get('/api/landing-pages/:customer/pptx', (c) => sendOffice(c, 'pptx'));
+  app.get('/api/landing-pages/:customer/txt', (c) => sendOffice(c, 'txt'));
 
   app.get('/api/landing-pages/:customer/shares', async (c) => {
     const story = localPage(c.req.param('customer') ?? '');
@@ -465,19 +473,21 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
     });
   });
 
-  app.get('/api/public/d/:token/:format{docx|pptx}', async (c) => {
+  app.get('/api/public/d/:token/:format{docx|pptx|txt}', async (c) => {
     const { share, session, page } = await ready(c);
     if (!share.downloadAllowed) throw new AppError('forbidden', 'Download is off');
-    const format = c.req.param('format') === 'pptx' ? 'pptx' : 'docx';
+    const asked = c.req.param('format');
+    const format = asked === 'pptx' || asked === 'txt' ? asked : 'docx';
     const watermark = share.watermarkEnabled ? session.email : null;
     const document = landingOfficeDocument(page, watermark);
     const bytes =
-      format === 'docx' ? await proposalDocx(document, []) : await proposalPptx(document, []);
-    return fileResponse(
-      bytes,
-      format === 'docx' ? DOCX : PPTX,
-      `${share.pageId}-landing.${format}`,
-    );
+      format === 'txt'
+        ? new TextEncoder().encode(landingOfficeText(document))
+        : format === 'docx'
+          ? await proposalDocx(document, [])
+          : await proposalPptx(document, []);
+    const type = format === 'txt' ? TEXT : format === 'docx' ? DOCX : PPTX;
+    return fileResponse(bytes, type, `${share.pageId}-landing.${format}`);
   });
 
   return app;

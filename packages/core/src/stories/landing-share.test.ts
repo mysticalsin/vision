@@ -5,6 +5,7 @@ import {
   LANDING_SHARE_MIN_MS,
   hashLandingPassword,
   landingOfficeDocument,
+  landingOfficeText,
   landingPasswordPolicy,
   landingRecipients,
   landingShareExpiryAllowed,
@@ -89,5 +90,9 @@ describe('landing document share', () => {
       label: 'Watermark',
       value: 'ada@example.com',
     });
+    const text = landingOfficeText(document);
+    expect(text).toContain('The film stays in the room.');
+    expect(text).toContain('Amaris');
+    expect(text).not.toContain('<');
   });
 });

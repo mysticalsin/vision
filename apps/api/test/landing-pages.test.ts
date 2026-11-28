@@ -48,6 +48,7 @@ describe('landing page studio', () => {
       ).status,
     ).toBe(404);
     expect((await call(app, 'GET', '/api/landing-pages/amaris/docx')).status).toBe(401);
+    expect((await call(app, 'GET', '/api/landing-pages/amaris/txt')).status).toBe(401);
 
     const created = await call(app, 'POST', '/api/landing-pages/amaris/shares', {
       cookie: admin.cookie,
@@ -109,6 +110,8 @@ describe('landing page studio', () => {
     expect(viewed.download).toBe(false);
     const blocked = await call(app, 'GET', `/api/public/d/${montu}/docx`, { cookie });
     expect(blocked.status).toBe(403);
+    const blockedText = await call(app, 'GET', `/api/public/d/${montu}/txt`, { cookie });
+    expect(blockedText.status).toBe(403);
 
     const plain = await call(app, 'GET', `/api/public/d/${montu}/view`);
     expect(plain.status).toBe(401);
@@ -118,6 +121,12 @@ describe('landing page studio', () => {
     expect(await parseDocument(new Uint8Array(await file.arrayBuffer()), DOCX)).toContain(
       'The film stays in the room.',
     );
+    const text = await call(app, 'GET', '/api/landing-pages/amaris/txt', { cookie: admin.cookie });
+    expect(text.status).toBe(200);
+    expect(text.headers.get('content-type')).toContain('text/plain');
+    const words = await text.text();
+    expect(words).toContain('The film stays in the room.');
+    expect(words).not.toContain('<');
     const listed = await call(app, 'GET', '/api/landing-pages/montu/shares', {
       cookie: admin.cookie,
     });

@@ -87,6 +87,8 @@ export default function DocSharePage() {
             <a href={`/api/public/d/${token}/docx`}>Word proposal</a>
             {' · '}
             <a href={`/api/public/d/${token}/pptx`}>PowerPoint</a>
+            {' · '}
+            <a href={`/api/public/d/${token}/txt`}>Plain text</a>
           </p>
         ) : null}
       </div>

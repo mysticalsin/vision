@@ -248,6 +248,12 @@ function DocumentSend({ page }: { page: StudioPage }) {
           >
             Word proposal
           </a>
+          <a
+            className="font-medium text-heading underline decoration-border underline-offset-4 hover:decoration-heading"
+            href={`/api/landing-pages/${slug}/txt${search}`}
+          >
+            Plain text
+          </a>
         </p>
       </div>
       <form className="grid max-w-2xl gap-8" onSubmit={(event) => void createShare(event)}>
@@ -397,8 +403,8 @@ export function LandingStudio() {
           </h2>
           <p className="mt-3 text-base leading-relaxed text-muted-foreground">
             One copied link for a document. Nothing is emailed. Download and watermark start off.
-            The link uses the video and the anonymized flag from Landing pages. The PowerPoint and
-            the Word proposal need a sign-in.
+            The link uses the video and the anonymized flag from Landing pages. The PowerPoint, the
+            Word proposal, and the plain text need a sign-in.
           </p>
         </div>
         <div className="grid min-w-0">

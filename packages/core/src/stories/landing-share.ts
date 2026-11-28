@@ -222,3 +222,12 @@ export function landingOfficeDocument(
     videos: [],
   };
 }
+
+/** The same landing document as plain text. No markup. */
+export function landingOfficeText(document: ProposalDocument): string {
+  const lines = [document.title, document.companyLabel, ''];
+  for (const section of document.sections) {
+    lines.push(section.label, section.value, '');
+  }
+  return lines.join('\n');
+}

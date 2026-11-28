@@ -71,6 +71,7 @@ describe('landing page studio', () => {
     ).toBeVisible();
     expect(within(documents).getAllByRole('link', { name: 'PowerPoint' })).toHaveLength(2);
     expect(within(documents).getAllByRole('link', { name: 'Word proposal' })).toHaveLength(2);
+    expect(within(documents).getAllByRole('link', { name: 'Plain text' })).toHaveLength(2);
     expect(within(documents).queryByRole('link', { name: 'Open Amaris' })).not.toBeInTheDocument();
 
     const recipients = within(documents).getAllByLabelText('Recipients');
