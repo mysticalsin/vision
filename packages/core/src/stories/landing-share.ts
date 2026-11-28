@@ -218,9 +218,11 @@ export function landingOfficeDocument(
   if (mark !== '') {
     sections.push({ id: 'watermark', label: 'Watermark', value: mark });
   }
+  const title = documentLine(page.headline) || documentLine(page.name) || 'Landing page';
+  const company = documentLine(page.name) || 'Vision';
   return {
-    title: page.headline || page.name || 'Landing page',
-    companyLabel: page.name || 'Vision',
+    title,
+    companyLabel: company,
     sections,
     images: [],
     videos: [],

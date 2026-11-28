@@ -256,4 +256,22 @@ describe('landing document share', () => {
     expect(text).toContain('ada example.com');
     expect(text).not.toContain('ada\nexample.com');
   });
+
+  it('keeps the document title and company on one line each', () => {
+    const page: ComposedPage = {
+      origin: 'bid',
+      slug: 'amaris',
+      name: 'Ama\nris\u0000',
+      headline: 'The\nfilm\u0000',
+      lede: '',
+      anonymized: false,
+      sections: [],
+      videos: [],
+    };
+    const text = landingOfficeText(landingOfficeDocument(page, null));
+    expect(text.startsWith('The film\nAma ris\n')).toBe(true);
+    expect(text).not.toContain('The\nfilm');
+    expect(text).not.toContain('Ama\nris');
+    expect(text).not.toContain('\u0000');
+  });
 });
