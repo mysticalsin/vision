@@ -194,4 +194,26 @@ describe('proposal office files', () => {
       .find((slide) => slide.includes('harbour.png'));
     expect(plain).not.toContain('17121A');
   });
+
+  it('drops a broken character from the slides and the Word file', async () => {
+    const broken: ProposalDocument = {
+      ...doc,
+      title: 'Keep \uD800this 😀',
+      sections: [{ id: 'buyer', label: 'Buyer', value: 'Line \uD800two' }],
+    };
+    const slides = await entries(await proposalPptx(broken, []));
+    const slide = new TextDecoder().decode(slides.get('ppt/slides/slide1.xml'));
+    const word = new TextDecoder().decode(
+      (await entries(await proposalDocx(broken, []))).get('word/document.xml'),
+    );
+    expect(slide).not.toContain('\uFFFD');
+    expect(word).not.toContain('\uFFFD');
+    expect(slide).toContain('Keep this');
+    expect(slide).toContain('😀');
+    expect(word).toContain('Keep this');
+    expect(word).toContain('😀');
+    expect(word).toContain('Line two');
+    expect(await parseDocument(await proposalPptx(broken, []), PPTX)).toContain('Keep this');
+    expect(await parseDocument(await proposalDocx(broken, []), DOCX)).toContain('Line two');
+  });
 });

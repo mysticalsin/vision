@@ -37,7 +37,8 @@ const PICTURE_CY = 3_086_100;
 function xmlText(value: string): string {
   let out = '';
   for (const char of value) {
-    const code = char.charCodeAt(0);
+    const code = char.codePointAt(0) ?? 0;
+    if (char.length === 1 && code >= 0xd800 && code <= 0xdfff) continue;
     if (code <= 8 || code === 11 || code === 12 || (code >= 14 && code <= 31)) continue;
     if (char === '&') out += '&amp;';
     else if (char === '<') out += '&lt;';
