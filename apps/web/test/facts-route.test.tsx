@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { onlineManager } from '@tanstack/react-query';
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PageHeader } from '@/components/shell/PageHeader';
@@ -110,6 +110,39 @@ describe('company facts screen', () => {
       /connection/i,
     );
     expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAttribute('aria-busy');
+  });
+
+  it('keeps an overdue fact out of the register until that list arrives', async () => {
+    let release: (value: Response) => void = () => {};
+    const overdue = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    let listed = false;
+    stubApi({
+      ...signedInAs({ ...MEMBER, sections: ['bid', 'bid.pricing'] }),
+      '/api/bids/facts': () => {
+        listed = true;
+        return json({
+          facts: [fact, { ...fact, id: '01ARZ3NDEKTSV4RRFFQ69G5FAW', subject: 'TEST live rate' }],
+        });
+      },
+      '/api/bids/facts/overdue': () => overdue,
+    });
+    renderRoutes(createRoutes, ['/bids/facts']);
+    expect(await screen.findByText('Loading')).toBeInTheDocument();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(listed).toBe(true);
+    expect(screen.queryByRole('link', { name: 'TEST consultant day' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'TEST live rate' })).not.toBeInTheDocument();
+    await act(async () => {
+      release(json({ facts: [fact] }));
+      await overdue;
+    });
+    expect(await screen.findByRole('heading', { name: 'Overdue' })).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'TEST consultant day' })).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: 'TEST live rate' })).toHaveLength(1);
   });
 
   it('lists an overdue fact once', async () => {

@@ -118,7 +118,7 @@ export default function FactsPage() {
             }
           />
         ) : null}
-        {!list.isPending && !list.isError && current.length > 0 ? (
+        {!list.isPending && !overdue.isPending && !list.isError && current.length > 0 ? (
           <ul className="grid min-w-0 gap-4">
             {current.map((fact) => (
               <FactLine key={fact.id} fact={fact} />
