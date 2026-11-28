@@ -40,7 +40,7 @@ export function confirmedCustomerIds(detections: readonly PublishDetection[]): s
  * - the version must be `needs_review` or `ready`;
  * - every detection must be confirmed or dismissed;
  * - Customers needs at least one confirmed customer;
- * - Anonymised needs zero confirmed customers and an explicit `noCustomerConfirmed: true`.
+ * - Anonymised needs no confirmed detection, linked or not, and an explicit `noCustomerConfirmed: true`.
  */
 export function canPublish(
   version: PublishVersion,
@@ -62,11 +62,12 @@ export function canPublish(
     );
   }
 
-  const confirmed = confirmedCustomerIds(detections).length;
+  const linked = confirmedCustomerIds(detections).length;
+  const confirmedRows = detections.filter((d) => d.status === 'confirmed').length;
   if (decision.section === 'customers') {
-    if (confirmed === 0) reasons.push('Customers needs at least one confirmed customer');
+    if (linked === 0) reasons.push('Customers needs at least one confirmed customer');
   } else {
-    if (confirmed > 0) {
+    if (confirmedRows > 0) {
       reasons.push('Anonymised cannot be published while a customer is confirmed');
     }
     if (decision.noCustomerConfirmed !== true) {

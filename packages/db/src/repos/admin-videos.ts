@@ -437,7 +437,7 @@ export interface PublishResult {
  * Publishes a version in ONE batch: video status/section/published version/time (always together), the version
  * becomes `ready`, `video_customers` is replaced from the confirmed detections as the database sees them at commit,
  * and the audit row is written. The safety rules are re-checked inside the database (video is not archived or
- * deleted; no pending detection; Anonymised has no confirmed customer, Customers has one) and gate every
+ * deleted; no pending detection; Anonymised has no confirmed detection, Customers has a linked one) and gate every
  * statement of the batch, so a detection resolved concurrently can never be published past, and a refused publish
  * leaves no audit row either. Resolves null when refused.
  *
@@ -451,8 +451,10 @@ export async function publish(db: Db, input: PublishInput): Promise<PublishResul
   const publishableVideo = sql`EXISTS (SELECT 1 FROM videos WHERE id = ${videoId}
     AND status IN ('processing', 'needs_review', 'published'))`;
   const noPending = sql`NOT EXISTS (SELECT 1 FROM detections WHERE version_id = ${versionId} AND status = 'pending')`;
-  const confirmed = sql`EXISTS (SELECT 1 FROM detections WHERE version_id = ${versionId}
+  const confirmedLinked = sql`EXISTS (SELECT 1 FROM detections WHERE version_id = ${versionId}
     AND status = 'confirmed' AND matched_customer_id IS NOT NULL)`;
+  const confirmedAny = sql`EXISTS (SELECT 1 FROM detections WHERE version_id = ${versionId}
+    AND status = 'confirmed')`;
   const versionPublishable = sql`EXISTS (SELECT 1 FROM video_versions WHERE id = ${versionId}
     AND video_id = ${videoId} AND status IN (${sql.join(
       PUBLISHABLE_VERSION_STATUSES.map((s) => sql`${s}`),
@@ -460,7 +462,7 @@ export async function publish(db: Db, input: PublishInput): Promise<PublishResul
     )}))`;
   // The rules, evaluated by the database. Every statement of the batch carries them, and nothing before the
   // final video UPDATE changes what they read, so the batch applies completely or not at all.
-  const allowed = sql`${publishableVideo} AND ${noPending} AND ${section === 'customers' ? confirmed : sql`NOT ${confirmed}`} AND ${versionPublishable}`;
+  const allowed = sql`${publishableVideo} AND ${noPending} AND ${section === 'customers' ? confirmedLinked : sql`NOT ${confirmedAny}`} AND ${versionPublishable}`;
 
   // Anonymised -> Customers, judged from the row at commit time.
   const reclassifying =
