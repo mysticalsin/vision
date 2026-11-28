@@ -5,6 +5,11 @@ import type { Analysis, AnalysisVocab, NewTermKind } from './types.js';
 export const SUMMARY_MAX = 600;
 export const TITLE_MAX = 200;
 
+/** An organisation name is a detection label. Drop control and format characters, including bidi marks. */
+function plainHeading(value: string): string {
+  return value.replace(/[\p{Cc}\p{Cf}]/gu, '').trim();
+}
+
 /** What the model is asked to return, validated before anything is trusted. */
 export const rawAnalysisSchema = z.object({
   title: z.string().trim().min(1).max(TITLE_MAX),
@@ -80,10 +85,12 @@ export function normalizeAnalysis(
 
   const organizations: Analysis['organizations'] = [];
   for (const o of [...raw.organizations].sort((a, b) => a.ms - b.ms)) {
-    const seen = organizations.find((x) => x.name.toLowerCase() === o.name.toLowerCase());
+    const name = plainHeading(o.name);
+    if (name === '') continue;
+    const seen = organizations.find((x) => x.name.toLowerCase() === name.toLowerCase());
     // Earliest mention wins; customer detection fails closed (any duplicate flagged as customer counts).
     if (seen) seen.isLikelyCustomer ||= o.isLikelyCustomer;
-    else organizations.push({ ...o });
+    else organizations.push({ ...o, name });
   }
 
   return {

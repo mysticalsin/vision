@@ -64,6 +64,21 @@ describe('normalizeAnalysis duplicates', () => {
       { name: 'Acme', source: 'screen', ms: 1000, isLikelyCustomer: true },
     ]);
   });
+
+  it('drops bidi marks from an organisation name', () => {
+    const out = normalizeAnalysis(
+      rawAnalysisSchema.parse(
+        raw({
+          organizations: [
+            { name: 'Acme\u202e', source: 'screen', ms: 1000, isLikelyCustomer: true },
+          ],
+        }),
+      ),
+      vocab,
+      60_000,
+    );
+    expect(out.organizations[0]?.name).toBe('Acme');
+  });
 });
 
 describe('normalizeAnalysis', () => {
