@@ -194,4 +194,60 @@ describe('landing page studio', () => {
     );
     expect(within(documents).queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  it('stops saying copied when a different document link is shown', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const share = (id: string, email: string) => ({
+      id,
+      expiresAt: Date.UTC(2026, 11, 5),
+      revokedAt: null,
+      downloadAllowed: false,
+      watermarkEnabled: false,
+      anonymized: false,
+      recipients: [email],
+      opens: 1,
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (path === '/api/landing-pages/shares/share-ada/link' && method === 'GET') {
+          return json({ url: 'http://localhost:8787/d/amaris-ada' });
+        }
+        if (path === '/api/landing-pages/shares/share-bea/link' && method === 'GET') {
+          return json({ url: 'http://localhost:8787/d/amaris-bea' });
+        }
+        if (path.endsWith('/shares') && method === 'GET') {
+          return json({
+            shares: path.includes('/amaris/')
+              ? [share('share-ada', 'ada@example.com'), share('share-bea', 'bea@example.com')]
+              : [],
+          });
+        }
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderStudio();
+    const documents = screen.getByRole('region', { name: 'Documents send' });
+    const shows = await within(documents).findAllByRole('button', {
+      name: 'Show the Amaris link',
+    });
+    await user.click(shows[0]!);
+    expect(await within(documents).findByLabelText('Document link')).toHaveValue(
+      'http://localhost:8787/d/amaris-ada',
+    );
+    await user.click(within(documents).getByRole('button', { name: 'Copy the Amaris link' }));
+    expect(within(documents).getByRole('button', { name: 'Copied' })).toBeVisible();
+    await user.click(shows[1]!);
+    await waitFor(() => {
+      expect(within(documents).getByLabelText('Document link')).toHaveValue(
+        'http://localhost:8787/d/amaris-bea',
+      );
+    });
+    expect(within(documents).getByRole('button', { name: 'Copy the Amaris link' })).toBeVisible();
+    expect(within(documents).queryByRole('button', { name: 'Copied' })).not.toBeInTheDocument();
+  });
 });

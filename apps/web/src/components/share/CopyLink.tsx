@@ -46,6 +46,10 @@ export function CopyButton({
   const [copied, setCopied] = useState(false);
   const timer = useRef<number>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => {
+    setCopied(false);
+    window.clearTimeout(timer.current);
+  }, [text]);
 
   const onClick = async () => {
     const ok = await copyText(text, fallback);
