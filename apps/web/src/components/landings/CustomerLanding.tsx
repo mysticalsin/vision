@@ -99,6 +99,50 @@ function NameForm({ error, onSave }: { error: boolean; onSave: (name: string) =>
   );
 }
 
+function StoryTitle({ text }: { text: string }) {
+  const words = text.trim().split(/\s+/);
+  return (
+    <h1 className="story-title" aria-label={text.trim()}>
+      {words.map((word, index) => (
+        <span
+          key={`${word}-${index}`}
+          className="story-word"
+          aria-hidden="true"
+          style={{ animationDelay: `${index * 0.06}s` }}
+        >
+          {word}
+        </span>
+      ))}
+    </h1>
+  );
+}
+
+function Mark({ page }: { page: ComposedPage }) {
+  if (page.slug === 'amaris') {
+    return (
+      <img
+        className="story-lockup"
+        src="/landings/brand/amaris-endorsement-white.png"
+        alt="Amaris Consulting, part of Mantu"
+        width={2368}
+        height={446}
+      />
+    );
+  }
+  if (page.slug === 'mantu') {
+    return (
+      <img
+        className="story-lockup story-lockup-mantu"
+        src="/landings/brand/mantu-wordmark-white.png"
+        alt="Mantu"
+        width={460}
+        height={101}
+      />
+    );
+  }
+  return <p className="story-mark">{page.name || 'Vision'}</p>;
+}
+
 function Films({ videos }: { videos: readonly PageVideo[] }) {
   const playable = videos.flatMap((video) => {
     const src = playableVideoSrc(video.src);
@@ -110,7 +154,7 @@ function Films({ videos }: { videos: readonly PageVideo[] }) {
   return (
     <div className="story-films">
       {playable.map((video) => (
-        <figure key={`${video.kind}:${video.id}:${video.src}`} className="story-film">
+        <figure key={`${video.kind}:${video.id}:${video.src}`} className="story-film story-stage">
           <video
             controls
             playsInline
@@ -191,39 +235,14 @@ function StoryPage({
       <div className="story-field" aria-hidden="true">
         <span className="story-capsule story-capsule-a" />
         <span className="story-capsule story-capsule-b" />
-        <svg className="story-constellation" viewBox="0 0 480 720">
-          <g fill="none" stroke="currentColor" strokeWidth="1.2">
-            <path d="M40 80 L160 140 L120 260 L240 220 L300 80" />
-            <path d="M160 140 L280 180 L360 120" />
-            <path d="M120 260 L200 360 L320 300 L420 380" />
-            <path d="M240 220 L320 300" />
-            <path d="M80 480 L180 420 L260 520 L400 460" />
-            <path d="M200 360 L180 420" />
-          </g>
-          <g fill="currentColor">
-            <circle cx="40" cy="80" r="3" />
-            <circle cx="160" cy="140" r="3.5" />
-            <circle cx="120" cy="260" r="3" />
-            <circle cx="240" cy="220" r="4" />
-            <circle cx="300" cy="80" r="3" />
-            <circle cx="280" cy="180" r="3" />
-            <circle cx="360" cy="120" r="3" />
-            <circle cx="200" cy="360" r="3.5" />
-            <circle cx="320" cy="300" r="3" />
-            <circle cx="420" cy="380" r="3" />
-            <circle cx="80" cy="480" r="3" />
-            <circle cx="180" cy="420" r="3" />
-            <circle cx="260" cy="520" r="3.5" />
-            <circle cx="400" cy="460" r="3" />
-          </g>
-        </svg>
+        <span className="story-capsule story-capsule-c" />
       </div>
       <a className="story-skip" href="#story">
         Skip to the story
       </a>
       <header className="story-bar">
         <div className="story-wrap story-bar-inner">
-          <p className="story-mark">{page.name || 'Vision'}</p>
+          <Mark page={page} />
           <p className="story-prepared">Prepared with Vision</p>
           <p className="story-flag">{page.anonymized ? 'Anonymized' : 'Not anonymized'}</p>
         </div>
@@ -232,7 +251,7 @@ function StoryPage({
         <section className="story-wrap story-hero">
           <div>
             {page.relation ? <p className="story-kicker">{page.relation}</p> : null}
-            {page.headline ? <h1 className="story-title">{page.headline}</h1> : null}
+            {page.headline ? <StoryTitle text={page.headline} /> : null}
             {page.lede ? <p className="story-lede">{page.lede}</p> : null}
           </div>
           <Films videos={page.videos} />
@@ -251,11 +270,14 @@ function StoryPage({
           </section>
         ) : null}
         {story || outcome ? (
-          <section className="story-wrap story-section" aria-labelledby="story-heading">
+          <section
+            className="story-wrap story-section story-statement"
+            aria-labelledby="story-heading"
+          >
             <p className="story-kicker">Success story</p>
             {story ? <h2 id="story-heading">{story.heading}</h2> : null}
-            {story?.body ? <p className="story-summary">{story.body}</p> : null}
             {outcome?.body ? <p className="story-outcome">{outcome.body}</p> : null}
+            {story?.body ? <p className="story-summary">{story.body}</p> : null}
           </section>
         ) : null}
         {rest.map((section) => (

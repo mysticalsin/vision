@@ -52,7 +52,7 @@ describe('branded customer page', () => {
       screen.getByRole('heading', { name: 'The operations review, watched before the bid' }),
     ).toBeVisible();
     expect(document.querySelector('video')).toHaveAttribute('src', '/landings/mantu.mp4');
-    expect(screen.getByText('Mantu', { exact: true })).toBeVisible();
+    expect(screen.getByRole('img', { name: 'Mantu' })).toBeVisible();
     expect(screen.getAllByText('The company').length).toBeGreaterThan(0);
     expect(screen.queryByText('Montu')).not.toBeInTheDocument();
     expect(screen.queryByText('Work with Mantu')).not.toBeInTheDocument();
