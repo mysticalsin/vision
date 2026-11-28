@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { composePage, storySource } from './landing.js';
-import { reconShareOffer, shareOffer } from './web-rea.js';
+import { reconLandingSurfaces, reconShareOffer, shareOffer } from './web-rea.js';
 
 describe('share page recon', () => {
   it('matches the film and the document links a visitor was offered', () => {
@@ -54,5 +54,48 @@ describe('share page recon', () => {
       videos: [{ src: '01ARZ3NDEKTSV4RRFFQ69G5FAV' }],
     });
     expect(library.films).toEqual([]);
+  });
+
+  it('fails when the film, the work, and the story on the page do not match', () => {
+    const page = composePage({ customer: 'montu', story: storySource(null) });
+    expect(page).not.toBeNull();
+    if (!page) return;
+    const story = page.sections.find((section) => section.kind === 'story');
+    const outcome = page.sections.find((section) => section.kind === 'outcome');
+    const reading = {
+      films: page.videos.map((video) => video.src),
+      work: page.sections
+        .filter((section) => section.kind === 'work')
+        .map((section) => section.body),
+      story: {
+        title: story?.heading ?? '',
+        summary: story?.body ?? '',
+        outcome: outcome?.body ?? '',
+      },
+    };
+    expect(reconLandingSurfaces(page, reading).passed).toBe(true);
+    const lied = reconLandingSurfaces(page, {
+      films: ['/landings/amaris.mp4'],
+      work: ['A different engagement.'],
+      story: { title: 'Other title', summary: 'Other summary', outcome: 'Other outcome' },
+    });
+    expect(lied.passed).toBe(false);
+    expect(lied.findings).toEqual([
+      'The film on the page does not match the landing.',
+      'The work on the page does not match the landing.',
+      'The story on the page does not match the landing.',
+    ]);
+    const filmOnly = reconLandingSurfaces(page, {
+      ...reading,
+      films: ['/landings/amaris.mp4'],
+    });
+    expect(filmOnly.findings).toEqual(['The film on the page does not match the landing.']);
+    const empty = reconLandingSurfaces(page, {
+      films: [],
+      work: [],
+      story: { title: '', summary: '', outcome: '' },
+    });
+    expect(empty.passed).toBe(false);
+    expect(empty.findings).toHaveLength(3);
   });
 });

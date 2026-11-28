@@ -14,6 +14,12 @@ export interface ReadLandingSurface {
   /** The customer name painted on the page. */
   name: string;
   regions: string[];
+  /** Playable film addresses inside the film region. */
+  films: string[];
+  /** Work lines inside the work region, in order. */
+  work: string[];
+  /** Title, summary, and outcome inside the story region. */
+  story: { title: string; summary: string; outcome: string };
 }
 
 /** A computed CSS colour from our own page, such as `rgb(248, 240, 96)`. */
@@ -84,6 +90,20 @@ export async function readLandingSurface(page: Page): Promise<ReadLandingSurface
     const regions = [...root.querySelectorAll('[data-region]')].map(
       (node) => node.getAttribute('data-region') ?? '',
     );
+    const text = (node: Element | null) => (node?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const filmRoot = root.querySelector('[data-region="film"]');
+    const films = filmRoot
+      ? [...filmRoot.querySelectorAll('video')]
+          .map((video) => video.getAttribute('src')?.trim() ?? '')
+          .filter((src) => src !== '')
+      : [];
+    const workRoot = root.querySelector('[data-region="work"]');
+    const work = workRoot
+      ? [...workRoot.querySelectorAll('li p')]
+          .map((item) => text(item))
+          .filter((item) => item !== '')
+      : [];
+    const storyRoot = root.querySelector('[data-region="story"]');
     return {
       accent: getComputedStyle(root).getPropertyValue('--story-accent').trim(),
       highlight,
@@ -96,6 +116,13 @@ export async function readLandingSurface(page: Page): Promise<ReadLandingSurface
       mark,
       name,
       regions,
+      films,
+      work,
+      story: {
+        title: text(storyRoot?.querySelector('h2') ?? null),
+        summary: text(storyRoot?.querySelector('.story-summary') ?? null),
+        outcome: text(storyRoot?.querySelector('.story-outcome') ?? null),
+      },
     };
   });
 }

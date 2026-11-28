@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { composePage, storySource } from '../../packages/core/src/stories/landing.js';
 import {
   contrastHolds,
   contrastRatio,
@@ -13,6 +14,7 @@ import {
   verifyPackSwatch,
   viewportHolds,
 } from '../../packages/core/src/stories/landing-pack.js';
+import { reconLandingSurfaces } from '../../packages/core/src/stories/web-rea.js';
 
 const landingCss = readFileSync(
   new URL('../../apps/web/src/styles/landings.css', import.meta.url),
@@ -499,6 +501,62 @@ describe('landing observation', () => {
           `${name} caption ${caption} on ${plate} (${ratio})`,
         ).toBe(true);
       }
+    } finally {
+      await browser.close();
+    }
+  }, 20_000);
+
+  it('reads the film, the work, and the story from our own page', async () => {
+    const composed = composePage({ customer: 'montu', story: storySource(null) });
+    expect(composed).not.toBeNull();
+    if (!composed) return;
+    const story = composed.sections.find((section) => section.kind === 'story');
+    const outcome = composed.sections.find((section) => section.kind === 'outcome');
+    const work = composed.sections.filter((section) => section.kind === 'work');
+    const film = composed.videos[0]?.src ?? '';
+    const workList = (lines: readonly string[]) =>
+      lines
+        .map(
+          (body, index) =>
+            `<li><span>${String(index + 1).padStart(2, '0')}</span><p>${body}</p></li>`,
+        )
+        .join('');
+    const html = (lie: boolean) => `<!doctype html>
+      <div class="story-page">
+        <div class="story-films" data-region="film">
+          <figure class="story-film"><video src="${lie ? '/landings/amaris.mp4' : film}"></video></figure>
+        </div>
+        <section data-region="work"><ol>${workList(lie ? ['A different engagement.'] : work.map((item) => item.body))}</ol></section>
+        <section data-region="story">
+          <h2>${lie ? 'Other title' : (story?.heading ?? '')}</h2>
+          <p class="story-summary">${lie ? 'Other summary' : (story?.body ?? '')}</p>
+          <p class="story-outcome">${lie ? 'Other outcome' : (outcome?.body ?? '')}</p>
+        </section>
+      </div>`;
+    const browser = await webkit.launch();
+    try {
+      const page = await browser.newPage();
+      await page.setContent(html(false));
+      const observed = await readLandingSurface(page);
+      const review = reconLandingSurfaces(composed, observed);
+      expect(review.passed, review.findings.join('\n')).toBe(true);
+      await page.setContent(html(true));
+      const lied = reconLandingSurfaces(composed, await readLandingSurface(page));
+      expect(lied.passed).toBe(false);
+      expect(lied.findings).toEqual([
+        'The film on the page does not match the landing.',
+        'The work on the page does not match the landing.',
+        'The story on the page does not match the landing.',
+      ]);
+      await page.setContent(`<!doctype html>
+        <div class="story-page">
+          <div data-region="film"></div>
+          <div data-region="work"></div>
+          <div data-region="story"></div>
+        </div>`);
+      const empty = reconLandingSurfaces(composed, await readLandingSurface(page));
+      expect(empty.passed).toBe(false);
+      expect(empty.findings).toHaveLength(3);
     } finally {
       await browser.close();
     }
