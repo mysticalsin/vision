@@ -256,7 +256,7 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
 
   app.get('/api/landing-pages/shares/:id/link', async (c) => {
     const share = await landingSharesRepo.findById(deps.db, c.req.param('id') ?? '');
-    if (!share) notFound();
+    if (!share || !landingShareLive(share, deps.clock.now())) notFound();
     const token = await decryptShareToken(deps.config.secrets.shareLinkKey, share.tokenEnc);
     if (!token) notFound();
     const at = deps.clock.now();

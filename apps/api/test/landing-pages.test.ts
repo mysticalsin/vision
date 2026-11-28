@@ -216,4 +216,30 @@ describe('landing page studio', () => {
     expect(reveal.status).toBe(200);
     expect(((await reveal.json()) as { url: string }).url).toContain(`/d/${montu}`);
   });
+
+  it('does not return the link after the share is revoked', async () => {
+    const admin = await signedIn(deps, 'admin');
+    const expiresAt = NOW + 7 * 24 * 60 * 60 * 1000;
+    const created = await call(app, 'POST', '/api/landing-pages/amaris/shares', {
+      cookie: admin.cookie,
+      json: { recipientEmails: ['ada@example.com'], expiresAt },
+    });
+    expect(created.status).toBe(201);
+    const listed = await call(app, 'GET', '/api/landing-pages/amaris/shares', {
+      cookie: admin.cookie,
+    });
+    const id = ((await listed.json()) as { shares: { id: string }[] }).shares[0]?.id ?? '';
+    const live = await call(app, 'GET', `/api/landing-pages/shares/${id}/link`, {
+      cookie: admin.cookie,
+    });
+    expect(live.status).toBe(200);
+    const revoked = await call(app, 'POST', `/api/landing-pages/shares/${id}/revoke`, {
+      cookie: admin.cookie,
+    });
+    expect(revoked.status).toBe(200);
+    const dead = await call(app, 'GET', `/api/landing-pages/shares/${id}/link`, {
+      cookie: admin.cookie,
+    });
+    expect(dead.status).toBe(404);
+  });
 });
