@@ -31,6 +31,7 @@ const defaultSource = storySource(null);
 const defaultMeeting = meetingSource(null);
 const defaultNews = newsSource(null);
 const NO_VIDEOS: readonly ChosenVideo[] = [];
+const NO_DOCUMENTS: readonly { label: string; href: string }[] = [];
 
 type Ready = { status: 'ready'; landing: ComposedPage };
 type LoadState = Ready | { status: 'loading' } | { status: 'missing' } | { status: 'error' };
@@ -185,6 +186,7 @@ function StoryPage({
   onRefuse,
   onSaveName,
   watermark,
+  documents,
 }: {
   page: ComposedPage;
   choice: LandingChoice;
@@ -195,6 +197,7 @@ function StoryPage({
   onRefuse: () => void;
   onSaveName: (name: string) => void;
   watermark: string | null;
+  documents: readonly { label: string; href: string }[];
 }) {
   const work = page.sections.filter((section) => section.kind === 'work');
   const story = page.sections.find((section) => section.kind === 'story');
@@ -290,6 +293,16 @@ function StoryPage({
         ))}
         {note ? <p className="story-wrap story-note">{note}</p> : null}
         {watermark ? <p className="story-wrap story-note">Watermark {watermark}</p> : null}
+        {documents.length > 0 ? (
+          <p className="story-wrap story-note">
+            {documents.map((file, index) => (
+              <span key={file.href}>
+                {index > 0 ? ' · ' : null}
+                <a href={file.href}>{file.label}</a>
+              </span>
+            ))}
+          </p>
+        ) : null}
         {saved ? (
           <p className="story-wrap story-note" role="status">
             Recorded.
@@ -337,6 +350,7 @@ export function CustomerLanding({
   anonymized = false,
   visitorLabel = '',
   watermark = null,
+  documents = NO_DOCUMENTS,
   onTrack = postLandingOpen,
 }: {
   slug: string;
@@ -351,6 +365,8 @@ export function CustomerLanding({
   visitorLabel?: string;
   /** Set when the sender turned the watermark on. The viewer's address, not the customer. */
   watermark?: string | null;
+  /** Saved copies of this document. They stay inside the page so the tracking sheet does not cover them. */
+  documents?: readonly { label: string; href: string }[];
   onTrack?: (event: LandingOpen) => void | Promise<void>;
 }) {
   const [state, setState] = useState<LoadState>(() => {
@@ -490,6 +506,7 @@ export function CustomerLanding({
       onRefuse={refuse}
       onSaveName={publish}
       watermark={watermark}
+      documents={documents}
     />
   );
 }

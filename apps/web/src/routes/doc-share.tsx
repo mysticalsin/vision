@@ -79,21 +79,13 @@ export default function DocSharePage() {
     );
   }
   if (ready && step === 'ready') {
-    const files = publicLandingDocuments(token, ready.download);
     return (
-      <div className="grid gap-4">
-        <CustomerLanding slug={ready.page.slug} page={ready.page} watermark={ready.watermark} />
-        {files.length > 0 ? (
-          <p className="story-wrap story-note">
-            {files.map((file, index) => (
-              <span key={file.href}>
-                {index > 0 ? ' · ' : null}
-                <a href={file.href}>{file.label}</a>
-              </span>
-            ))}
-          </p>
-        ) : null}
-      </div>
+      <CustomerLanding
+        slug={ready.page.slug}
+        page={ready.page}
+        watermark={ready.watermark}
+        documents={publicLandingDocuments(token, ready.download)}
+      />
     );
   }
   return (
