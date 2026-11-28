@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { composePage, storySource } from './landing.js';
 import {
   columnHolds,
   composeLanding,
@@ -45,6 +46,29 @@ describe('landing pack', () => {
       }),
     );
     expect(JSON.stringify(pack)).not.toContain('Art Director');
+  });
+
+  it('fails review when the asset film is not the film the page plays', () => {
+    const pack = composeLanding({ customer: 'montu', reducedMotion: true });
+    const page = composePage({ customer: 'montu', story: storySource(null) });
+    expect(page?.videos.map((video) => ({ src: video.src, poster: video.poster }))).toEqual([
+      { src: '/landings/montu.mp4', poster: '/landings/montu.jpg' },
+    ]);
+    const assets = pack.artifacts['asset-manifest'] as {
+      film: string;
+      poster: string;
+      logo: string;
+    };
+    expect(assets.film).toBe('/landings/montu.mp4');
+    const swapped = reviewLandingPack({
+      ...pack,
+      artifacts: {
+        ...pack.artifacts,
+        'asset-manifest': { ...assets, film: '/landings/amaris.mp4' },
+      },
+    });
+    expect(swapped.passed).toBe(false);
+    expect(swapped.findings).toContain('The film does not match the brand.');
   });
 
   it('rejects navy text on the Amaris paper and keeps gold', () => {

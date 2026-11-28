@@ -148,6 +148,12 @@ export function markHolds(slug: string, src: string | null): boolean {
   return false;
 }
 
+/** The sample film and still for a brand. Anything else is not that landing. */
+function brandMedia(slug: string): { film: string; poster: string } | null {
+  if (slug !== 'amaris' && slug !== 'montu') return null;
+  return { film: `/landings/${slug}.mp4`, poster: `/landings/${slug}.jpg` };
+}
+
 /** The files a landing document can be saved as. Order is the order shown. */
 export const LANDING_DOCUMENT_FORMATS = [
   { format: 'pptx', label: 'PowerPoint' },
@@ -164,6 +170,7 @@ export function landingDocumentSentence(): string {
 }
 
 function sideFiles(page: LandingShown): Partial<Record<LandingArtifactName, unknown>> {
+  const media = brandMedia(page.slug);
   return {
     'recon-report': {
       customer: page.name,
@@ -181,8 +188,8 @@ function sideFiles(page: LandingShown): Partial<Record<LandingArtifactName, unkn
       highlight: page.highlight,
     },
     'asset-manifest': {
-      film: `/landings/${page.slug}.mp4`,
-      poster: `/landings/${page.slug}.jpg`,
+      film: media?.film ?? `/landings/${page.slug}.mp4`,
+      poster: media?.poster ?? `/landings/${page.slug}.jpg`,
       logo: page.slug === 'montu' ? MANTU_MARK : '',
     },
     'interaction-spec': {
@@ -233,6 +240,25 @@ export function reviewLandingPack(pack: LandingPack): LandingQa {
   if (typeof assets === 'object' && assets !== null && 'logo' in assets) {
     const logo = typeof assets.logo === 'string' && assets.logo !== '' ? assets.logo : null;
     if (!markHolds(pack.page.slug, logo)) findings.push('Mark does not match the pack.');
+  }
+  const media = brandMedia(pack.page.slug);
+  if (media) {
+    const film =
+      typeof assets === 'object' &&
+      assets !== null &&
+      'film' in assets &&
+      typeof assets.film === 'string'
+        ? assets.film
+        : '';
+    const poster =
+      typeof assets === 'object' &&
+      assets !== null &&
+      'poster' in assets &&
+      typeof assets.poster === 'string'
+        ? assets.poster
+        : '';
+    if (film !== media.film) findings.push('The film does not match the brand.');
+    if (poster !== media.poster) findings.push('The poster does not match the brand.');
   }
   const spec = pack.artifacts['interaction-spec'];
   const note =
