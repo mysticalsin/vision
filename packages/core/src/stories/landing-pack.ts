@@ -490,12 +490,30 @@ export function runLandingFactory(input: {
   customer: string;
   reducedMotion: boolean;
   observed: ObservedLanding;
+  /** A browser reading of the films and files, against the offer the page should show. */
+  offer?: {
+    expected: { films: readonly string[]; documents: readonly { href: string }[] };
+    reading: { films: readonly string[]; documents: readonly { href: string }[] };
+  };
 }): { page: LandingShown; passed: boolean; findings: readonly string[] } {
   const request = { customer: input.customer, reducedMotion: input.reducedMotion };
   const pack = composeLanding(request);
   const qa = reviewLandingPack(pack);
   const critic = critiqueLandingSurface(input.observed, request);
   const findings = [...qa.findings, ...critic.findings];
+  if (input.offer) {
+    const { expected, reading } = input.offer;
+    const sameFilms =
+      expected.films.length === reading.films.length &&
+      expected.films.every((src, index) => reading.films[index] === src);
+    if (!sameFilms) findings.push('The film on the page does not match the share.');
+    const expectedHrefs = expected.documents.map((item) => item.href);
+    const readHrefs = reading.documents.map((item) => item.href);
+    const sameDocuments =
+      expectedHrefs.length === readHrefs.length &&
+      expectedHrefs.every((href, index) => readHrefs[index] === href);
+    if (!sameDocuments) findings.push('The document links do not match the share.');
+  }
   return { page: pack.page, passed: findings.length === 0, findings };
 }
 

@@ -523,6 +523,30 @@ describe('landing pack', () => {
     expect(drifted.passed).toBe(false);
     expect(drifted.findings.join('\n')).toContain('Accent');
     expect(drifted.page).toEqual(pack.page);
+    const offered = {
+      films: ['/landings/montu.mp4'],
+      documents: [{ href: '/api/public/d/tok/pptx' }],
+    };
+    const files = runLandingFactory({
+      customer: 'montu',
+      reducedMotion: true,
+      observed,
+      offer: { expected: offered, reading: offered },
+    });
+    expect(files.passed).toBe(true);
+    const wrongFilm = runLandingFactory({
+      customer: 'montu',
+      reducedMotion: true,
+      observed,
+      offer: {
+        expected: offered,
+        reading: { films: ['/landings/amaris.mp4'], documents: offered.documents },
+      },
+    });
+    expect(wrongFilm.passed).toBe(false);
+    expect(wrongFilm.findings.join('\n')).toContain(
+      'The film on the page does not match the share.',
+    );
   });
 
   it('reads a WebKit color(srgb) swatch as the pack colour', () => {
