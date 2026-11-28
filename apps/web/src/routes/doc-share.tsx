@@ -18,6 +18,7 @@ type Ready = { page: ComposedPage; download: boolean; watermark: string | null }
 /** A shared landing document. A dead link says only that it is not found. */
 export default function DocSharePage() {
   const { token = '' } = useParams();
+  const [boundToken, setBoundToken] = useState<string | null>(null);
   const [title, setTitle] = useState<Title | null | undefined>(undefined);
   const [email, setEmail] = useState('');
   const [sentTo, setSentTo] = useState('');
@@ -35,23 +36,38 @@ export default function DocSharePage() {
 
   useEffect(() => {
     let live = true;
+    setEmail('');
+    setSentTo('');
+    setCode('');
+    setPassword('');
+    setError('');
     void (async () => {
+      let found: Title;
       try {
-        const found = await api<Title>(`/api/public/d/${token}`);
-        if (!live) return;
-        setTitle(found);
+        found = await api<Title>(`/api/public/d/${token}`);
       } catch {
-        if (live) setTitle(null);
+        if (!live) return;
+        setTitle(null);
+        setReady(null);
+        setStep('email');
+        setBoundToken(token);
         return;
       }
+      if (!live) return;
       try {
         const body = await api<Ready>(`/api/public/d/${token}/view`);
         if (!live) return;
+        setTitle(found);
         setReady(body);
         setStep('ready');
+        setError('');
+        setBoundToken(token);
       } catch (err) {
         if (!live) return;
-        if (err instanceof ApiError && err.status === 403) setStep('password');
+        setTitle(found);
+        setReady(null);
+        setStep(err instanceof ApiError && err.status === 403 ? 'password' : 'email');
+        setBoundToken(token);
       }
     })();
     return () => {
@@ -91,7 +107,7 @@ export default function DocSharePage() {
     }
   }
 
-  if (title === undefined) {
+  if (boundToken !== token || title === undefined) {
     return (
       <main className="story-status">
         <p role="status">Loading</p>

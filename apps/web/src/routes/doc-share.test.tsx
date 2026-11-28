@@ -74,6 +74,54 @@ describe('shared landing document', () => {
     expect(within(document).getByText(/mailing finished explainers/)).toBeVisible();
   });
 
+  it('drops the previous share before the next link loads', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const next = composePage({
+      customer: 'montu',
+      story: storySource(null),
+      meeting: meetingSource(null),
+      news: newsSource(null),
+    });
+    stubApi({
+      '/api/public/d/tok': () =>
+        json({
+          title: 'The film stays in the room.',
+          page: 'amaris',
+          passwordRequired: false,
+          signIn: 'otp',
+        }),
+      '/api/public/d/tok/view': () => json({ page, download: false, watermark: 'ada@example.com' }),
+      '/api/public/d/next': () =>
+        gate.then(() =>
+          json({
+            title: 'The next room.',
+            page: 'montu',
+            passwordRequired: false,
+            signIn: 'otp',
+          }),
+        ),
+      '/api/public/d/next/view': () =>
+        gate.then(() => json({ page: next, download: false, watermark: null })),
+    });
+    const { router } = renderRoutes([{ path: '/d/:token', element: <DocSharePage /> }], ['/d/tok']);
+    expect(await screen.findByText('Watermark ada@example.com')).toBeVisible();
+    await router.navigate('/d/next');
+    await screen.findByText('Loading');
+    expect(screen.queryByText('Watermark ada@example.com')).not.toBeInTheDocument();
+    expect(screen.queryByText(/mailing finished explainers/)).not.toBeInTheDocument();
+    release();
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Watch the operations review before the bid.',
+      }),
+    ).toBeVisible();
+    expect(screen.queryByText('Watermark ada@example.com')).not.toBeInTheDocument();
+  });
+
   it('keeps the document files inside the page the tracking sheet clears', async () => {
     renderRoutes([{ path: '/d/:token', element: <DocSharePage /> }], ['/d/tok']);
     const link = await screen.findByRole('link', { name: 'PowerPoint' });
