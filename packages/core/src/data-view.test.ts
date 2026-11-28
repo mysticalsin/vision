@@ -90,6 +90,19 @@ describe('data-view phase', () => {
       at('success'),
     );
     expect(failed).toEqual({ type: 'settleError', message: 'Analytics is unavailable.' });
+    const failedWithLeftover = analyticsViewEvent(
+      { hasData: true, isError: true, message: 'Analytics is unavailable.', placeholder: false },
+      at('success'),
+    );
+    expect(failedWithLeftover).toEqual({
+      type: 'settleError',
+      message: 'Analytics is unavailable.',
+    });
+    const failedSwitch = analyticsViewEvent(
+      { hasData: true, isError: true, message: 'Analytics is unavailable.', placeholder: true },
+      at('success'),
+    );
+    expect(failedSwitch).toEqual({ type: 'settleError', message: 'Analytics is unavailable.' });
     const inFlight = analyticsViewEvent(
       { hasData: true, isError: false, message: '', placeholder: true },
       at('success'),

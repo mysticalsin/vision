@@ -81,7 +81,9 @@ export function analyticsViewEvent(
   input: AnalyticsViewInput,
   previous: DataViewState,
 ): DataViewEvent {
-  if (!input.hasData && input.isError) return { type: 'settleError', message: input.message };
+  // A failed request is an error even when an older payload is still in memory.
+  // Otherwise the page keeps showing those figures as if the refresh had succeeded.
+  if (input.isError) return { type: 'settleError', message: input.message };
   if (!input.hasData) return { type: 'settleLoading' };
   if (input.placeholder && (previous.status === 'success' || previous.status === 'empty')) {
     return { type: 'settleStale' };
