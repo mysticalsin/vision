@@ -99,21 +99,31 @@ function NameForm({ error, onSave }: { error: boolean; onSave: (name: string) =>
   );
 }
 
-function StoryTitle({ text }: { text: string }) {
-  const words = text.trim().split(/\s+/);
+function StoryTitle({ text, emphasis = false }: { text: string; emphasis?: boolean }) {
+  const clean = text.trim();
+  const words = clean.split(/\s+/);
+  const cut = emphasis ? Math.max(words.length - 2, 1) : words.length;
   return (
-    <h1 className="story-title" aria-label={text.trim()}>
-      {words.map((word, index) => (
-        <span
-          key={`${word}-${index}`}
-          className="story-word"
-          aria-hidden="true"
-          style={{ animationDelay: `${index * 0.06}s` }}
-        >
-          {word}
+    <h1 className="story-title" aria-label={clean}>
+      <span className="story-word" aria-hidden="true">
+        {words.slice(0, cut).join(' ')}
+        {emphasis ? ' ' : ''}
+      </span>
+      {emphasis ? (
+        <span className="story-emphasis" aria-hidden="true">
+          {words.slice(cut).join(' ')}
         </span>
-      ))}
+      ) : null}
     </h1>
+  );
+}
+
+function WorkLine({ item, index }: { item: PageSection; index: number }) {
+  return (
+    <li>
+      <span className="story-index">{String(index + 1).padStart(2, '0')}</span>
+      <p>{item.body}</p>
+    </li>
   );
 }
 
@@ -232,42 +242,81 @@ function StoryPage({
       data-anonymized={page.anonymized ? 'true' : 'false'}
       data-open={saved ? 'saved' : 'idle'}
     >
-      <div className="story-field" aria-hidden="true">
-        <span className="story-capsule story-capsule-a" />
-        <span className="story-capsule story-capsule-b" />
-        <span className="story-capsule story-capsule-c" />
-      </div>
       <a className="story-skip" href="#story">
         Skip to the story
       </a>
-      <header className="story-bar">
-        <div className="story-wrap story-bar-inner">
-          <Mark page={page} />
-          <p className="story-prepared">Prepared with Vision</p>
-          <p className="story-flag">{page.anonymized ? 'Anonymized' : 'Not anonymized'}</p>
-        </div>
-      </header>
-      <main id="story">
+      <div className="story-band">
+        <header className="story-bar">
+          <div className="story-wrap story-bar-inner">
+            <Mark page={page} />
+            <p className="story-prepared">Prepared with Vision</p>
+            <p className="story-flag">{page.anonymized ? 'Anonymized' : 'Not anonymized'}</p>
+          </div>
+        </header>
         <section className="story-wrap story-hero">
-          <div>
+          <div className="story-copy">
             {page.relation ? <p className="story-kicker">{page.relation}</p> : null}
-            {page.headline ? <StoryTitle text={page.headline} /> : null}
+            {page.headline ? (
+              <StoryTitle text={page.headline} emphasis={page.slug === 'mantu'} />
+            ) : null}
             {page.lede ? <p className="story-lede">{page.lede}</p> : null}
           </div>
-          <Films videos={page.videos} />
+          {page.slug === 'mantu' ? null : <Films videos={page.videos} />}
         </section>
-        {work.length > 0 ? (
+        {page.slug === 'mantu' && work.length > 0 ? (
+          <div className="story-wrap story-deck">
+            {work[0] ? (
+              <article className="story-card">
+                <span className="story-index">01</span>
+                <p>{work[0].body}</p>
+              </article>
+            ) : null}
+            <Films videos={page.videos} />
+            {work[1] ? (
+              <article className="story-card">
+                <span className="story-index">02</span>
+                <p>{work[1].body}</p>
+              </article>
+            ) : null}
+          </div>
+        ) : null}
+        {page.slug === 'amaris' && work.length > 0 ? (
+          <div className="story-wrap story-tabs">
+            <h2 id="work-heading" className="story-tabs-label">
+              {page.relation || 'Work'}
+            </h2>
+            <ol className="story-work">
+              {work.map((item, index) => (
+                <WorkLine key={item.id} item={item} index={index} />
+              ))}
+            </ol>
+          </div>
+        ) : null}
+      </div>
+      <main id="story" className="story-light">
+        {work.length > 0 && page.slug !== 'mantu' && page.slug !== 'amaris' ? (
           <section className="story-wrap story-section" aria-labelledby="work-heading">
             <h2 id="work-heading">{page.relation || 'Work'}</h2>
             <ol className="story-work">
               {work.map((item, index) => (
-                <li key={item.id}>
-                  <span className="story-index">{String(index + 1).padStart(2, '0')}</span>
-                  <p>{item.body}</p>
-                </li>
+                <WorkLine key={item.id} item={item} index={index} />
               ))}
             </ol>
           </section>
+        ) : null}
+        {page.slug === 'mantu' && work.length > 2 ? (
+          <section className="story-wrap story-section" aria-labelledby="work-heading">
+            <h2 id="work-heading">{page.relation || 'Work'}</h2>
+            <ol className="story-work">
+              {work.slice(2).map((item, index) => (
+                <WorkLine key={item.id} item={item} index={index + 2} />
+              ))}
+            </ol>
+          </section>
+        ) : page.slug === 'mantu' ? (
+          <h2 id="work-heading" className="story-wrap story-section-label">
+            {page.relation || 'Work'}
+          </h2>
         ) : null}
         {story || outcome ? (
           <section
