@@ -46,6 +46,13 @@ describe('company fact rules', () => {
     ).toBe('skill');
   });
 
+  it('rejects a value that is only part of a longer number in the source', () => {
+    expect(() => parseFactDraft({ ...draft, value: '10', source: 'The fee is 100.' })).toThrow(
+      /not in the source/,
+    );
+    expect(parseFactDraft({ ...draft, value: '10', source: 'The fee is 10.' }).value).toBe('10');
+  });
+
   it('rejects a value that is not in the source, an empty value, and a third company', () => {
     expect(() => parseFactDraft({ ...draft, value: 'TEST Other' })).toThrow(/not in the source/);
     expect(() => parseFactDraft({ ...draft, value: '   ' })).toThrow(/value is required/);

@@ -83,8 +83,34 @@ function reviewDue(value: unknown): number {
   return value;
 }
 
+const ALNUM = /[\p{L}\p{N}]/u;
+
+function isAlnum(char: string | undefined): boolean {
+  return char !== undefined && ALNUM.test(char);
+}
+
+/** The value is glued to a neighbouring letter or digit, so it is only part of a longer word or number. */
+function glued(left: string | undefined, right: string | undefined): boolean {
+  return isAlnum(left) && isAlnum(right);
+}
+
+/** True when `value` appears in `source` on its own, not as a slice of a longer word or number. */
+function valueAppears(value: string, source: string): boolean {
+  let from = 0;
+  while (from <= source.length - value.length) {
+    const at = source.indexOf(value, from);
+    if (at === -1) return false;
+    const before = at === 0 ? undefined : source[at - 1];
+    const after = source[at + value.length];
+    if (!glued(before, value[0]) && !glued(value[value.length - 1], after)) return true;
+    from = at + 1;
+  }
+  return false;
+}
+
 export function assertValueInSource(value: string, source: string): void {
-  if (!source.includes(value)) throw new AppError('validation', 'The value is not in the source');
+  if (!valueAppears(value, source))
+    throw new AppError('validation', 'The value is not in the source');
 }
 
 export function parseFactDraft(input: unknown): FactDraft {
