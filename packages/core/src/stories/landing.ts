@@ -243,7 +243,7 @@ export function acceptLandingOpen(input: {
   if (input.choice !== 'accepted') return null;
   if (typeof input.pageId !== 'string' || typeof input.label !== 'string') return null;
   if (typeof input.at !== 'number' || !Number.isSafeInteger(input.at) || input.at <= 0) return null;
-  const pageId = pageKey(input.pageId);
+  const pageId = canonicalLandingSlug(input.pageId) ?? pageKey(input.pageId);
   const label = visitorLabelFromLink(input.label);
   if (!PAGE_ID.test(pageId) || label === '') return null;
   return { pageId, label, at: input.at };

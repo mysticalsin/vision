@@ -98,6 +98,13 @@ describe('landing cookie gate', () => {
       label: 'Ada',
       at: 22,
     });
+    expect(
+      acceptLandingOpen({ choice: 'accepted', pageId: 'Mantu', label: 'Ada', at: 22 }),
+    ).toEqual({
+      pageId: 'montu',
+      label: 'Ada',
+      at: 22,
+    });
   });
 });
 

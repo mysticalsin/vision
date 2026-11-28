@@ -61,4 +61,13 @@ describe('landing opens', () => {
     expect(signedOut.status).toBe(401);
     expect(await count()).toBe(1);
   });
+
+  it('stores mantu under the montu page', async () => {
+    const created = await call(app, 'POST', '/api/landing-opens', {
+      cookie: COOKIE,
+      json: { pageId: 'Mantu', at: 22, label: 'Ada' },
+    });
+    expect(created.status).toBe(201);
+    expect(await created.json()).toEqual({ open: { name: 'Ada', at: 22, page: 'montu' } });
+  });
 });
