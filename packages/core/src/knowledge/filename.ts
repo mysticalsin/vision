@@ -43,3 +43,12 @@ export function locatorName(name: string): string {
   if (cleaned === '' || cleaned === '.' || cleaned === '..') return 'file';
   return cleaned;
 }
+
+/** Text shown for a title: control, format, and other invisible characters removed. */
+export function visibleText(value: string): string {
+  let out = '';
+  for (const char of value) {
+    if (!dropped(char)) out += char;
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}

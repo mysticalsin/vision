@@ -13,6 +13,7 @@ import {
   textLayerUsable,
   titleFromFilename,
   uploadKnowledgeSource,
+  visibleText,
   type Confidentiality,
   type KnowledgeKind,
   type OcrPageFact,
@@ -235,7 +236,9 @@ export async function readUpload(
   } else if (provided !== null) {
     text = provided;
   }
-  const title = optional(meta.title) ?? titleFromFilename(filename);
+  const supplied = optional(meta.title);
+  const cleaned = supplied === null ? null : visibleText(supplied);
+  const title = cleaned !== null && cleaned !== '' ? cleaned : titleFromFilename(filename);
   const item = feedKnowledge(uploadKnowledgeSource(), {
     provenance: {
       adapter: 'upload',

@@ -5,6 +5,7 @@
 
 import { DATA_SOURCES, type DataSource } from '../connections/permissions.js';
 import { AppError } from '../errors.js';
+import { visibleText } from './filename.js';
 import { OCR_LANGUAGE_SET } from './ocr-languages.js';
 import { ocrFacts, type OcrFacts, type OcrPageFact } from './ocr.js';
 import { RIGHTS_AUDIENCES, RIGHTS_CHANNELS, RIGHTS_STATUSES, type RightsFacts } from '../rooms.js';
@@ -225,8 +226,9 @@ export function validateProvenance(input: unknown): Provenance {
 
   const tenantId = nonEmpty(input.tenantId, 64);
   if (tenantId === null) throw new AppError('validation', 'Provenance needs a source');
-  const title = nonEmpty(input.title, 300);
-  if (title === null) throw new AppError('validation', 'Provenance needs a title');
+  const rawTitle = nonEmpty(input.title, 300);
+  const title = rawTitle === null ? null : visibleText(rawTitle);
+  if (title === null || title === '') throw new AppError('validation', 'Provenance needs a title');
   const retrievedBy = nonEmpty(input.retrievedBy, 64);
   if (retrievedBy === null) throw new AppError('validation', 'Provenance needs a retrieval time');
 
