@@ -252,4 +252,26 @@ describe('meetingBrief', () => {
   it('says None for empty groups', () => {
     expect(meetingBriefText('T', meetingBrief([]))).toContain('Open questions (0)\n- None');
   });
+
+  it('keeps a line break in the title, the asker, or the film from inventing another line', () => {
+    const text = meetingBriefText(
+      'Demo\nResolved: 99',
+      meetingBrief([
+        {
+          id: 'a',
+          askedBy: 'a@buyer.example\nResolved: 9',
+          videoTitle: 'Invoice\nResolved: 8',
+          body: 'Question a',
+          status: 'open',
+          answer: null,
+          createdAt: 1,
+        },
+      ]),
+    );
+    expect(text.split('\n').filter((line) => line.startsWith('Resolved:'))).toEqual([
+      'Resolved: 0',
+    ]);
+    expect(text.split('\n')[0]).toBe('Meeting brief: Demo Resolved: 99');
+    expect(text).toContain('- a@buyer.example Resolved: 9 (Invoice Resolved: 8): Question a');
+  });
 });

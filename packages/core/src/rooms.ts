@@ -258,21 +258,28 @@ export function meetingBrief(questions: readonly BriefQuestion[]): MeetingBrief 
   };
 }
 
+/** One field, one line. A line break in a title must not look like another heading in the paste. */
+function oneLine(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
 /** Plain text for pasting into meeting notes. Lists what is still unresolved; resolved items are only counted. */
 export function meetingBriefText(title: string, brief: MeetingBrief): string {
-  const line = (q: BriefQuestion) =>
-    `- ${q.askedBy}${q.videoTitle ? ` (${q.videoTitle})` : ''}: ${q.body.replace(/\s+/g, ' ').trim()}`;
-  const lines = [`Meeting brief: ${title}`, ''];
+  const line = (q: BriefQuestion) => {
+    const who = oneLine(q.askedBy);
+    const film = oneLine(q.videoTitle ?? '');
+    const body = oneLine(q.body);
+    const speaker = film === '' ? who : who === '' ? film : `${who} (${film})`;
+    return speaker === '' ? `- ${body}` : `- ${speaker}: ${body}`;
+  };
+  const lines = [`Meeting brief: ${oneLine(title)}`, ''];
   lines.push(`Open questions (${brief.open.length})`);
   lines.push(...(brief.open.length > 0 ? brief.open.map(line) : ['- None']));
   lines.push('');
   lines.push(`Answered, awaiting buyer confirmation (${brief.awaitingConfirmation.length})`);
   lines.push(
     ...(brief.awaitingConfirmation.length > 0
-      ? brief.awaitingConfirmation.flatMap((q) => [
-          line(q),
-          `  Answer: ${(q.answer ?? '').replace(/\s+/g, ' ').trim()}`,
-        ])
+      ? brief.awaitingConfirmation.flatMap((q) => [line(q), `  Answer: ${oneLine(q.answer ?? '')}`])
       : ['- None']),
   );
   lines.push('');
