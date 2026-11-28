@@ -34,6 +34,10 @@ describe('branded customer page', () => {
     expect(video).toHaveAttribute('src', '/landings/amaris.mp4');
     expect(video).toHaveAttribute('controls');
     expect(screen.queryByRole('link', { name: /landings\/amaris\.mp4/ })).not.toBeInTheDocument();
+    const amaris = document.querySelector('.story-page');
+    expect(amaris).toHaveAttribute('data-accent', '#1C2567');
+    expect(amaris).toHaveAttribute('data-highlight', '#FFDD77');
+    expect(amaris).toHaveAttribute('data-font', 'Space Grotesk');
     expect(screen.getAllByText(/^\d{2}$/).map((node) => node.textContent)).toEqual([
       '01',
       '02',
@@ -52,6 +56,12 @@ describe('branded customer page', () => {
     expect(document.querySelector('video')).toHaveAttribute('src', '/landings/montu.mp4');
     expect(screen.getByText('Mantu', { exact: true })).toBeVisible();
     expect(screen.queryByText('Montu', { exact: true })).not.toBeInTheDocument();
+    const mantu = document.querySelector('.story-page');
+    expect(mantu).toHaveAttribute('data-customer', 'montu');
+    expect(mantu).toHaveAttribute('data-accent', '#6600AE');
+    expect(mantu).toHaveAttribute('data-highlight', '#F8F060');
+    expect(mantu).toHaveAttribute('data-font', 'Space Grotesk');
+    expect(mantu).toHaveAttribute('data-motion', 'on');
   });
 
   it('renders a Spotlight Rev story when that source is passed', async () => {
@@ -145,6 +155,25 @@ describe('branded customer page', () => {
     expect(link).toHaveAttribute('rel', 'noreferrer');
     expect(document.querySelector('iframe')).toBeNull();
     expect(screen.getByText('2026-11-01')).toBeVisible();
+  });
+});
+
+describe('reduced motion', () => {
+  beforeEach(clearTracking);
+
+  it('turns landing motion off when the visitor asks for reduced motion', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent() {
+        return false;
+      },
+    }));
+    renderWithProviders(<CustomerLanding slug="montu" onTrack={vi.fn()} />);
+    expect(document.querySelector('.story-page')).toHaveAttribute('data-motion', 'off');
+    vi.unstubAllGlobals();
   });
 });
 

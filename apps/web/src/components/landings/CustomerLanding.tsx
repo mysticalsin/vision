@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   LANDING_REFUSAL_KEY,
+  composeLanding,
   composePage,
   landingChoice,
   landingOpenEvent,
@@ -31,6 +32,11 @@ const NO_VIDEOS: readonly ChosenVideo[] = [];
 
 type Ready = { status: 'ready'; landing: ComposedPage };
 type LoadState = Ready | { status: 'loading' } | { status: 'missing' } | { status: 'error' };
+
+function reducedMotion(): boolean {
+  if (typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
 function readChoice(): LandingChoice {
   try {
@@ -171,6 +177,10 @@ function StoryPage({
   const rest = page.sections.filter(
     (section) => section.kind !== 'work' && section.kind !== 'story' && section.kind !== 'outcome',
   );
+  const pack =
+    page.slug === 'amaris' || page.slug === 'montu'
+      ? composeLanding({ customer: page.slug, reducedMotion: reducedMotion() })
+      : null;
   const note =
     page.origin === 'spotlight-rev'
       ? 'Stories on this page were pulled from Spotlight Rev.'
@@ -181,6 +191,20 @@ function StoryPage({
     <div
       className="story-page"
       data-customer={page.slug}
+      data-accent={pack?.page.accent}
+      data-highlight={pack?.page.highlight}
+      data-font={pack?.page.font}
+      data-motion={pack?.page.motion}
+      style={
+        pack
+          ? {
+              ['--story-paper' as string]: pack.page.background,
+              ['--story-accent' as string]: pack.page.accent,
+              ['--story-highlight' as string]: pack.page.highlight,
+              fontFamily: `"${pack.page.font}", sans-serif`,
+            }
+          : undefined
+      }
       data-choice={choice}
       data-tracked={choice === 'accepted' ? 'on' : 'off'}
       data-origin={page.origin}
