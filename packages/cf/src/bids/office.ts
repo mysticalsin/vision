@@ -107,6 +107,10 @@ function rel(id: string, type: string, target: string): string {
 
 const REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
+function textLines(text: string): string[] {
+  return text.split(/\r\n|\n|\r/);
+}
+
 function textShape(
   id: number,
   text: string,
@@ -116,6 +120,12 @@ function textShape(
   cy: number,
   size: number,
 ): string {
+  const runs = textLines(text)
+    .map((line, index) => {
+      const br = index === 0 ? '' : '<a:br/>';
+      return `${br}<a:r><a:rPr lang="en-US" sz="${size}" dirty="0"/><a:t xml:space="preserve">${xmlText(line)}</a:t></a:r>`;
+    })
+    .join('');
   return `<p:sp>
   <p:nvSpPr><p:cNvPr id="${id}" name="Text"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>
   <p:spPr>
@@ -126,7 +136,7 @@ function textShape(
   <p:txBody>
     <a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0"/>
     <a:lstStyle/>
-    <a:p><a:r><a:rPr lang="en-US" sz="${size}" dirty="0"/><a:t xml:space="preserve">${xmlText(text)}</a:t></a:r></a:p>
+    <a:p>${runs}</a:p>
   </p:txBody>
 </p:sp>`;
 }
@@ -293,7 +303,13 @@ function docxParagraph(text: string, bold: boolean): string {
   const props = bold
     ? '<w:rPr><w:b/><w:sz w:val="32"/></w:rPr>'
     : '<w:rPr><w:sz w:val="24"/></w:rPr>';
-  return `<w:p><w:r>${props}<w:t xml:space="preserve">${xmlText(text)}</w:t></w:r></w:p>`;
+  const runs = textLines(text)
+    .map((line, index) => {
+      const br = index === 0 ? '' : '<w:br/>';
+      return `<w:r>${props}${br}<w:t xml:space="preserve">${xmlText(line)}</w:t></w:r>`;
+    })
+    .join('');
+  return `<w:p>${runs}</w:p>`;
 }
 
 function docxDrawing(id: number, name: string, imageRel: string, videoRel: string | null): string {

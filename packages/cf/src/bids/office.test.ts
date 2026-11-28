@@ -63,6 +63,31 @@ describe('proposal office files', () => {
     expect(rels).toContain('media/video1.mp4');
   });
 
+  it('keeps a two-line field on two lines in Word and on the slide', async () => {
+    const lined: ProposalDocument = {
+      title: 'The film',
+      companyLabel: 'Amaris',
+      sections: [{ id: 'film', label: 'Film', value: 'Talk to Data\n/landings/amaris.mp4' }],
+      images: [],
+      videos: [],
+    };
+    const word = new TextDecoder().decode(
+      (await entries(await proposalDocx(lined, []))).get('word/document.xml'),
+    );
+    expect(word).toContain('<w:br/>');
+    expect(word).not.toContain('Talk to Data\n/landings/amaris.mp4');
+    const slides = await entries(await proposalPptx(lined, []));
+    const slide = [...slides.entries()]
+      .filter(([name]) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+      .map(([, bytes]) => new TextDecoder().decode(bytes))
+      .join('\n');
+    expect(slide).toContain('<a:br/>');
+    expect(slide).not.toContain('Talk to Data\n/landings/amaris.mp4');
+    expect(await parseDocument(await proposalDocx(lined, []), DOCX)).toContain(
+      '/landings/amaris.mp4',
+    );
+  });
+
   it('places the picture and the video on slides and keeps the field text', async () => {
     const bytes = await proposalPptx(doc, media);
     const text = await parseDocument(bytes, PPTX);
