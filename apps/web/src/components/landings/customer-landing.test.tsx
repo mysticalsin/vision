@@ -34,11 +34,18 @@ describe('branded customer page', () => {
     expect(video).toHaveAttribute('src', '/landings/amaris.mp4');
     expect(video).toHaveAttribute('controls');
     expect(screen.queryByRole('link', { name: /landings\/amaris\.mp4/ })).not.toBeInTheDocument();
-    expect(screen.getAllByText(/^\d{2}$/).map((node) => node.textContent)).toEqual([
-      '01',
-      '02',
-      '03',
-    ]);
+    expect(
+      screen.getByText(
+        'A screening room for the Talk to Data explainer, with chapters and no download.',
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByText('Amaris stays off the customer list. Mantu is the company.'),
+    ).toBeVisible();
+    expect(
+      screen.getByText('This page, so the account team can send the film before the meeting.'),
+    ).toBeVisible();
+    expect(screen.queryByText('01')).not.toBeInTheDocument();
     expect(screen.queryByText('05')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Meeting' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Harbour note' })).not.toBeInTheDocument();

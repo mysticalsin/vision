@@ -148,22 +148,16 @@ function WorkLine({ item, index }: { item: PageSection; index: number }) {
   );
 }
 
-function AmarisTabs({ items, label }: { items: readonly PageSection[]; label: string }) {
-  const step = useStep(items.length, 5000);
+function WorkColumn({ items, label }: { items: readonly PageSection[]; label: string }) {
   return (
-    <div className="story-wrap story-tabs">
-      <h2 id="work-heading" className="story-tabs-label">
-        {label}
-      </h2>
-      <ol className="story-work">
-        {items.map((item, index) => (
-          <li key={item.id} data-active={index === step ? 'true' : 'false'}>
-            <span className="story-index">{String(index + 1).padStart(2, '0')}</span>
-            <p>{item.body}</p>
-          </li>
+    <section className="story-wrap story-section" aria-labelledby="work-heading">
+      <h2 id="work-heading">{label}</h2>
+      <div className="story-column">
+        {items.map((item) => (
+          <p key={item.id}>{item.body}</p>
         ))}
-      </ol>
-    </div>
+      </div>
+    </section>
   );
 }
 
@@ -306,53 +300,23 @@ function StoryPage({
             ) : null}
             {page.lede ? <p className="story-lede">{page.lede}</p> : null}
           </div>
-          {page.slug === 'mantu' ? null : <Films videos={page.videos} />}
+          <Films videos={page.videos} />
         </section>
-        {page.slug === 'mantu' && work.length > 0 ? (
-          <div className="story-wrap story-deck">
-            {work[0] ? (
-              <article className="story-card">
-                <span className="story-index">01</span>
-                <p>{work[0].body}</p>
-              </article>
-            ) : null}
-            <Films videos={page.videos} />
-            {work[1] ? (
-              <article className="story-card">
-                <span className="story-index">02</span>
-                <p>{work[1].body}</p>
-              </article>
-            ) : null}
-          </div>
-        ) : null}
-        {page.slug === 'amaris' && work.length > 0 ? (
-          <AmarisTabs items={work} label={page.relation || 'Work'} />
-        ) : null}
       </div>
       <main id="story" className="story-light">
-        {work.length > 0 && page.slug !== 'mantu' && page.slug !== 'amaris' ? (
-          <section className="story-wrap story-section" aria-labelledby="work-heading">
-            <h2 id="work-heading">{page.relation || 'Work'}</h2>
-            <ol className="story-work">
-              {work.map((item, index) => (
-                <WorkLine key={item.id} item={item} index={index} />
-              ))}
-            </ol>
-          </section>
-        ) : null}
-        {page.slug === 'mantu' && work.length > 2 ? (
-          <section className="story-wrap story-section" aria-labelledby="work-heading">
-            <h2 id="work-heading">{page.relation || 'Work'}</h2>
-            <ol className="story-work">
-              {work.slice(2).map((item, index) => (
-                <WorkLine key={item.id} item={item} index={index + 2} />
-              ))}
-            </ol>
-          </section>
-        ) : page.slug === 'mantu' ? (
-          <h2 id="work-heading" className="story-wrap story-section-label">
-            {page.relation || 'Work'}
-          </h2>
+        {work.length > 0 ? (
+          page.role === 'company' ? (
+            <WorkColumn items={work} label={page.relation || 'Work'} />
+          ) : (
+            <section className="story-wrap story-section" aria-labelledby="work-heading">
+              <h2 id="work-heading">{page.relation || 'Work'}</h2>
+              <ol className="story-work">
+                {work.map((item, index) => (
+                  <WorkLine key={item.id} item={item} index={index} />
+                ))}
+              </ol>
+            </section>
+          )
         ) : null}
         {story || outcome ? (
           <section

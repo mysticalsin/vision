@@ -313,8 +313,14 @@
   opacity: 1;
 }
 
-.story-page[data-customer='mantu'] .story-copy {
+.story-page[data-customer='mantu'] .story-copy,
+.story-page[data-customer='mantu'] .story-hero {
   text-align: center;
+}
+
+.story-page[data-customer='mantu'] .story-films {
+  width: min(56rem, 100%);
+  margin-inline: auto;
 }
 
 .story-page[data-customer='mantu'] .story-title,
@@ -557,6 +563,32 @@
   color: #17121a;
   font-size: 1.25rem;
   font-weight: 600;
+}
+
+.story-column {
+  display: grid;
+  gap: 1.75rem;
+  max-width: 40rem;
+}
+
+.story-column p {
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+
+.story-page[data-customer='amaris'] .story-light h2 {
+  color: #272674;
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+
+.story-page[data-customer='mantu'] .story-light h2 {
+  color: #17121a;
+  font-size: 1.5rem;
+  font-weight: 700;
 }
 
 .story-light .story-kicker {
@@ -809,10 +841,6 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .story-word {
-    animation: story-word 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-
   .story-cycle span {
     transition:
       opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1),
