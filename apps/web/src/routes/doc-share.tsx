@@ -1,4 +1,4 @@
-import { shareOffer, type ComposedPage } from '@vision/core';
+import { landingOfficeDocument, shareOffer, type ComposedPage } from '@vision/core';
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { CustomerLanding } from '@/components/landings/CustomerLanding';
@@ -106,6 +106,7 @@ export default function DocSharePage() {
     );
   }
   if (ready && step === 'ready') {
+    const shared = landingOfficeDocument(ready.page, ready.watermark);
     return (
       <CustomerLanding
         slug={ready.page.slug}
@@ -117,6 +118,19 @@ export default function DocSharePage() {
             download: ready.download,
             videos: ready.page.videos,
           }).documents
+        }
+        extra={
+          <section className="story-wrap story-section" aria-labelledby="shared-document">
+            <h2 id="shared-document">Document</h2>
+            <h3>{shared.title}</h3>
+            <p>{shared.companyLabel}</p>
+            {shared.sections.map((section) => (
+              <div key={section.id} className="grid gap-2">
+                <h3>{section.label}</h3>
+                <p className="whitespace-pre-wrap">{section.value}</p>
+              </div>
+            ))}
+          </section>
         }
       />
     );

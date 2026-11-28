@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   LANDING_REFUSAL_KEY,
   MANTU_MARK,
@@ -189,6 +189,7 @@ function StoryPage({
   onSaveName,
   watermark,
   documents,
+  extra,
 }: {
   page: ComposedPage;
   choice: LandingChoice;
@@ -200,6 +201,7 @@ function StoryPage({
   onSaveName: (name: string) => void;
   watermark: string | null;
   documents: readonly { label: string; href: string }[];
+  extra?: ReactNode;
 }) {
   const work = page.sections.filter((section) => section.kind === 'work');
   const story = page.sections.find((section) => section.kind === 'story');
@@ -303,6 +305,7 @@ function StoryPage({
             ))}
           </p>
         ) : null}
+        {extra}
         {saved ? (
           <p className="story-wrap story-note" role="status">
             Recorded.
@@ -351,6 +354,7 @@ export function CustomerLanding({
   visitorLabel = '',
   watermark = null,
   documents = NO_DOCUMENTS,
+  extra,
   onTrack = postLandingOpen,
 }: {
   slug: string;
@@ -367,6 +371,8 @@ export function CustomerLanding({
   watermark?: string | null;
   /** Saved copies of this document. They stay inside the page so the tracking sheet does not cover them. */
   documents?: readonly { label: string; href: string }[];
+  /** Kept inside the page, with the file links, so the tracking sheet does not cover it. */
+  extra?: ReactNode;
   onTrack?: (event: LandingOpen) => void | Promise<void>;
 }) {
   const [state, setState] = useState<LoadState>(() => {
@@ -509,6 +515,7 @@ export function CustomerLanding({
       onSaveName={publish}
       watermark={watermark}
       documents={documents}
+      extra={extra}
     />
   );
 }

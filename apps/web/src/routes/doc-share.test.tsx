@@ -1,5 +1,5 @@
 import { composePage, meetingSource, newsSource, storySource } from '@vision/core';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { json, renderRoutes, stubApi } from '../../test/helpers';
@@ -64,6 +64,14 @@ describe('shared landing document', () => {
       'href',
       '/for/amaris',
     );
+  });
+
+  it('lets the visitor read the shared document on the page', async () => {
+    renderRoutes([{ path: '/d/:token', element: <DocSharePage /> }], ['/d/tok']);
+    const document = await screen.findByRole('region', { name: 'Document' });
+    expect(within(document).getByRole('heading', { name: 'Anonymized' })).toBeVisible();
+    expect(within(document).getByText('No')).toBeVisible();
+    expect(within(document).getByText(/mailing finished explainers/)).toBeVisible();
   });
 
   it('keeps the document files inside the page the tracking sheet clears', async () => {
