@@ -86,10 +86,19 @@ function piecesOf(section: Section): Piece[] {
 
   const pushHard = (word: string) => {
     // Four characters per token, so a window of this many characters is one target chunk.
+    // The cut moves back one unit when it would keep only the first half of a character.
     const width = CHUNK_TARGET_TOKENS * 4;
     const budget = Math.max(1, width - prefix.length);
-    for (let i = 0; i < word.length; i += budget) {
-      pieces.push({ heading: section.heading, text: (prefix + word.slice(i, i + budget)).trim() });
+    let i = 0;
+    while (i < word.length) {
+      let end = Math.min(word.length, i + budget);
+      if (end < word.length && end > i) {
+        const tail = word.charCodeAt(end - 1);
+        if (tail >= 0xd800 && tail <= 0xdbff) end -= 1;
+      }
+      if (end <= i) end = Math.min(word.length, i + 2);
+      pieces.push({ heading: section.heading, text: (prefix + word.slice(i, end)).trim() });
+      i = end;
     }
   };
 

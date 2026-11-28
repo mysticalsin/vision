@@ -43,6 +43,21 @@ describe('knowledge chunks', () => {
     expect(chunkDocument('version-1', '   ')).toEqual([]);
   });
 
+  it('keeps a whole character when a long word is split', () => {
+    const word = '😀'.repeat(3000);
+    const chunks = chunkDocument('v', `# A\n\n${word}`);
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const chunk of chunks) {
+      const broken = [...chunk.text].some((char) => {
+        const code = char.codePointAt(0) ?? 0;
+        return code >= 0xd800 && code <= 0xdfff;
+      });
+      expect(broken).toBe(false);
+    }
+    const stored = chunks.map((chunk) => chunk.text.replace(/^# A\n\n/, '')).join('');
+    expect(stored).toBe(word);
+  });
+
   it('fits plain text at 25 MiB and one byte either side of a full window', () => {
     const limit = 25 * 1024 * 1024;
     const width = CHUNK_TARGET_TOKENS * 4;
