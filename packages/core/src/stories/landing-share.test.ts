@@ -226,4 +226,34 @@ describe('landing document share', () => {
     expect(text).toContain('/landings/amaris.mp4');
     expect(text).not.toContain('/landings/montu.mp4');
   });
+
+  it('keeps a section on one line in the document', () => {
+    const page: ComposedPage = {
+      origin: 'bid',
+      slug: 'amaris',
+      name: 'Amaris',
+      headline: 'Note',
+      lede: '',
+      anonymized: false,
+      sections: [
+        {
+          id: 'news-1',
+          kind: 'news',
+          heading: 'Harbour\nnote\u0000',
+          body: 'To\nday\u0000',
+          url: 'https://example.com/room',
+        },
+      ],
+      videos: [],
+    };
+    const text = landingOfficeText(landingOfficeDocument(page, 'ada\nexample.com'));
+    expect(text).toContain('Harbour note');
+    expect(text).not.toContain('Harbour\nnote');
+    expect(text).toContain('To day');
+    expect(text).not.toContain('To\nday');
+    expect(text).not.toContain('\u0000');
+    expect(text).toContain('https://example.com/room');
+    expect(text).toContain('ada example.com');
+    expect(text).not.toContain('ada\nexample.com');
+  });
 });

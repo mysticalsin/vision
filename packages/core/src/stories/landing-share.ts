@@ -12,6 +12,7 @@ import { EmailSchema } from '../schemas/common.js';
 import {
   citedFilmSrc,
   citedFilmTitle,
+  documentLine,
   playableVideoSrc,
   publicHttpsUrl,
   type ChosenVideo,
@@ -184,14 +185,11 @@ export function landingDocTokenFromCookie(header: string): string | null {
 }
 
 function officeSection(section: PageSection): { id: string; label: string; value: string } {
+  const heading = documentLine(section.heading);
   const label =
-    section.kind === 'work'
-      ? 'Work'
-      : section.kind === 'outcome'
-        ? 'Outcome'
-        : section.heading.trim() || 'Note';
+    section.kind === 'work' ? 'Work' : section.kind === 'outcome' ? 'Outcome' : heading || 'Note';
   const url = section.url ? publicHttpsUrl(section.url) : null;
-  const value = [section.body.trim(), url ?? ''].filter((part) => part !== '').join('\n');
+  const value = [documentLine(section.body), url ?? ''].filter((part) => part !== '').join('\n');
   return { id: section.id, label, value };
 }
 
@@ -216,8 +214,9 @@ export function landingOfficeDocument(
       value: `${title}\n${src}`,
     });
   });
-  if (watermark && watermark.trim() !== '') {
-    sections.push({ id: 'watermark', label: 'Watermark', value: watermark.trim() });
+  const mark = watermark ? documentLine(watermark) : '';
+  if (mark !== '') {
+    sections.push({ id: 'watermark', label: 'Watermark', value: mark });
   }
   return {
     title: page.headline || page.name || 'Landing page',
