@@ -54,8 +54,14 @@ describe('landing page studio', () => {
       '/for/montu',
     );
     expect(
-      within(landing).getAllByText('Public. A visitor opens this with no sign-in.'),
-    ).toHaveLength(2);
+      within(landing).getByText(
+        'Part of Mantu. Not a customer. A visitor opens this with no sign-in.',
+      ),
+    ).toBeVisible();
+    expect(
+      within(landing).getByText('The customer. A visitor opens this with no sign-in.'),
+    ).toBeVisible();
+    expect(within(landing).getByText('Mantu is the company.', { exact: false })).toBeVisible();
     expect(within(landing).queryByRole('link', { name: 'PowerPoint' })).not.toBeInTheDocument();
     expect(within(landing).queryByLabelText('Recipients')).not.toBeInTheDocument();
 

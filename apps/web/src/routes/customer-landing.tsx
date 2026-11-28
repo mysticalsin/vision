@@ -2,7 +2,7 @@ import { landingStudioChoice, visitorLabelFromLink } from '@vision/core';
 import { useParams, useSearchParams } from 'react-router';
 import { CustomerLanding } from '@/components/landings/CustomerLanding';
 
-/** Public page for one customer. Amaris and Montu are the local sample. No sign-in. */
+/** Public page. Amaris is part of Mantu. Montu is the customer. No sign-in. */
 export default function CustomerLandingRoute() {
   const { customer = '' } = useParams();
   const [params] = useSearchParams();

@@ -42,6 +42,8 @@ describe('branded customer page', () => {
     expect(screen.queryByText('05')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Meeting' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Harbour note' })).not.toBeInTheDocument();
+    expect(screen.getAllByText('Part of Mantu').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Work with Amaris')).not.toBeInTheDocument();
   });
 
   it('renders a Montu story and an embedded video', () => {
@@ -51,6 +53,8 @@ describe('branded customer page', () => {
     ).toBeVisible();
     expect(document.querySelector('video')).toHaveAttribute('src', '/landings/montu.mp4');
     expect(screen.getByText('Montu', { exact: true })).toBeVisible();
+    expect(screen.getAllByText('Work with Montu').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Part of Mantu')).not.toBeInTheDocument();
   });
 
   it('renders a Spotlight Rev story when that source is passed', async () => {

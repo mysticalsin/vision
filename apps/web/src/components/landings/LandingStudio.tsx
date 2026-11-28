@@ -131,7 +131,11 @@ function useStudioPage(slug: string) {
   };
 }
 
-type StudioPage = ReturnType<typeof useStudioPage> & { slug: string; name: string };
+type StudioPage = ReturnType<typeof useStudioPage> & {
+  slug: string;
+  name: string;
+  place: string;
+};
 
 const areaClass =
   'min-h-24 w-full rounded-xl border border-input bg-card px-4 py-3 text-base text-foreground placeholder:text-muted-foreground transition-[border-color,box-shadow] duration-150 focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring';
@@ -169,9 +173,7 @@ function LandingPage({ page }: { page: StudioPage }) {
       <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 max-w-xl">
           <h3 className="text-xl text-heading">{name}</h3>
-          <p className="mt-2 text-base leading-relaxed text-muted-foreground">
-            Public. A visitor opens this with no sign-in.
-          </p>
+          <p className="mt-2 text-base leading-relaxed text-muted-foreground">{page.place}</p>
         </div>
         <Button asChild variant="secondary" className="w-fit">
           <Link to={`/for/${slug}${search}`}>{`Open ${name}`}</Link>
@@ -212,6 +214,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
   const {
     slug,
     name,
+    place,
     search,
     recipients,
     setRecipients,
@@ -234,7 +237,10 @@ function DocumentSend({ page }: { page: StudioPage }) {
   return (
     <article className="grid min-w-0 gap-10 border-t border-border py-12 first:border-t-0 first:pt-0 sm:py-16">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <h3 className="text-xl text-heading">{name}</h3>
+        <div className="min-w-0">
+          <h3 className="text-xl text-heading">{name}</h3>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{place}</p>
+        </div>
         <p className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
           <a
             className="font-medium text-heading underline decoration-border underline-offset-4 hover:decoration-heading"
@@ -369,8 +375,18 @@ export function LandingStudio() {
   const amaris = useStudioPage('amaris');
   const montu = useStudioPage('montu');
   const pages: StudioPage[] = [
-    { slug: 'amaris', name: 'Amaris', ...amaris },
-    { slug: 'montu', name: 'Montu', ...montu },
+    {
+      slug: 'amaris',
+      name: 'Amaris',
+      place: 'Part of Mantu. Not a customer. A visitor opens this with no sign-in.',
+      ...amaris,
+    },
+    {
+      slug: 'montu',
+      name: 'Montu',
+      place: 'The customer. A visitor opens this with no sign-in.',
+      ...montu,
+    },
   ];
 
   return (
@@ -381,7 +397,8 @@ export function LandingStudio() {
             Landing pages
           </h2>
           <p className="mt-3 text-base leading-relaxed text-muted-foreground">
-            Amaris and Montu are public. A visitor opens a page with no sign-in.
+            Mantu is the company. Amaris is part of Mantu. Montu is the customer. A visitor opens a
+            page with no sign-in.
           </p>
         </div>
         <div className="grid min-w-0">

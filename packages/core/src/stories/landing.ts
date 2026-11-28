@@ -344,23 +344,23 @@ const AMARIS: CustomerLanding = {
   slug: 'amaris',
   name: 'Amaris',
   headline: 'The film stays in the room.',
-  lede: 'Amaris teams were mailing finished explainers. The work put those films on a page the customer can open, with the file kept off the attachment.',
+  lede: 'Amaris is part of Mantu, not a customer. The teams were mailing finished explainers. Those films go on a page the customer can open, with the file kept off the attachment.',
   work: [
     'A screening room for the Talk to Data explainer, with chapters and no download.',
-    'Amaris stays off the customer list when a film names the firm itself.',
+    'Amaris stays off the customer list. Montu is the customer on the other page.',
     'This page, so the account team can send the film before the meeting.',
   ],
   story: {
     id: 'amaris-room',
     title: 'Customer films stay in the room',
     summary:
-      'The account team needed one place to show the work already done with Amaris, and a film the customer could watch without a file transfer.',
+      'Amaris is part of Mantu. The account team needed one place to show a film the customer could watch without a file transfer.',
     outcome: 'They send this page. Who opened it is recorded only after the person accepts.',
   },
   video: {
     src: '/landings/amaris.mp4',
     poster: '/landings/amaris.jpg',
-    title: 'Talk to Data, embedded for Amaris',
+    title: 'Talk to Data, from Amaris',
   },
 };
 

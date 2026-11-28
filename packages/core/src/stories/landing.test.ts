@@ -109,7 +109,10 @@ describe('composePage', () => {
     expect(amaris?.sections.find((section) => section.kind === 'story')?.heading).toBe(
       'Customer films stay in the room',
     );
+    expect(amaris?.lede).toContain('Amaris is part of Mantu');
+    expect(amaris?.lede).not.toContain('work already done with Amaris');
     expect(amaris?.videos[0]?.src).toBe('/landings/amaris.mp4');
+    expect(amaris?.videos[0]?.title).toBe('Talk to Data, from Amaris');
     expect(montu?.name).toBe('Montu');
     expect(montu?.sections.find((section) => section.kind === 'story')?.heading).toBe(
       'The operations review, watched before the bid',
