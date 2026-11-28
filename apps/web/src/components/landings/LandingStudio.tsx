@@ -16,6 +16,8 @@ interface ShareRow {
   anonymized: boolean;
   recipients: string[];
   opens: number;
+  /** The film locked into the share. Null keeps the local sample. Shown as text, never as a link. */
+  film: string | null;
 }
 
 function defaultExpiry(): string {
@@ -350,6 +352,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
                 {share.anonymized ? ' · Anonymized' : ''}
                 {share.revokedAt ? ' · Revoked' : ''}
               </p>
+              {share.film ? <p className="break-all text-muted-foreground">{share.film}</p> : null}
               {share.revokedAt ? null : (
                 <div className="flex flex-wrap gap-2">
                   <Button

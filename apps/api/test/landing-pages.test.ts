@@ -84,7 +84,12 @@ describe('landing page studio', () => {
 
     const again = await call(app, 'POST', '/api/landing-pages/montu/shares', {
       cookie: admin.cookie,
-      json: { recipientEmails: ['ada@example.com'], expiresAt, downloadAllowed: false },
+      json: {
+        recipientEmails: ['ada@example.com'],
+        expiresAt,
+        downloadAllowed: false,
+        film: 'https://cdn.example/chosen.mp4',
+      },
     });
     const second = (await again.json()) as { url: string };
     const montu = second.url.split('/d/')[1] ?? '';
@@ -130,8 +135,11 @@ describe('landing page studio', () => {
     const listed = await call(app, 'GET', '/api/landing-pages/montu/shares', {
       cookie: admin.cookie,
     });
-    const shares = (await listed.json()) as { shares: { id: string; opens: number }[] };
+    const shares = (await listed.json()) as {
+      shares: { id: string; opens: number; film: string | null }[];
+    };
     expect(shares.shares[0]?.opens).toBe(1);
+    expect(shares.shares[0]?.film).toBe('https://cdn.example/chosen.mp4');
     const reveal = await call(
       app,
       'GET',

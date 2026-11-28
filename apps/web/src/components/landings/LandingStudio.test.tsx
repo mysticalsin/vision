@@ -337,4 +337,39 @@ describe('landing page studio', () => {
     await user.clear(film);
     expect(film).not.toHaveAttribute('aria-invalid', 'true');
   });
+
+  it('shows the film a share will play as text', async () => {
+    const film = 'https://cdn.example/chosen.mp4';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (path.endsWith('/shares') && method === 'GET') {
+          return json({
+            shares: path.includes('/amaris/')
+              ? [
+                  {
+                    id: 'share-ada',
+                    expiresAt: Date.UTC(2026, 11, 5),
+                    revokedAt: null,
+                    downloadAllowed: false,
+                    watermarkEnabled: false,
+                    anonymized: false,
+                    recipients: ['ada@example.com'],
+                    opens: 1,
+                    film,
+                  },
+                ]
+              : [],
+          });
+        }
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderStudio();
+    const documents = screen.getByRole('region', { name: 'Documents send' });
+    expect(await within(documents).findByText(film)).toBeVisible();
+    expect(within(documents).queryByRole('link', { name: film })).not.toBeInTheDocument();
+  });
 });
