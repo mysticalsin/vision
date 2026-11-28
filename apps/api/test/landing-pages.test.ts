@@ -166,7 +166,7 @@ describe('landing page studio', () => {
     const named = await call(app, 'POST', '/api/landing-pages/amaris/shares', {
       cookie: admin.cookie,
       json: {
-        recipientEmails: ['ada@example.com'],
+        recipientEmails: ['bea@example.com'],
         expiresAt,
         downloadAllowed: true,
         anonymized: false,
@@ -175,14 +175,15 @@ describe('landing page studio', () => {
     const namedBody = (await named.json()) as { url: string };
     const namedToken = namedBody.url.split('/d/')[1] ?? '';
     const namedAsked = await call(app, 'POST', `/api/public/d/${namedToken}/otp/request`, {
-      json: { email: 'ada@example.com' },
+      json: { email: 'bea@example.com' },
     });
     expect(namedAsked.status).toBe(202);
-    const namedMessages = await devOutbox.listLatest(deps.db, 5, { to: 'ada@example.com' });
+    const namedMessages = await devOutbox.listLatest(deps.db, 5, { to: 'bea@example.com' });
     const namedCode = codeFrom(namedMessages[0]?.text ?? '');
     const namedVerified = await call(app, 'POST', `/api/public/d/${namedToken}/otp/verify`, {
-      json: { email: 'ada@example.com', code: namedCode },
+      json: { email: 'bea@example.com', code: namedCode },
     });
+    expect(namedVerified.status).toBe(200);
     const namedCookie = (namedVerified.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
     const namedFile = await call(app, 'GET', `/api/public/d/${namedToken}/txt`, {
       cookie: namedCookie,
