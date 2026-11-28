@@ -122,6 +122,22 @@ function shown(brand: Brand, reducedMotion: boolean): LandingShown {
   };
 }
 
+/** A name that is neither Amaris nor Mantu stays that name and cannot pass review. */
+function unnamed(customer: string, reducedMotion: boolean): LandingShown {
+  const name = customer.trim() || 'Unknown';
+  return {
+    slug: 'unknown',
+    name,
+    createLabel: `Create the ${name} link`,
+    openLabel: `Open ${name}`,
+    font: 'Space Grotesk',
+    background: '#f3f0e8',
+    accent: '#0E0E10',
+    highlight: '#0E0E10',
+    motion: reducedMotion ? 'off' : 'on',
+  };
+}
+
 /** The supplied Mantu symbol. It is not redrawn, and Amaris does not use it. */
 export const MANTU_MARK = '/brand/symbol-white.png';
 
@@ -200,6 +216,9 @@ function sideFiles(page: LandingShown): Partial<Record<LandingArtifactName, unkn
 /** What is wrong with a pack. A missing side file or the old customer spelling fails. */
 export function reviewLandingPack(pack: LandingPack): LandingQa {
   const findings: string[] = [];
+  if (pack.page.slug !== 'amaris' && pack.page.slug !== 'montu') {
+    findings.push('The page is not an Amaris or Mantu landing.');
+  }
   if (
     saysMontu(pack.page.name) ||
     saysMontu(pack.page.createLabel) ||
@@ -266,8 +285,10 @@ export function reviewLandingPack(pack: LandingPack): LandingQa {
  * Side files are filled, then checked, then filled again if the check found a gap.
  */
 export function composeLanding(request: LandingRequest): LandingPack {
-  const brand = brandFor(request.customer) ?? MANTU;
-  const page = shown(brand, request.reducedMotion);
+  const brand = brandFor(request.customer);
+  const page = brand
+    ? shown(brand, request.reducedMotion)
+    : unnamed(request.customer, request.reducedMotion);
   let artifacts = sideFiles(page);
   const draft: LandingPack = { page, artifacts };
   const first = reviewLandingPack({

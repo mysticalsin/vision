@@ -34,6 +34,19 @@ describe('landing pack', () => {
     ).not.toContain('Art Director');
   });
 
+  it('does not pass an unknown customer as a Mantu landing', () => {
+    const pack = composeLanding({ customer: 'other', reducedMotion: true });
+    expect(pack.page.name).toBe('other');
+    expect(pack.page.slug).toBe('unknown');
+    expect(pack.artifacts['qa-report']).toEqual(
+      expect.objectContaining({
+        passed: false,
+        findings: expect.arrayContaining(['The page is not an Amaris or Mantu landing.']),
+      }),
+    );
+    expect(JSON.stringify(pack)).not.toContain('Art Director');
+  });
+
   it('rejects navy text on the Amaris paper and keeps gold', () => {
     expect(contrastHolds('#1C2567', '#0E0E10')).toBe(false);
     expect(contrastHolds('#FFDD77', '#0E0E10')).toBe(true);
