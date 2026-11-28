@@ -102,4 +102,18 @@ describe('knowledge port', () => {
       pages: [{ page: 1, confidence: 40 }],
     });
   });
+
+  it('stores region, client and sector without bidi marks', () => {
+    const source = uploadKnowledgeSource();
+    const provenance = valid();
+    provenance.region = 'EU\u202e';
+    const accepted = feedKnowledge(source, {
+      ...item(provenance),
+      client: 'Acme\u202e',
+      sector: 'Trade\u202e',
+    });
+    expect(accepted.provenance.region).toBe('EU');
+    expect(accepted.client).toBe('Acme');
+    expect(accepted.sector).toBe('Trade');
+  });
 });

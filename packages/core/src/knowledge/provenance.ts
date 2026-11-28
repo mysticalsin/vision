@@ -50,6 +50,11 @@ function nonEmpty(value: unknown, max: number): string | null {
   return trimmed;
 }
 
+/** Control and format characters, including bidi marks that reverse a label. */
+function withoutFormat(value: string): string {
+  return value.replace(/[\p{Cc}\p{Cf}]/gu, '');
+}
+
 function readAdapter(value: unknown): KnowledgeAdapter {
   if (typeof value !== 'string' || !ADAPTERS.has(value)) {
     throw new AppError('validation', 'Provenance needs a locator');
@@ -265,7 +270,7 @@ export function validateProvenance(input: unknown): Provenance {
   const region =
     input.region === null || input.region === undefined || input.region === ''
       ? null
-      : nonEmpty(input.region, 80);
+      : nonEmpty(typeof input.region === 'string' ? withoutFormat(input.region) : input.region, 80);
   if (
     input.region !== null &&
     input.region !== undefined &&
@@ -311,7 +316,7 @@ function readLabel(value: unknown): DataSource {
 function readOptionalText(value: unknown, max: number): string | null {
   if (value === null || value === undefined || value === '') return null;
   if (typeof value !== 'string') throw new AppError('validation', 'That field must be text');
-  const trimmed = value.trim();
+  const trimmed = withoutFormat(value).trim();
   if (trimmed === '') return null;
   if (trimmed.length > max) throw new AppError('validation', 'That field is too long');
   return trimmed;
