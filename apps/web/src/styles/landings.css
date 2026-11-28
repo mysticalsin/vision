@@ -99,6 +99,16 @@
   color: var(--story-accent-ink);
 }
 
+/* The app focus ring is the same light-surface purple. Use the surface under the control. */
+.story-page :focus-visible {
+  outline: 2px solid var(--story-ink);
+  outline-offset: 2px;
+}
+
+.story-cookie :focus-visible {
+  outline-color: var(--story-cookie-ink);
+}
+
 .story-bar {
   padding: 1.35rem 0 0.25rem;
 }

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   contrastHolds,
+  contrastRatio,
   critiqueLandingSurface,
   fontHolds,
   rgbCssToHex,
@@ -265,6 +266,49 @@ describe('landing observation', () => {
         expect(contrastHolds(skipInk, skipPaper), `${name} skip ${skipInk} on ${skipPaper}`).toBe(
           true,
         );
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 20_000);
+
+  it('keeps the focus ring visible on the page and on the sheet', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await browser.newPage();
+      await page.setViewportSize({ width: 390, height: 800 });
+      for (const customer of ['amaris', 'montu'] as const) {
+        await page.setContent(`<!doctype html><style>
+          :root { --ring: #6600ae; }
+          :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+          ${landingCss}
+        </style>
+          <div class="story-page" data-customer="${customer}" data-sheet="open">
+            <p class="story-note"><a id="file" href="/api/public/d/tok/pptx">PowerPoint</a></p>
+            <form class="story-cookie">
+              <input id="landing-visitor-name" class="story-name-field">
+            </form>
+          </div>`);
+        await page.locator('#file').focus();
+        const paper = await readComputedColor(page, '.story-page', 'background-color');
+        const linkRing = await readComputedColor(page, '#file', 'outline-color');
+        const linkStyle = await readComputedColor(page, '#file', 'outline-style');
+        const linkRatio = contrastRatio(linkRing, paper);
+        expect(linkStyle, `${customer} link outline`).toBe('solid');
+        expect(
+          linkRatio !== null && linkRatio >= 3,
+          `${customer} link ring ${linkRing} on ${paper} (${linkRatio})`,
+        ).toBe(true);
+        await page.locator('#landing-visitor-name').focus();
+        const sheet = await readComputedColor(page, '.story-cookie', 'background-color');
+        const fieldRing = await readComputedColor(page, '#landing-visitor-name', 'outline-color');
+        const fieldStyle = await readComputedColor(page, '#landing-visitor-name', 'outline-style');
+        const fieldRatio = contrastRatio(fieldRing, sheet);
+        expect(fieldStyle, `${customer} name outline`).toBe('solid');
+        expect(
+          fieldRatio !== null && fieldRatio >= 3,
+          `${customer} name ring ${fieldRing} on ${sheet} (${fieldRatio})`,
+        ).toBe(true);
       }
     } finally {
       await browser.close();
