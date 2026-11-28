@@ -6,6 +6,7 @@ import {
   critiqueLandingSurface,
   fontHolds,
   rgbCssToHex,
+  runLandingFactory,
   titleMotionHolds,
   verifyPackSwatch,
   viewportHolds,
@@ -55,14 +56,11 @@ describe('landing observation', () => {
           <div data-region="story"></div>
         </div>`);
       const observed = await readLandingSurface(page);
-      const review = critiqueLandingSurface(
-        {
-          ...observed,
-          background: rgbCssToHex(observed.background) ?? '',
-          highlight: rgbCssToHex(observed.highlight) ?? '',
-        },
-        { customer: 'montu', reducedMotion: true },
-      );
+      const review = runLandingFactory({
+        customer: 'montu',
+        reducedMotion: true,
+        observed,
+      });
       expect(review.passed).toBe(true);
       expect(observed.motion).toBe('off');
       await page.setContent(`<!doctype html>
@@ -74,14 +72,11 @@ describe('landing observation', () => {
           <div data-region="story"></div>
         </div>`);
       const lied = await readLandingSurface(page);
-      const liedReview = critiqueLandingSurface(
-        {
-          ...lied,
-          background: rgbCssToHex(lied.background) ?? '',
-          highlight: rgbCssToHex(lied.highlight) ?? '',
-        },
-        { customer: 'montu', reducedMotion: true },
-      );
+      const liedReview = runLandingFactory({
+        customer: 'montu',
+        reducedMotion: true,
+        observed: lied,
+      });
       expect(liedReview.passed).toBe(false);
       expect(liedReview.findings.join('\n')).toContain('Highlight');
       await page.setContent(`<!doctype html>

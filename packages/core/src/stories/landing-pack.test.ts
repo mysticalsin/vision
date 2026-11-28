@@ -9,9 +9,11 @@ import {
   fontHolds,
   landingDocumentSentence,
   titleMotionHolds,
+  runLandingFactory,
   verifyPackSwatch,
   viewportHolds,
   type LandingPack,
+  type ObservedLanding,
 } from './landing-pack.js';
 
 describe('landing pack', () => {
@@ -468,5 +470,41 @@ describe('landing pack', () => {
     const review = reviewLandingPack(dropped);
     expect(review.passed).toBe(false);
     expect(review.findings.join('\n')).toContain('document files');
+  });
+
+  it('verifies a browser reading of the landing without naming the loop', () => {
+    const pack = composeLanding({ customer: 'montu', reducedMotion: true });
+    const observed: ObservedLanding = {
+      accent: 'rgb(102, 0, 174)',
+      highlight: 'rgb(248, 240, 96)',
+      background: 'rgb(23, 18, 26)',
+      font: '"Space Grotesk", sans-serif',
+      motion: 'off',
+      animation: 'none',
+      width: 1280,
+      columns: '1000px',
+      mark: '/brand/symbol-white.png',
+      regions: ['film', 'work', 'story'],
+    };
+    const made = runLandingFactory({
+      customer: 'Mantu',
+      reducedMotion: true,
+      observed,
+    });
+    expect(made.passed).toBe(true);
+    expect(made.page.name).toBe('Mantu');
+    expect(made.page.slug).toBe('montu');
+    const leaked = JSON.stringify(made);
+    expect(leaked).not.toContain('Art Director');
+    expect(leaked).not.toContain('Visual Critic');
+    expect(leaked).not.toContain('MIMIC');
+    const drifted = runLandingFactory({
+      customer: 'montu',
+      reducedMotion: true,
+      observed: { ...observed, accent: 'rgb(17, 17, 17)' },
+    });
+    expect(drifted.passed).toBe(false);
+    expect(drifted.findings.join('\n')).toContain('Accent');
+    expect(drifted.page).toEqual(pack.page);
   });
 });

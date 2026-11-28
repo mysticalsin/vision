@@ -361,8 +361,8 @@ export function verifyPackSwatch(
   expected: string,
   observed: string,
 ): { passed: boolean; mismatch: number; similarity: number } {
-  const left = rgbOf(expected);
-  const right = rgbOf(observed);
+  const left = channelsOf(expected);
+  const right = channelsOf(observed);
   if (!left || !right) return { passed: false, mismatch: 1, similarity: 0 };
   const mismatch =
     (Math.abs(left[0] - right[0]) + Math.abs(left[1] - right[1]) + Math.abs(left[2] - right[2])) /
@@ -420,4 +420,21 @@ export function critiqueLandingSurface(
     if (!observed.regions.includes(region)) findings.push(`Missing region ${region}.`);
   }
   return { passed: findings.length === 0, findings };
+}
+
+/**
+ * Build a landing, compare it with a browser reading of our own page, then check the side files.
+ * The visitor receives `page` only. The reading may be the colours the browser computed.
+ */
+export function runLandingFactory(input: {
+  customer: string;
+  reducedMotion: boolean;
+  observed: ObservedLanding;
+}): { page: LandingShown; passed: boolean; findings: readonly string[] } {
+  const request = { customer: input.customer, reducedMotion: input.reducedMotion };
+  const pack = composeLanding(request);
+  const qa = reviewLandingPack(pack);
+  const critic = critiqueLandingSurface(input.observed, request);
+  const findings = [...qa.findings, ...critic.findings];
+  return { page: pack.page, passed: findings.length === 0, findings };
 }
