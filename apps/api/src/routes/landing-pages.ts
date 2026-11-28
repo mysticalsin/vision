@@ -312,7 +312,7 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
     c.header('Cache-Control', 'no-store');
     return c.json({
       title: page.headline || page.name || 'Landing page',
-      page: share.pageId,
+      page: share.anonymized ? '' : share.pageId,
       passwordRequired: share.passwordHash !== null,
       signIn: deps.config.auth.provider,
     });

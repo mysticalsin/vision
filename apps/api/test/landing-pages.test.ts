@@ -108,6 +108,31 @@ describe('landing page studio', () => {
     expect(montu.status).toBe(400);
   });
 
+  it('does not name the customer before an anonymized share is opened', async () => {
+    const admin = await signedIn(deps, 'admin');
+    const expiresAt = NOW + 7 * 24 * 60 * 60 * 1000;
+    const created = await call(app, 'POST', '/api/landing-pages/amaris/shares', {
+      cookie: admin.cookie,
+      json: { recipientEmails: ['ada@example.com'], expiresAt, anonymized: true },
+    });
+    expect(created.status).toBe(201);
+    const body = (await created.json()) as { url: string };
+    const token = body.url.split('/d/')[1] ?? '';
+    const live = await call(app, 'GET', `/api/public/d/${token}`);
+    expect(live.status).toBe(200);
+    const preview = await live.json();
+    expect(JSON.stringify(preview).toLowerCase()).not.toContain('amaris');
+    expect(preview).toMatchObject({ page: '' });
+    const named = await call(app, 'POST', '/api/landing-pages/amaris/shares', {
+      cookie: admin.cookie,
+      json: { recipientEmails: ['ada@example.com'], expiresAt, anonymized: false },
+    });
+    const namedBody = (await named.json()) as { url: string };
+    const namedToken = namedBody.url.split('/d/')[1] ?? '';
+    const namedLive = await call(app, 'GET', `/api/public/d/${namedToken}`);
+    expect(await namedLive.json()).toMatchObject({ page: 'amaris' });
+  });
+
   beforeEach(async () => {
     await env.DB.batch([
       env.DB.prepare('DELETE FROM landing_doc_sessions'),

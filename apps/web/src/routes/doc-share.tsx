@@ -224,11 +224,11 @@ export default function DocSharePage() {
           <Button type="submit" disabled={codePending}>
             {step === 'email' ? 'Send a code' : 'Open'}
           </Button>
-        ) : (
+        ) : title.page ? (
           <Button asChild>
             <a href={`/for/${title.page}`}>Landing page</a>
           </Button>
-        )}
+        ) : null}
       </form>
     </main>
   );

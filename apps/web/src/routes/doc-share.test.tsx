@@ -28,6 +28,44 @@ describe('shared landing document', () => {
     });
   });
 
+  it('does not link an anonymized share to the named landing page', async () => {
+    stubApi({
+      '/api/public/d/tok': () =>
+        json({
+          title: 'The film stays in the room.',
+          page: '',
+          passwordRequired: false,
+          signIn: 'cloudflare-access',
+        }),
+      '/api/public/d/tok/view': () =>
+        json({ error: { code: 'unauthenticated', message: 'Sign in required' } }, 401),
+    });
+    renderRoutes([{ path: '/d/:token', element: <DocSharePage /> }], ['/d/tok']);
+    expect(
+      await screen.findByRole('heading', { name: 'The film stays in the room.' }),
+    ).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Landing page' })).not.toBeInTheDocument();
+  });
+
+  it('links a named share to its landing page', async () => {
+    stubApi({
+      '/api/public/d/tok': () =>
+        json({
+          title: 'The film stays in the room.',
+          page: 'amaris',
+          passwordRequired: false,
+          signIn: 'cloudflare-access',
+        }),
+      '/api/public/d/tok/view': () =>
+        json({ error: { code: 'unauthenticated', message: 'Sign in required' } }, 401),
+    });
+    renderRoutes([{ path: '/d/:token', element: <DocSharePage /> }], ['/d/tok']);
+    expect(await screen.findByRole('link', { name: 'Landing page' })).toHaveAttribute(
+      'href',
+      '/for/amaris',
+    );
+  });
+
   it('keeps the document files inside the page the tracking sheet clears', async () => {
     renderRoutes([{ path: '/d/:token', element: <DocSharePage /> }], ['/d/tok']);
     const link = await screen.findByRole('link', { name: 'PowerPoint' });
