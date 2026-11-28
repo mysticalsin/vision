@@ -214,6 +214,9 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
     const filmRaw = typeof body.film === 'string' ? body.film : '';
     const choice = landingStudioChoice(filmRaw, anonymized ? '1' : null);
     if (choice.rejected) throw new AppError('validation', 'That film cannot be used.');
+    if (anonymized && choice.video?.kind === 'asset') {
+      throw new AppError('validation', 'An anonymized page cannot use a Vision asset path.');
+    }
     const film = landingFilmValue(choice.video);
     const { token, tokenHash } = await newShareToken();
     const now = deps.clock.now();

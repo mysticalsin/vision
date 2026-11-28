@@ -32,6 +32,34 @@ describe('landing page studio', () => {
     expect(await empty.json()).toMatchObject({ error: { message: 'Add at least one recipient' } });
   });
 
+  it('does not store an asset path on an anonymized share', async () => {
+    const admin = await signedIn(deps, 'admin');
+    const expiresAt = NOW + 7 * 24 * 60 * 60 * 1000;
+    const created = await call(app, 'POST', '/api/landing-pages/amaris/shares', {
+      cookie: admin.cookie,
+      json: {
+        recipientEmails: ['ada@example.com'],
+        expiresAt,
+        film: '/landings/extra.mp4',
+        anonymized: true,
+      },
+    });
+    expect(created.status).toBe(400);
+    expect(await created.json()).toMatchObject({
+      error: { message: 'An anonymized page cannot use a Vision asset path.' },
+    });
+    const plain = await call(app, 'POST', '/api/landing-pages/amaris/shares', {
+      cookie: admin.cookie,
+      json: {
+        recipientEmails: ['ada@example.com'],
+        expiresAt,
+        film: '/landings/extra.mp4',
+        anonymized: false,
+      },
+    });
+    expect(plain.status).toBe(201);
+  });
+
   beforeEach(async () => {
     await env.DB.batch([
       env.DB.prepare('DELETE FROM landing_doc_sessions'),
