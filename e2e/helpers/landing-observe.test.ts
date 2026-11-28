@@ -7,6 +7,7 @@ import {
   fontHolds,
   rgbCssToHex,
   runLandingFactory,
+  surveyLanding,
   titleMotionHolds,
   verifyPackSwatch,
   viewportHolds,
@@ -157,6 +158,44 @@ describe('landing observation', () => {
         '<p class="mark" style="font-family: \'Space Grotesk\', sans-serif">Mantu</p>',
       );
       expect(fontHolds(await readComputedFont(page, '.mark'), 'Space Grotesk')).toBe(true);
+    } finally {
+      await browser.close();
+    }
+  }, 20_000);
+
+  it('does not finish a landing until each pack width has been read', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await browser.newPage();
+      const html = `<!doctype html>
+        <div class="story-page" style="background-color:#17121A; --story-accent:#6600AE; font-family:'Space Grotesk', sans-serif">
+          <img class="story-mark-img" src="/brand/symbol-white.png" alt="">
+          <h1 class="story-title" style="border-bottom: 3px solid #F8F060">Mantu</h1>
+          <div data-region="film"></div>
+          <div data-region="work"></div>
+          <div data-region="story"></div>
+        </div>`;
+      const readings = [];
+      for (const width of [390, 768, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.setContent(html);
+        readings.push(await readLandingSurface(page));
+      }
+      const made = surveyLanding({
+        customer: 'montu',
+        reducedMotion: true,
+        readings,
+      });
+      expect(made.passed, made.findings.join('\n')).toBe(true);
+      expect(made.recon.widths).toEqual([390, 768, 1280]);
+      expect(made.page.name).toBe('Mantu');
+      const desktop = surveyLanding({
+        customer: 'montu',
+        reducedMotion: true,
+        readings: readings.filter((reading) => reading.width === 1280),
+      });
+      expect(desktop.passed).toBe(false);
+      expect(desktop.findings.join('\n')).toContain('width');
     } finally {
       await browser.close();
     }

@@ -10,6 +10,7 @@ import {
   landingDocumentSentence,
   titleMotionHolds,
   runLandingFactory,
+  surveyLanding,
   verifyPackSwatch,
   viewportHolds,
   type LandingPack,
@@ -546,5 +547,46 @@ describe('landing pack', () => {
     });
     expect(drifted.passed).toBe(false);
     expect(drifted.findings.join('\n')).toContain('Accent');
+  });
+
+  it('does not finish until the phone, tablet, and desktop have been read', () => {
+    const pack = composeLanding({ customer: 'montu', reducedMotion: true });
+    const reading = (width: number, columns: string): ObservedLanding => ({
+      accent: pack.page.accent,
+      highlight: pack.page.highlight,
+      background: pack.page.background,
+      font: '"Space Grotesk", sans-serif',
+      motion: 'off',
+      animation: 'none',
+      width,
+      columns,
+      mark: '/brand/symbol-white.png',
+      regions: ['film', 'work', 'story'],
+    });
+    const made = surveyLanding({
+      customer: 'montu',
+      reducedMotion: true,
+      readings: [reading(1280, '1000px'), reading(390, 'none'), reading(768, '1000px')],
+    });
+    expect(made.passed).toBe(true);
+    expect(made.page.name).toBe('Mantu');
+    expect(made.page.slug).toBe('montu');
+    expect(made.recon.widths).toEqual([390, 768, 1280]);
+    expect(JSON.stringify(made.page)).not.toContain('Art Director');
+    expect(JSON.stringify(made.recon)).not.toContain('Art Director');
+    const desktop = surveyLanding({
+      customer: 'montu',
+      reducedMotion: true,
+      readings: [reading(1280, '1000px')],
+    });
+    expect(desktop.passed).toBe(false);
+    expect(desktop.findings.join('\n')).toContain('width');
+    const split = surveyLanding({
+      customer: 'montu',
+      reducedMotion: true,
+      readings: [reading(390, '100px 100px'), reading(768, '1000px'), reading(1280, '1000px')],
+    });
+    expect(split.passed).toBe(false);
+    expect(split.findings.join('\n')).toContain('column');
   });
 });

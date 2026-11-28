@@ -448,3 +448,40 @@ export function runLandingFactory(input: {
   const findings = [...qa.findings, ...critic.findings];
   return { page: pack.page, passed: findings.length === 0, findings };
 }
+
+/**
+ * Read the page at every pack width before calling it finished.
+ * One desktop reading is not enough. The visitor still receives `page` only.
+ */
+export function surveyLanding(input: {
+  customer: string;
+  reducedMotion: boolean;
+  readings: readonly ObservedLanding[];
+}): {
+  page: LandingShown;
+  passed: boolean;
+  findings: readonly string[];
+  recon: { customer: string; address: string; widths: readonly number[] };
+} {
+  const request = { customer: input.customer, reducedMotion: input.reducedMotion };
+  const pack = composeLanding(request);
+  const findings: string[] = [...reviewLandingPack(pack).findings];
+  const widths = input.readings.map((reading) => reading.width).sort((left, right) => left - right);
+  const expected = [...LANDING_VIEWPORTS];
+  const covered =
+    widths.length === expected.length && widths.every((width, index) => width === expected[index]);
+  if (!covered) findings.push('The reading does not cover the pack widths.');
+  for (const reading of input.readings) {
+    findings.push(...critiqueLandingSurface(reading, request).findings);
+  }
+  return {
+    page: pack.page,
+    passed: findings.length === 0,
+    findings,
+    recon: {
+      customer: pack.page.name,
+      address: `/for/${pack.page.slug}`,
+      widths,
+    },
+  };
+}
