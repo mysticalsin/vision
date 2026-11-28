@@ -166,6 +166,12 @@ describe('PatchVideoBody', () => {
     expect(PatchVideoBody.safeParse({ title: 'T' }).success).toBe(true);
   });
 
+  it('drops bidi marks from a video title', () => {
+    expect(PatchVideoBody.parse({ title: 'Invoice\u202e matching' }).title).toBe(
+      'Invoice matching',
+    );
+  });
+
   it('enforces length limits', () => {
     expect(PatchVideoBody.safeParse({ title: 'x'.repeat(201) }).success).toBe(false);
     expect(PatchVideoBody.safeParse({ description: 'x'.repeat(5001) }).success).toBe(false);

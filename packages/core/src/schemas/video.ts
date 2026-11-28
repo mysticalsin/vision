@@ -7,7 +7,12 @@ export const USE_CASE_SAVE_CONFLICT = 'Someone else changed this, reload';
 
 export const PatchVideoBody = z
   .object({
-    title: z.string().trim().min(1).max(200).optional(),
+    /** A library heading. Drop control and format characters, including bidi marks. */
+    title: z
+      .string()
+      .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+      .pipe(z.string().trim().min(1).max(200))
+      .optional(),
     description: z.string().max(5000).nullable().optional(),
     serviceLineId: IdSchema.nullable().optional(),
     offerId: IdSchema.nullable().optional(),
