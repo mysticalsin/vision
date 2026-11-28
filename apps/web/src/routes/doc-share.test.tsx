@@ -74,6 +74,23 @@ describe('shared landing document', () => {
     expect(within(region).getByText(/mailing finished explainers/)).toBeVisible();
   });
 
+  it('keeps the document files with the document', async () => {
+    renderRoutes([{ path: '/d/:token', element: <DocSharePage /> }], ['/d/tok']);
+    const region = await screen.findByRole('region', { name: 'Document' });
+    expect(within(region).getByRole('link', { name: 'PowerPoint' })).toHaveAttribute(
+      'href',
+      '/api/public/d/tok/pptx',
+    );
+    expect(within(region).getByRole('link', { name: 'Word proposal' })).toHaveAttribute(
+      'href',
+      '/api/public/d/tok/docx',
+    );
+    expect(within(region).getByRole('link', { name: 'Plain text' })).toHaveAttribute(
+      'href',
+      '/api/public/d/tok/txt',
+    );
+  });
+
   it('shows the pictures and films the file contains', async () => {
     const montu = composePage({
       customer: 'montu',

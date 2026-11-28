@@ -123,18 +123,16 @@ export default function DocSharePage() {
   }
   if (ready && step === 'ready') {
     const shared = landingOfficeDocument(ready.page, ready.watermark);
+    const files = shareOffer({
+      token,
+      download: ready.download,
+      videos: ready.page.videos,
+    }).documents;
     return (
       <CustomerLanding
         slug={ready.page.slug}
         page={ready.page}
         watermark={ready.watermark}
-        documents={
-          shareOffer({
-            token,
-            download: ready.download,
-            videos: ready.page.videos,
-          }).documents
-        }
         extra={
           <section className="story-wrap story-section" aria-labelledby="shared-document">
             <h2 id="shared-document">Document</h2>
@@ -156,6 +154,18 @@ export default function DocSharePage() {
                 <video src={video.name} controls playsInline aria-label={video.name} />
               </figure>
             ))}
+            {files.length > 0 ? (
+              <p>
+                {files.map((file, index) => (
+                  <span key={file.href}>
+                    {index > 0 ? ' · ' : null}
+                    <a href={file.href} data-offer="document">
+                      {file.label}
+                    </a>
+                  </span>
+                ))}
+              </p>
+            ) : null}
           </section>
         }
       />
