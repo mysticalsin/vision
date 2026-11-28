@@ -71,8 +71,12 @@ describe('custom expiry dates', () => {
 
   it('ends the chosen day at 23:59:59 local time', () => {
     expect(endOfDay('2026-12-01')).toBe(new Date(2026, 11, 1, 23, 59, 59).getTime());
+    expect(endOfDay('2024-02-29')).toBe(new Date(2024, 1, 29, 23, 59, 59).getTime());
     expect(endOfDay('')).toBeNull();
     expect(endOfDay('01/12/2026')).toBeNull();
+    expect(endOfDay('2026-02-31')).toBeNull();
+    expect(endOfDay('2026-02-29')).toBeNull();
+    expect(endOfDay('2026-13-01')).toBeNull();
   });
 });
 
