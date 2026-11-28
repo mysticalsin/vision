@@ -6,6 +6,7 @@ import {
   composePage,
   landingChoice,
   landingOpenEvent,
+  landingSourceNote,
   meetingSource,
   newsSource,
   playableVideoSrc,
@@ -182,12 +183,7 @@ function StoryPage({
     page.slug === 'amaris' || page.slug === 'montu'
       ? composeLanding({ customer: page.slug, reducedMotion: reducedMotion() })
       : null;
-  const note =
-    page.origin === 'spotlight-rev'
-      ? 'Stories on this page were pulled from Spotlight Rev.'
-      : page.origin === 'local-sample'
-        ? 'These stories are a local sample. Spotlight Rev is not connected, so nothing was pulled from it.'
-        : null;
+  const note = landingSourceNote(page.origin) || null;
   return (
     <div
       className="story-page"

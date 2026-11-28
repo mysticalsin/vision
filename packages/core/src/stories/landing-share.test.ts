@@ -117,6 +117,9 @@ describe('landing document share', () => {
     expect(text).toContain('Amaris');
     expect(text).toContain('mailing finished explainers');
     expect(text).toContain('/landings/amaris.jpg');
+    expect(text).toContain(
+      'These stories are a local sample. Spotlight Rev is not connected, so nothing was pulled from it.',
+    );
     expect(text).not.toContain('<');
   });
 
@@ -287,6 +290,7 @@ describe('landing document share', () => {
     expect(text).not.toContain('The\nfilm');
     expect(text).not.toContain('Ama\nris');
     expect(text).not.toContain('\u0000');
+    expect(text).not.toContain('local sample');
     expect(text).toContain('Opening');
     expect(text).toContain('Open ing');
     expect(text).not.toContain('Open\ning');

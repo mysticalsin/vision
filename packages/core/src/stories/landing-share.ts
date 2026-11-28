@@ -13,6 +13,7 @@ import {
   citedFilmSrc,
   citedFilmTitle,
   documentLine,
+  landingSourceNote,
   playableVideoSrc,
   publicHttpsUrl,
   type ChosenVideo,
@@ -223,6 +224,10 @@ export function landingOfficeDocument(
       value: lines.join('\n'),
     });
   });
+  const source = documentLine(landingSourceNote(page.origin));
+  if (source !== '') {
+    sections.push({ id: 'source', label: 'Source', value: source });
+  }
   const mark = watermark ? documentLine(watermark) : '';
   if (mark !== '') {
     sections.push({ id: 'watermark', label: 'Watermark', value: mark });

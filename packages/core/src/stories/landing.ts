@@ -329,6 +329,15 @@ export function documentLine(value: string): string {
   return plain(value);
 }
 
+/** The sentence the page shows about where its stories came from. A bid page has none. */
+export function landingSourceNote(origin: PageOrigin): string {
+  if (origin === 'local-sample') {
+    return 'These stories are a local sample. Spotlight Rev is not connected, so nothing was pulled from it.';
+  }
+  if (origin === 'spotlight-rev') return 'Stories on this page were pulled from Spotlight Rev.';
+  return '';
+}
+
 /** A film title as one document line. Controls and line breaks are removed. */
 export function citedFilmTitle(value: string): string {
   return documentLine(value);

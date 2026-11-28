@@ -8,6 +8,7 @@ import {
   hasTrackingCookie,
   landingChoice,
   landingOpenEvent,
+  landingSourceNote,
   localSampleSource,
   meetingSource,
   newsSource,
@@ -97,6 +98,18 @@ describe('landing cookie gate', () => {
       label: 'Ada',
       at: 22,
     });
+  });
+});
+
+describe('landing source note', () => {
+  it('names the local sample and a connected Spotlight Rev page, and stays quiet for a bid', () => {
+    expect(landingSourceNote('local-sample')).toBe(
+      'These stories are a local sample. Spotlight Rev is not connected, so nothing was pulled from it.',
+    );
+    expect(landingSourceNote('spotlight-rev')).toBe(
+      'Stories on this page were pulled from Spotlight Rev.',
+    );
+    expect(landingSourceNote('bid')).toBe('');
   });
 });
 
