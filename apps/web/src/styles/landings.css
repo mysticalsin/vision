@@ -363,6 +363,11 @@
   box-shadow: 0 18px 50px rgb(8 10 16 / 0.28);
 }
 
+/* Amaris keeps a light sheet on a dark page. Native fields must not inherit the page's dark scheme. */
+.story-page[data-customer='amaris'] .story-cookie {
+  color-scheme: light;
+}
+
 .story-cookie h2 {
   margin: 0;
   font-size: 1.15rem;
