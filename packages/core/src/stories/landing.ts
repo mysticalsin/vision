@@ -723,7 +723,7 @@ export function composePage(input: ComposePageInput): ComposedPage | null {
   const add = (video: PageVideo | null) => {
     if (!video) return;
     const key = `${video.kind}\n${video.id}\n${video.src}`;
-    if (seen.has(key)) return;
+    if (seen.has(key) || videos.some((shown) => shown.src === video.src)) return;
     seen.add(key);
     videos.push(video);
   };

@@ -141,6 +141,34 @@ describe('composePage', () => {
     expect(composePage({ customer: 'other', story: storySource(null) })).toBeNull();
   });
 
+  it('shows the sample film once when the chosen film is the same file', () => {
+    const page = composePage({
+      customer: 'montu',
+      story: storySource(null),
+      videos: [
+        {
+          kind: 'asset',
+          id: '/landings/montu.mp4',
+          title: 'Chosen film',
+          src: '/landings/montu.mp4',
+        },
+      ],
+    });
+    const films = page?.videos.filter((video) => video.src === '/landings/montu.mp4') ?? [];
+    expect(films).toHaveLength(1);
+    expect(films[0]?.title).toBe('Operations review, embedded for Mantu');
+    expect(films[0]?.poster).toBe('/landings/montu.jpg');
+    const both = composePage({
+      customer: 'montu',
+      story: storySource(null),
+      videos: [{ kind: 'url', url: 'https://cdn.example/other.mp4', title: 'Other reel' }],
+    });
+    expect(both?.videos.map((video) => video.src)).toEqual([
+      '/landings/montu.mp4',
+      'https://cdn.example/other.mp4',
+    ]);
+  });
+
   it('puts a filled bid section on the same document and skips a null meeting and news source', () => {
     const page = composePage({
       customer: 'amaris',

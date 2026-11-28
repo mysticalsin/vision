@@ -74,6 +74,27 @@ describe('branded customer page', () => {
     );
   });
 
+  it('does not show the sample film a second time when that file is also the chosen film', () => {
+    renderWithProviders(
+      <CustomerLanding
+        slug="montu"
+        videos={[
+          {
+            kind: 'asset',
+            id: '/landings/montu.mp4',
+            title: 'Chosen film',
+            src: '/landings/montu.mp4',
+          },
+        ]}
+        onTrack={vi.fn()}
+      />,
+    );
+    const films = document.querySelectorAll('video');
+    expect(films).toHaveLength(1);
+    expect(films[0]).toHaveAttribute('src', '/landings/montu.mp4');
+    expect(films[0]).toHaveAttribute('poster', '/landings/montu.jpg');
+  });
+
   it('hides the Mantu mark when the page is anonymized', () => {
     renderWithProviders(<CustomerLanding slug="montu" anonymized onTrack={vi.fn()} />);
     expect(screen.getByText('Anonymized')).toBeVisible();
