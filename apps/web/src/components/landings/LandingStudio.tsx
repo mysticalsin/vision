@@ -134,6 +134,7 @@ function useStudioPage(slug: string) {
 type StudioPage = ReturnType<typeof useStudioPage> & {
   slug: string;
   name: string;
+  linkName: string;
   place: string;
 };
 
@@ -213,7 +214,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
   const linkField = useRef<HTMLInputElement>(null);
   const {
     slug,
-    name,
+    linkName,
     place,
     search,
     recipients,
@@ -238,7 +239,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
     <article className="grid min-w-0 gap-10 border-t border-border py-12 first:border-t-0 first:pt-0 sm:py-16">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <h3 className="text-xl text-heading">{name}</h3>
+          <h3 className="text-xl text-heading">{linkName}</h3>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{place}</p>
         </div>
         <p className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
@@ -307,7 +308,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
           />
         </div>
         <div>
-          <Button type="submit">{`Create the ${name} link`}</Button>
+          <Button type="submit">{`Create the ${linkName} link`}</Button>
         </div>
         {error ? (
           <p role="alert" className="text-sm text-danger">
@@ -326,7 +327,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
             onFocus={(event) => event.currentTarget.select()}
           />
           <div>
-            <CopyButton text={link} fallback={linkField} label={`Copy the ${name} link`} />
+            <CopyButton text={link} fallback={linkField} label={`Copy the ${linkName} link`} />
           </div>
         </div>
       ) : null}
@@ -355,7 +356,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
                     size="sm"
                     onClick={() => showLink(share.id)}
                   >
-                    {`Show the ${name} link`}
+                    {`Show the ${linkName} link`}
                   </Button>
                   <Button type="button" variant="danger" size="sm" onClick={() => revoke(share.id)}>
                     Revoke
@@ -373,19 +374,21 @@ function DocumentSend({ page }: { page: StudioPage }) {
 /** Two parts on Bid Pipeline: public landing pages, and one copied link per document. */
 export function LandingStudio() {
   const amaris = useStudioPage('amaris');
-  const montu = useStudioPage('montu');
+  const mantu = useStudioPage('mantu');
   const pages: StudioPage[] = [
     {
+      ...amaris,
       slug: 'amaris',
       name: 'Amaris',
+      linkName: 'Amaris',
       place: 'Part of Mantu. Not a customer. A visitor opens this with no sign-in.',
-      ...amaris,
     },
     {
-      slug: 'montu',
-      name: 'Montu',
-      place: 'The customer. A visitor opens this with no sign-in.',
-      ...montu,
+      ...mantu,
+      slug: 'mantu',
+      name: 'Mantu',
+      linkName: 'Mantu',
+      place: 'The company. A visitor opens this with no sign-in.',
     },
   ];
 
@@ -397,8 +400,7 @@ export function LandingStudio() {
             Landing pages
           </h2>
           <p className="mt-3 text-base leading-relaxed text-muted-foreground">
-            Mantu is the company. Amaris is part of Mantu. Montu is the customer. A visitor opens a
-            page with no sign-in.
+            Mantu is the company. Amaris is part of Mantu. A visitor opens a page with no sign-in.
           </p>
         </div>
         <div className="grid min-w-0">

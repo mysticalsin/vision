@@ -1,47 +1,64 @@
 /*
- * Customer landing pages. Original layout. Colours are chosen for these two pages
- * and are not a copy of a proprietary theme.
+ * Landing pages produced for a request. Amaris, part of Mantu, uses the Amaris gradient.
+ * Mantu, the company, uses the Mantu purple. Tokens follow the Amaris deck and the
+ * Mantu motion palette.
  */
 
 .story-page {
-  --story-paper: #f3f0e8;
-  --story-ink: #17241e;
-  --story-muted: #3f5148;
-  --story-card: #fffdf8;
-  --story-line: #ddd6c8;
-  --story-accent: #0c5c4e;
-  --story-accent-ink: #f4f1ea;
-  --story-cookie-bg: #14241c;
-  --story-cookie-ink: #f4f1ea;
-  --story-cookie-line: #8aa396;
+  --story-paper: #f4f1f6;
+  --story-ink: #1c2567;
+  --story-muted: #3d3c3e;
+  --story-card: #ffffff;
+  --story-line: #d6d6d6;
+  --story-accent: #515fc5;
+  --story-accent-ink: #ffffff;
+  --story-cookie-bg: #1c2567;
+  --story-cookie-ink: #ffffff;
+  --story-cookie-line: #8f99e8;
   min-height: 100dvh;
   background: var(--story-paper);
   color: var(--story-ink);
   color-scheme: light;
+  font-family: var(--font-sans, 'Space Grotesk', ui-sans-serif, system-ui, sans-serif);
 }
 
-.story-page[data-customer='amaris'] {
-  --story-paper: #0e1524;
-  --story-ink: #f4efe6;
-  --story-muted: #c5cdd8;
-  --story-card: #182236;
-  --story-line: #2c3a52;
-  --story-accent: #ff7a3c;
-  --story-accent-ink: #1c1008;
-  --story-cookie-bg: #fffaf4;
-  --story-cookie-ink: #1c140e;
-  --story-cookie-line: #c9b8a4;
+.story-page[data-role='company'] {
+  --story-paper: #0e0e10;
+  --story-ink: #ffffff;
+  --story-muted: #d6d6d6;
+  --story-card: #1c2567;
+  --story-line: #515fc5;
+  --story-accent: #ffdd77;
+  --story-accent-ink: #17121a;
+  --story-cookie-bg: #ffdd77;
+  --story-cookie-ink: #17121a;
+  --story-cookie-line: #1c2567;
+  background: radial-gradient(120% 90% at 0% 100%, #272674 0%, #0e0e10 58%);
   color-scheme: dark;
 }
 
-.story-page[data-customer='montu'] {
-  --story-paper: #f3f0e8;
-  --story-ink: #17241e;
-  --story-muted: #3f5148;
-  --story-card: #fffdf8;
-  --story-line: #ddd6c8;
-  --story-accent: #0c5c4e;
-  --story-accent-ink: #f6f3ec;
+.story-page[data-customer='mantu'] {
+  --story-paper: #17121a;
+  --story-ink: #ffffff;
+  --story-muted: #d6d6d6;
+  --story-card: #6600ae;
+  --story-line: #b764ff;
+  --story-accent: #f8f060;
+  --story-accent-ink: #17121a;
+  --story-cookie-bg: #f8f060;
+  --story-cookie-ink: #17121a;
+  --story-cookie-line: #6600ae;
+  background: radial-gradient(120% 90% at 0% 100%, #6600ae 0%, #17121a 58%);
+}
+
+.story-page[data-role='customer'] {
+  --story-paper: #f4f1f6;
+  --story-ink: #1c2567;
+  --story-muted: #3d3c3e;
+  --story-card: #ffffff;
+  --story-line: #d6d6d6;
+  --story-accent: #1c2567;
+  --story-accent-ink: #17121a;
 }
 
 .story-page[data-choice='pending'] {
@@ -215,7 +232,7 @@
   font-variant-numeric: lining-nums tabular-nums;
 }
 
-.story-page[data-customer='amaris'] .story-work li {
+.story-page[data-role='company'] .story-work li {
   display: block;
   padding: 1.15rem 1.15rem 1.25rem;
   border: 0;
@@ -223,7 +240,7 @@
   background: var(--story-card);
 }
 
-.story-page[data-customer='amaris'] .story-index {
+.story-page[data-role='company'] .story-index {
   display: block;
   margin-bottom: 0.55rem;
 }
@@ -281,8 +298,9 @@
   min-height: 100dvh;
   place-items: center;
   padding: 2rem 1.25rem;
-  background: #f3f0e8;
-  color: #17241e;
+  background: #f4f1f6;
+  color: #1c2567;
+  font-family: var(--font-sans, 'Space Grotesk', ui-sans-serif, system-ui, sans-serif);
 }
 
 .story-status h1 {
@@ -351,34 +369,43 @@
   color: var(--story-accent-ink);
 }
 
-.story-page[data-customer='montu'] .story-accept {
-  background: #f4f1ea;
-  color: #14241c;
+.story-page[data-role='customer'] .story-accept {
+  background: #ffdd77;
+  color: #17121a;
 }
 
-@media (min-width: 900px) {
-  .story-page[data-customer='montu'] .story-hero {
+.story-page[data-role='customer'] .story-work li {
+  padding: 1.15rem 1.15rem 1.25rem;
+  border: 0;
+  border-radius: 1.25rem;
+  background: var(--story-card);
+}
+
+@media (min-width: 768px) {
+  .story-page[data-role='customer'] .story-hero {
     grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
     align-items: end;
-    gap: 2.5rem;
+    gap: 2rem;
   }
+}
 
-  .story-page[data-customer='amaris'] .story-hero {
+@media (min-width: 1100px) {
+  .story-page[data-role='company'] .story-hero {
     gap: 2rem;
   }
 
-  .story-page[data-customer='amaris'] .story-work {
+  .story-page[data-role='company'] .story-work {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .story-page[data-customer='amaris'] .story-film {
-    max-width: 68rem;
   }
 }
 
-@media (max-width: 380px) {
+@media (max-width: 640px) {
   .story-cookie-actions {
     grid-template-columns: 1fr;
+  }
+
+  .story-title {
+    max-width: none;
   }
 }
 

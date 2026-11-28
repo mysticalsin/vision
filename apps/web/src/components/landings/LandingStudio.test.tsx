@@ -49,9 +49,9 @@ describe('landing page studio', () => {
       'href',
       '/for/amaris',
     );
-    expect(within(landing).getByRole('link', { name: 'Open Montu' })).toHaveAttribute(
+    expect(within(landing).getByRole('link', { name: 'Open Mantu' })).toHaveAttribute(
       'href',
-      '/for/montu',
+      '/for/mantu',
     );
     expect(
       within(landing).getByText(
@@ -59,7 +59,7 @@ describe('landing page studio', () => {
       ),
     ).toBeVisible();
     expect(
-      within(landing).getByText('The customer. A visitor opens this with no sign-in.'),
+      within(landing).getByText('The company. A visitor opens this with no sign-in.'),
     ).toBeVisible();
     expect(within(landing).getByText('Mantu is the company.', { exact: false })).toBeVisible();
     expect(within(landing).queryByRole('link', { name: 'PowerPoint' })).not.toBeInTheDocument();
@@ -73,6 +73,10 @@ describe('landing page studio', () => {
     expect(within(documents).getAllByRole('link', { name: 'PowerPoint' })).toHaveLength(2);
     expect(within(documents).getAllByRole('link', { name: 'Word proposal' })).toHaveLength(2);
     expect(within(documents).queryByRole('link', { name: 'Open Amaris' })).not.toBeInTheDocument();
+    expect(within(documents).getByRole('button', { name: 'Create the Mantu link' })).toBeVisible();
+    expect(
+      within(documents).queryByRole('button', { name: 'Create the Montu link' }),
+    ).not.toBeInTheDocument();
 
     const recipients = within(documents).getAllByLabelText('Recipients');
     await user.type(recipients[0]!, 'ada@example.com');

@@ -81,7 +81,7 @@ describe('landing page studio', () => {
     expect(revoked.status).toBe(404);
     expect(await revoked.json()).toEqual(await unknown.json());
 
-    const again = await call(app, 'POST', '/api/landing-pages/montu/shares', {
+    const again = await call(app, 'POST', '/api/landing-pages/mantu/shares', {
       cookie: admin.cookie,
       json: { recipientEmails: ['ada@example.com'], expiresAt, downloadAllowed: false },
     });
@@ -101,10 +101,11 @@ describe('landing page studio', () => {
     const view = await call(app, 'GET', `/api/public/d/${montu}/view`, { cookie });
     expect(view.status).toBe(200);
     const viewed = (await view.json()) as {
-      page: { name: string; anonymized: boolean };
+      page: { name: string; anonymized: boolean; relation: string };
       download: boolean;
     };
-    expect(viewed.page.name).toBe('Montu');
+    expect(viewed.page.name).toBe('Mantu');
+    expect(viewed.page.relation).toBe('The company');
     expect(viewed.page.anonymized).toBe(false);
     expect(viewed.download).toBe(false);
     const blocked = await call(app, 'GET', `/api/public/d/${montu}/docx`, { cookie });
@@ -118,7 +119,7 @@ describe('landing page studio', () => {
     expect(await parseDocument(new Uint8Array(await file.arrayBuffer()), DOCX)).toContain(
       'The film stays in the room.',
     );
-    const listed = await call(app, 'GET', '/api/landing-pages/montu/shares', {
+    const listed = await call(app, 'GET', '/api/landing-pages/mantu/shares', {
       cookie: admin.cookie,
     });
     const shares = (await listed.json()) as { shares: { id: string; opens: number }[] };

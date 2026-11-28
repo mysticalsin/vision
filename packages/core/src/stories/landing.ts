@@ -3,7 +3,7 @@
  * Meeting lines come from `meetingBrief` when a screening is attached. News is a
  * headline the operator already confirmed. This environment has no Spotlight Rev,
  * meeting, or news credential. Pass a client in. Otherwise stories are the local
- * sample (Amaris and Montu), and meeting and news add nothing.
+ * sample (Amaris, part of Mantu, and Mantu), and meeting and news add nothing.
  */
 
 import type { ProposalDocument } from '../bids/assemble.js';
@@ -95,11 +95,17 @@ export interface PageVideo {
   anonymized: boolean;
 }
 
-/** One document for the customer page and the bid page. */
+export type LandingRole = 'company' | 'customer';
+
+/** One document for the company page, the customer page, and the bid page. */
 export interface ComposedPage {
   origin: PageOrigin;
   slug: string;
   name: string;
+  /** Amaris is part of Mantu. Any other named page is the customer. */
+  role: LandingRole;
+  /** The line above the title. "Part of Mantu" or "Work with {customer}". */
+  relation: string;
   headline: string;
   lede: string;
   sections: readonly PageSection[];
@@ -150,7 +156,7 @@ export interface ComposePageInput {
 
 const NAMES: Readonly<Record<string, string>> = {
   amaris: 'Amaris',
-  montu: 'Montu',
+  mantu: 'Mantu',
 };
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -347,7 +353,7 @@ const AMARIS: CustomerLanding = {
   lede: 'Amaris is part of Mantu, not a customer. The teams were mailing finished explainers. Those films go on a page the customer can open, with the file kept off the attachment.',
   work: [
     'A screening room for the Talk to Data explainer, with chapters and no download.',
-    'Amaris stays off the customer list. Montu is the customer on the other page.',
+    'Amaris stays off the customer list. Mantu is the company.',
     'This page, so the account team can send the film before the meeting.',
   ],
   story: {
@@ -364,35 +370,35 @@ const AMARIS: CustomerLanding = {
   },
 };
 
-const MONTU: CustomerLanding = {
+const MANTU: CustomerLanding = {
   origin: 'local-sample',
-  slug: 'montu',
-  name: 'Montu',
+  slug: 'mantu',
+  name: 'Mantu',
   headline: 'Watch the operations review before the bid.',
-  lede: 'Montu asked for the warehouse story in the room, not as a slide of a link. The film is on this page, next to the work already done.',
+  lede: 'Mantu asked for the warehouse story in the room, not as a slide of a link. The film is on this page, next to the work already done.',
   work: [
     'A short operations film cut for the review.',
     'The written scope beside the film: one region, the delivery plan, the open questions.',
     'A page that stays readable on a phone in the corridor before the meeting.',
   ],
   story: {
-    id: 'montu-review',
+    id: 'mantu-review',
     title: 'The operations review, watched before the bid',
     summary:
-      "Montu's operations lead wanted the film in hand before the proposal meeting. An attachment kept going missing in the thread.",
+      "Mantu's operations lead wanted the film in hand before the proposal meeting. An attachment kept going missing in the thread.",
     outcome:
       'The review starts from the film on this page. The proposal that follows cites the page.',
   },
   video: {
-    src: '/landings/montu.mp4',
-    poster: '/landings/montu.jpg',
-    title: 'Operations review, embedded for Montu',
+    src: '/landings/mantu.mp4',
+    poster: '/landings/mantu.jpg',
+    title: 'Operations review, from Mantu',
   },
 };
 
 const LOCAL: Readonly<Record<string, CustomerLanding>> = {
   amaris: AMARIS,
-  montu: MONTU,
+  mantu: MANTU,
 };
 
 export const localSampleSource: SuccessStorySource = {
@@ -423,7 +429,7 @@ export function spotlightRevSource(client: SpotlightRevClient): SuccessStorySour
   };
 }
 
-/** Spotlight Rev when a client is connected. The local Amaris and Montu sample otherwise. */
+/** Spotlight Rev when a client is connected. The local Amaris and Mantu sample otherwise. */
 export function storySource(client: SpotlightRevClient | null): SuccessStorySource {
   return client ? spotlightRevSource(client) : localSampleSource;
 }
@@ -684,6 +690,15 @@ export function composePage(input: ComposePageInput): ComposedPage | null {
     ...newsSections(input.news),
     ...bidSections(bid),
   ].filter((section) => keepSection(section, anonymized, tokens));
+  const role: LandingRole = slug === 'amaris' || slug === 'mantu' ? 'company' : 'customer';
+  const relation =
+    slug === 'amaris'
+      ? 'Part of Mantu'
+      : slug === 'mantu'
+        ? 'The company'
+        : anonymized || displayName === ''
+          ? 'The customer'
+          : `Work with ${displayName}`;
   const videos: PageVideo[] = [];
   const seen = new Set<string>();
   const add = (video: PageVideo | null) => {
@@ -699,6 +714,8 @@ export function composePage(input: ComposePageInput): ComposedPage | null {
     origin: story ? story.origin : 'bid',
     slug,
     name: anonymized ? '' : displayName,
+    role,
+    relation,
     headline: anonymized && containsToken(headline, tokens) ? '' : headline,
     lede: anonymized && containsToken(lede, tokens) ? '' : lede,
     sections,

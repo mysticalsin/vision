@@ -105,7 +105,7 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
 
   function localPage(customer: string) {
     const story = storySource(null).peek(customer);
-    if (!story || (story.slug !== 'amaris' && story.slug !== 'montu')) notFound();
+    if (!story || (story.slug !== 'amaris' && story.slug !== 'mantu')) notFound();
     return story;
   }
 

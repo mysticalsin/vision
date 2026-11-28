@@ -99,12 +99,6 @@ function NameForm({ error, onSave }: { error: boolean; onSave: (name: string) =>
   );
 }
 
-/** Amaris is part of Mantu. Montu, and any other named page, is the customer. */
-function pageRelation(page: ComposedPage): string {
-  if (page.slug === 'amaris') return 'Part of Mantu';
-  return `Work with ${page.name}`;
-}
-
 function Films({ videos }: { videos: readonly PageVideo[] }) {
   const playable = videos.flatMap((video) => {
     const src = playableVideoSrc(video.src);
@@ -187,6 +181,7 @@ function StoryPage({
     <div
       className="story-page"
       data-customer={page.slug}
+      data-role={page.role}
       data-choice={choice}
       data-tracked={choice === 'accepted' ? 'on' : 'off'}
       data-origin={page.origin}
@@ -206,7 +201,7 @@ function StoryPage({
       <main id="story">
         <section className="story-wrap story-hero">
           <div>
-            {page.name ? <p className="story-kicker">{pageRelation(page)}</p> : null}
+            {page.relation ? <p className="story-kicker">{page.relation}</p> : null}
             {page.headline ? <h1 className="story-title">{page.headline}</h1> : null}
             {page.lede ? <p className="story-lede">{page.lede}</p> : null}
           </div>
@@ -214,7 +209,7 @@ function StoryPage({
         </section>
         {work.length > 0 ? (
           <section className="story-wrap story-section" aria-labelledby="work-heading">
-            <h2 id="work-heading">{page.name ? pageRelation(page) : 'Work'}</h2>
+            <h2 id="work-heading">{page.relation || 'Work'}</h2>
             <ol className="story-work">
               {work.map((item, index) => (
                 <li key={item.id}>

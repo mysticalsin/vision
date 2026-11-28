@@ -46,15 +46,16 @@ describe('branded customer page', () => {
     expect(screen.queryByText('Work with Amaris')).not.toBeInTheDocument();
   });
 
-  it('renders a Montu story and an embedded video', () => {
-    renderWithProviders(<CustomerLanding slug="montu" onTrack={vi.fn()} />);
+  it('renders a Mantu story and an embedded video', () => {
+    renderWithProviders(<CustomerLanding slug="mantu" onTrack={vi.fn()} />);
     expect(
       screen.getByRole('heading', { name: 'The operations review, watched before the bid' }),
     ).toBeVisible();
-    expect(document.querySelector('video')).toHaveAttribute('src', '/landings/montu.mp4');
-    expect(screen.getByText('Montu', { exact: true })).toBeVisible();
-    expect(screen.getAllByText('Work with Montu').length).toBeGreaterThan(0);
-    expect(screen.queryByText('Part of Mantu')).not.toBeInTheDocument();
+    expect(document.querySelector('video')).toHaveAttribute('src', '/landings/mantu.mp4');
+    expect(screen.getByText('Mantu', { exact: true })).toBeVisible();
+    expect(screen.getAllByText('The company').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Montu')).not.toBeInTheDocument();
+    expect(screen.queryByText('Work with Mantu')).not.toBeInTheDocument();
   });
 
   it('renders a Spotlight Rev story when that source is passed', async () => {
@@ -181,13 +182,13 @@ describe('cookie gate', () => {
   it('Refuse hides the notice and does not set a tracking cookie', async () => {
     const user = userEvent.setup();
     const track = vi.fn();
-    const view = renderWithProviders(<CustomerLanding slug="montu" onTrack={track} />);
+    const view = renderWithProviders(<CustomerLanding slug="mantu" onTrack={track} />);
     await user.click(screen.getByRole('button', { name: 'Refuse' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(document.cookie).not.toContain(LANDING_TRACK_COOKIE);
     expect(track).not.toHaveBeenCalled();
     view.unmount();
-    renderWithProviders(<CustomerLanding slug="montu" onTrack={track} />);
+    renderWithProviders(<CustomerLanding slug="mantu" onTrack={track} />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(document.cookie).not.toContain(LANDING_TRACK_COOKIE);
     expect(track).not.toHaveBeenCalled();
