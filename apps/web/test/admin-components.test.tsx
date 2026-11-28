@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { DismissDialog } from '@/components/admin/DetectionList';
+import { DismissDialog, ConfirmCustomerDialog } from '@/components/admin/DetectionList';
 import { PublishPanel } from '@/components/admin/PublishPanel';
 import { AnalysisEditor, parseTime } from '@/components/admin/AnalysisEditor';
 import type { AdminVideoDetail, Detection, ReviewData } from '@/lib/admin';
@@ -206,6 +206,28 @@ describe('DismissDialog', () => {
       reason: 'A partner',
       ignoreForever: true,
     });
+  });
+});
+
+describe('ConfirmCustomerDialog', () => {
+  it('starts from a name the server can store when the detection text is longer', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/admin/customers')) return json({ items: [] });
+      return json({ detection: {} });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    renderWithProviders(
+      <ConfirmCustomerDialog detection={detection({ text: 'A'.repeat(150) })} onClose={() => {}} />,
+    );
+    expect(screen.getByLabelText('Customer name')).toHaveValue('A'.repeat(120));
+    await user.click(screen.getByRole('button', { name: 'Confirm customer' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const posted = fetchMock.mock.calls.find((call) => String(call[0]).endsWith('/resolve')) as
+      [string, RequestInit] | undefined;
+    expect(posted).toBeTruthy();
+    expect(JSON.parse(String(posted?.[1].body)).newCustomerName).toBe('A'.repeat(120));
   });
 });
 

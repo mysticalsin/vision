@@ -53,6 +53,13 @@ function useResolve(detection: Detection, onDone: () => void) {
   };
 }
 
+const NAME_MAX = 120;
+
+/** A new customer name the server accepts. A longer detection text is cut to that limit. */
+export function customerNameDraft(text: string): string {
+  return text.trim().slice(0, NAME_MAX);
+}
+
 const radio =
   'size-5 shrink-0 accent-(--primary) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 
@@ -68,7 +75,7 @@ export function ConfirmCustomerDialog({
     detection.matchedCustomerId ? 'existing' : 'new',
   );
   const [customerId, setCustomerId] = useState(detection.matchedCustomerId ?? '');
-  const [name, setName] = useState(detection.text);
+  const [name, setName] = useState(customerNameDraft(detection.text));
   const [alias, setAlias] = useState(false);
   const nameId = useId();
   const { pending, error, submit } = useResolve(detection, onClose);
@@ -97,7 +104,7 @@ export function ConfirmCustomerDialog({
             submit(
               mode === 'existing'
                 ? { action: 'confirm', customerId, ...extra }
-                : { action: 'confirm', newCustomerName: name.trim() },
+                : { action: 'confirm', newCustomerName: customerNameDraft(name) },
               'Customer confirmed',
             );
           }}
