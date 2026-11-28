@@ -32,6 +32,15 @@ describe('chapters', () => {
     expect(chapterAt([], 5)).toBeUndefined();
   });
 
+  it('uses the latest chapter that has started, even when the list is not in order', () => {
+    const shuffled = [
+      { startMs: 60_000, title: 'Demo' },
+      { startMs: 0, title: 'Intro' },
+    ];
+    expect(chapterAt(shuffled, 70_000)?.title).toBe('Demo');
+    expect(chapterAt(shuffled, 10_000)?.title).toBe('Intro');
+  });
+
   it('marks chapter boundaries on the scrubber, but not the start', () => {
     expect(chapterTicks(chapters, 200_000)).toEqual([0.3, 0.75]);
     expect(chapterTicks(chapters, 100_000)).toEqual([0.6]);

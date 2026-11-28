@@ -6,10 +6,13 @@ export interface Chapter {
   title: string;
 }
 
-/** The chapter playing at `ms`: the last one that has started. */
+/** The chapter playing at `ms`: the one with the latest start that is not still ahead. */
 export function chapterAt(chapters: readonly Chapter[], ms: number): Chapter | undefined {
   let found: Chapter | undefined;
-  for (const c of chapters) if (c.startMs <= ms) found = c;
+  for (const c of chapters) {
+    if (c.startMs > ms) continue;
+    if (!found || c.startMs >= found.startMs) found = c;
+  }
   return found;
 }
 
