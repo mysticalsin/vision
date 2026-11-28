@@ -198,9 +198,10 @@ describe('landing pack', () => {
     expect(spec.widths).toEqual([390, 768, 1280]);
   });
 
-  it('accepts Space Grotesk in a computed font stack', () => {
+  it('accepts Space Grotesk only when it is the face that paints', () => {
     expect(fontHolds('"Space Grotesk", sans-serif', 'Space Grotesk')).toBe(true);
     expect(fontHolds('Arial, sans-serif', 'Space Grotesk')).toBe(false);
+    expect(fontHolds('Arial, "Space Grotesk", sans-serif', 'Space Grotesk')).toBe(false);
   });
 
   it('accepts a computed stack that names the pack face', () => {
@@ -238,6 +239,23 @@ describe('landing pack', () => {
     );
     expect(other.passed).toBe(false);
     expect(other.findings.join('\n')).toContain('Font');
+    const fallback = critiqueLandingSurface(
+      {
+        accent: pack.page.accent,
+        highlight: pack.page.highlight,
+        font: 'Arial, "Space Grotesk", sans-serif',
+        motion: pack.page.motion,
+        animation: 'none',
+        width: 390,
+        columns: 'none',
+        background: pack.page.background,
+        mark: '/brand/symbol-white.png',
+        regions: ['film', 'work', 'story'],
+      },
+      { customer: 'montu', reducedMotion: true },
+    );
+    expect(fallback.passed).toBe(false);
+    expect(fallback.findings.join('\n')).toContain('Font');
   });
 
   it('rejects a title rule that disagrees with the pack motion', () => {
