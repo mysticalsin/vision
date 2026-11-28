@@ -63,7 +63,22 @@ export const PutVideoRightsBody = z
       .transform((c) => [...new Set(c)]),
     evidenceSource: optionalText(500),
     evidenceDate: calendarDate.nullable(),
-    caveats: optionalText(2000),
+    /** Shown when a story is picked for a screening. Keep tab and line breaks. */
+    caveats: z
+      .string()
+      .transform((value) =>
+        value.replace(/[\p{Cc}\p{Cf}]/gu, (char) =>
+          char === '\t' || char === '\n' || char === '\r' ? char : '',
+        ),
+      )
+      .pipe(
+        z
+          .string()
+          .trim()
+          .max(2000)
+          .transform((value) => (value === '' ? null : value)),
+      )
+      .nullable(),
     approvedVersionId: IdSchema.nullable(),
     reviewDueAt: calendarDate.nullable(),
     expiresAt: calendarDate.nullable(),
