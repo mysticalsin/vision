@@ -24,7 +24,7 @@ export default function DashboardPage() {
   const summary = useSummary();
   return (
     <>
-      <PageHeader title="Dashboard" description="Processing, review and sharing at a glance." />
+      <PageHeader title="Dashboard" />
       <section aria-label="Totals" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {TILES.map(({ key, label, to, Icon }) => (
           <Link
