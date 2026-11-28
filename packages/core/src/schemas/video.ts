@@ -42,7 +42,11 @@ export type PublishVideoBody = z.infer<typeof PublishVideoBody>;
 export const DeleteVideoBody = z.object({ confirm: z.string().max(200) });
 export type DeleteVideoBody = z.infer<typeof DeleteVideoBody>;
 
-const customerName = z.string().trim().min(1).max(120);
+/** Drop control and format characters so a stored name cannot reverse the label. */
+const customerName = z
+  .string()
+  .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+  .pipe(z.string().trim().min(1).max(120));
 
 /** One of: link an existing customer, create a customer, or dismiss. Strict, so an ambiguous body is rejected. */
 export const ResolveDetectionBody = z.union([

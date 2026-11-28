@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CreateCustomerBody,
   CreateShareBody,
   RequestOtpBody,
+  ResolveDetectionBody,
   VerifyOtpBody,
   ViewerEventBody,
   CreateTaxonomyTermBody,
@@ -203,5 +205,17 @@ describe('ViewerEventBody', () => {
 
   it('rejects unknown event types', () => {
     expect(ViewerEventBody.safeParse(ev({ type: 'seek' })).success).toBe(false);
+  });
+});
+
+describe('customer names', () => {
+  it('drops bidi marks from a customer name', () => {
+    expect(CreateCustomerBody.parse({ name: 'Ada\u202e Lovelace' }).name).toBe('Ada Lovelace');
+  });
+
+  it('drops bidi marks from a customer created while confirming a detection', () => {
+    expect(
+      ResolveDetectionBody.parse({ action: 'confirm', newCustomerName: 'Ada\u202e Lovelace' }),
+    ).toEqual({ action: 'confirm', newCustomerName: 'Ada Lovelace' });
   });
 });
