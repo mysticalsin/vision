@@ -412,57 +412,63 @@ function DocumentSend({ page }: { page: StudioPage }) {
         <p className="text-sm text-muted-foreground">No shares</p>
       ) : (
         <ul className="grid min-w-0">
-          {shares.map((share) => (
-            <li key={share.id} className="grid gap-3 border-t border-border py-5 text-sm">
-              <div className="flex flex-wrap items-baseline justify-between gap-3">
-                <p className="min-w-0 text-base text-heading">{share.recipients.join(', ')}</p>
-                <p className="shrink-0 tabular-nums text-muted-foreground">{share.opens} opens</p>
-              </div>
-              <p className="text-muted-foreground">
-                {new Date(share.expiresAt).toLocaleString()}
-                {share.downloadAllowed ? ' · Download' : ''}
-                {share.watermarkEnabled ? ' · Watermark' : ''}
-                {share.anonymized ? ' · Anonymized' : ''}
-                {share.password ? ' · Password' : ''}
-                {share.revokedAt ? ' · Revoked' : ''}
-              </p>
-              {share.film ? (
-                <p className="break-all text-muted-foreground">{share.film}</p>
-              ) : (
-                <p className="text-muted-foreground">Local sample</p>
-              )}
-              {share.revokedAt ? null : (
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    aria-label={
-                      share.recipients.length === 0
-                        ? `Show the ${name} link`
-                        : `Show the ${name} link for ${share.recipients.join(', ')}`
-                    }
-                    onClick={() => showLink(share.id)}
-                  >
-                    {`Show the ${name} link`}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="danger"
-                    size="sm"
-                    aria-label={
-                      share.recipients.length === 0
-                        ? `Revoke the ${name} link`
-                        : `Revoke the ${name} link for ${share.recipients.join(', ')}`
-                    }
-                    onClick={() => revoke(share.id)}
-                  >
-                    Revoke
-                  </Button>
+          {shares.map((share) => {
+            const expired = share.revokedAt === null && share.expiresAt <= Date.now();
+            return (
+              <li key={share.id} className="grid gap-3 border-t border-border py-5 text-sm">
+                <div className="flex flex-wrap items-baseline justify-between gap-3">
+                  <p className="min-w-0 text-base text-heading">{share.recipients.join(', ')}</p>
+                  <p className="shrink-0 tabular-nums text-muted-foreground">{share.opens} opens</p>
                 </div>
-              )}
-            </li>
-          ))}
+                <p className="text-muted-foreground">
+                  {new Date(share.expiresAt).toLocaleString()}
+                  {share.downloadAllowed ? ' · Download' : ''}
+                  {share.watermarkEnabled ? ' · Watermark' : ''}
+                  {share.anonymized ? ' · Anonymized' : ''}
+                  {share.password ? ' · Password' : ''}
+                  {expired ? ' · Expired' : ''}
+                  {share.revokedAt ? ' · Revoked' : ''}
+                </p>
+                {share.film ? (
+                  <p className="break-all text-muted-foreground">{share.film}</p>
+                ) : (
+                  <p className="text-muted-foreground">Local sample</p>
+                )}
+                {share.revokedAt ? null : (
+                  <div className="flex flex-wrap gap-2">
+                    {expired ? null : (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        aria-label={
+                          share.recipients.length === 0
+                            ? `Show the ${name} link`
+                            : `Show the ${name} link for ${share.recipients.join(', ')}`
+                        }
+                        onClick={() => showLink(share.id)}
+                      >
+                        {`Show the ${name} link`}
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="danger"
+                      size="sm"
+                      aria-label={
+                        share.recipients.length === 0
+                          ? `Revoke the ${name} link`
+                          : `Revoke the ${name} link for ${share.recipients.join(', ')}`
+                      }
+                      onClick={() => revoke(share.id)}
+                    >
+                      Revoke
+                    </Button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </article>

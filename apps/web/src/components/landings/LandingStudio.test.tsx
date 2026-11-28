@@ -606,4 +606,45 @@ describe('landing page studio', () => {
     });
     expect(expiry).not.toHaveAttribute('aria-invalid', 'true');
   });
+
+  it('does not offer the link after the share has expired', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (path.endsWith('/shares') && method === 'GET') {
+          return json({
+            shares: path.includes('/amaris/')
+              ? [
+                  {
+                    id: 'share-old',
+                    expiresAt: Date.now() - 60_000,
+                    revokedAt: null,
+                    downloadAllowed: false,
+                    watermarkEnabled: false,
+                    anonymized: false,
+                    recipients: ['ada@example.com'],
+                    opens: 0,
+                    film: null,
+                    password: false,
+                  },
+                ]
+              : [],
+          });
+        }
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderStudio();
+    const documents = screen.getByRole('region', { name: 'Documents send' });
+    const row = await within(documents).findByRole('listitem');
+    expect(row).toHaveTextContent('Expired');
+    expect(
+      within(row).queryByRole('button', { name: 'Show the Amaris link for ada@example.com' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(row).getByRole('button', { name: 'Revoke the Amaris link for ada@example.com' }),
+    ).toBeVisible();
+  });
 });
