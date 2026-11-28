@@ -53,6 +53,19 @@ export default function DocSharePage() {
     };
   }, [token]);
 
+  function sendCode() {
+    setError('');
+    void api(`/api/public/d/${token}/otp/request`, { method: 'POST', body: { email } })
+      .then(() => {
+        setSentTo(email);
+        setCode('');
+        setStep('code');
+      })
+      .catch((err: unknown) => {
+        setError(err instanceof Error ? err.message : 'Could not send a code');
+      });
+  }
+
   async function loadView() {
     try {
       const body = await api<Ready>(`/api/public/d/${token}/view`);
@@ -106,15 +119,7 @@ export default function DocSharePage() {
             return;
           }
           if (step === 'email') {
-            void api(`/api/public/d/${token}/otp/request`, { method: 'POST', body: { email } })
-              .then(() => {
-                setSentTo(email);
-                setCode('');
-                setStep('code');
-              })
-              .catch((err: unknown) => {
-                setError(err instanceof Error ? err.message : 'Could not send a code');
-              });
+            sendCode();
             return;
           }
           void api(`/api/public/d/${token}/otp/verify`, {
@@ -152,18 +157,23 @@ export default function DocSharePage() {
               />
             </label>
             {step === 'code' ? (
-              <label className="grid gap-1 text-sm" htmlFor="doc-code">
-                Code
-                <input
-                  id="doc-code"
-                  className="h-12 rounded-xl border px-4"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  required
-                  value={code}
-                  onChange={(event) => setCode(event.target.value)}
-                />
-              </label>
+              <>
+                <label className="grid gap-1 text-sm" htmlFor="doc-code">
+                  Code
+                  <input
+                    id="doc-code"
+                    className="h-12 rounded-xl border px-4"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    required
+                    value={code}
+                    onChange={(event) => setCode(event.target.value)}
+                  />
+                </label>
+                <Button type="button" variant="secondary" onClick={sendCode}>
+                  Send a new code
+                </Button>
+              </>
             ) : null}
           </>
         ) : null}
