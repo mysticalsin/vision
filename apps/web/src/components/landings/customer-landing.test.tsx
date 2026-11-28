@@ -232,4 +232,25 @@ describe('cookie gate', () => {
     expect(document.cookie).not.toContain(LANDING_TRACK_COOKIE);
     expect(track).not.toHaveBeenCalled();
   });
+
+  it('asks again when the name is only spaces, then records a real name', async () => {
+    const user = userEvent.setup();
+    const track = vi.fn();
+    renderWithProviders(<CustomerLanding slug="amaris" onTrack={track} />);
+    await user.click(screen.getByRole('button', { name: 'Accept' }));
+    expect(track).toHaveBeenCalledTimes(1);
+    const field = screen.getByLabelText('Your name');
+    await user.type(field, '   ');
+    await user.click(screen.getByRole('button', { name: 'Save my name' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a name.');
+    expect(track).toHaveBeenCalledTimes(1);
+    await user.clear(field);
+    await user.type(field, 'Ada');
+    await user.click(screen.getByRole('button', { name: 'Save my name' }));
+    expect(track).toHaveBeenCalledTimes(2);
+    expect(track).toHaveBeenLastCalledWith(
+      expect.objectContaining({ customer: 'amaris', label: 'Ada' }),
+    );
+    expect(screen.getByText('Recorded.')).toBeVisible();
+  });
 });

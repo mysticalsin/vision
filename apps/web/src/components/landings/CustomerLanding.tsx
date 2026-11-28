@@ -82,6 +82,7 @@ function CookieNotice({ onAccept, onRefuse }: { onAccept: () => void; onRefuse: 
 
 function NameForm({ error, onSave }: { error: boolean; onSave: (name: string) => void }) {
   const [name, setName] = useState('');
+  const [blank, setBlank] = useState(false);
   const fieldRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     fieldRef.current?.focus();
@@ -91,7 +92,13 @@ function NameForm({ error, onSave }: { error: boolean; onSave: (name: string) =>
       className="story-cookie"
       onSubmit={(event) => {
         event.preventDefault();
-        onSave(name);
+        const trimmed = name.trim();
+        if (trimmed === '') {
+          setBlank(true);
+          return;
+        }
+        setBlank(false);
+        onSave(trimmed);
       }}
     >
       <label htmlFor="landing-visitor-name">Your name</label>
@@ -104,9 +111,14 @@ function NameForm({ error, onSave }: { error: boolean; onSave: (name: string) =>
         maxLength={80}
         required
         value={name}
-        onChange={(event) => setName(event.target.value)}
+        onChange={(event) => {
+          setName(event.target.value);
+          if (event.target.value.trim() !== '') setBlank(false);
+        }}
       />
-      {error ? (
+      {blank ? (
+        <p role="alert">Enter a name.</p>
+      ) : error ? (
         <p role="alert">Could not record that. Try again.</p>
       ) : (
         <p>The person who sent this page can see this name.</p>
