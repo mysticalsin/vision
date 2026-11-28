@@ -32,7 +32,7 @@ export function ViewerShell({ children, headerEnd, privacyHref, className }: Vie
           <a
             href={privacyHref}
             target="_blank"
-            rel="noopener"
+            rel="noopener noreferrer"
             className="text-white underline underline-offset-4 hover:text-yellow"
           >
             Privacy notice

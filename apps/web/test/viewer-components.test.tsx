@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Playlist } from '@/components/viewer/Playlist';
 import { PrivacyNoticeFull, PrivacyNoticeShort } from '@/components/viewer/PrivacyNotice';
 import { UpNext } from '@/components/viewer/UpNext';
+import { ViewerShell } from '@/components/viewer/ViewerShell';
 import type { ReelItem } from '@/lib/viewer';
 
 const item = (videoId: string, title: string, available = true): ReelItem => ({
@@ -169,5 +170,19 @@ describe('privacy notice', () => {
   it('the short version says what you watch is kept only after you allow it', () => {
     const { container } = render(<PrivacyNoticeShort sender="Ann" fullHref="/privacy" />);
     expect(container.textContent).toMatch(/what you watch is kept only after you allow it/);
+  });
+});
+
+describe('viewer links that open in a new tab', () => {
+  it('does not send the screening address with the privacy notice', () => {
+    render(<PrivacyNoticeShort sender="Ann" fullHref="/s/secret-token" />);
+    const notice = screen.getByRole('link', { name: 'Read the full privacy notice' });
+    expect(notice).toHaveAttribute('target', '_blank');
+    expect(notice.getAttribute('rel')).toContain('noreferrer');
+
+    render(<ViewerShell privacyHref="/s/secret-token">Watch</ViewerShell>);
+    const footer = screen.getByRole('link', { name: 'Privacy notice' });
+    expect(footer).toHaveAttribute('target', '_blank');
+    expect(footer.getAttribute('rel')).toContain('noreferrer');
   });
 });
