@@ -501,4 +501,37 @@ describe('landing page studio', () => {
       'http://localhost:8787/d/amaris-document',
     );
   });
+
+  it('does not create a link when the password is too short', async () => {
+    const user = userEvent.setup();
+    let posts = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (path.endsWith('/shares') && method === 'POST') {
+          posts += 1;
+          return json({ url: 'http://localhost:8787/d/amaris-document' }, 201);
+        }
+        if (path.endsWith('/shares') && method === 'GET') return json({ shares: [] });
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderStudio();
+    const documents = screen.getByRole('region', { name: 'Documents send' });
+    const password = within(documents).getByLabelText('Amaris Password');
+    expect(password).not.toHaveAttribute('aria-invalid', 'true');
+    await user.type(within(documents).getByLabelText('Amaris Recipients'), 'ada@example.com');
+    await user.type(password, 'short');
+    expect(password).toHaveAttribute('aria-invalid', 'true');
+    await user.click(within(documents).getByRole('button', { name: 'Create the Amaris link' }));
+    expect(posts).toBe(0);
+    expect(within(documents).getByRole('alert')).toHaveTextContent(
+      'Use 8 to 200 characters, or leave the password empty.',
+    );
+    expect(within(documents).queryByLabelText('Amaris Document link')).not.toBeInTheDocument();
+    await user.clear(password);
+    expect(password).not.toHaveAttribute('aria-invalid', 'true');
+  });
 });

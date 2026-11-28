@@ -1,4 +1,9 @@
-import { landingDocumentSentence, landingStudioSearch, studioLandingDocuments } from '@vision/core';
+import {
+  landingDocumentSentence,
+  landingPasswordPolicy,
+  landingStudioSearch,
+  studioLandingDocuments,
+} from '@vision/core';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { CopyButton } from '@/components/share/CopyLink';
@@ -44,6 +49,7 @@ function useStudioPage(slug: string) {
 
   const search = landingStudioSearch(film, anonymized);
   const rejected = film.trim() !== '' && !search.includes('film=');
+  const passwordProblem = password !== '' && landingPasswordPolicy(password) !== 'ok';
 
   async function load() {
     try {
@@ -77,6 +83,7 @@ function useStudioPage(slug: string) {
       setError('That film cannot be used.');
       return;
     }
+    if (passwordProblem) return;
     creating.current = true;
     setCreatePending(true);
     const recipientEmails = recipients
@@ -147,6 +154,7 @@ function useStudioPage(slug: string) {
     createPending,
     search,
     rejected,
+    passwordProblem,
     createShare,
     showLink,
     revoke,
@@ -260,6 +268,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
     link,
     error,
     createPending,
+    passwordProblem,
     createShare,
     showLink,
     revoke,
@@ -314,9 +323,17 @@ function DocumentSend({ page }: { page: StudioPage }) {
               type="password"
               autoComplete="new-password"
               value={password}
+              aria-invalid={passwordProblem ? true : undefined}
+              aria-describedby={passwordProblem ? `password-error-${slug}` : undefined}
               onChange={(event) => setPassword(event.target.value)}
             />
-            <p className="mt-2 text-sm text-muted-foreground">Optional.</p>
+            {passwordProblem ? (
+              <p id={`password-error-${slug}`} className="mt-2 text-sm text-danger" role="alert">
+                Use 8 to 200 characters, or leave the password empty.
+              </p>
+            ) : (
+              <p className="mt-2 text-sm text-muted-foreground">Optional.</p>
+            )}
           </div>
         </div>
         <div className="grid gap-6">
