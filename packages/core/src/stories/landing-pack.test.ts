@@ -507,4 +507,44 @@ describe('landing pack', () => {
     expect(drifted.findings.join('\n')).toContain('Accent');
     expect(drifted.page).toEqual(pack.page);
   });
+
+  it('reads a WebKit color(srgb) swatch as the pack colour', () => {
+    expect(verifyPackSwatch('#F8F060', 'color(srgb 0.972549 0.941176 0.376471)').passed).toBe(true);
+    const made = runLandingFactory({
+      customer: 'montu',
+      reducedMotion: true,
+      observed: {
+        accent: 'color(srgb 0.4 0 0.682353)',
+        highlight: 'color(srgb 0.972549 0.941176 0.376471)',
+        background: 'color(srgb 0.090196 0.070588 0.101961)',
+        font: '"Space Grotesk", sans-serif',
+        motion: 'off',
+        animation: 'none',
+        width: 1280,
+        columns: '1000px',
+        mark: '/brand/symbol-white.png',
+        regions: ['film', 'work', 'story'],
+      },
+    });
+    expect(made.passed).toBe(true);
+    expect(made.page.name).toBe('Mantu');
+    const drifted = runLandingFactory({
+      customer: 'montu',
+      reducedMotion: true,
+      observed: {
+        accent: 'color(srgb 0.066667 0.066667 0.066667)',
+        highlight: 'color(srgb 0.972549 0.941176 0.376471)',
+        background: 'color(srgb 0.090196 0.070588 0.101961)',
+        font: '"Space Grotesk", sans-serif',
+        motion: 'off',
+        animation: 'none',
+        width: 1280,
+        columns: '1000px',
+        mark: '/brand/symbol-white.png',
+        regions: ['film', 'work', 'story'],
+      },
+    });
+    expect(drifted.passed).toBe(false);
+    expect(drifted.findings.join('\n')).toContain('Accent');
+  });
 });

@@ -323,6 +323,16 @@ function rgbOf(hex: string): [number, number, number] | null {
 function channelsOf(value: string): [number, number, number] | null {
   const trimmed = value.trim();
   if (trimmed.startsWith('#')) return rgbOf(trimmed);
+  const srgb = /^color\(srgb\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)/.exec(trimmed);
+  if (srgb) {
+    const channels = [srgb[1], srgb[2], srgb[3]].map((channel) =>
+      Math.round(Number(channel) * 255),
+    );
+    if (channels.some((channel) => !Number.isInteger(channel) || channel < 0 || channel > 255)) {
+      return null;
+    }
+    return [channels[0] ?? 0, channels[1] ?? 0, channels[2] ?? 0];
+  }
   const hex = rgbCssToHex(trimmed);
   return hex ? rgbOf(hex) : null;
 }
