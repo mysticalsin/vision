@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { critiqueLandingSurface } from '../../packages/core/src/stories/landing-pack.ts';
+import { critiqueLandingSurface } from '../../packages/core/src/stories/landing-pack.js';
 
 process.env['PLAYWRIGHT_BROWSERS_PATH'] ??= new URL(
   '../../.cache/ms-playwright',
