@@ -150,12 +150,14 @@ const areaClass =
 function Choice({
   id,
   label,
+  accessibleName,
   status,
   on,
   onChange,
 }: {
   id: string;
   label: string;
+  accessibleName: string;
   status: string;
   on: boolean;
   onChange: (value: boolean) => void;
@@ -168,7 +170,12 @@ function Choice({
         </label>
         <p className="mt-1 text-sm text-muted-foreground">{status}</p>
       </div>
-      <Checkbox id={id} checked={on} onCheckedChange={(value) => onChange(value === true)} />
+      <Checkbox
+        id={id}
+        aria-label={accessibleName}
+        checked={on}
+        onCheckedChange={(value) => onChange(value === true)}
+      />
     </div>
   );
 }
@@ -192,6 +199,7 @@ function LandingPage({ page }: { page: StudioPage }) {
         <Label htmlFor={`film-${slug}`}>Chosen video</Label>
         <Input
           id={`film-${slug}`}
+          aria-label={`${name} Chosen video`}
           value={film}
           placeholder="https:// address or a Vision asset path"
           aria-invalid={rejected ? true : undefined}
@@ -211,6 +219,7 @@ function LandingPage({ page }: { page: StudioPage }) {
         <Choice
           id={`anonymized-${slug}`}
           label="Anonymized"
+          accessibleName={`${name} Anonymized`}
           status={anonymized ? 'Anonymized' : 'Not anonymized'}
           on={anonymized}
           onChange={setAnonymized}
@@ -266,6 +275,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
           <Label htmlFor={`recipients-${slug}`}>Recipients</Label>
           <textarea
             id={`recipients-${slug}`}
+            aria-label={`${name} Recipients`}
             className={areaClass}
             required
             value={recipients}
@@ -277,6 +287,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
             <Label htmlFor={`expiry-${slug}`}>Expiry</Label>
             <Input
               id={`expiry-${slug}`}
+              aria-label={`${name} Expiry`}
               type="datetime-local"
               required
               value={expires}
@@ -287,6 +298,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
             <Label htmlFor={`password-${slug}`}>Password</Label>
             <Input
               id={`password-${slug}`}
+              aria-label={`${name} Password`}
               type="password"
               autoComplete="new-password"
               value={password}
@@ -299,6 +311,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
           <Choice
             id={`download-${slug}`}
             label="Download"
+            accessibleName={`${name} Download`}
             status={downloadAllowed ? 'On' : 'Off'}
             on={downloadAllowed}
             onChange={setDownloadAllowed}
@@ -306,6 +319,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
           <Choice
             id={`watermark-${slug}`}
             label="Watermark"
+            accessibleName={`${name} Watermark`}
             status={watermarkEnabled ? 'On' : 'Off'}
             on={watermarkEnabled}
             onChange={setWatermarkEnabled}
@@ -325,6 +339,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
           <Label htmlFor={`link-${slug}`}>Document link</Label>
           <Input
             id={`link-${slug}`}
+            aria-label={`${name} Document link`}
             ref={linkField}
             readOnly
             value={link}

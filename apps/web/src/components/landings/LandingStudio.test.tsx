@@ -76,11 +76,10 @@ describe('landing page studio', () => {
     expect(within(documents).getAllByRole('link', { name: /Plain text/ })).toHaveLength(2);
     expect(within(documents).queryByRole('link', { name: 'Open Amaris' })).not.toBeInTheDocument();
 
-    const recipients = within(documents).getAllByLabelText('Recipients');
-    await user.type(recipients[0]!, 'ada@example.com');
+    await user.type(within(documents).getByLabelText('Amaris Recipients'), 'ada@example.com');
     await user.click(within(documents).getByRole('button', { name: 'Create the Amaris link' }));
 
-    const field = await within(documents).findByLabelText('Document link');
+    const field = await within(documents).findByLabelText('Amaris Document link');
     expect(field).toHaveValue('http://localhost:8787/d/amaris-document');
     await user.click(within(documents).getByRole('button', { name: 'Copy the Amaris link' }));
     expect(writeText).toHaveBeenCalledWith('http://localhost:8787/d/amaris-document');
@@ -111,17 +110,43 @@ describe('landing page studio', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('names each studio field for its customer', () => {
+    renderStudio();
+    const landing = screen.getByRole('region', { name: 'Landing pages' });
+    const documents = screen.getByRole('region', { name: 'Documents send' });
+    expect(within(landing).getByLabelText('Amaris Chosen video')).toBeVisible();
+    expect(within(landing).getByLabelText('Mantu Chosen video')).toBeVisible();
+    expect(within(landing).getByRole('checkbox', { name: 'Amaris Anonymized' })).toBeVisible();
+    expect(within(landing).getByRole('checkbox', { name: 'Mantu Anonymized' })).toBeVisible();
+    expect(
+      within(landing).queryByRole('checkbox', { name: 'Montu Anonymized' }),
+    ).not.toBeInTheDocument();
+    expect(within(documents).getByLabelText('Amaris Recipients')).toBeVisible();
+    expect(within(documents).getByLabelText('Mantu Recipients')).toBeVisible();
+    expect(within(documents).getByLabelText('Amaris Expiry')).toBeVisible();
+    expect(within(documents).getByLabelText('Mantu Expiry')).toBeVisible();
+    expect(within(documents).getByLabelText('Amaris Password')).toBeVisible();
+    expect(within(documents).getByLabelText('Mantu Password')).toBeVisible();
+    expect(within(documents).getByRole('checkbox', { name: 'Amaris Download' })).toBeVisible();
+    expect(within(documents).getByRole('checkbox', { name: 'Mantu Download' })).toBeVisible();
+    expect(within(documents).getByRole('checkbox', { name: 'Amaris Watermark' })).toBeVisible();
+    expect(within(documents).getByRole('checkbox', { name: 'Mantu Watermark' })).toBeVisible();
+    expect(
+      within(documents).queryByRole('checkbox', { name: 'Montu Download' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('does not create a link when the chosen film cannot be used', async () => {
     const user = userEvent.setup();
     renderStudio();
     const landing = screen.getByRole('region', { name: 'Landing pages' });
     const documents = screen.getByRole('region', { name: 'Documents send' });
-    await user.type(within(landing).getAllByLabelText('Chosen video')[0]!, 'javascript:alert(1)');
+    await user.type(within(landing).getByLabelText('Amaris Chosen video'), 'javascript:alert(1)');
     expect(within(landing).getByRole('alert')).toHaveTextContent('That film cannot be used.');
-    await user.type(within(documents).getAllByLabelText('Recipients')[0]!, 'ada@example.com');
+    await user.type(within(documents).getByLabelText('Amaris Recipients'), 'ada@example.com');
     await user.click(within(documents).getByRole('button', { name: 'Create the Amaris link' }));
     expect(within(documents).getByRole('alert')).toHaveTextContent('That film cannot be used.');
-    expect(within(documents).queryByLabelText('Document link')).not.toBeInTheDocument();
+    expect(within(documents).queryByLabelText('Amaris Document link')).not.toBeInTheDocument();
   });
 
   it('clears the document link when that share is revoked', async () => {
@@ -166,14 +191,14 @@ describe('landing page studio', () => {
         name: 'Show the Amaris link for ada@example.com',
       }),
     );
-    expect(await within(documents).findByLabelText('Document link')).toHaveValue(
+    expect(await within(documents).findByLabelText('Amaris Document link')).toHaveValue(
       'http://localhost:8787/d/amaris-document',
     );
     await user.click(
       within(documents).getByRole('button', { name: 'Revoke the Amaris link for ada@example.com' }),
     );
     await waitFor(() => {
-      expect(within(documents).queryByLabelText('Document link')).not.toBeInTheDocument();
+      expect(within(documents).queryByLabelText('Amaris Document link')).not.toBeInTheDocument();
     });
     expect(within(documents).getByText(/Revoked/)).toBeVisible();
   });
@@ -219,7 +244,7 @@ describe('landing page studio', () => {
       'Could not show the link',
     );
     await user.click(show);
-    expect(await within(documents).findByLabelText('Document link')).toHaveValue(
+    expect(await within(documents).findByLabelText('Amaris Document link')).toHaveValue(
       'http://localhost:8787/d/amaris-document',
     );
     expect(within(documents).queryByRole('alert')).not.toBeInTheDocument();
@@ -266,14 +291,14 @@ describe('landing page studio', () => {
       name: /Show the Amaris link for /,
     });
     await user.click(shows[0]!);
-    expect(await within(documents).findByLabelText('Document link')).toHaveValue(
+    expect(await within(documents).findByLabelText('Amaris Document link')).toHaveValue(
       'http://localhost:8787/d/amaris-ada',
     );
     await user.click(within(documents).getByRole('button', { name: 'Copy the Amaris link' }));
     expect(within(documents).getByRole('button', { name: 'Copied' })).toBeVisible();
     await user.click(shows[1]!);
     await waitFor(() => {
-      expect(within(documents).getByLabelText('Document link')).toHaveValue(
+      expect(within(documents).getByLabelText('Amaris Document link')).toHaveValue(
         'http://localhost:8787/d/amaris-bea',
       );
     });
@@ -329,7 +354,7 @@ describe('landing page studio', () => {
     const user = userEvent.setup();
     renderStudio();
     const landing = screen.getByRole('region', { name: 'Landing pages' });
-    const film = within(landing).getAllByLabelText('Chosen video')[0]!;
+    const film = within(landing).getByLabelText('Amaris Chosen video');
     expect(film).not.toHaveAttribute('aria-invalid', 'true');
     await user.type(film, 'javascript:alert(1)');
     expect(film).toHaveAttribute('aria-invalid', 'true');
