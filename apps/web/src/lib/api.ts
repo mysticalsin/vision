@@ -35,6 +35,14 @@ function networkError(): ApiError {
 }
 
 /**
+ * A refusal from the server (4xx). A dropped connection is status 0, and a 5xx is the server
+ * failing: neither means the resource is gone.
+ */
+export function isClientError(error: unknown): boolean {
+  return error instanceof ApiError && error.status >= 400 && error.status < 500;
+}
+
+/**
  * Aborts `signal` when the deadline passes, or sooner when `caller` aborts. The timer is cleared
  * by `clear`. The deadline does not abort `caller`: a caller abort stays the caller's own error,
  * and a query client that passed the signal must not treat the deadline as a cancellation.

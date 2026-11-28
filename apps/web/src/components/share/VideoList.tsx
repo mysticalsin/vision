@@ -22,7 +22,7 @@ import { Poster } from '@/components/library/Poster';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/cn';
 import { formatDuration } from '@/lib/format';
-import { ApiError } from '@/lib/api';
+import { isClientError } from '@/lib/api';
 import { useVideos, type VideoCard } from '@/lib/library';
 
 export interface VideoListProps {
@@ -63,8 +63,7 @@ export function VideoList({
   const failed = new Map(
     ids.flatMap((id, i) => {
       const r = results[i];
-      const temporary =
-        r?.isError && !r.data && !(r.error instanceof ApiError && r.error.status < 500);
+      const temporary = r?.isError && !r.data && !isClientError(r.error);
       return temporary && r ? [[id, () => void r.refetch()] as const] : [];
     }),
   );
