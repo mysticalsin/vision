@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CreateRoleBody,
   CreateShareBody,
+  UpdateRoleBody,
   RequestOtpBody,
   VerifyOtpBody,
   ViewerEventBody,
@@ -177,6 +179,13 @@ describe('CreateTaxonomyTermBody', () => {
     expect(CreateTaxonomyTermBody.safeParse({ kind: 'offer', name: 'x'.repeat(81) }).success).toBe(
       false,
     );
+  });
+});
+
+describe('role names', () => {
+  it('drops bidi marks from a role name', () => {
+    expect(CreateRoleBody.parse({ name: 'Editors\u202e', reason: 'Needed' }).name).toBe('Editors');
+    expect(UpdateRoleBody.parse({ name: 'Editors\u202e', reason: 'Needed' }).name).toBe('Editors');
   });
 });
 

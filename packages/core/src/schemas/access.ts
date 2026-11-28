@@ -34,8 +34,14 @@ export type ResolveReviewBody = z.infer<typeof ResolveReviewBody>;
 
 export const DecisionsQuery = z.object({ userId: IdSchema });
 
+/** A role name is a label. Drop control and format characters, including bidi marks. */
+const roleName = z
+  .string()
+  .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+  .pipe(z.string().trim().min(1).max(80));
+
 export const CreateRoleBody = z.object({
-  name: z.string().trim().min(1).max(80),
+  name: roleName,
   reason,
   sections: sectionList.optional(),
 });
@@ -43,7 +49,7 @@ export type CreateRoleBody = z.infer<typeof CreateRoleBody>;
 
 export const UpdateRoleBody = z
   .object({
-    name: z.string().trim().min(1).max(80).optional(),
+    name: roleName.optional(),
     sections: sectionList.optional(),
     reason,
   })
