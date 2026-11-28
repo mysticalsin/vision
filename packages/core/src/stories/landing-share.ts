@@ -209,7 +209,7 @@ export function landingDocSessionMs(expiresAt: number, now: number): number {
 }
 
 export function landingDocCookieAssignment(token: string, maxAge: number, secure: boolean): string {
-  const base = `${LANDING_DOC_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
+  const base = `${LANDING_DOC_COOKIE}=${token}; Path=/api/public/d; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
   return secure ? `${base}; Secure` : base;
 }
 

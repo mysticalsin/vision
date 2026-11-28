@@ -309,7 +309,10 @@ describe('landing page studio', () => {
       json: { email: 'ada@example.com', code },
     });
     expect(verified.status).toBe(200);
-    const cookie = (verified.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+    const setCookie = verified.headers.get('set-cookie') ?? '';
+    expect(setCookie).toContain('Path=/api/public/d');
+    expect(setCookie).not.toMatch(/Path=\/;/);
+    const cookie = setCookie.split(';')[0] ?? '';
     const view = await call(app, 'GET', `/api/public/d/${montu}/view`, { cookie });
     expect(view.status).toBe(200);
     const viewed = (await view.json()) as {

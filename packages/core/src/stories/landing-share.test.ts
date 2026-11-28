@@ -10,6 +10,7 @@ import {
   LANDING_SHARE_MAX_MS,
   LANDING_SHARE_MIN_MS,
   hashLandingPassword,
+  landingDocCookieAssignment,
   landingOfficeDocument,
   landingOfficeText,
   landingPasswordPolicy,
@@ -385,5 +386,13 @@ describe('landing document share', () => {
       ],
     };
     expect(landingOfficeDocument(outside, null).videos).toEqual([]);
+  });
+
+  it('sends the document session cookie only to the document API', () => {
+    const cookie = landingDocCookieAssignment('tok', 60, true);
+    expect(cookie).toContain('Path=/api/public/d');
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('Secure');
+    expect(cookie).not.toMatch(/Path=\/;/);
   });
 });
