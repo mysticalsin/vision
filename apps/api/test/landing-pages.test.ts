@@ -133,6 +133,65 @@ describe('landing page studio', () => {
     expect(await namedLive.json()).toMatchObject({ page: 'amaris' });
   });
 
+  it('does not name the customer on an anonymized download', async () => {
+    const admin = await signedIn(deps, 'admin');
+    const expiresAt = NOW + 7 * 24 * 60 * 60 * 1000;
+    const created = await call(app, 'POST', '/api/landing-pages/amaris/shares', {
+      cookie: admin.cookie,
+      json: {
+        recipientEmails: ['ada@example.com'],
+        expiresAt,
+        downloadAllowed: true,
+        anonymized: true,
+      },
+    });
+    expect(created.status).toBe(201);
+    const body = (await created.json()) as { url: string };
+    const token = body.url.split('/d/')[1] ?? '';
+    const asked = await call(app, 'POST', `/api/public/d/${token}/otp/request`, {
+      json: { email: 'ada@example.com' },
+    });
+    expect(asked.status).toBe(202);
+    const messages = await devOutbox.listLatest(deps.db, 5, { to: 'ada@example.com' });
+    const code = codeFrom(messages[0]?.text ?? '');
+    const verified = await call(app, 'POST', `/api/public/d/${token}/otp/verify`, {
+      json: { email: 'ada@example.com', code },
+    });
+    expect(verified.status).toBe(200);
+    const cookie = (verified.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+    const file = await call(app, 'GET', `/api/public/d/${token}/txt`, { cookie });
+    expect(file.status).toBe(200);
+    expect(file.headers.get('content-disposition')).toBe('attachment; filename="landing.txt"');
+    expect((await file.text()).toLowerCase()).not.toContain('amaris');
+    const named = await call(app, 'POST', '/api/landing-pages/amaris/shares', {
+      cookie: admin.cookie,
+      json: {
+        recipientEmails: ['ada@example.com'],
+        expiresAt,
+        downloadAllowed: true,
+        anonymized: false,
+      },
+    });
+    const namedBody = (await named.json()) as { url: string };
+    const namedToken = namedBody.url.split('/d/')[1] ?? '';
+    const namedAsked = await call(app, 'POST', `/api/public/d/${namedToken}/otp/request`, {
+      json: { email: 'ada@example.com' },
+    });
+    expect(namedAsked.status).toBe(202);
+    const namedMessages = await devOutbox.listLatest(deps.db, 5, { to: 'ada@example.com' });
+    const namedCode = codeFrom(namedMessages[0]?.text ?? '');
+    const namedVerified = await call(app, 'POST', `/api/public/d/${namedToken}/otp/verify`, {
+      json: { email: 'ada@example.com', code: namedCode },
+    });
+    const namedCookie = (namedVerified.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+    const namedFile = await call(app, 'GET', `/api/public/d/${namedToken}/txt`, {
+      cookie: namedCookie,
+    });
+    expect(namedFile.headers.get('content-disposition')).toBe(
+      'attachment; filename="amaris-landing.txt"',
+    );
+  });
+
   beforeEach(async () => {
     await env.DB.batch([
       env.DB.prepare('DELETE FROM landing_doc_sessions'),

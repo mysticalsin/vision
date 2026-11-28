@@ -507,7 +507,8 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
           ? await proposalDocx(document, [])
           : await proposalPptx(document, []);
     const type = format === 'txt' ? TEXT : format === 'docx' ? DOCX : PPTX;
-    return fileResponse(bytes, type, `${share.pageId}-landing.${format}`);
+    const filename = share.anonymized ? `landing.${format}` : `${share.pageId}-landing.${format}`;
+    return fileResponse(bytes, type, filename);
   });
 
   return app;
