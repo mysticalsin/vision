@@ -34,6 +34,8 @@ describe('formatters', () => {
   it('derives initials from the name, else the email', () => {
     expect(initialsOf('Ada Lovelace King', 'a@x.com')).toBe('AL');
     expect(initialsOf('', 'ada@mantu.com')).toBe('A');
+    expect(initialsOf(`\u202EAda Lovelace`, 'a@x.com')).toBe('AL');
+    expect(initialsOf('\u202E', 'ada@mantu.com')).toBe('A');
   });
 });
 
