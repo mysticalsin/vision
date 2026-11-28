@@ -124,6 +124,7 @@ describe('hidden delete parity', () => {
       cookie: owner.cookie,
       body: knowledgeForm(new TextEncoder().encode('Northwind note\n'), 'note.txt', {
         title: 'Other tenant',
+        confidentiality: 'internal',
       }),
     });
     expect(saved.status).toBe(201);
