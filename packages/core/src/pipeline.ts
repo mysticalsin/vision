@@ -1,7 +1,7 @@
 import type { TranscriptSegment } from './ai/types.js';
 import { formatMs } from './ai/prompts.js';
 import { detectCustomers } from './detection/detect.js';
-import { buildChunks, EMBED_BATCH } from './indexing.js';
+import { buildChunks, EMBED_BATCH, visibleLine } from './indexing.js';
 import { mediaManifestSchema, type MediaManifest } from './media-manifest.js';
 import type {
   Ai,
@@ -207,9 +207,11 @@ async function runSteps(deps: PipelineDeps, versionId: string, step: StepRunner)
     for (const i of loaded.audioChunks.keys()) {
       const bytes = await readObjectBytes(storage, transcriptChunkKey(outputPrefix, i));
       if (!bytes) throw new Error('Transcript chunk is missing from storage');
+      const parsed = JSON.parse(new TextDecoder().decode(bytes)) as {
+        segments: TranscriptSegment[];
+      };
       segments.push(
-        ...(JSON.parse(new TextDecoder().decode(bytes)) as { segments: TranscriptSegment[] })
-          .segments,
+        ...parsed.segments.map((segment) => ({ ...segment, text: visibleLine(segment.text) })),
       );
     }
     segments.sort((a, b) => a.startMs - b.startMs);

@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { buildChunks, transcriptWindows } from './indexing.js';
+import { buildChunks, transcriptWindows, visibleLine } from './indexing.js';
 import { evenlySpaced } from './pipeline.js';
 
 const seg = (startMs: number, endMs: number, text: string) => ({ startMs, endMs, text });
+
+describe('visibleLine', () => {
+  it('drops bidi marks from a transcript line', () => {
+    expect(visibleLine('Welcome\u202e aboard')).toBe('Welcome aboard');
+  });
+});
 
 describe('transcriptWindows', () => {
   it('groups segments into windows of about 60 seconds', () => {
