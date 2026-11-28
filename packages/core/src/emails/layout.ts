@@ -59,6 +59,9 @@ export function assertSafeUrl(value: string, what: string): void {
   if (url.protocol !== 'https:' && !local) {
     throw new Error(`Email ${what} must use https (http is only allowed for localhost)`);
   }
+  if (url.username !== '' || url.password !== '') {
+    throw new Error(`Email ${what} must be an absolute https URL`);
+  }
 }
 
 /** Collapses line breaks so user-supplied text cannot add mail headers through the subject. */

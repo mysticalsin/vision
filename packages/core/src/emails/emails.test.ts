@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { forwardNoticeEmail } from './forward-notice.js';
-import { formatUtcDate } from './layout.js';
+import { assertSafeUrl, formatUtcDate } from './layout.js';
 import { shareInviteEmail } from './share-invite.js';
 import { staffCodeEmail } from './staff-code.js';
 import { viewerCodeEmail } from './viewer-code.js';
@@ -31,6 +31,13 @@ function allEmails() {
 }
 
 describe('shared layout', () => {
+  it('rejects an email link that carries a username or a password', () => {
+    expect(() => assertSafeUrl('https://user:secret@example.com/a', 'link')).toThrow(/https URL/);
+    expect(() => assertSafeUrl('https://user@example.com/a', 'link')).toThrow(/https URL/);
+    expect(() => assertSafeUrl('https://example.com/a', 'link')).not.toThrow();
+    expect(() => assertSafeUrl('http://localhost:8787', 'app origin')).not.toThrow();
+  });
+
   it.each(Object.entries(allEmails()))('%s: branded, table-based, inline-styled', (_name, mail) => {
     const { html } = mail;
     expect(html).toContain(LOGO);
