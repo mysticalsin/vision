@@ -14,7 +14,7 @@ import {
   verifyPackSwatch,
   viewportHolds,
 } from '../../packages/core/src/stories/landing-pack.js';
-import { reconLandingSurfaces } from '../../packages/core/src/stories/web-rea.js';
+import { reconLandingHero, reconLandingSurfaces } from '../../packages/core/src/stories/web-rea.js';
 
 const landingCss = readFileSync(
   new URL('../../apps/web/src/styles/landings.css', import.meta.url),
@@ -555,6 +555,42 @@ describe('landing observation', () => {
           <div data-region="story"></div>
         </div>`);
       const empty = reconLandingSurfaces(composed, await readLandingSurface(page));
+      expect(empty.passed).toBe(false);
+      expect(empty.findings).toHaveLength(3);
+    } finally {
+      await browser.close();
+    }
+  }, 20_000);
+
+  it('reads the headline, the lede, and the hero kicker from our own page', async () => {
+    const composed = composePage({ customer: 'montu', story: storySource(null) });
+    expect(composed).not.toBeNull();
+    if (!composed) return;
+    const kicker = composed.name === '' ? '' : `Work with ${composed.name}`;
+    const html = (lie: boolean) => `<!doctype html>
+      <div class="story-page">
+        <section data-region="story"><p class="story-kicker">Success story</p></section>
+        <section class="story-hero">
+          <p class="story-kicker">${lie ? 'Work with Amaris' : kicker}</p>
+          <h1 class="story-title">${lie ? 'A different headline' : composed.headline}</h1>
+          <p class="story-lede">${lie ? 'A different lede' : composed.lede}</p>
+        </section>
+      </div>`;
+    const browser = await webkit.launch();
+    try {
+      const page = await browser.newPage();
+      await page.setContent(html(false));
+      const review = reconLandingHero(composed, await readLandingSurface(page));
+      expect(review.passed, review.findings.join('\n')).toBe(true);
+      await page.setContent(html(true));
+      const lied = reconLandingHero(composed, await readLandingSurface(page));
+      expect(lied.findings).toEqual([
+        'The headline on the page does not match the landing.',
+        'The lede on the page does not match the landing.',
+        'The kicker on the page does not match the landing.',
+      ]);
+      await page.setContent('<div class="story-page"><section class="story-hero"></section></div>');
+      const empty = reconLandingHero(composed, await readLandingSurface(page));
       expect(empty.passed).toBe(false);
       expect(empty.findings).toHaveLength(3);
     } finally {

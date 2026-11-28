@@ -20,6 +20,12 @@ export interface ReadLandingSurface {
   work: string[];
   /** Title, summary, and outcome inside the story region. */
   story: { title: string; summary: string; outcome: string };
+  /** The title painted in the hero. */
+  headline: string;
+  /** The opening painted under the title. */
+  lede: string;
+  /** The hero kicker. The story kicker is a different line. */
+  kicker: string;
 }
 
 /** A computed CSS colour from our own page, such as `rgb(248, 240, 96)`. */
@@ -123,6 +129,9 @@ export async function readLandingSurface(page: Page): Promise<ReadLandingSurface
         summary: text(storyRoot?.querySelector('.story-summary') ?? null),
         outcome: text(storyRoot?.querySelector('.story-outcome') ?? null),
       },
+      headline: text(root.querySelector('.story-title')),
+      lede: text(root.querySelector('.story-lede')),
+      kicker: text(hero?.querySelector('.story-kicker') ?? null),
     };
   });
 }

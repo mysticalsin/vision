@@ -115,3 +115,32 @@ export function reconLandingSurfaces(
   }
   return { passed: findings.length === 0, findings };
 }
+
+/** Headline, lede, and hero kicker as read from our own page. */
+export interface LandingHeroReading {
+  headline: string;
+  lede: string;
+  kicker: string;
+}
+
+/**
+ * The hero copy on our own page, against the page that was composed.
+ * The film, the work, and the story are a separate reading.
+ */
+export function reconLandingHero(
+  page: ComposedPage,
+  reading: LandingHeroReading,
+): { passed: boolean; findings: readonly string[] } {
+  const findings: string[] = [];
+  if (line(reading.headline) !== line(page.headline)) {
+    findings.push('The headline on the page does not match the landing.');
+  }
+  if (line(reading.lede) !== line(page.lede)) {
+    findings.push('The lede on the page does not match the landing.');
+  }
+  const kicker = page.name.trim() === '' ? '' : `Work with ${page.name.trim()}`;
+  if (line(reading.kicker) !== kicker) {
+    findings.push('The kicker on the page does not match the landing.');
+  }
+  return { passed: findings.length === 0, findings };
+}

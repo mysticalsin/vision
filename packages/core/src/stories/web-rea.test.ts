@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { composePage, storySource } from './landing.js';
-import { reconLandingSurfaces, reconShareOffer, shareOffer } from './web-rea.js';
+import { reconLandingHero, reconLandingSurfaces, reconShareOffer, shareOffer } from './web-rea.js';
 
 describe('share page recon', () => {
   it('matches the film and the document links a visitor was offered', () => {
@@ -95,6 +95,34 @@ describe('share page recon', () => {
       work: [],
       story: { title: '', summary: '', outcome: '' },
     });
+    expect(empty.passed).toBe(false);
+    expect(empty.findings).toHaveLength(3);
+  });
+
+  it('fails when the headline, the lede, and the kicker on the page do not match', () => {
+    const page = composePage({ customer: 'montu', story: storySource(null) });
+    expect(page).not.toBeNull();
+    if (!page) return;
+    const reading = {
+      headline: page.headline,
+      lede: page.lede,
+      kicker: page.name === '' ? '' : `Work with ${page.name}`,
+    };
+    expect(reconLandingHero(page, reading).passed).toBe(true);
+    const lied = reconLandingHero(page, {
+      headline: 'A different headline',
+      lede: 'A different lede',
+      kicker: 'Work with Amaris',
+    });
+    expect(lied.passed).toBe(false);
+    expect(lied.findings).toEqual([
+      'The headline on the page does not match the landing.',
+      'The lede on the page does not match the landing.',
+      'The kicker on the page does not match the landing.',
+    ]);
+    const headlineOnly = reconLandingHero(page, { ...reading, headline: 'A different headline' });
+    expect(headlineOnly.findings).toEqual(['The headline on the page does not match the landing.']);
+    const empty = reconLandingHero(page, { headline: '', lede: '', kicker: '' });
     expect(empty.passed).toBe(false);
     expect(empty.findings).toHaveLength(3);
   });
