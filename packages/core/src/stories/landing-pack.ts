@@ -210,6 +210,8 @@ export interface ObservedLanding {
   highlight: string;
   font: string;
   motion: 'on' | 'off';
+  /** Computed animation name. `none` when the title rule is still. */
+  animation: string;
   regions: readonly string[];
 }
 
@@ -294,6 +296,9 @@ export function critiqueLandingSurface(
   }
   if (!fontHolds(observed.font, pack.page.font)) findings.push('Font does not match the pack.');
   if (observed.motion !== pack.page.motion) findings.push('Motion does not match the pack.');
+  if (!titleMotionHolds(observed.animation, pack.page.motion)) {
+    findings.push('Title motion does not match the pack.');
+  }
   for (const region of SURFACE_REGIONS) {
     if (!observed.regions.includes(region)) findings.push(`Missing region ${region}.`);
   }

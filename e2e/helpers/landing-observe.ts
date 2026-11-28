@@ -5,6 +5,7 @@ export interface ReadLandingSurface {
   highlight: string;
   font: string;
   motion: 'on' | 'off';
+  animation: string;
   regions: string[];
 }
 
@@ -45,6 +46,8 @@ export async function readComputedAnimationName(page: Page, selector: string): P
 export async function readLandingSurface(page: Page): Promise<ReadLandingSurface> {
   return page.locator('.story-page').evaluate((root) => {
     const motion = root.getAttribute('data-motion') === 'off' ? 'off' : 'on';
+    const title = root.querySelector('.story-title');
+    const animation = title ? getComputedStyle(title).animationName : 'none';
     const regions = [...root.querySelectorAll('[data-region]')].map(
       (node) => node.getAttribute('data-region') ?? '',
     );
@@ -53,6 +56,7 @@ export async function readLandingSurface(page: Page): Promise<ReadLandingSurface
       highlight: root.getAttribute('data-highlight') ?? '',
       font: root.getAttribute('data-font') ?? '',
       motion,
+      animation,
       regions,
     };
   });

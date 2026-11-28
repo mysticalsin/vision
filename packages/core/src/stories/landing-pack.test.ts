@@ -66,6 +66,7 @@ describe('landing pack', () => {
         highlight: pack.page.highlight,
         font: pack.page.font,
         motion: pack.page.motion,
+        animation: 'none',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -77,6 +78,7 @@ describe('landing pack', () => {
         highlight: pack.page.highlight,
         font: pack.page.font,
         motion: 'on',
+        animation: 'none',
         regions: ['film'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -134,6 +136,7 @@ describe('landing pack', () => {
         highlight: pack.page.highlight,
         font: '"Space Grotesk", sans-serif',
         motion: pack.page.motion,
+        animation: 'none',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
@@ -145,11 +148,54 @@ describe('landing pack', () => {
         highlight: pack.page.highlight,
         font: 'Arial, sans-serif',
         motion: pack.page.motion,
+        animation: 'none',
         regions: ['film', 'work', 'story'],
       },
       { customer: 'montu', reducedMotion: true },
     );
     expect(other.passed).toBe(false);
     expect(other.findings.join('\n')).toContain('Font');
+  });
+
+  it('rejects a title rule that disagrees with the pack motion', () => {
+    const pack = composeLanding({ customer: 'montu', reducedMotion: true });
+    const running = critiqueLandingSurface(
+      {
+        accent: pack.page.accent,
+        highlight: pack.page.highlight,
+        font: pack.page.font,
+        motion: 'off',
+        animation: 'story-rule',
+        regions: ['film', 'work', 'story'],
+      },
+      { customer: 'montu', reducedMotion: true },
+    );
+    expect(running.passed).toBe(false);
+    expect(running.findings.join('\n')).toContain('Title motion');
+    const still = critiqueLandingSurface(
+      {
+        accent: pack.page.accent,
+        highlight: pack.page.highlight,
+        font: '"Space Grotesk", sans-serif',
+        motion: 'on',
+        animation: 'none',
+        regions: ['film', 'work', 'story'],
+      },
+      { customer: 'montu', reducedMotion: false },
+    );
+    expect(still.passed).toBe(false);
+    expect(still.findings.join('\n')).toContain('Title motion');
+    const held = critiqueLandingSurface(
+      {
+        accent: pack.page.accent,
+        highlight: pack.page.highlight,
+        font: '"Space Grotesk", sans-serif',
+        motion: 'on',
+        animation: 'story-rule',
+        regions: ['film', 'work', 'story'],
+      },
+      { customer: 'montu', reducedMotion: false },
+    );
+    expect(held.passed).toBe(true);
   });
 });
