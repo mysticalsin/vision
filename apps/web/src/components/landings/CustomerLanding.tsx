@@ -460,6 +460,7 @@ export function CustomerLanding({
       /* ignore */
     }
     setChoice('accepted');
+    if (ready?.anonymized) return;
     publish(visitorLabel);
   };
 
@@ -494,7 +495,8 @@ export function CustomerLanding({
       </main>
     );
   }
-  const needsName = !saved && choice === 'accepted' && (askName || visitorLabel.trim() === '');
+  const needsName =
+    !ready.anonymized && !saved && choice === 'accepted' && (askName || visitorLabel.trim() === '');
   return (
     <StoryPage
       page={ready}

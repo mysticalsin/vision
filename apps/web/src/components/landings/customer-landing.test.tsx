@@ -96,6 +96,16 @@ describe('branded customer page', () => {
     expect(amaris).not.toHaveAttribute('data-highlight', '#FFDD77');
   });
 
+  it('does not send the customer when an anonymized page is accepted', async () => {
+    const user = userEvent.setup();
+    const track = vi.fn();
+    renderWithProviders(<CustomerLanding slug="montu" anonymized onTrack={track} />);
+    await user.click(screen.getByRole('button', { name: 'Accept' }));
+    expect(track).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Your name')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Accept tracking?' })).not.toBeInTheDocument();
+  });
+
   it('records montu when the address says mantu', async () => {
     const user = userEvent.setup();
     const track = vi.fn();
