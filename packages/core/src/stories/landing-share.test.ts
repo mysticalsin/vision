@@ -32,10 +32,10 @@ describe('landing document share', () => {
       { label: 'Word proposal', href: '/api/public/d/tok%2Fen/docx' },
       { label: 'Plain text', href: '/api/public/d/tok%2Fen/txt' },
     ]);
-    expect(studioLandingDocuments('montu', '?film=1').map((item) => item.href)).toEqual([
-      '/api/landing-pages/montu/pptx?film=1',
-      '/api/landing-pages/montu/docx?film=1',
-      '/api/landing-pages/montu/txt?film=1',
+    expect(studioLandingDocuments('mantu', '?film=1').map((item) => item.href)).toEqual([
+      '/api/landing-pages/mantu/pptx?film=1',
+      '/api/landing-pages/mantu/docx?film=1',
+      '/api/landing-pages/mantu/txt?film=1',
     ]);
   });
 

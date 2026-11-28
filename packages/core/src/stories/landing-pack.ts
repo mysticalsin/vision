@@ -50,7 +50,7 @@ export interface LandingRequest {
 }
 
 interface Brand {
-  slug: 'amaris' | 'montu';
+  slug: 'amaris' | 'mantu';
   name: string;
   font: string;
   background: string;
@@ -68,7 +68,7 @@ const AMARIS: Brand = {
 };
 
 const MANTU: Brand = {
-  slug: 'montu',
+  slug: 'mantu',
   name: 'Mantu',
   font: 'Space Grotesk',
   background: '#17121A',
@@ -76,18 +76,18 @@ const MANTU: Brand = {
   highlight: '#F8F060',
 };
 
-/** `montu` stays the address. `Mantu` and the older spelling both open that page. */
-export function canonicalLandingSlug(customer: string): 'amaris' | 'montu' | null {
+/** `mantu` is the address. The older spelling is not a page. */
+export function canonicalLandingSlug(customer: string): 'amaris' | 'mantu' | null {
   const key = customer.trim().toLowerCase();
   if (key === 'amaris') return 'amaris';
-  if (key === 'montu' || key === 'mantu') return 'montu';
+  if (key === 'mantu') return 'mantu';
   return null;
 }
 
 function brandFor(customer: string): Brand | null {
   const slug = canonicalLandingSlug(customer);
   if (slug === 'amaris') return AMARIS;
-  if (slug === 'montu') return MANTU;
+  if (slug === 'mantu') return MANTU;
   return null;
 }
 
@@ -114,7 +114,7 @@ export const MANTU_MARK = '/brand/symbol-white.png';
 
 /** Mantu shows the supplied symbol. Amaris shows no mark. */
 export function markHolds(slug: string, src: string | null): boolean {
-  if (slug === 'montu') return src === MANTU_MARK;
+  if (slug === 'mantu') return src === MANTU_MARK;
   if (slug === 'amaris') return src === null || src === '';
   return false;
 }
@@ -154,7 +154,7 @@ function sideFiles(page: LandingShown): Partial<Record<LandingArtifactName, unkn
     'asset-manifest': {
       film: `/landings/${page.slug}.mp4`,
       poster: `/landings/${page.slug}.jpg`,
-      logo: page.slug === 'montu' ? MANTU_MARK : '',
+      logo: page.slug === 'mantu' ? MANTU_MARK : '',
     },
     'interaction-spec': {
       open: page.openLabel,
