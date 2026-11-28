@@ -63,4 +63,48 @@ describe('unavailable room', () => {
       .catch(() => null);
     expect(headline).toBeNull();
   });
+
+  it('numbers a film among the ones that can be played', async () => {
+    stubApi({
+      '/api/public/s/tok/room': () => json({ available: false }),
+    });
+    renderWithProviders(
+      <ScreeningRoom
+        token="tok"
+        reel={{
+          ...reel,
+          items: [
+            {
+              videoId: 'gone',
+              title: 'Gone',
+              durationMs: null,
+              posterUrl: null,
+              chapters: [],
+              available: false,
+            },
+            {
+              videoId: 'live',
+              title: 'Live film',
+              durationMs: 60_000,
+              posterUrl: null,
+              chapters: [],
+              available: true,
+            },
+            {
+              videoId: 'also',
+              title: 'Also live',
+              durationMs: 60_000,
+              posterUrl: null,
+              chapters: [],
+              available: true,
+            },
+          ],
+        }}
+        onGone={() => undefined}
+        onSessionLost={() => undefined}
+      />,
+    );
+    expect(await screen.findByRole('heading', { name: 'Live film' })).toBeVisible();
+    expect(screen.getByText(/Video 1 of 2/)).toBeVisible();
+  });
 });

@@ -195,9 +195,10 @@ export function ScreeningRoom({ token, reel, onGone, onSessionLost }: ScreeningR
   const [autoplayId, setAutoplayId] = useState<string | null>(null);
 
   const current = items.find((i) => i.videoId === currentId && i.available);
-  const index = current ? items.indexOf(current) : -1;
+  const playable = items.filter((item) => item.available);
+  const position = current ? playable.findIndex((item) => item.videoId === current.videoId) + 1 : 0;
   // Counted among the videos that can be played, which is what the viewer sees numbered in "Video 2 of 3".
-  const total = items.length;
+  const total = playable.length;
 
   // A dead or unauthenticated answer from anywhere sends the viewer to the right page.
   const lost = useCallback(
@@ -338,7 +339,7 @@ export function ScreeningRoom({ token, reel, onGone, onSessionLost }: ScreeningR
             <Stage
               token={token}
               item={current}
-              position={index + 1}
+              position={position}
               total={total}
               watermarkText={reel.watermark ? reel.viewerEmail : undefined}
               autoPlay={autoplayId === current.videoId}
