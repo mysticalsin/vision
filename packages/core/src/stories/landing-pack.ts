@@ -320,6 +320,38 @@ function rgbOf(hex: string): [number, number, number] | null {
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 }
 
+function channelsOf(value: string): [number, number, number] | null {
+  const trimmed = value.trim();
+  if (trimmed.startsWith('#')) return rgbOf(trimmed);
+  const hex = rgbCssToHex(trimmed);
+  return hex ? rgbOf(hex) : null;
+}
+
+function channelLuminance(channel: number): number {
+  const unit = channel / 255;
+  return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+}
+
+/** WCAG contrast of two colours. Null when either colour is not a flat rgb or hex. */
+export function contrastRatio(foreground: string, background: string): number | null {
+  const left = channelsOf(foreground);
+  const right = channelsOf(background);
+  if (!left || !right) return null;
+  const lum = (rgb: readonly [number, number, number]) =>
+    0.2126 * channelLuminance(rgb[0]) +
+    0.7152 * channelLuminance(rgb[1]) +
+    0.0722 * channelLuminance(rgb[2]);
+  const hi = Math.max(lum(left), lum(right));
+  const lo = Math.min(lum(left), lum(right));
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** True when the pair clears ordinary text, 4.5:1. */
+export function contrastHolds(foreground: string, background: string): boolean {
+  const ratio = contrastRatio(foreground, background);
+  return ratio !== null && ratio >= 4.5;
+}
+
 /**
  * Compare two flat colour swatches.
  * Mismatch is the mean channel error. Similarity is the SSIM luminance term.

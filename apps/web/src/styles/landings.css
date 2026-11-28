@@ -114,7 +114,7 @@
 
 .story-flag {
   margin: 0;
-  color: var(--story-accent);
+  color: var(--story-highlight, var(--story-accent));
   font-size: 0.82rem;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -129,7 +129,7 @@
 
 .story-kicker {
   margin: 0 0 0.8rem;
-  color: var(--story-accent);
+  color: var(--story-highlight, var(--story-accent));
   font-size: 0.82rem;
   font-weight: 700;
   letter-spacing: 0.14em;

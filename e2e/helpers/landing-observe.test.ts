@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  contrastHolds,
   critiqueLandingSurface,
   fontHolds,
   rgbCssToHex,
@@ -7,6 +9,11 @@ import {
   verifyPackSwatch,
   viewportHolds,
 } from '../../packages/core/src/stories/landing-pack.js';
+
+const landingCss = readFileSync(
+  new URL('../../apps/web/src/styles/landings.css', import.meta.url),
+  'utf8',
+);
 
 process.env['PLAYWRIGHT_BROWSERS_PATH'] ??= new URL(
   '../../.cache/ms-playwright',
@@ -144,6 +151,29 @@ describe('landing observation', () => {
         '<p class="mark" style="font-family: \'Space Grotesk\', sans-serif">Mantu</p>',
       );
       expect(fontHolds(await readComputedFont(page, '.mark'), 'Space Grotesk')).toBe(true);
+    } finally {
+      await browser.close();
+    }
+  }, 20_000);
+
+  it('keeps the kicker and the flag readable on the paper', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await browser.newPage();
+      for (const customer of ['amaris', 'montu', '']) {
+        const marked = customer === '' ? '' : ` data-customer="${customer}"`;
+        await page.setContent(`<!doctype html><style>${landingCss}</style>
+          <div class="story-page"${marked}>
+            <p class="story-kicker">Work with the customer</p>
+            <p class="story-flag">Not anonymized</p>
+          </div>`);
+        const paper = await readComputedColor(page, '.story-page', 'background-color');
+        const kicker = await readComputedColor(page, '.story-kicker', 'color');
+        const flag = await readComputedColor(page, '.story-flag', 'color');
+        const name = customer === '' ? 'default' : customer;
+        expect(contrastHolds(kicker, paper), `${name} kicker ${kicker} on ${paper}`).toBe(true);
+        expect(contrastHolds(flag, paper), `${name} flag ${flag} on ${paper}`).toBe(true);
+      }
     } finally {
       await browser.close();
     }

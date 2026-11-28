@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   columnHolds,
   composeLanding,
+  contrastHolds,
   critiqueLandingSurface,
   reviewLandingPack,
   rgbCssToHex,
@@ -14,6 +15,14 @@ import {
 } from './landing-pack.js';
 
 describe('landing pack', () => {
+  it('rejects navy text on the Amaris paper and keeps gold', () => {
+    expect(contrastHolds('#1C2567', '#0E0E10')).toBe(false);
+    expect(contrastHolds('#FFDD77', '#0E0E10')).toBe(true);
+    expect(contrastHolds('#6600AE', '#17121A')).toBe(false);
+    expect(contrastHolds('rgb(248, 240, 96)', '#17121A')).toBe(true);
+    expect(contrastHolds('nope', '#000000')).toBe(false);
+  });
+
   it('names the customer Mantu and keeps the montu address', () => {
     const pack = composeLanding({ customer: 'Montu', reducedMotion: true });
     expect(pack.page.slug).toBe('montu');
