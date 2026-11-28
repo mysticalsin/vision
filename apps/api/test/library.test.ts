@@ -677,6 +677,17 @@ describe('GET /api/search', () => {
     );
   });
 
+  it('returns nothing when the query has no words', async () => {
+    const ctx = await setup();
+    await seedVideo(ctx, {
+      chunks: [
+        { startMs: 0, text: 'Invoice matching engine pairs every invoice with a purchase order.' },
+      ],
+    });
+    const { items } = await json(await get(ctx, `/api/search?q=${encodeURIComponent('...')}`));
+    expect(items).toEqual([]);
+  });
+
   it('finds a video by meaning alone through the vector side, with the chunk start as snippet', async () => {
     const ctx = await setup();
     const v = await seedVideo(ctx, {

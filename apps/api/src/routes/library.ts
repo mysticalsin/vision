@@ -186,6 +186,10 @@ export function libraryRoutes(deps: AppDeps): Hono<AppEnv> {
   app.get('/api/search', async (c) => {
     await enforceSearchLimit(deps.rateLimiter, currentUser(c).id);
     const { q, limit } = parseQuery(c, SearchQuery);
+    const terms = tokenizeQuery(q);
+    // A query with no word has no full-text match. Do not ask the vector index either:
+    // the nearest stored chunk would be returned for "..." or punctuation alone.
+    if (terms.length === 0) return c.json({ items: [] });
     const match = ftsMatchQuery(q);
 
     const lexical = match ? library.ftsChunkIds(db, match, CANDIDATES) : Promise.resolve([]);
@@ -215,7 +219,6 @@ export function libraryRoutes(deps: AppDeps): Hono<AppEnv> {
     );
 
     const fromFts = new Set(ftsIds);
-    const terms = tokenizeQuery(q);
     const best: { chunk: library.LiveChunk; score: number; snippet: string }[] = [];
     const seen = new Set<string>();
     for (const { id, score } of merged) {
