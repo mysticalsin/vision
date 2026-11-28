@@ -13,6 +13,7 @@ import {
   landingDocCookieAssignment,
   landingOfficeDocument,
   landingOfficeText,
+  reconLandingDocument,
   landingPasswordPolicy,
   bidLandingDocuments,
   publicLandingDocuments,
@@ -160,6 +161,41 @@ describe('landing document share', () => {
       'These stories are a local sample. Spotlight Rev is not connected, so nothing was pulled from it.',
     );
     expect(text).not.toContain('<');
+  });
+
+  it('fails when the document drops the opening, the work, the story, or the film', () => {
+    const page = composePage({ customer: 'montu', story: storySource(null) });
+    expect(page).not.toBeNull();
+    if (!page) return;
+    const document = landingOfficeDocument(page, null);
+    expect(reconLandingDocument(page, document).passed).toBe(true);
+    const lied = reconLandingDocument(page, {
+      ...document,
+      title: 'Other title',
+      sections: [{ id: 'work-1', label: 'Work', value: 'A different engagement.' }],
+    });
+    expect(lied.passed).toBe(false);
+    expect(lied.findings).toEqual([
+      'The document title does not match the landing.',
+      'The document opening does not match the landing.',
+      'The document work does not match the landing.',
+      'The document story does not match the landing.',
+      'The document film does not match the landing.',
+    ]);
+    const filmOnly = reconLandingDocument(page, {
+      ...document,
+      sections: document.sections.map((section) =>
+        section.label === 'Film'
+          ? { ...section, value: 'Other film\n/landings/amaris.mp4' }
+          : section,
+      ),
+    });
+    expect(filmOnly.findings).toEqual(['The document film does not match the landing.']);
+    const oneLine = document.sections.filter(
+      (section) => section.id !== 'work-2' && section.id !== 'work-3',
+    );
+    const shortWork = reconLandingDocument(page, { ...document, sections: oneLine });
+    expect(shortWork.findings).toEqual(['The document work does not match the landing.']);
   });
 
   it('leaves a link out of the document when the page would not show it', () => {

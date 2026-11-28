@@ -337,6 +337,60 @@ export function landingOfficeText(document: ProposalDocument): string {
   return lines.join('\n');
 }
 
+function sameText(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((line, index) => line === right[index]);
+}
+
+/**
+ * The landing document against the page it was written from.
+ * One work line, or a film from another customer, is not that document.
+ */
+export function reconLandingDocument(
+  page: ComposedPage,
+  document: ProposalDocument,
+): { passed: boolean; findings: readonly string[] } {
+  const findings: string[] = [];
+  const title = documentLine(page.headline) || documentLine(page.name) || 'Landing page';
+  if (document.title !== title) findings.push('The document title does not match the landing.');
+  const opening = documentLine(page.lede);
+  const expectedOpening = opening !== '' && opening !== title ? opening : '';
+  const readOpening = document.sections.find((section) => section.id === 'lede')?.value ?? '';
+  if (readOpening !== expectedOpening) {
+    findings.push('The document opening does not match the landing.');
+  }
+  const work = page.sections
+    .filter((section) => section.kind === 'work')
+    .map((section) => documentLine(section.body))
+    .filter((value) => value !== '');
+  const readWork = document.sections
+    .filter((section) => /^work-\d+$/.test(section.id))
+    .map((section) => section.value);
+  if (!sameText(work, readWork)) findings.push('The document work does not match the landing.');
+  const story = page.sections.find((section) => section.kind === 'story');
+  const outcome = page.sections.find((section) => section.kind === 'outcome');
+  const storyValue = documentLine(story?.body ?? '');
+  const storyLabel = documentLine(story?.heading ?? '') || 'Note';
+  const outcomeValue = documentLine(outcome?.body ?? '');
+  const readStory = document.sections.find((section) => section.id === (story?.id ?? 'story'));
+  const readOutcome = document.sections.find(
+    (section) => section.id === (outcome?.id ?? 'outcome'),
+  );
+  const storyHolds =
+    (storyValue === '' || (readStory?.label === storyLabel && readStory.value === storyValue)) &&
+    (outcomeValue === '' || readOutcome?.value === outcomeValue);
+  if (!storyHolds) findings.push('The document story does not match the landing.');
+  const films = page.videos.flatMap((video) => {
+    const src = citedFilmSrc(video.src);
+    const name = citedFilmTitle(video.title);
+    return src && name !== '' ? [src] : [];
+  });
+  const readFilms = document.sections
+    .filter((section) => /^film-\d+$/.test(section.id))
+    .map((section) => (section.value.split('\n')[1] ?? '').trim());
+  if (!sameText(films, readFilms)) findings.push('The document film does not match the landing.');
+  return { passed: findings.length === 0, findings };
+}
+
 export interface LandingDocumentLink {
   label: string;
   href: string;
