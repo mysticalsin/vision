@@ -94,7 +94,7 @@ describe('security headers', () => {
     for (const res of responses) expectSecurityHeaders(res);
   });
 
-  it.each(['/s/abc', '/api/public/x', '/s', '/api/public', '/assets/index-abc.css'])(
+  it.each(['/s/abc', '/d/abc', '/api/public/x', '/s', '/api/public', '/assets/index-abc.css'])(
     'sends Referrer-Policy: no-referrer on %s',
     async (path) => {
       const res = await testApp().request(`${ORIGIN}${path}`);
