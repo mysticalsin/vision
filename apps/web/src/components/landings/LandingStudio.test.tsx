@@ -371,5 +371,39 @@ describe('landing page studio', () => {
     const documents = screen.getByRole('region', { name: 'Documents send' });
     expect(await within(documents).findByText(film)).toBeVisible();
     expect(within(documents).queryByRole('link', { name: film })).not.toBeInTheDocument();
+    expect(within(documents).queryByText('Local sample')).not.toBeInTheDocument();
+  });
+
+  it('says when a share keeps the local sample', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (path.endsWith('/shares') && method === 'GET') {
+          return json({
+            shares: path.includes('/amaris/')
+              ? [
+                  {
+                    id: 'share-ada',
+                    expiresAt: Date.UTC(2026, 11, 5),
+                    revokedAt: null,
+                    downloadAllowed: false,
+                    watermarkEnabled: false,
+                    anonymized: false,
+                    recipients: ['ada@example.com'],
+                    opens: 1,
+                    film: null,
+                  },
+                ]
+              : [],
+          });
+        }
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderStudio();
+    const documents = screen.getByRole('region', { name: 'Documents send' });
+    expect(await within(documents).findByText('Local sample')).toBeVisible();
   });
 });

@@ -352,7 +352,11 @@ function DocumentSend({ page }: { page: StudioPage }) {
                 {share.anonymized ? ' · Anonymized' : ''}
                 {share.revokedAt ? ' · Revoked' : ''}
               </p>
-              {share.film ? <p className="break-all text-muted-foreground">{share.film}</p> : null}
+              {share.film ? (
+                <p className="break-all text-muted-foreground">{share.film}</p>
+              ) : (
+                <p className="text-muted-foreground">Local sample</p>
+              )}
               {share.revokedAt ? null : (
                 <div className="flex flex-wrap gap-2">
                   <Button
