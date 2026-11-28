@@ -505,6 +505,41 @@ describe('landing page studio', () => {
     const painted = (await amaris.json()) as { artifacts: { 'design-tokens': { accent: string } } };
     expect(painted.artifacts['design-tokens'].accent).toBe('#1C2567');
   });
+
+  it('tells staff when someone outside the recipient list opened the document', async () => {
+    const admin = await signedIn(deps, 'admin');
+    const expiresAt = NOW + 7 * 24 * 60 * 60 * 1000;
+    const created = await call(app, 'POST', '/api/landing-pages/montu/shares', {
+      cookie: admin.cookie,
+      json: { recipientEmails: ['ada@example.com'], expiresAt },
+    });
+    expect(created.status).toBe(201);
+    const token = ((await created.json()) as { url: string }).url.split('/d/')[1] ?? '';
+    const before = await call(app, 'GET', '/api/landing-pages/montu/shares', {
+      cookie: admin.cookie,
+    });
+    const quiet = (await before.json()) as { shares: { forwarded?: number; opens: number }[] };
+    expect(quiet.shares[0]?.opens).toBe(0);
+    expect(quiet.shares[0]?.forwarded).toBe(0);
+    const asked = await call(app, 'POST', `/api/public/d/${token}/otp/request`, {
+      json: { email: 'bea@example.com' },
+    });
+    expect(asked.status).toBe(202);
+    const messages = await devOutbox.listLatest(deps.db, 5, { to: 'bea@example.com' });
+    const code = codeFrom(messages[0]?.text ?? '');
+    const verified = await call(app, 'POST', `/api/public/d/${token}/otp/verify`, {
+      json: { email: 'bea@example.com', code },
+    });
+    expect(verified.status).toBe(200);
+    const cookie = (verified.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+    expect((await call(app, 'GET', `/api/public/d/${token}/view`, { cookie })).status).toBe(200);
+    const listed = await call(app, 'GET', '/api/landing-pages/montu/shares', {
+      cookie: admin.cookie,
+    });
+    const body = (await listed.json()) as { shares: { forwarded?: number; opens: number }[] };
+    expect(body.shares[0]?.opens).toBe(1);
+    expect(body.shares[0]?.forwarded).toBe(1);
+  });
 });
 
 function containsBytes(haystack: Uint8Array, needle: Uint8Array): boolean {

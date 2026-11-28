@@ -98,6 +98,15 @@ export async function countOpens(db: Db, shareId: string): Promise<number> {
   return Number(row?.n ?? 0);
 }
 
+/** Opens by someone who was not on the recipient list. */
+export async function countForwarded(db: Db, shareId: string): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)` })
+    .from(landingDocOpens)
+    .where(and(eq(landingDocOpens.shareId, shareId), eq(landingDocOpens.forwarded, true)));
+  return Number(row?.n ?? 0);
+}
+
 export async function revoke(db: Db, id: string, at: number): Promise<boolean> {
   const updated = await db
     .update(landingDocShares)

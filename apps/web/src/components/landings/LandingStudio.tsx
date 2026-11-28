@@ -25,6 +25,8 @@ interface ShareRow {
   anonymized: boolean;
   recipients: string[];
   opens: number;
+  /** Opens by someone who was not on the recipient list. */
+  forwarded?: number;
   /** The film locked into the share. Null keeps the local sample. Shown as text, never as a link. */
   film: string | null;
   /** True when the share has a password. The hash itself is never sent. */
@@ -460,6 +462,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
                   {share.watermarkEnabled ? ' · Watermark' : ''}
                   {share.anonymized ? ' · Anonymized' : ''}
                   {share.password ? ' · Password' : ''}
+                  {share.forwarded ? ' · Forwarded' : ''}
                   {expired ? ' · Expired' : ''}
                   {share.revokedAt ? ' · Revoked' : ''}
                 </p>

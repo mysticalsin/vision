@@ -712,4 +712,38 @@ describe('landing page studio', () => {
       within(row).getByRole('button', { name: 'Revoke the Amaris link for ada@example.com' }),
     ).toBeVisible();
   });
+
+  it('shows when someone outside the recipient list opened the document', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const path = String(input).split('?')[0] ?? '';
+        if (path.endsWith('/shares')) {
+          return json({
+            shares: path.includes('/montu/')
+              ? [
+                  {
+                    id: 'share-bea',
+                    expiresAt: Date.UTC(2026, 11, 5),
+                    revokedAt: null,
+                    downloadAllowed: false,
+                    watermarkEnabled: false,
+                    anonymized: false,
+                    recipients: ['ada@example.com'],
+                    opens: 1,
+                    forwarded: 1,
+                    film: null,
+                    password: false,
+                  },
+                ]
+              : [],
+          });
+        }
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderStudio();
+    const documents = screen.getByRole('region', { name: 'Documents send' });
+    expect(await within(documents).findByText(/Forwarded/)).toBeVisible();
+  });
 });
