@@ -98,6 +98,11 @@ describe('CreateShareBody', () => {
     expect(r.error?.issues[0]?.path).toEqual(['expiry', 'at']);
   });
 
+  it('drops bidi marks from a screening title', () => {
+    const parsed = schema.parse(share({ title: 'Q3\u202e demo' }));
+    expect(parsed.title).toBe('Q3 demo');
+  });
+
   it('enforces message (2000) and title (200) limits', () => {
     expect(schema.safeParse(share({ message: 'x'.repeat(2000) })).success).toBe(true);
     expect(schema.safeParse(share({ message: 'x'.repeat(2001) })).success).toBe(false);
