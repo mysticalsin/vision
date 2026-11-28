@@ -214,10 +214,13 @@ export function landingOfficeDocument(
     const title = citedFilmTitle(video.title);
     const src = citedFilmSrc(video.src);
     if (!src || title === '') return;
+    const poster = video.poster ? playableVideoSrc(video.poster) : null;
+    const lines = [title, src];
+    if (poster && poster !== src) lines.push(poster);
     sections.push({
       id: `film-${index + 1}`,
       label: 'Film',
-      value: `${title}\n${src}`,
+      value: lines.join('\n'),
     });
   });
   const mark = watermark ? documentLine(watermark) : '';

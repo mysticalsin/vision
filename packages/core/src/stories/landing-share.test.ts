@@ -116,6 +116,7 @@ describe('landing document share', () => {
     expect(text).toContain('The film stays in the room.');
     expect(text).toContain('Amaris');
     expect(text).toContain('mailing finished explainers');
+    expect(text).toContain('/landings/amaris.jpg');
     expect(text).not.toContain('<');
   });
 
@@ -182,6 +183,15 @@ describe('landing document share', () => {
           kind: 'sample',
           title: 'Good film',
           src: '/landings/amaris.mp4',
+          poster: '/landings/amaris.jpg',
+          anonymized: false,
+        },
+        {
+          id: 'script-still',
+          kind: 'sample',
+          title: 'Script still',
+          src: '/landings/montu.mp4',
+          poster: 'javascript:alert(1)',
           anonymized: false,
         },
       ],
@@ -191,7 +201,10 @@ describe('landing document share', () => {
     expect(text).not.toContain('Bad film');
     expect(text).toContain(library);
     expect(text).toContain('/landings/amaris.mp4');
+    expect(text).toContain('/landings/amaris.jpg');
+    expect(text).toContain('/landings/montu.mp4');
     expect(text).toContain('Good film');
+    expect(text).toContain('Script still');
   });
 
   it('keeps a film title on one line in the document', () => {
