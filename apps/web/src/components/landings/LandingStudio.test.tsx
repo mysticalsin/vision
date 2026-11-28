@@ -49,10 +49,11 @@ describe('landing page studio', () => {
       'href',
       '/for/amaris',
     );
-    expect(within(landing).getByRole('link', { name: 'Open Montu' })).toHaveAttribute(
+    expect(within(landing).getByRole('link', { name: 'Open Mantu' })).toHaveAttribute(
       'href',
       '/for/montu',
     );
+    expect(within(documents).getByRole('button', { name: 'Create the Mantu link' })).toBeVisible();
     expect(
       within(landing).getAllByText('Public. A visitor opens this with no sign-in.'),
     ).toHaveLength(2);

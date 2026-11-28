@@ -369,8 +369,8 @@ export function LandingStudio() {
   const amaris = useStudioPage('amaris');
   const montu = useStudioPage('montu');
   const pages: StudioPage[] = [
-    { slug: 'amaris', name: 'Amaris', ...amaris },
-    { slug: 'montu', name: 'Montu', ...montu },
+    { ...amaris, slug: 'amaris', name: 'Amaris' },
+    { ...montu, slug: 'montu', name: 'Mantu' },
   ];
 
   return (
@@ -381,7 +381,7 @@ export function LandingStudio() {
             Landing pages
           </h2>
           <p className="mt-3 text-base leading-relaxed text-muted-foreground">
-            Amaris and Montu are public. A visitor opens a page with no sign-in.
+            Amaris and Mantu are public. A visitor opens a page with no sign-in.
           </p>
         </div>
         <div className="grid min-w-0">

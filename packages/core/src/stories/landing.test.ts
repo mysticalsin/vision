@@ -26,7 +26,7 @@ describe('customer stories', () => {
     expect(amaris?.name).toBe('Amaris');
     expect(amaris?.story.title).toBe('Customer films stay in the room');
     expect(amaris?.video.src).toBe('/landings/amaris.mp4');
-    expect(montu?.name).toBe('Montu');
+    expect(montu?.name).toBe('Mantu');
     expect(montu?.story.title).toBe('The operations review, watched before the bid');
     expect(montu?.video.src).toBe('/landings/montu.mp4');
     expect(amaris?.origin).toBe('local-sample');
@@ -110,7 +110,7 @@ describe('composePage', () => {
       'Customer films stay in the room',
     );
     expect(amaris?.videos[0]?.src).toBe('/landings/amaris.mp4');
-    expect(montu?.name).toBe('Montu');
+    expect(montu?.name).toBe('Mantu');
     expect(montu?.sections.find((section) => section.kind === 'story')?.heading).toBe(
       'The operations review, watched before the bid',
     );

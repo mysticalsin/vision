@@ -150,7 +150,7 @@ export interface ComposePageInput {
 
 const NAMES: Readonly<Record<string, string>> = {
   amaris: 'Amaris',
-  montu: 'Montu',
+  montu: 'Mantu',
 };
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -367,9 +367,9 @@ const AMARIS: CustomerLanding = {
 const MONTU: CustomerLanding = {
   origin: 'local-sample',
   slug: 'montu',
-  name: 'Montu',
+  name: 'Mantu',
   headline: 'Watch the operations review before the bid.',
-  lede: 'Montu asked for the warehouse story in the room, not as a slide of a link. The film is on this page, next to the work already done.',
+  lede: 'Mantu asked for the warehouse story in the room, not as a slide of a link. The film is on this page, next to the work already done.',
   work: [
     'A short operations film cut for the review.',
     'The written scope beside the film: one region, the delivery plan, the open questions.',
@@ -379,14 +379,14 @@ const MONTU: CustomerLanding = {
     id: 'montu-review',
     title: 'The operations review, watched before the bid',
     summary:
-      "Montu's operations lead wanted the film in hand before the proposal meeting. An attachment kept going missing in the thread.",
+      "Mantu's operations lead wanted the film in hand before the proposal meeting. An attachment kept going missing in the thread.",
     outcome:
       'The review starts from the film on this page. The proposal that follows cites the page.',
   },
   video: {
     src: '/landings/montu.mp4',
     poster: '/landings/montu.jpg',
-    title: 'Operations review, embedded for Montu',
+    title: 'Operations review, embedded for Mantu',
   },
 };
 

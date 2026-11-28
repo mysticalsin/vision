@@ -50,7 +50,7 @@ describe('branded customer page', () => {
       screen.getByRole('heading', { name: 'The operations review, watched before the bid' }),
     ).toBeVisible();
     expect(document.querySelector('video')).toHaveAttribute('src', '/landings/montu.mp4');
-    expect(screen.getByText('Montu', { exact: true })).toBeVisible();
+    expect(screen.getByText('Mantu', { exact: true })).toBeVisible();
   });
 
   it('renders a Spotlight Rev story when that source is passed', async () => {
