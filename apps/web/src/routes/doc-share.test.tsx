@@ -214,6 +214,45 @@ describe('shared landing document', () => {
     expect(await screen.findByLabelText('Code')).toBeVisible();
   });
 
+  it('does not send a second password while the first is still going', async () => {
+    const user = userEvent.setup();
+    let requests = 0;
+    let release: (value: Response) => void = () => {};
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (path === '/api/public/d/tok' && method === 'GET') {
+          return json({
+            title: 'The film stays in the room.',
+            page: 'amaris',
+            passwordRequired: true,
+            signIn: 'otp',
+          });
+        }
+        if (path === '/api/public/d/tok/view') {
+          return json({ error: { code: 'forbidden', message: 'Password required' } }, 403);
+        }
+        if (path === '/api/public/d/tok/password' && method === 'POST') {
+          requests += 1;
+          return new Promise<Response>((resolve) => {
+            release = resolve;
+          });
+        }
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderRoutes([{ path: '/d/:token', element: <DocSharePage /> }], ['/d/tok']);
+    await user.type(await screen.findByLabelText('Password'), 'correct horse');
+    const open = screen.getByRole('button', { name: 'Open' });
+    await user.click(open);
+    if (!open.hasAttribute('disabled')) await user.click(open);
+    expect(requests).toBe(1);
+    expect(open).toBeDisabled();
+    release(json({ ok: true }));
+  });
+
   it('does not open with a code that is not 6 digits', async () => {
     const user = userEvent.setup();
     let verifies = 0;

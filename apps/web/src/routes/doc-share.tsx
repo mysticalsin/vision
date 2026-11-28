@@ -27,7 +27,9 @@ export default function DocSharePage() {
   const [ready, setReady] = useState<Ready | null>(null);
   const [error, setError] = useState('');
   const [codePending, setCodePending] = useState(false);
+  const [passwordPending, setPasswordPending] = useState(false);
   const sendingCode = useRef(false);
+  const sendingPassword = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -120,10 +122,17 @@ export default function DocSharePage() {
           setError('');
           if (title.signIn === 'cloudflare-access' && step !== 'password') return;
           if (step === 'password') {
+            if (sendingPassword.current) return;
+            sendingPassword.current = true;
+            setPasswordPending(true);
             void api(`/api/public/d/${token}/password`, { method: 'POST', body: { password } })
               .then(() => loadView())
               .catch((err: unknown) => {
                 setError(err instanceof Error ? err.message : 'That password is not right');
+              })
+              .finally(() => {
+                sendingPassword.current = false;
+                setPasswordPending(false);
               });
             return;
           }
@@ -221,7 +230,7 @@ export default function DocSharePage() {
           </p>
         ) : null}
         {title.signIn === 'otp' || step === 'password' ? (
-          <Button type="submit" disabled={codePending}>
+          <Button type="submit" disabled={codePending || passwordPending}>
             {step === 'email' ? 'Send a code' : 'Open'}
           </Button>
         ) : title.page ? (
