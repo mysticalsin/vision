@@ -96,6 +96,7 @@ function useStudioPage(slug: string) {
   }
 
   function showLink(id: string) {
+    setError('');
     void api<{ url: string }>(`/api/landing-pages/shares/${id}/link`).then(
       (body) => setLink(body.url),
       () => setError('Could not show the link'),

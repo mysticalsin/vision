@@ -149,4 +149,49 @@ describe('landing page studio', () => {
     });
     expect(within(documents).getByText(/Revoked/)).toBeVisible();
   });
+
+  it('clears the show error when the link loads', async () => {
+    const user = userEvent.setup();
+    let attempts = 0;
+    const share = {
+      id: 'share-ada',
+      expiresAt: Date.UTC(2026, 11, 5),
+      revokedAt: null,
+      downloadAllowed: false,
+      watermarkEnabled: false,
+      anonymized: false,
+      recipients: ['ada@example.com'],
+      opens: 1,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (path === '/api/landing-pages/shares/share-ada/link' && method === 'GET') {
+          attempts += 1;
+          if (attempts === 1) {
+            return json({ error: { code: 'internal', message: 'Not found' } }, 500);
+          }
+          return json({ url: 'http://localhost:8787/d/amaris-document' });
+        }
+        if (path.endsWith('/shares') && method === 'GET') {
+          return json({ shares: path.includes('/amaris/') ? [share] : [] });
+        }
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderStudio();
+    const documents = screen.getByRole('region', { name: 'Documents send' });
+    const show = await within(documents).findByRole('button', { name: 'Show the Amaris link' });
+    await user.click(show);
+    expect(await within(documents).findByRole('alert')).toHaveTextContent(
+      'Could not show the link',
+    );
+    await user.click(show);
+    expect(await within(documents).findByLabelText('Document link')).toHaveValue(
+      'http://localhost:8787/d/amaris-document',
+    );
+    expect(within(documents).queryByRole('alert')).not.toBeInTheDocument();
+  });
 });
