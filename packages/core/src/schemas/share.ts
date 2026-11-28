@@ -15,6 +15,15 @@ export const ShareExpiry = z.discriminatedUnion('kind', [
 ]);
 export type ShareExpiry = z.infer<typeof ShareExpiry>;
 
+/** Keep tab and line breaks. Drop other control and format characters, including bidi marks. */
+function plainShareMessage(value: string): string {
+  return value.replace(/[\p{Cc}\p{Cf}]/gu, (char) =>
+    char === '\t' || char === '\n' || char === '\r' ? char : '',
+  );
+}
+
+const shareMessage = z.string().transform(plainShareMessage).pipe(z.string().max(2000));
+
 /**
  * Structural schema (no clock). Fine for form-shape checks in the web client;
  * the API must use `createShareBodySchema(now)` so past expiry dates are rejected.
@@ -23,7 +32,7 @@ export const CreateShareBody = z.object({
   videoIds: z.array(IdSchema).min(1).max(20),
   recipients: z.array(EmailSchema).max(50),
   expiry: ShareExpiry,
-  message: z.string().max(2000).optional(),
+  message: shareMessage.optional(),
   title: z.string().max(200).optional(),
   watermark: z.boolean().default(true),
   acknowledgeNamedCustomers: z.boolean().optional(),
