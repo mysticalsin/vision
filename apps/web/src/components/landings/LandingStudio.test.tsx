@@ -138,12 +138,16 @@ describe('landing page studio', () => {
     renderStudio();
     const documents = screen.getByRole('region', { name: 'Documents send' });
     await user.click(
-      await within(documents).findByRole('button', { name: 'Show the Amaris link' }),
+      await within(documents).findByRole('button', {
+        name: 'Show the Amaris link for ada@example.com',
+      }),
     );
     expect(await within(documents).findByLabelText('Document link')).toHaveValue(
       'http://localhost:8787/d/amaris-document',
     );
-    await user.click(within(documents).getByRole('button', { name: 'Revoke' }));
+    await user.click(
+      within(documents).getByRole('button', { name: 'Revoke the Amaris link for ada@example.com' }),
+    );
     await waitFor(() => {
       expect(within(documents).queryByLabelText('Document link')).not.toBeInTheDocument();
     });
@@ -183,7 +187,9 @@ describe('landing page studio', () => {
     );
     renderStudio();
     const documents = screen.getByRole('region', { name: 'Documents send' });
-    const show = await within(documents).findByRole('button', { name: 'Show the Amaris link' });
+    const show = await within(documents).findByRole('button', {
+      name: 'Show the Amaris link for ada@example.com',
+    });
     await user.click(show);
     expect(await within(documents).findByRole('alert')).toHaveTextContent(
       'Could not show the link',
@@ -233,7 +239,7 @@ describe('landing page studio', () => {
     renderStudio();
     const documents = screen.getByRole('region', { name: 'Documents send' });
     const shows = await within(documents).findAllByRole('button', {
-      name: 'Show the Amaris link',
+      name: /Show the Amaris link for /,
     });
     await user.click(shows[0]!);
     expect(await within(documents).findByLabelText('Document link')).toHaveValue(
@@ -249,5 +255,49 @@ describe('landing page studio', () => {
     });
     expect(within(documents).getByRole('button', { name: 'Copy the Amaris link' })).toBeVisible();
     expect(within(documents).queryByRole('button', { name: 'Copied' })).not.toBeInTheDocument();
+  });
+
+  it('names each share action for its recipient', async () => {
+    const share = (id: string, email: string) => ({
+      id,
+      expiresAt: Date.UTC(2026, 11, 5),
+      revokedAt: null,
+      downloadAllowed: false,
+      watermarkEnabled: false,
+      anonymized: false,
+      recipients: [email],
+      opens: 1,
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (path.endsWith('/shares') && method === 'GET') {
+          return json({
+            shares: path.includes('/amaris/')
+              ? [share('share-ada', 'ada@example.com'), share('share-bea', 'bea@example.com')]
+              : [],
+          });
+        }
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderStudio();
+    const documents = screen.getByRole('region', { name: 'Documents send' });
+    expect(
+      await within(documents).findByRole('button', {
+        name: 'Show the Amaris link for ada@example.com',
+      }),
+    ).toBeVisible();
+    expect(
+      within(documents).getByRole('button', { name: 'Show the Amaris link for bea@example.com' }),
+    ).toBeVisible();
+    expect(
+      within(documents).getByRole('button', { name: 'Revoke the Amaris link for ada@example.com' }),
+    ).toBeVisible();
+    expect(
+      within(documents).getByRole('button', { name: 'Revoke the Amaris link for bea@example.com' }),
+    ).toBeVisible();
   });
 });

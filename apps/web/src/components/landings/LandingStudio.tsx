@@ -353,11 +353,26 @@ function DocumentSend({ page }: { page: StudioPage }) {
                     type="button"
                     variant="secondary"
                     size="sm"
+                    aria-label={
+                      share.recipients.length === 0
+                        ? `Show the ${name} link`
+                        : `Show the ${name} link for ${share.recipients.join(', ')}`
+                    }
                     onClick={() => showLink(share.id)}
                   >
                     {`Show the ${name} link`}
                   </Button>
-                  <Button type="button" variant="danger" size="sm" onClick={() => revoke(share.id)}>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    aria-label={
+                      share.recipients.length === 0
+                        ? `Revoke the ${name} link`
+                        : `Revoke the ${name} link for ${share.recipients.join(', ')}`
+                    }
+                    onClick={() => revoke(share.id)}
+                  >
                     Revoke
                   </Button>
                 </div>
