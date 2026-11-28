@@ -231,3 +231,34 @@ export function landingOfficeText(document: ProposalDocument): string {
   }
   return lines.join('\n');
 }
+
+/** The files a landing document can be saved as. Order is the order shown. */
+export const LANDING_DOCUMENT_FORMATS = [
+  { format: 'pptx', label: 'PowerPoint' },
+  { format: 'docx', label: 'Word proposal' },
+  { format: 'txt', label: 'Plain text' },
+] as const;
+
+export interface LandingDocumentLink {
+  label: string;
+  href: string;
+}
+
+/** Staff links for the signed-in studio. */
+export function studioLandingDocuments(slug: string, search: string): LandingDocumentLink[] {
+  const safe = encodeURIComponent(slug);
+  return LANDING_DOCUMENT_FORMATS.map((item) => ({
+    label: item.label,
+    href: `/api/landing-pages/${safe}/${item.format}${search}`,
+  }));
+}
+
+/** Visitor links. Download off means no file. */
+export function publicLandingDocuments(token: string, download: boolean): LandingDocumentLink[] {
+  if (!download) return [];
+  const safe = encodeURIComponent(token);
+  return LANDING_DOCUMENT_FORMATS.map((item) => ({
+    label: item.label,
+    href: `/api/public/d/${safe}/${item.format}`,
+  }));
+}

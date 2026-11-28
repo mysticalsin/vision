@@ -1,4 +1,4 @@
-import type { ComposedPage } from '@vision/core';
+import { publicLandingDocuments, type ComposedPage } from '@vision/core';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router';
 import { CustomerLanding } from '@/components/landings/CustomerLanding';
@@ -79,16 +79,18 @@ export default function DocSharePage() {
     );
   }
   if (ready && step === 'ready') {
+    const files = publicLandingDocuments(token, ready.download);
     return (
       <div className="grid gap-4">
         <CustomerLanding slug={ready.page.slug} page={ready.page} watermark={ready.watermark} />
-        {ready.download ? (
+        {files.length > 0 ? (
           <p className="story-wrap story-note">
-            <a href={`/api/public/d/${token}/docx`}>Word proposal</a>
-            {' · '}
-            <a href={`/api/public/d/${token}/pptx`}>PowerPoint</a>
-            {' · '}
-            <a href={`/api/public/d/${token}/txt`}>Plain text</a>
+            {files.map((file, index) => (
+              <span key={file.href}>
+                {index > 0 ? ' · ' : null}
+                <a href={file.href}>{file.label}</a>
+              </span>
+            ))}
           </p>
         ) : null}
       </div>

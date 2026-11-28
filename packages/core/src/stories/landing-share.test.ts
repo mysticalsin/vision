@@ -7,6 +7,8 @@ import {
   landingOfficeDocument,
   landingOfficeText,
   landingPasswordPolicy,
+  publicLandingDocuments,
+  studioLandingDocuments,
   landingRecipients,
   landingShareExpiryAllowed,
   landingShareLive,
@@ -17,6 +19,20 @@ import {
 const NOW = 1_700_000_000_000;
 
 describe('landing document share', () => {
+  it('offers Word, PowerPoint, and plain text only when download is on', () => {
+    expect(publicLandingDocuments('tok/en', false)).toEqual([]);
+    expect(publicLandingDocuments('tok/en', true)).toEqual([
+      { label: 'PowerPoint', href: '/api/public/d/tok%2Fen/pptx' },
+      { label: 'Word proposal', href: '/api/public/d/tok%2Fen/docx' },
+      { label: 'Plain text', href: '/api/public/d/tok%2Fen/txt' },
+    ]);
+    expect(studioLandingDocuments('montu', '?film=1').map((item) => item.href)).toEqual([
+      '/api/landing-pages/montu/pptx?film=1',
+      '/api/landing-pages/montu/docx?film=1',
+      '/api/landing-pages/montu/txt?film=1',
+    ]);
+  });
+
   it('keeps an expiry inside five minutes and 366 days', () => {
     expect(landingShareExpiryAllowed(NOW + LANDING_SHARE_MIN_MS, NOW)).toBe(true);
     expect(landingShareExpiryAllowed(NOW + LANDING_SHARE_MIN_MS - 1, NOW)).toBe(false);

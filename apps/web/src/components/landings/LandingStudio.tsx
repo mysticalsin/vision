@@ -1,4 +1,4 @@
-import { landingStudioSearch } from '@vision/core';
+import { landingStudioSearch, studioLandingDocuments } from '@vision/core';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { CopyButton } from '@/components/share/CopyLink';
@@ -236,24 +236,15 @@ function DocumentSend({ page }: { page: StudioPage }) {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <h3 className="text-xl text-heading">{name}</h3>
         <p className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-          <a
-            className="font-medium text-heading underline decoration-border underline-offset-4 hover:decoration-heading"
-            href={`/api/landing-pages/${slug}/pptx${search}`}
-          >
-            PowerPoint
-          </a>
-          <a
-            className="font-medium text-heading underline decoration-border underline-offset-4 hover:decoration-heading"
-            href={`/api/landing-pages/${slug}/docx${search}`}
-          >
-            Word proposal
-          </a>
-          <a
-            className="font-medium text-heading underline decoration-border underline-offset-4 hover:decoration-heading"
-            href={`/api/landing-pages/${slug}/txt${search}`}
-          >
-            Plain text
-          </a>
+          {studioLandingDocuments(slug, search).map((file) => (
+            <a
+              key={file.href}
+              className="font-medium text-heading underline decoration-border underline-offset-4 hover:decoration-heading"
+              href={file.href}
+            >
+              {file.label}
+            </a>
+          ))}
         </p>
       </div>
       <form className="grid max-w-2xl gap-8" onSubmit={(event) => void createShare(event)}>
