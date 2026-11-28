@@ -61,7 +61,18 @@ export const PutVideoRightsBody = z
       .array(z.enum(RIGHTS_CHANNELS))
       .max(RIGHTS_CHANNELS.length)
       .transform((c) => [...new Set(c)]),
-    evidenceSource: optionalText(500),
+    /** The permission source shown on the rights form. Drop control and format characters. */
+    evidenceSource: z
+      .string()
+      .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+      .pipe(
+        z
+          .string()
+          .trim()
+          .max(500)
+          .transform((value) => (value === '' ? null : value)),
+      )
+      .nullable(),
     evidenceDate: calendarDate.nullable(),
     caveats: optionalText(2000),
     approvedVersionId: IdSchema.nullable(),
