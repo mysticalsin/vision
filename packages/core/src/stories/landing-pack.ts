@@ -303,6 +303,42 @@ export function reviewLandingPack(pack: LandingPack): LandingQa {
       findings.push('Title timing does not match the pack.');
     }
   }
+  const recon = pack.artifacts['recon-report'];
+  if (typeof recon === 'object' && recon !== null) {
+    const customer =
+      'customer' in recon && typeof recon.customer === 'string' ? recon.customer : '';
+    const address = 'address' in recon && typeof recon.address === 'string' ? recon.address : '';
+    if (customer !== pack.page.name || address !== `/for/${pack.page.slug}`) {
+      findings.push('The recon report does not match the pack.');
+    }
+  }
+  const tokens = pack.artifacts['design-tokens'];
+  if (typeof tokens === 'object' && tokens !== null) {
+    const font = 'font' in tokens && typeof tokens.font === 'string' ? tokens.font : '';
+    const background =
+      'background' in tokens && typeof tokens.background === 'string' ? tokens.background : '';
+    const accent = 'accent' in tokens && typeof tokens.accent === 'string' ? tokens.accent : '';
+    const highlight =
+      'highlight' in tokens && typeof tokens.highlight === 'string' ? tokens.highlight : '';
+    if (
+      font !== pack.page.font ||
+      background !== pack.page.background ||
+      accent !== pack.page.accent ||
+      highlight !== pack.page.highlight
+    ) {
+      findings.push('The design tokens do not match the pack.');
+    }
+  }
+  const responsive = pack.artifacts['responsive-spec'];
+  if (typeof responsive === 'object' && responsive !== null) {
+    const widths =
+      'widths' in responsive && Array.isArray(responsive.widths) ? responsive.widths : [];
+    const expected = [...LANDING_VIEWPORTS];
+    const same =
+      widths.length === expected.length &&
+      widths.every((width, index) => width === expected[index]);
+    if (!same) findings.push('The responsive spec does not match the pack.');
+  }
   return { passed: findings.length === 0, findings };
 }
 

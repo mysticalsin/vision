@@ -94,6 +94,45 @@ describe('landing pack', () => {
     expect(reviewLandingPack(pack).passed).toBe(true);
   });
 
+  it('fails when the recon report, the design tokens, and the widths do not match the pack', () => {
+    const pack = composeLanding({ customer: 'montu', reducedMotion: true });
+    const lied: LandingPack = {
+      ...pack,
+      artifacts: {
+        ...pack.artifacts,
+        'recon-report': { customer: 'Amaris', address: '/for/amaris', ask: 'no' },
+        'design-tokens': {
+          font: 'Arial',
+          background: '#000000',
+          accent: '#111111',
+          highlight: '#222222',
+        },
+        'responsive-spec': { widths: [390], type: 'phone only' },
+      },
+    };
+    const review = reviewLandingPack(lied);
+    expect(review.passed).toBe(false);
+    expect(review.findings).toEqual([
+      'The recon report does not match the pack.',
+      'The design tokens do not match the pack.',
+      'The responsive spec does not match the pack.',
+    ]);
+    const tokens = pack.artifacts['design-tokens'] as {
+      font: string;
+      background: string;
+      accent: string;
+      highlight: string;
+    };
+    const tokensOnly = reviewLandingPack({
+      ...pack,
+      artifacts: {
+        ...pack.artifacts,
+        'design-tokens': { ...tokens, font: 'Arial' },
+      },
+    });
+    expect(tokensOnly.findings).toEqual(['The design tokens do not match the pack.']);
+  });
+
   it('resolves the spoken name Mantu to the same page', () => {
     const pack = composeLanding({ customer: 'Mantu', reducedMotion: false });
     expect(pack.page.slug).toBe('montu');
