@@ -18,6 +18,7 @@ import {
   landingDocCookieAssignment,
   landingDocSessionMs,
   landingDocTokenFromCookie,
+  landingFilmNamesCustomer,
   landingFilmValue,
   landingOfficeDocument,
   landingOfficeText,
@@ -216,6 +217,16 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
     if (choice.rejected) throw new AppError('validation', 'That film cannot be used.');
     if (anonymized && choice.video?.kind === 'asset') {
       throw new AppError('validation', 'An anonymized page cannot use a Vision asset path.');
+    }
+    if (
+      anonymized &&
+      choice.video?.kind === 'url' &&
+      landingFilmNamesCustomer(filmRaw, story.name, story.slug)
+    ) {
+      throw new AppError(
+        'validation',
+        'An anonymized page cannot use a film that names the customer.',
+      );
     }
     const film = landingFilmValue(choice.video);
     const { token, tokenHash } = await newShareToken();

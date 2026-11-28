@@ -60,6 +60,54 @@ describe('landing page studio', () => {
     expect(plain.status).toBe(201);
   });
 
+  it('does not store a film that names the customer on an anonymized share', async () => {
+    const admin = await signedIn(deps, 'admin');
+    const expiresAt = NOW + 7 * 24 * 60 * 60 * 1000;
+    const created = await call(app, 'POST', '/api/landing-pages/amaris/shares', {
+      cookie: admin.cookie,
+      json: {
+        recipientEmails: ['ada@example.com'],
+        expiresAt,
+        film: 'https://cdn.example/amaris.mp4',
+        anonymized: true,
+      },
+    });
+    expect(created.status).toBe(400);
+    expect(await created.json()).toMatchObject({
+      error: { message: 'An anonymized page cannot use a film that names the customer.' },
+    });
+    const plain = await call(app, 'POST', '/api/landing-pages/amaris/shares', {
+      cookie: admin.cookie,
+      json: {
+        recipientEmails: ['ada@example.com'],
+        expiresAt,
+        film: 'https://cdn.example/amaris.mp4',
+        anonymized: false,
+      },
+    });
+    expect(plain.status).toBe(201);
+    const kept = await call(app, 'POST', '/api/landing-pages/amaris/shares', {
+      cookie: admin.cookie,
+      json: {
+        recipientEmails: ['ada@example.com'],
+        expiresAt,
+        film: 'https://cdn.example/reel.mp4',
+        anonymized: true,
+      },
+    });
+    expect(kept.status).toBe(201);
+    const montu = await call(app, 'POST', '/api/landing-pages/montu/shares', {
+      cookie: admin.cookie,
+      json: {
+        recipientEmails: ['ada@example.com'],
+        expiresAt,
+        film: 'https://cdn.example/mantu-reel.mp4',
+        anonymized: true,
+      },
+    });
+    expect(montu.status).toBe(400);
+  });
+
   beforeEach(async () => {
     await env.DB.batch([
       env.DB.prepare('DELETE FROM landing_doc_sessions'),
