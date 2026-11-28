@@ -1,9 +1,12 @@
 import '../zod-jitless.js';
 import { z } from 'zod';
 import type { Analysis, AnalysisVocab, NewTermKind } from './types.js';
+import { clipFilename } from '../knowledge/filename.js';
 
 export const SUMMARY_MAX = 600;
 export const TITLE_MAX = 200;
+/** A chapter title an edit can save (`PatchAnalysisBody`). */
+export const CHAPTER_TITLE_MAX = 120;
 
 /** What the model is asked to return, validated before anything is trusted. */
 export const rawAnalysisSchema = z.object({
@@ -75,7 +78,10 @@ export function normalizeAnalysis(
   for (const c of [...raw.chapters].sort((a, b) => a.startMs - b.startMs)) {
     if (c.startMs < 0 || c.startMs > durationMs) continue;
     if (chapters.some((x) => x.startMs === c.startMs)) continue;
-    chapters.push({ startMs: c.startMs, title: c.title });
+    chapters.push({
+      startMs: c.startMs,
+      title: clipFilename(c.title, CHAPTER_TITLE_MAX),
+    });
   }
 
   const organizations: Analysis['organizations'] = [];

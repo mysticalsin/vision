@@ -128,6 +128,16 @@ describe('normalizeAnalysis', () => {
     ]);
   });
 
+  it('clips a chapter title to the length an edit can save', () => {
+    const out = normalizeAnalysis(
+      parse({ chapters: [{ startMs: 0, title: 'x'.repeat(150) }] }),
+      vocab,
+      60_000,
+    );
+    expect(out.chapters[0]?.title).toHaveLength(120);
+    expect(out.chapters[0]?.title).toBe('x'.repeat(120));
+  });
+
   it('merges repeated organisations case-insensitively keeping the earliest mention', () => {
     const out = normalizeAnalysis(
       parse({
