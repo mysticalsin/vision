@@ -159,6 +159,13 @@ describe('PatchVideoBody', () => {
     expect(PatchVideoBody.safeParse({ title: 'T' }).success).toBe(true);
   });
 
+  it('drops bidi marks from a video description and keeps line breaks', () => {
+    expect(PatchVideoBody.parse({ description: 'See\u202e the cut\nNext' }).description).toBe(
+      'See the cut\nNext',
+    );
+    expect(PatchVideoBody.parse({ description: null }).description).toBeNull();
+  });
+
   it('enforces length limits', () => {
     expect(PatchVideoBody.safeParse({ title: 'x'.repeat(201) }).success).toBe(false);
     expect(PatchVideoBody.safeParse({ description: 'x'.repeat(5001) }).success).toBe(false);

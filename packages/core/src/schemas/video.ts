@@ -8,7 +8,17 @@ export const USE_CASE_SAVE_CONFLICT = 'Someone else changed this, reload';
 export const PatchVideoBody = z
   .object({
     title: z.string().trim().min(1).max(200).optional(),
-    description: z.string().max(5000).nullable().optional(),
+    /** Shown under the title. Keep tab and line breaks. Drop other control and format characters. */
+    description: z
+      .string()
+      .transform((value) =>
+        value.replace(/[\p{Cc}\p{Cf}]/gu, (char) =>
+          char === '\t' || char === '\n' || char === '\r' ? char : '',
+        ),
+      )
+      .pipe(z.string().max(5000))
+      .nullable()
+      .optional(),
     serviceLineId: IdSchema.nullable().optional(),
     offerId: IdSchema.nullable().optional(),
     useCaseIds: z.array(IdSchema).max(20).optional(),
