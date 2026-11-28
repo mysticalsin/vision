@@ -16,6 +16,7 @@ import {
   type ComposedPage,
   type PageSection,
 } from './landing.js';
+import { LANDING_DOCUMENT_FORMATS } from './landing-pack.js';
 
 /** Safety cap. Not a retention period. */
 export const LANDING_SHARE_MIN_MS = 5 * 60 * 1000;
@@ -231,13 +232,6 @@ export function landingOfficeText(document: ProposalDocument): string {
   }
   return lines.join('\n');
 }
-
-/** The files a landing document can be saved as. Order is the order shown. */
-export const LANDING_DOCUMENT_FORMATS = [
-  { format: 'pptx', label: 'PowerPoint' },
-  { format: 'docx', label: 'Word proposal' },
-  { format: 'txt', label: 'Plain text' },
-] as const;
 
 export interface LandingDocumentLink {
   label: string;

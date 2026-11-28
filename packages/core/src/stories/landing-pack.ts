@@ -109,6 +109,13 @@ function shown(brand: Brand, reducedMotion: boolean): LandingShown {
   };
 }
 
+/** The files a landing document can be saved as. Order is the order shown. */
+export const LANDING_DOCUMENT_FORMATS = [
+  { format: 'pptx', label: 'PowerPoint' },
+  { format: 'docx', label: 'Word proposal' },
+  { format: 'txt', label: 'Plain text' },
+] as const;
+
 function sideFiles(page: LandingShown): Partial<Record<LandingArtifactName, unknown>> {
   return {
     'recon-report': {
@@ -118,7 +125,7 @@ function sideFiles(page: LandingShown): Partial<Record<LandingArtifactName, unkn
     },
     'page-map': {
       regions: ['film', 'work', 'story'],
-      document: ['PowerPoint', 'Word proposal'],
+      document: LANDING_DOCUMENT_FORMATS.map((item) => item.label),
     },
     'design-tokens': {
       font: page.font,
@@ -169,6 +176,18 @@ export function reviewLandingPack(pack: LandingPack): LandingQa {
   }
   for (const name of LANDING_ARTIFACTS) {
     if (pack.artifacts[name] === undefined) findings.push(`Missing ${name}.`);
+  }
+  const map = pack.artifacts['page-map'];
+  const documents =
+    typeof map === 'object' && map !== null && 'document' in map ? map.document : undefined;
+  if (Array.isArray(documents)) {
+    const labels = LANDING_DOCUMENT_FORMATS.map((item) => item.label);
+    const same =
+      documents.length === labels.length &&
+      labels.every((label, index) => documents[index] === label);
+    if (!same) {
+      findings.push('The page map does not list Plain text with the other document files.');
+    }
   }
   const qa = pack.artifacts['qa-report'];
   if (

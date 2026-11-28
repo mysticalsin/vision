@@ -198,4 +198,20 @@ describe('landing pack', () => {
     );
     expect(held.passed).toBe(true);
   });
+
+  it('lists plain text with the other document files on the page map', () => {
+    const pack = composeLanding({ customer: 'montu', reducedMotion: true });
+    const map = pack.artifacts['page-map'] as { document: string[] };
+    expect(map.document).toEqual(['PowerPoint', 'Word proposal', 'Plain text']);
+    const dropped: LandingPack = {
+      ...pack,
+      artifacts: {
+        ...pack.artifacts,
+        'page-map': { ...map, document: ['PowerPoint', 'Word proposal'] },
+      },
+    };
+    const review = reviewLandingPack(dropped);
+    expect(review.passed).toBe(false);
+    expect(review.findings.join('\n')).toContain('Plain text');
+  });
 });
