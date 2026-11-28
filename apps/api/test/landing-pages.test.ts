@@ -444,8 +444,8 @@ describe('landing page studio', () => {
 
   it('returns the landing side files to staff', async () => {
     const admin = await signedIn(deps, 'admin');
-    expect((await call(app, 'GET', '/api/landing-pages/montu/pack')).status).toBe(401);
-    const mantu = await call(app, 'GET', '/api/landing-pages/montu/pack', { cookie: admin.cookie });
+    expect((await call(app, 'GET', '/api/landing-pages/mantu/pack')).status).toBe(401);
+    const mantu = await call(app, 'GET', '/api/landing-pages/mantu/pack', { cookie: admin.cookie });
     expect(mantu.status).toBe(200);
     const body = (await mantu.json()) as {
       artifacts: {

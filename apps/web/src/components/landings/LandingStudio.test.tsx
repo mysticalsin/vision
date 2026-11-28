@@ -111,7 +111,7 @@ describe('landing page studio', () => {
     );
     expect(within(documents).getByRole('link', { name: 'Mantu Pack' })).toHaveAttribute(
       'href',
-      '/api/landing-pages/montu/pack',
+      '/api/landing-pages/mantu/pack',
     );
     expect(
       within(documents).queryByRole('link', { name: 'Montu PowerPoint' }),
