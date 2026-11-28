@@ -21,6 +21,16 @@ process.env['PLAYWRIGHT_BROWSERS_PATH'] ??= new URL(
   import.meta.url,
 ).pathname;
 
+/** WebKit reports color-mix as color(srgb). Those channels are 0–1 sRGB. */
+function flatColor(value: string): string {
+  const match = /^color\(srgb\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)/.exec(value.trim());
+  if (!match) return value;
+  const channels = [match[1], match[2], match[3]].map((channel) =>
+    Math.round(Number(channel) * 255),
+  );
+  return `rgb(${channels[0]}, ${channels[1]}, ${channels[2]})`;
+}
+
 const { webkit } = await import('@playwright/test');
 const {
   readComputedAnimationName,
@@ -376,6 +386,31 @@ describe('landing observation', () => {
             `${customer} ${selector} ${edge} on ${sheet} (${ratio})`,
           ).toBe(true);
         }
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 20_000);
+
+  it('keeps the film caption readable on the plate', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await browser.newPage();
+      await page.setViewportSize({ width: 390, height: 800 });
+      for (const customer of ['amaris', 'montu', ''] as const) {
+        const attr = customer === '' ? '' : ` data-customer="${customer}"`;
+        await page.setContent(`<!doctype html><style>${landingCss}</style>
+          <div class="story-page"${attr}>
+            <div class="story-films"><figure class="story-film"><figcaption>Talk to Data</figcaption></figure></div>
+          </div>`);
+        const caption = flatColor(await readComputedColor(page, '.story-film figcaption', 'color'));
+        const plate = flatColor(await readComputedColor(page, '.story-films', 'background-color'));
+        const ratio = contrastRatio(caption, plate);
+        const name = customer === '' ? 'default' : customer;
+        expect(
+          contrastHolds(caption, plate),
+          `${name} caption ${caption} on ${plate} (${ratio})`,
+        ).toBe(true);
       }
     } finally {
       await browser.close();

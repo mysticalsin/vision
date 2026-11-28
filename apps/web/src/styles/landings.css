@@ -200,6 +200,11 @@
   line-height: 1.4;
 }
 
+/* The plate is a dark mix of the accent. The default muted ink is for the light paper. */
+.story-page:not([data-customer='amaris']):not([data-customer='montu']) .story-film figcaption {
+  color: var(--story-accent-ink);
+}
+
 .story-section {
   padding: 0 0 3rem;
 }
