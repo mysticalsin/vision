@@ -4,6 +4,7 @@ import {
   MANTU_MARK,
   composeLanding,
   composePage,
+  landingBrandSlug,
   landingChoice,
   landingOpenEvent,
   landingSourceNote,
@@ -206,15 +207,13 @@ function StoryPage({
   const rest = page.sections.filter(
     (section) => section.kind !== 'work' && section.kind !== 'story' && section.kind !== 'outcome',
   );
-  const pack =
-    !page.anonymized && (page.slug === 'amaris' || page.slug === 'montu')
-      ? composeLanding({ customer: page.slug, reducedMotion: reducedMotion() })
-      : null;
+  const brand = landingBrandSlug(page);
+  const pack = brand ? composeLanding({ customer: brand, reducedMotion: reducedMotion() }) : null;
   const note = landingSourceNote(page.origin) || null;
   return (
     <div
       className="story-page"
-      data-customer={page.anonymized ? undefined : page.slug}
+      data-customer={brand ?? (page.anonymized ? undefined : page.slug)}
       data-accent={pack?.page.accent}
       data-highlight={pack?.page.highlight}
       data-font={pack?.page.font}
@@ -242,9 +241,7 @@ function StoryPage({
       <header className="story-bar">
         <div className="story-wrap story-bar-inner">
           <p className="story-mark">
-            {page.slug === 'montu' && !page.anonymized ? (
-              <img className="story-mark-img" src={MANTU_MARK} alt="" />
-            ) : null}
+            {brand === 'montu' ? <img className="story-mark-img" src={MANTU_MARK} alt="" /> : null}
             {page.name || 'Vision'}
           </p>
           <p className="story-prepared">Prepared with Vision</p>

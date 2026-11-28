@@ -84,6 +84,19 @@ export function canonicalLandingSlug(customer: string): 'amaris' | 'montu' | nul
   return null;
 }
 
+/**
+ * The pack a named page wears. A bid id is not a brand; the company name is.
+ * An anonymized page wears none.
+ */
+export function landingBrandSlug(page: {
+  slug: string;
+  name: string;
+  anonymized: boolean;
+}): 'amaris' | 'montu' | null {
+  if (page.anonymized) return null;
+  return canonicalLandingSlug(page.slug) ?? canonicalLandingSlug(page.name);
+}
+
 function brandFor(customer: string): Brand | null {
   const slug = canonicalLandingSlug(customer);
   if (slug === 'amaris') return AMARIS;

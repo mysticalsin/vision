@@ -3,6 +3,7 @@ import {
   columnHolds,
   composeLanding,
   contrastHolds,
+  landingBrandSlug,
   critiqueLandingSurface,
   reviewLandingPack,
   rgbCssToHex,
@@ -20,6 +21,19 @@ import {
 } from './landing-pack.js';
 
 describe('landing pack', () => {
+  it('wears the company pack on a bid page and none when the page is anonymized', () => {
+    const bid = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+    expect(landingBrandSlug({ slug: bid, name: 'Mantu', anonymized: false })).toBe('montu');
+    expect(landingBrandSlug({ slug: bid, name: 'Amaris', anonymized: false })).toBe('amaris');
+    expect(landingBrandSlug({ slug: 'montu', name: 'Mantu', anonymized: false })).toBe('montu');
+    expect(landingBrandSlug({ slug: 'amaris', name: 'Amaris', anonymized: false })).toBe('amaris');
+    expect(landingBrandSlug({ slug: 'montu', name: 'Mantu', anonymized: true })).toBeNull();
+    expect(landingBrandSlug({ slug: bid, name: 'Mantu', anonymized: true })).toBeNull();
+    expect(
+      JSON.stringify(composeLanding({ customer: 'mantu', reducedMotion: true })),
+    ).not.toContain('Art Director');
+  });
+
   it('rejects navy text on the Amaris paper and keeps gold', () => {
     expect(contrastHolds('#1C2567', '#0E0E10')).toBe(false);
     expect(contrastHolds('#FFDD77', '#0E0E10')).toBe(true);
