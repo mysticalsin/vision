@@ -190,12 +190,36 @@ function readRights(value: unknown): RightsFacts | null {
   };
 }
 
+function credentialQuery(search: string): boolean {
+  const raw = search.startsWith('?') ? search.slice(1) : search;
+  if (raw === '') return false;
+  for (const part of raw.split('&')) {
+    const eq = part.indexOf('=');
+    const key = eq === -1 ? part : part.slice(0, eq);
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(key.replaceAll('+', ' '));
+    } catch {
+      decoded = key;
+    }
+    if (
+      /^(?:access_token|token|key|secret|password|passwd|credential|credentials|sig|signature|auth|jwt|api_key|apikey)$/i.test(
+        decoded,
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function readOptionalUrl(value: unknown): string | null {
   if (value === null || value === undefined || value === '') return null;
   if (typeof value !== 'string' || value.length > 2000) return null;
   try {
     const url = new URL(value);
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    if (url.username !== '' || url.password !== '' || credentialQuery(url.search)) return null;
     return url.toString();
   } catch {
     return null;

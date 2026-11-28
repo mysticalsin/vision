@@ -43,6 +43,30 @@ const item = (provenance: unknown) => ({
 });
 
 describe('knowledge port', () => {
+  it('refuses a web address that carries a password or a token', () => {
+    const source = uploadKnowledgeSource();
+    for (const webUrl of [
+      'https://user:secret@example.com/doc',
+      'https://example.com/doc?token=secret',
+    ]) {
+      const provenance = valid();
+      provenance.webUrl = webUrl;
+      let caught: unknown;
+      try {
+        feedKnowledge(source, item(provenance));
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(AppError);
+      expect((caught as AppError).message).not.toContain('secret');
+    }
+    const plain = valid();
+    plain.webUrl = 'https://example.com/doc?page=1';
+    expect(feedKnowledge(source, item(plain)).provenance.webUrl).toBe(
+      'https://example.com/doc?page=1',
+    );
+  });
+
   it('rejects invalid provenance at the port', () => {
     const source = uploadKnowledgeSource();
     const accepted = feedKnowledge(source, item(valid()));
