@@ -158,6 +158,7 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
         recipients: await landingSharesRepo.recipientsOf(deps.db, share.id),
         opens: await landingSharesRepo.countOpens(deps.db, share.id),
         film: share.film,
+        password: share.passwordHash !== null,
       });
     }
     c.header('Cache-Control', 'no-store');

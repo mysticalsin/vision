@@ -140,6 +140,27 @@ describe('landing page studio', () => {
     };
     expect(shares.shares[0]?.opens).toBe(1);
     expect(shares.shares[0]?.film).toBe('https://cdn.example/chosen.mp4');
+    expect(shares.shares[0]).not.toHaveProperty('passwordHash');
+    expect((shares.shares[0] as { password?: boolean }).password).toBe(false);
+    const locked = await call(app, 'POST', '/api/landing-pages/amaris/shares', {
+      cookie: admin.cookie,
+      json: {
+        recipientEmails: ['bea@example.com'],
+        expiresAt,
+        password: 'correct horse',
+        downloadAllowed: false,
+      },
+    });
+    expect(locked.status).toBe(201);
+    const lockedList = await call(app, 'GET', '/api/landing-pages/amaris/shares', {
+      cookie: admin.cookie,
+    });
+    const lockedShares = (await lockedList.json()) as {
+      shares: { password?: boolean }[];
+    };
+    expect(lockedShares.shares[0]).not.toHaveProperty('passwordHash');
+    expect(lockedShares.shares[0]?.password).toBe(true);
+    expect(JSON.stringify(lockedShares)).not.toContain('correct horse');
     const reveal = await call(
       app,
       'GET',

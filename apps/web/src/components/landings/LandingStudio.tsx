@@ -18,6 +18,8 @@ interface ShareRow {
   opens: number;
   /** The film locked into the share. Null keeps the local sample. Shown as text, never as a link. */
   film: string | null;
+  /** True when the share has a password. The hash itself is never sent. */
+  password: boolean;
 }
 
 function defaultExpiry(): string {
@@ -365,6 +367,7 @@ function DocumentSend({ page }: { page: StudioPage }) {
                 {share.downloadAllowed ? ' · Download' : ''}
                 {share.watermarkEnabled ? ' · Watermark' : ''}
                 {share.anonymized ? ' · Anonymized' : ''}
+                {share.password ? ' · Password' : ''}
                 {share.revokedAt ? ' · Revoked' : ''}
               </p>
               {share.film ? (

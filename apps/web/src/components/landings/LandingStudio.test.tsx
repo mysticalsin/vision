@@ -431,4 +431,41 @@ describe('landing page studio', () => {
     const documents = screen.getByRole('region', { name: 'Documents send' });
     expect(await within(documents).findByText('Local sample')).toBeVisible();
   });
+
+  it('says when a share has a password', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (path.endsWith('/shares') && method === 'GET') {
+          const locked = path.includes('/amaris/');
+          return json({
+            shares: [
+              {
+                id: locked ? 'share-locked' : 'share-open',
+                expiresAt: Date.UTC(2026, 11, 5),
+                revokedAt: null,
+                downloadAllowed: false,
+                watermarkEnabled: false,
+                anonymized: false,
+                recipients: [locked ? 'ada@example.com' : 'bea@example.com'],
+                opens: 0,
+                film: null,
+                password: locked,
+              },
+            ],
+          });
+        }
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderStudio();
+    const documents = screen.getByRole('region', { name: 'Documents send' });
+    const items = await within(documents).findAllByRole('listitem');
+    const locked = items.find((item) => within(item).queryByText('ada@example.com'));
+    const open = items.find((item) => within(item).queryByText('bea@example.com'));
+    expect(locked).toHaveTextContent('Password');
+    expect(open).not.toHaveTextContent('Password');
+  });
 });
