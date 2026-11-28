@@ -125,4 +125,31 @@ describe('landing pack', () => {
     expect(fontHolds('"Space Grotesk", sans-serif', 'Space Grotesk')).toBe(true);
     expect(fontHolds('Arial, sans-serif', 'Space Grotesk')).toBe(false);
   });
+
+  it('accepts a computed stack that names the pack face', () => {
+    const pack = composeLanding({ customer: 'montu', reducedMotion: true });
+    const stack = critiqueLandingSurface(
+      {
+        accent: pack.page.accent,
+        highlight: pack.page.highlight,
+        font: '"Space Grotesk", sans-serif',
+        motion: pack.page.motion,
+        regions: ['film', 'work', 'story'],
+      },
+      { customer: 'montu', reducedMotion: true },
+    );
+    expect(stack.passed).toBe(true);
+    const other = critiqueLandingSurface(
+      {
+        accent: pack.page.accent,
+        highlight: pack.page.highlight,
+        font: 'Arial, sans-serif',
+        motion: pack.page.motion,
+        regions: ['film', 'work', 'story'],
+      },
+      { customer: 'montu', reducedMotion: true },
+    );
+    expect(other.passed).toBe(false);
+    expect(other.findings.join('\n')).toContain('Font');
+  });
 });

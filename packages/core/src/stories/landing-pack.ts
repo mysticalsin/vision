@@ -292,7 +292,7 @@ export function critiqueLandingSurface(
   if (!verifyPackSwatch(pack.page.highlight, observed.highlight).passed) {
     findings.push('Highlight does not match the pack.');
   }
-  if (observed.font !== pack.page.font) findings.push('Font does not match the pack.');
+  if (!fontHolds(observed.font, pack.page.font)) findings.push('Font does not match the pack.');
   if (observed.motion !== pack.page.motion) findings.push('Motion does not match the pack.');
   for (const region of SURFACE_REGIONS) {
     if (!observed.regions.includes(region)) findings.push(`Missing region ${region}.`);
