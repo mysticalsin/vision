@@ -124,10 +124,15 @@ describe('access routes', () => {
     });
     expect(demote.status).toBe(409);
 
-    const unassign = await call(app, 'PUT', `/api/admin/access/users/${bootstrapAdmin.user.id}/roles`, {
-      cookie: other.cookie,
-      json: { roleIds: [ROLE_IDS.manager], reason: 'Hand the account over' },
-    });
+    const unassign = await call(
+      app,
+      'PUT',
+      `/api/admin/access/users/${bootstrapAdmin.user.id}/roles`,
+      {
+        cookie: other.cookie,
+        json: { roleIds: [ROLE_IDS.manager], reason: 'Hand the account over' },
+      },
+    );
     expect(unassign.status).toBe(409);
 
     await env.DB.prepare('UPDATE users SET disabled_at = ? WHERE id = ?')
@@ -441,6 +446,16 @@ describe('who may grant a section', () => {
       .run();
     return actor;
   }
+
+  it('refuses an access admin on a path that only begins with the access prefix', async () => {
+    const deps = testDeps();
+    const app = testApp(deps);
+    const actor = await onlyAccess(deps);
+    const extra = await call(app, 'GET', '/api/admin/accessories', { cookie: actor.cookie });
+    expect(extra.status).toBe(403);
+    const mapping = await call(app, 'GET', '/api/admin/access/mapping', { cookie: actor.cookie });
+    expect(mapping.status).toBe(200);
+  });
 
   it('refuses an access admin who edits a role they hold to gain every section', async () => {
     const deps = testDeps();
