@@ -109,7 +109,11 @@ const TemplateAssumption = z.object({
 /** One screening's problem. The list and each text field are capped. */
 export const ProblemTemplateBody = z.object({
   name: z.string().trim().min(1).max(TEMPLATE_NAME_MAX),
-  statement: z.string().trim().min(1).max(TEMPLATE_STATEMENT_MAX),
+  /** Shown to the viewer. Drop control and format characters, including bidi marks. */
+  statement: z
+    .string()
+    .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+    .pipe(z.string().trim().min(1).max(TEMPLATE_STATEMENT_MAX)),
   assumptions: z.array(TemplateAssumption).min(1).max(TEMPLATE_ASSUMPTIONS_MAX),
 });
 export type ProblemTemplateBody = z.infer<typeof ProblemTemplateBody>;
