@@ -66,6 +66,10 @@ function useStudioPage(slug: string) {
   async function createShare(event: FormEvent) {
     event.preventDefault();
     setError('');
+    if (rejected) {
+      setError('That film cannot be used.');
+      return;
+    }
     const recipientEmails = recipients
       .split(/[\s,]+/)
       .map((item) => item.trim())
@@ -79,7 +83,7 @@ function useStudioPage(slug: string) {
           ...(password ? { password } : {}),
           downloadAllowed,
           watermarkEnabled,
-          ...(rejected ? {} : { film }),
+          ...(film.trim() !== '' ? { film } : {}),
           anonymized,
         },
       });

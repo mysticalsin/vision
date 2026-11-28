@@ -86,4 +86,17 @@ describe('landing page studio', () => {
     expect(writeText).toHaveBeenCalledWith('http://localhost:8787/d/amaris-document');
     expect(within(documents).getByRole('button', { name: 'Copied' })).toBeVisible();
   });
+
+  it('does not create a link when the chosen film cannot be used', async () => {
+    const user = userEvent.setup();
+    renderStudio();
+    const landing = screen.getByRole('region', { name: 'Landing pages' });
+    const documents = screen.getByRole('region', { name: 'Documents send' });
+    await user.type(within(landing).getAllByLabelText('Chosen video')[0]!, 'javascript:alert(1)');
+    expect(within(landing).getByRole('alert')).toHaveTextContent('That film cannot be used.');
+    await user.type(within(documents).getAllByLabelText('Recipients')[0]!, 'ada@example.com');
+    await user.click(within(documents).getByRole('button', { name: 'Create the Amaris link' }));
+    expect(within(documents).getByRole('alert')).toHaveTextContent('That film cannot be used.');
+    expect(within(documents).queryByLabelText('Document link')).not.toBeInTheDocument();
+  });
 });
