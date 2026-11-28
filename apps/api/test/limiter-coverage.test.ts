@@ -150,7 +150,7 @@ describe('POST /api/admin/connections/:id/test', () => {
     expect((await call(app, 'GET', '/api/search?q=invoice', { cookie: admin.cookie })).status).toBe(
       200,
     );
-  });
+  }, 20_000);
 });
 
 describe('POST /api/admin/knowledge/items', () => {

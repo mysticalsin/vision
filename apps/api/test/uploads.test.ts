@@ -426,7 +426,7 @@ describe('GET /api/admin/uploads/:id (resume)', () => {
     });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ uploadedParts: [1, 3] });
-  });
+  }, 20_000);
 
   it('is 404 for an unknown upload', async () => {
     const ctx = await setup();

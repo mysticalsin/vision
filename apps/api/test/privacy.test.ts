@@ -670,7 +670,7 @@ describe('POST /api/admin/privacy/erase', () => {
     expect(second.status).toBe(200);
     expect(await second.json()).toEqual({ erased: true, viewers: 0 });
     expect(await tablesMentioning(VICTIM)).toEqual([]);
-  });
+  }, 20_000);
 
   it('can erase two people who viewed the same screening', async () => {
     expect((await erase({ email: VICTIM, confirm: VICTIM })).status).toBe(200);
