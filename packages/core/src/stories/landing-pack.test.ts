@@ -501,6 +501,7 @@ describe('landing pack', () => {
   it('keeps a phone page to one column', () => {
     const pack = composeLanding({ customer: 'montu', reducedMotion: true });
     expect(columnHolds('none')).toBe(true);
+    expect(columnHolds('')).toBe(false);
     expect(columnHolds('350px')).toBe(true);
     expect(columnHolds('minmax(0, 1fr)')).toBe(true);
     expect(columnHolds('200px 200px')).toBe(false);
@@ -522,6 +523,24 @@ describe('landing pack', () => {
     );
     expect(split.passed).toBe(false);
     expect(split.findings.join('\n')).toContain('column');
+    const unread = critiqueLandingSurface(
+      {
+        accent: pack.page.accent,
+        highlight: pack.page.highlight,
+        font: '"Space Grotesk", sans-serif',
+        motion: 'off',
+        animation: 'none',
+        width: 390,
+        columns: '',
+        background: pack.page.background,
+        mark: '/brand/symbol-white.png',
+        name: 'Mantu',
+        regions: ['film', 'work', 'story'],
+      },
+      { customer: 'montu', reducedMotion: true },
+    );
+    expect(unread.passed).toBe(false);
+    expect(unread.findings.join('\n')).toContain('column');
     const phone = critiqueLandingSurface(
       {
         accent: pack.page.accent,

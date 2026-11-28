@@ -360,10 +360,11 @@ export function viewportHolds(width: number): boolean {
   return (LANDING_VIEWPORTS as readonly number[]).includes(width);
 }
 
-/** True when a computed grid has a single column. A space outside parentheses is another track. */
+/** True when a computed grid has a single column. An empty reading was not measured. `none` is one track. */
 export function columnHolds(template: string): boolean {
   const value = template.trim();
-  if (value === '' || value === 'none') return true;
+  if (value === '') return false;
+  if (value === 'none') return true;
   let depth = 0;
   let tracks = 0;
   let token = false;

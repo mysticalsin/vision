@@ -80,7 +80,7 @@ export async function readLandingSurface(page: Page): Promise<ReadLandingSurface
       .replace(/\s+/g, ' ')
       .trim();
     const hero = root.querySelector('.story-hero');
-    const columns = hero ? getComputedStyle(hero).gridTemplateColumns : 'none';
+    const columns = hero ? getComputedStyle(hero).gridTemplateColumns : '';
     const regions = [...root.querySelectorAll('[data-region]')].map(
       (node) => node.getAttribute('data-region') ?? '',
     );

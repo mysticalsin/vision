@@ -53,6 +53,7 @@ describe('landing observation', () => {
       await page.setContent(`<!doctype html>
         <div class="story-page" data-accent="#FFFFFF" data-highlight="#FFFFFF" data-font="Arial" data-motion="on" style="background-color:#17121A; --story-accent:#6600AE; font-family:'Space Grotesk', sans-serif">
           <img class="story-mark-img" src="/brand/symbol-white.png" alt="">
+          <section class="story-hero" style="display:grid"></section>
           <h1 class="story-title" style="border-bottom: 3px solid #F8F060">Mantu</h1>
           <div data-region="film"></div>
           <div data-region="work"></div>
@@ -172,6 +173,7 @@ describe('landing observation', () => {
       const html = `<!doctype html>
         <div class="story-page" style="background-color:#17121A; --story-accent:#6600AE; font-family:'Space Grotesk', sans-serif">
           <img class="story-mark-img" src="/brand/symbol-white.png" alt="">
+          <section class="story-hero" style="display:grid"></section>
           <h1 class="story-title" style="border-bottom: 3px solid #F8F060">Mantu</h1>
           <div data-region="film"></div>
           <div data-region="work"></div>
