@@ -1,4 +1,4 @@
-import { landingStudioSearch } from '@vision/core';
+import { landingStudioSearch, studioCustomerName } from '@vision/core';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { CopyButton } from '@/components/share/CopyLink';
@@ -369,8 +369,8 @@ export function LandingStudio() {
   const amaris = useStudioPage('amaris');
   const montu = useStudioPage('montu');
   const pages: StudioPage[] = [
-    { slug: 'amaris', name: 'Amaris', ...amaris },
-    { slug: 'montu', name: 'Montu', ...montu },
+    { ...amaris, slug: 'amaris', name: studioCustomerName('amaris') },
+    { ...montu, slug: 'montu', name: studioCustomerName('montu') },
   ];
 
   return (

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   LANDING_REFUSAL_KEY,
   composePage,
+  directLanding,
   landingChoice,
   landingOpenEvent,
   meetingSource,
@@ -177,16 +178,21 @@ function StoryPage({
       : page.origin === 'local-sample'
         ? 'These stories are a local sample. Spotlight Rev is not connected, so nothing was pulled from it.'
         : null;
+  const direction = directLanding(page.slug);
   return (
     <div
       className="story-page"
       data-customer={page.slug}
+      data-brand={direction?.id}
+      style={direction?.style}
       data-choice={choice}
       data-tracked={choice === 'accepted' ? 'on' : 'off'}
       data-origin={page.origin}
       data-anonymized={page.anonymized ? 'true' : 'false'}
       data-open={saved ? 'saved' : 'idle'}
     >
+      <span className="story-capsule story-capsule-a" aria-hidden="true" />
+      <span className="story-capsule story-capsule-b" aria-hidden="true" />
       <a className="story-skip" href="#story">
         Skip to the story
       </a>

@@ -53,6 +53,8 @@ describe('landing page studio', () => {
       'href',
       '/for/montu',
     );
+    expect(within(documents).getByRole('button', { name: 'Create the Montu link' })).toBeVisible();
+    expect(within(documents).queryByRole('button', { name: /Mantu/ })).not.toBeInTheDocument();
     expect(
       within(landing).getAllByText('Public. A visitor opens this with no sign-in.'),
     ).toHaveLength(2);
