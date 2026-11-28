@@ -22,14 +22,15 @@ describe('customer stories', () => {
     const source = storySource(null);
     expect(source.id).toBe('local-sample');
     const amaris = await source.landing('amaris');
-    const montu = await source.landing('Montu');
+    const montu = await source.landing('Mantu');
     expect(amaris?.name).toBe('Amaris');
     expect(amaris?.story.title).toBe('Customer films stay in the room');
     expect(amaris?.video.src).toBe('/landings/amaris.mp4');
     expect(montu?.name).toBe('Mantu');
     expect(montu?.name).not.toBe('Montu');
     expect(montu?.story.title).toBe('The operations review, watched before the bid');
-    expect(montu?.video.src).toBe('/landings/montu.mp4');
+    expect(montu?.video.src).toBe('/landings/mantu.mp4');
+    expect(await source.landing('montu')).toBeNull();
     expect(amaris?.origin).toBe('local-sample');
     expect(await source.landing('other')).toBeNull();
   });
@@ -103,7 +104,7 @@ describe('landing cookie gate', () => {
 describe('composePage', () => {
   it('serves Amaris and Montu from the local sample', () => {
     const amaris = composePage({ customer: 'Amaris', story: storySource(null) });
-    const montu = composePage({ customer: 'Montu', story: storySource(null) });
+    const montu = composePage({ customer: 'Mantu', story: storySource(null) });
     expect(amaris?.origin).toBe('local-sample');
     expect(amaris?.name).toBe('Amaris');
     expect(amaris?.headline).toBe('The film stays in the room.');
@@ -113,11 +114,12 @@ describe('composePage', () => {
     expect(amaris?.videos[0]?.src).toBe('/landings/amaris.mp4');
     expect(montu?.name).toBe('Mantu');
     expect(montu?.name).not.toBe('Montu');
-    expect(montu?.slug).toBe('montu');
+    expect(montu?.slug).toBe('mantu');
     expect(montu?.sections.find((section) => section.kind === 'story')?.heading).toBe(
       'The operations review, watched before the bid',
     );
-    expect(montu?.videos[0]?.src).toBe('/landings/montu.mp4');
+    expect(montu?.videos[0]?.src).toBe('/landings/mantu.mp4');
+    expect(composePage({ customer: 'montu', story: storySource(null) })).toBeNull();
     expect(composePage({ customer: 'other', story: storySource(null) })).toBeNull();
   });
 

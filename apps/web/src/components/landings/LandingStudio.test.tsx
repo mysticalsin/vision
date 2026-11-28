@@ -51,7 +51,7 @@ describe('landing page studio', () => {
     );
     expect(within(landing).getByRole('link', { name: 'Open Mantu' })).toHaveAttribute(
       'href',
-      '/for/montu',
+      '/for/mantu',
     );
     expect(within(landing).queryByRole('link', { name: 'Open Montu' })).not.toBeInTheDocument();
     expect(within(documents).getByRole('button', { name: 'Create the Mantu link' })).toBeVisible();

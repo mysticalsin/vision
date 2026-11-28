@@ -82,7 +82,7 @@ describe('landing page studio', () => {
     expect(revoked.status).toBe(404);
     expect(await revoked.json()).toEqual(await unknown.json());
 
-    const again = await call(app, 'POST', '/api/landing-pages/montu/shares', {
+    const again = await call(app, 'POST', '/api/landing-pages/mantu/shares', {
       cookie: admin.cookie,
       json: { recipientEmails: ['ada@example.com'], expiresAt, downloadAllowed: false },
     });
@@ -127,7 +127,7 @@ describe('landing page studio', () => {
     const words = await text.text();
     expect(words).toContain('The film stays in the room.');
     expect(words).not.toContain('<');
-    const listed = await call(app, 'GET', '/api/landing-pages/montu/shares', {
+    const listed = await call(app, 'GET', '/api/landing-pages/mantu/shares', {
       cookie: admin.cookie,
     });
     const shares = (await listed.json()) as { shares: { id: string; opens: number }[] };

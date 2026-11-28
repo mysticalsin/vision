@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canonicalLandingSlug,
   composeLanding,
   critiqueLandingSurface,
   reviewLandingPack,
@@ -7,9 +8,9 @@ import {
 } from './landing-pack.js';
 
 describe('landing pack', () => {
-  it('names the customer Mantu and keeps the montu address', () => {
-    const pack = composeLanding({ customer: 'Montu', reducedMotion: true });
-    expect(pack.page.slug).toBe('montu');
+  it('names the page Mantu at /for/mantu', () => {
+    const pack = composeLanding({ customer: 'Mantu', reducedMotion: true });
+    expect(pack.page.slug).toBe('mantu');
     expect(pack.page.name).toBe('Mantu');
     expect(pack.page.name).not.toBe('Montu');
     expect(pack.page.createLabel).toBe('Create the Mantu link');
@@ -24,9 +25,10 @@ describe('landing pack', () => {
 
   it('resolves the spoken name Mantu to the same page', () => {
     const pack = composeLanding({ customer: 'Mantu', reducedMotion: false });
-    expect(pack.page.slug).toBe('montu');
+    expect(pack.page.slug).toBe('mantu');
     expect(pack.page.name).toBe('Mantu');
     expect(pack.page.motion).toBe('on');
+    expect(canonicalLandingSlug('montu')).toBeNull();
   });
 
   it('keeps Amaris navy and gold', () => {
@@ -39,7 +41,7 @@ describe('landing pack', () => {
   });
 
   it('refuses a pack that still says Montu or drops an artifact', () => {
-    const pack = composeLanding({ customer: 'montu', reducedMotion: true });
+    const pack = composeLanding({ customer: 'mantu', reducedMotion: true });
     const artifacts = { ...pack.artifacts };
     delete artifacts['motion-spec'];
     const broken: LandingPack = {
@@ -54,7 +56,7 @@ describe('landing pack', () => {
   });
 
   it('accepts a surface that matches the pack and names a drift', () => {
-    const pack = composeLanding({ customer: 'montu', reducedMotion: true });
+    const pack = composeLanding({ customer: 'mantu', reducedMotion: true });
     const match = critiqueLandingSurface(
       {
         accent: pack.page.accent,
@@ -63,7 +65,7 @@ describe('landing pack', () => {
         motion: pack.page.motion,
         regions: ['film', 'work', 'story'],
       },
-      { customer: 'montu', reducedMotion: true },
+      { customer: 'mantu', reducedMotion: true },
     );
     expect(match.passed).toBe(true);
     const drift = critiqueLandingSurface(
@@ -74,7 +76,7 @@ describe('landing pack', () => {
         motion: 'on',
         regions: ['film'],
       },
-      { customer: 'montu', reducedMotion: true },
+      { customer: 'mantu', reducedMotion: true },
     );
     expect(drift.passed).toBe(false);
     expect(drift.findings.join('\n')).toContain('Accent');

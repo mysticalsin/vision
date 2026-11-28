@@ -49,18 +49,20 @@ describe('branded customer page', () => {
     expect(screen.queryByText('05')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Meeting' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Harbour note' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Amaris is part of Mantu, not a customer/)).toBeVisible();
   });
 
   it('renders a Montu story and an embedded video', () => {
-    renderWithProviders(<CustomerLanding slug="montu" onTrack={vi.fn()} />);
+    renderWithProviders(<CustomerLanding slug="mantu" onTrack={vi.fn()} />);
     expect(
       screen.getByRole('heading', { name: 'The operations review, watched before the bid' }),
     ).toBeVisible();
-    expect(document.querySelector('video')).toHaveAttribute('src', '/landings/montu.mp4');
+    expect(document.querySelector('video')).toHaveAttribute('src', '/landings/mantu.mp4');
     expect(screen.getByText('Mantu', { exact: true })).toBeVisible();
+    expect(screen.getAllByText('The company').length).toBeGreaterThan(0);
     expect(screen.queryByText('Montu', { exact: true })).not.toBeInTheDocument();
     const mantu = document.querySelector('.story-page');
-    expect(mantu).toHaveAttribute('data-customer', 'montu');
+    expect(mantu).toHaveAttribute('data-customer', 'mantu');
     expect(mantu).toHaveAttribute('data-accent', '#6600AE');
     expect(mantu).toHaveAttribute('data-highlight', '#F8F060');
     expect(mantu).toHaveAttribute('data-font', 'Space Grotesk');
@@ -174,7 +176,7 @@ describe('reduced motion', () => {
         return false;
       },
     }));
-    renderWithProviders(<CustomerLanding slug="montu" onTrack={vi.fn()} />);
+    renderWithProviders(<CustomerLanding slug="mantu" onTrack={vi.fn()} />);
     expect(document.querySelector('.story-page')).toHaveAttribute('data-motion', 'off');
     vi.unstubAllGlobals();
   });
@@ -210,13 +212,13 @@ describe('cookie gate', () => {
   it('Refuse hides the notice and does not set a tracking cookie', async () => {
     const user = userEvent.setup();
     const track = vi.fn();
-    const view = renderWithProviders(<CustomerLanding slug="montu" onTrack={track} />);
+    const view = renderWithProviders(<CustomerLanding slug="mantu" onTrack={track} />);
     await user.click(screen.getByRole('button', { name: 'Refuse' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(document.cookie).not.toContain(LANDING_TRACK_COOKIE);
     expect(track).not.toHaveBeenCalled();
     view.unmount();
-    renderWithProviders(<CustomerLanding slug="montu" onTrack={track} />);
+    renderWithProviders(<CustomerLanding slug="mantu" onTrack={track} />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(document.cookie).not.toContain(LANDING_TRACK_COOKIE);
     expect(track).not.toHaveBeenCalled();
