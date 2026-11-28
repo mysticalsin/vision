@@ -537,6 +537,9 @@ async function extractPptx(bytes: Uint8Array): Promise<string> {
       const file = files.get(name);
       if (!file) continue;
       lines.push(...collectText(xmlText(file), 'a:t'));
+      const number = /^ppt\/slides\/slide(\d+)\.xml$/.exec(name)?.[1];
+      const notes = number ? files.get(`ppt/notesSlides/notesSlide${number}.xml`) : undefined;
+      if (notes) lines.push(...collectText(xmlText(notes), 'a:t'));
     }
     return lines.join('\n').trim();
   } catch (err) {

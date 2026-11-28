@@ -73,6 +73,19 @@ describe('parseDocument', () => {
     ).toBe('A\nB\nC & D &#10;');
   });
 
+  it('keeps the speaker notes with the slide', async () => {
+    const deck = new JSZip();
+    deck.file('ppt/slides/slide1.xml', '<p:sld><a:t>Cover</a:t></p:sld>');
+    deck.file('ppt/notesSlides/notesSlide1.xml', '<p:notes><a:t>Said on the call</a:t></p:notes>');
+    const pptx = await deck.generateAsync({ type: 'uint8array', compression: 'STORE' });
+    expect(
+      await parseDocument(
+        pptx,
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      ),
+    ).toBe('Cover\nSaid on the call');
+  });
+
   it('rejects a spreadsheet whose local header hides a large inflate', async () => {
     const row = '<row><c t="inlineStr"><is><t>Harbour</t></is></c></row>';
     const xml = `<?xml version="1.0"?><worksheet><sheetData>${row.repeat(200_000)}</sheetData></worksheet>`;
