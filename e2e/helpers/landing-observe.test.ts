@@ -7,6 +7,7 @@ import {
   fontHolds,
   rgbCssToHex,
   runLandingFactory,
+  recordTitleMotion,
   surveyLanding,
   titleMotionHolds,
   verifyPackSwatch,
@@ -39,6 +40,7 @@ const {
   readComputedColor,
   readComputedFont,
   readLandingSurface,
+  readTitleMotion,
   readViewportWidth,
 } = await import('./landing-observe');
 
@@ -196,6 +198,55 @@ describe('landing observation', () => {
       });
       expect(desktop.passed).toBe(false);
       expect(desktop.findings.join('\n')).toContain('width');
+    } finally {
+      await browser.close();
+    }
+  }, 20_000);
+
+  it('reads the title rule timing from our own stylesheet', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await browser.newPage();
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.setContent(`<!doctype html><style>${landingCss}</style>
+        <div class="story-page" data-motion="on">
+          <h1 class="story-title">Mantu</h1>
+        </div>`);
+      const moving = await readTitleMotion(page);
+      const made = recordTitleMotion({
+        customer: 'montu',
+        reducedMotion: false,
+        duration: moving.duration,
+        easing: moving.easing,
+      });
+      expect(made.passed, `${moving.duration} ${moving.easing}`).toBe(true);
+      expect(made.page.name).toBe('Mantu');
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.setContent(`<!doctype html><style>${landingCss}</style>
+        <div class="story-page" data-motion="off">
+          <h1 class="story-title">Mantu</h1>
+        </div>`);
+      const quiet = await readTitleMotion(page);
+      const still = recordTitleMotion({
+        customer: 'montu',
+        reducedMotion: true,
+        duration: quiet.duration,
+        easing: quiet.easing,
+      });
+      expect(still.passed, `${quiet.duration} ${quiet.easing}`).toBe(true);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.setContent(`<!doctype html><style>${landingCss}</style>
+        <div class="story-page" data-motion="on">
+          <h1 class="story-title" style="animation-duration: 2s; animation-timing-function: linear">Mantu</h1>
+        </div>`);
+      const lied = await readTitleMotion(page);
+      const drifted = recordTitleMotion({
+        customer: 'montu',
+        reducedMotion: false,
+        duration: lied.duration,
+        easing: lied.easing,
+      });
+      expect(drifted.passed, `${lied.duration} ${lied.easing}`).toBe(false);
     } finally {
       await browser.close();
     }

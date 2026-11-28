@@ -163,10 +163,12 @@ function sideFiles(page: LandingShown): Partial<Record<LandingArtifactName, unkn
     },
     'motion-spec': {
       motion: page.motion,
+      duration: page.motion === 'off' ? '0s' : '0.7s',
+      ...(page.motion === 'on' ? { easing: 'ease-out' } : {}),
       note:
         page.motion === 'off'
           ? 'Reduced motion is on. The page does not animate.'
-          : 'One film. No extra motion library until a shot needs it.',
+          : 'One film. The title rule runs for 0.7s, ease-out. No extra motion library until a shot needs it.',
     },
     'responsive-spec': {
       widths: [...LANDING_VIEWPORTS],
@@ -228,6 +230,20 @@ export function reviewLandingPack(pack: LandingPack): LandingQa {
     qa.passed !== true
   ) {
     findings.push('The qa-report does not pass.');
+  }
+  const motionSpec = pack.artifacts['motion-spec'];
+  if (typeof motionSpec === 'object' && motionSpec !== null && 'motion' in motionSpec) {
+    const flag =
+      motionSpec.motion === 'on' || motionSpec.motion === 'off' ? motionSpec.motion : null;
+    const duration =
+      'duration' in motionSpec && typeof motionSpec.duration === 'string'
+        ? motionSpec.duration
+        : '';
+    const easing =
+      'easing' in motionSpec && typeof motionSpec.easing === 'string' ? motionSpec.easing : '';
+    if (flag === null || !titleTimingHolds(duration, flag === 'off' ? 'ease' : easing, flag)) {
+      findings.push('Title timing does not match the pack.');
+    }
   }
   return { passed: findings.length === 0, findings };
 }
@@ -401,6 +417,27 @@ export function titleMotionHolds(animationName: string, motion: 'on' | 'off'): b
   return names.includes('story-rule');
 }
 
+function secondsOf(value: string): number | null {
+  const match = /^([0-9.]+)(ms|s)$/.exec(value.trim().toLowerCase());
+  if (!match?.[1] || !match[2]) return null;
+  const amount = Number(match[1]);
+  if (!Number.isFinite(amount)) return null;
+  return match[2] === 'ms' ? amount / 1000 : amount;
+}
+
+/**
+ * The title rule is 0.7s ease-out when motion is on.
+ * Reduced motion leaves the duration at 0. A browser may say `700ms` or the ease-out bezier.
+ */
+export function titleTimingHolds(duration: string, easing: string, motion: 'on' | 'off'): boolean {
+  const seconds = secondsOf(duration);
+  if (seconds === null) return false;
+  if (motion === 'off') return seconds === 0;
+  const curve = easing.trim().toLowerCase().replaceAll(/\s+/g, '');
+  const ease = curve === 'ease-out' || curve === 'cubic-bezier(0,0,0.58,1)';
+  return Math.abs(seconds - 0.7) < 0.001 && ease;
+}
+
 /** Compare a rendered page with the pack. A drift or a missing region fails. */
 export function critiqueLandingSurface(
   observed: ObservedLanding,
@@ -482,6 +519,39 @@ export function surveyLanding(input: {
       customer: pack.page.name,
       address: `/for/${pack.page.slug}`,
       widths,
+    },
+  };
+}
+
+/**
+ * Record the title rule the browser computed.
+ * The visitor receives `page` only. A different duration or easing fails.
+ */
+export function recordTitleMotion(input: {
+  customer: string;
+  reducedMotion: boolean;
+  duration: string;
+  easing: string;
+}): {
+  page: LandingShown;
+  passed: boolean;
+  findings: readonly string[];
+  motion: { motion: 'on' | 'off'; duration: string; easing: string };
+} {
+  const request = { customer: input.customer, reducedMotion: input.reducedMotion };
+  const pack = composeLanding(request);
+  const findings = [...reviewLandingPack(pack).findings];
+  if (!titleTimingHolds(input.duration, input.easing, pack.page.motion)) {
+    findings.push('Title timing does not match the pack.');
+  }
+  return {
+    page: pack.page,
+    passed: findings.length === 0,
+    findings,
+    motion: {
+      motion: pack.page.motion,
+      duration: input.duration,
+      easing: input.easing,
     },
   };
 }

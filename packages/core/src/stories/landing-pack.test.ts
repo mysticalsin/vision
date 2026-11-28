@@ -10,7 +10,9 @@ import {
   landingDocumentSentence,
   titleMotionHolds,
   runLandingFactory,
+  recordTitleMotion,
   surveyLanding,
+  titleTimingHolds,
   verifyPackSwatch,
   viewportHolds,
   type LandingPack,
@@ -588,5 +590,42 @@ describe('landing pack', () => {
     });
     expect(split.passed).toBe(false);
     expect(split.findings.join('\n')).toContain('column');
+  });
+
+  it('keeps the title rule at 0.7s ease-out and rejects a different timing', () => {
+    const moving = composeLanding({ customer: 'montu', reducedMotion: false });
+    const spec = moving.artifacts['motion-spec'] as { duration?: string; easing?: string };
+    expect(spec.duration).toBe('0.7s');
+    expect(spec.easing).toBe('ease-out');
+    const still = composeLanding({ customer: 'montu', reducedMotion: true });
+    const quiet = still.artifacts['motion-spec'] as { duration?: string };
+    expect(quiet.duration).toBe('0s');
+    expect(titleTimingHolds('0.7s', 'ease-out', 'on')).toBe(true);
+    expect(titleTimingHolds('700ms', 'cubic-bezier(0, 0, 0.58, 1)', 'on')).toBe(true);
+    expect(titleTimingHolds('2s', 'linear', 'on')).toBe(false);
+    expect(titleTimingHolds('0s', 'ease', 'off')).toBe(true);
+    expect(titleTimingHolds('0.7s', 'ease-out', 'off')).toBe(false);
+    const made = recordTitleMotion({
+      customer: 'montu',
+      reducedMotion: false,
+      duration: '0.7s',
+      easing: 'ease-out',
+    });
+    expect(made.passed).toBe(true);
+    expect(made.page.name).toBe('Mantu');
+    expect(made.page.slug).toBe('montu');
+    expect(made.motion.duration).toBe('0.7s');
+    expect(made.motion.easing).toBe('ease-out');
+    expect(JSON.stringify(made.page)).not.toContain('Art Director');
+    expect(JSON.stringify(made.motion)).not.toContain('Art Director');
+    const drifted = recordTitleMotion({
+      customer: 'montu',
+      reducedMotion: false,
+      duration: '2s',
+      easing: 'linear',
+    });
+    expect(drifted.passed).toBe(false);
+    expect(drifted.findings.join('\n')).toContain('timing');
+    expect(drifted.page).toEqual(moving.page);
   });
 });

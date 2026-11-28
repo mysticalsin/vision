@@ -47,6 +47,20 @@ export async function readComputedAnimationName(page: Page, selector: string): P
   return value.trim();
 }
 
+/** The computed title-rule duration and easing on our own page. */
+export async function readTitleMotion(
+  page: Page,
+): Promise<{ duration: string; easing: string; animation: string }> {
+  return page.locator('.story-title').evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      duration: style.animationDuration.trim(),
+      easing: style.animationTimingFunction.trim(),
+      animation: style.animationName.trim(),
+    };
+  });
+}
+
 /** Read the landing marks from our own page. This does not open another site. */
 export async function readLandingSurface(page: Page): Promise<ReadLandingSurface> {
   return page.locator('.story-page').evaluate((root) => {
