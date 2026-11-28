@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import type { FactCompany, FactKind, Section } from '@vision/core';
+import { utcEndOfCalendarDay, type FactCompany, type FactKind, type Section } from '@vision/core';
 import { ApiError, api } from './api';
 
 export interface CompanyFact {
@@ -210,21 +210,7 @@ export function deleteFailure(error: unknown): string {
 }
 
 export function dayToEpoch(day: string): number | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
-  if (!match) return null;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const date = Number(match[3]);
-  const epoch = Date.UTC(year, month - 1, date);
-  const check = new Date(epoch);
-  if (
-    check.getUTCFullYear() !== year ||
-    check.getUTCMonth() !== month - 1 ||
-    check.getUTCDate() !== date
-  ) {
-    return null;
-  }
-  return epoch;
+  return utcEndOfCalendarDay(day);
 }
 
 /** A calendar day, or a stand-in when the instant cannot be formatted. Never throws. */
