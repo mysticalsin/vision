@@ -80,4 +80,12 @@ describe('snippetAround', () => {
     expect(fallback.endsWith('…')).toBe(true);
     expect(snippetAround(long, [])).toBe(fallback);
   });
+
+  it('does not cut an emoji in half at the end of a snippet', () => {
+    const film = '\uD83C\uDFAC';
+    const snippet = snippetAround('a'.repeat(198) + film + 'b'.repeat(50), []);
+    const body = snippet.endsWith('…') ? snippet.slice(0, -1) : snippet;
+    const last = body.charCodeAt(body.length - 1);
+    expect(last < 0xd800 || last > 0xdbff).toBe(true);
+  });
 });

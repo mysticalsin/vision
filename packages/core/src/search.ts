@@ -42,6 +42,17 @@ export function rrfMerge(
     .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
 }
 
+/** A window of `text` that does not start or end in the middle of a surrogate pair. */
+function clipWindow(text: string, start: number, end: number): string {
+  let from = start;
+  let to = end;
+  const atStart = text.charCodeAt(from);
+  if (from > 0 && atStart >= 0xdc00 && atStart <= 0xdfff) from += 1;
+  const beforeEnd = text.charCodeAt(to - 1);
+  if (to < text.length && beforeEnd >= 0xd800 && beforeEnd <= 0xdbff) to -= 1;
+  return text.slice(from, to);
+}
+
 /**
  * At most `SNIPPET_LENGTH` characters of `text` around the first occurrence of any of `terms` (case-insensitive),
  * with `…` where text was cut. Without a match, the start of the text.
@@ -55,11 +66,11 @@ export function snippetAround(text: string, terms: readonly string[]): string {
     const i = term === '' ? -1 : lower.indexOf(term.toLowerCase());
     if (i !== -1 && (at === -1 || i < at)) at = i;
   }
-  if (at === -1) return `${flat.slice(0, SNIPPET_LENGTH - 1).trimEnd()}…`;
+  if (at === -1) return `${clipWindow(flat, 0, SNIPPET_LENGTH - 1).trimEnd()}…`;
 
   // Leave room for the two cut markers, then centre the window on the match.
   const room = SNIPPET_LENGTH - 2;
   const start = Math.max(0, Math.min(at - Math.floor(room / 3), flat.length - room));
   const end = Math.min(flat.length, start + room);
-  return `${start > 0 ? '…' : ''}${flat.slice(start, end).trim()}${end < flat.length ? '…' : ''}`;
+  return `${start > 0 ? '…' : ''}${clipWindow(flat, start, end).trim()}${end < flat.length ? '…' : ''}`;
 }
