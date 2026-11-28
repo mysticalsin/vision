@@ -1,4 +1,5 @@
 import { base64url, fromBase64url, randomToken, sha256Hex } from './crypto.js';
+import { clipFilename } from './knowledge/filename.js';
 import { AppError } from './errors.js';
 import { normalizeEmail } from './ids.js';
 import type { ShareExpiry } from './schemas/share.js';
@@ -52,7 +53,7 @@ export function resolveExpiry(expiry: ShareExpiry, now: number): number | null {
 export function defaultShareTitle(titles: readonly string[]): string {
   const [first = 'Screening', ...rest] = titles;
   const suffix = rest.length > 0 ? ` + ${rest.length} more` : '';
-  return first.slice(0, SHARE_TITLE_MAX - suffix.length) + suffix;
+  return clipFilename(first, SHARE_TITLE_MAX - suffix.length) + suffix;
 }
 
 const unique = <T>(items: readonly T[]): T[] => [...new Set(items)];
