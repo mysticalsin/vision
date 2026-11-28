@@ -109,6 +109,13 @@ describe('normalizeAnalysis', () => {
     expect(out.newTermSuggestions).toEqual([]);
   });
 
+  it('clips a proposed term to the length a term can have', () => {
+    const name = 'u'.repeat(100);
+    const out = normalizeAnalysis(parse({ useCases: [name], serviceLine: null }), vocab, 60_000);
+    expect(out.newTermSuggestions).toEqual([{ kind: 'use_case', name: 'u'.repeat(80) }]);
+    expect(out.useCases).toEqual([]);
+  });
+
   it('sorts chapters, dedupes by start, and drops those beyond the duration', () => {
     const out = normalizeAnalysis(
       parse({

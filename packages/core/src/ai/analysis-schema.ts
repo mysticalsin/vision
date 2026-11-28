@@ -1,5 +1,7 @@
 import '../zod-jitless.js';
 import { z } from 'zod';
+import { clipFilename } from '../knowledge/filename.js';
+import { TERM_NAME_MAX } from '../schemas/taxonomy.js';
 import type { Analysis, AnalysisVocab, NewTermKind } from './types.js';
 
 export const SUMMARY_MAX = 600;
@@ -49,8 +51,12 @@ export function normalizeAnalysis(
 ): Analysis {
   const suggestions: Analysis['newTermSuggestions'] = [];
   const suggest = (kind: NewTermKind, name: string) => {
-    if (!suggestions.some((s) => s.kind === kind && s.name.toLowerCase() === name.toLowerCase())) {
-      suggestions.push({ kind, name });
+    const clipped = clipFilename(name.trim(), TERM_NAME_MAX);
+    if (clipped === '') return;
+    if (
+      !suggestions.some((s) => s.kind === kind && s.name.toLowerCase() === clipped.toLowerCase())
+    ) {
+      suggestions.push({ kind, name: clipped });
     }
   };
 
