@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CreateShareBody,
+  PatchConnectionBody,
   RequestOtpBody,
   VerifyOtpBody,
   ViewerEventBody,
@@ -177,6 +178,12 @@ describe('CreateTaxonomyTermBody', () => {
     expect(CreateTaxonomyTermBody.safeParse({ kind: 'offer', name: 'x'.repeat(81) }).success).toBe(
       false,
     );
+  });
+});
+
+describe('connection names', () => {
+  it('drops bidi marks from a connection name', () => {
+    expect(PatchConnectionBody.parse({ name: 'Outline\u202e' }).name).toBe('Outline');
   });
 });
 
