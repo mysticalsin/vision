@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, isClientError } from '@/lib/api';
 import { json } from './helpers';
 
 function stubFetch(response: Response | Error | DOMException) {
@@ -15,6 +15,15 @@ const lastCall = (fetchMock: ReturnType<typeof stubFetch>) => {
   const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
   return { path, init, headers: init.headers as Record<string, string> };
 };
+
+describe('isClientError', () => {
+  it('treats a dropped connection as retryable, not as a missing resource', () => {
+    expect(isClientError(new ApiError(404, 'not_found', 'missing'))).toBe(true);
+    expect(isClientError(new ApiError(400, 'validation', 'bad'))).toBe(true);
+    expect(isClientError(new ApiError(0, 'network', 'down'))).toBe(false);
+    expect(isClientError(new ApiError(503, 'unavailable', 'down'))).toBe(false);
+  });
+});
 
 describe('api()', () => {
   it('sends the CSRF header and the session cookie on every request, GET included', async () => {

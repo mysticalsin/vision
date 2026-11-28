@@ -13,7 +13,7 @@ import {
   type RightsBlock,
   type RightsStatus,
 } from '@vision/core';
-import { api, ApiError } from './api';
+import { api, ApiError, isClientError } from './api';
 
 // ------------------------------------------------------------------ types (mirror apps/api/src/routes/shares.ts)
 
@@ -161,7 +161,7 @@ export const useShare = (id: string) =>
   useQuery({
     queryKey: [...SHARES_KEY, 'detail', id],
     queryFn: ({ signal }) => api<ShareDetail>(`/api/shares/${encodeURIComponent(id)}`, { signal }),
-    retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2,
+    retry: (count, error) => !isClientError(error) && count < 2,
   });
 
 export function useCreateShare() {
