@@ -99,19 +99,40 @@ function NameForm({ error, onSave }: { error: boolean; onSave: (name: string) =>
   );
 }
 
-function StoryTitle({ text, emphasis = false }: { text: string; emphasis?: boolean }) {
+function useStep(count: number, ms: number): number {
+  const [index, setIndex] = useState(0);
+  useEffect(() => {
+    if (count < 2) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const id = window.setInterval(() => setIndex((current) => (current + 1) % count), ms);
+    return () => window.clearInterval(id);
+  }, [count, ms]);
+  return index;
+}
+
+function StoryTitle({ text, phrases = [] }: { text: string; phrases?: readonly string[] }) {
   const clean = text.trim();
   const words = clean.split(/\s+/);
-  const cut = emphasis ? Math.max(words.length - 2, 1) : words.length;
+  const rolling = phrases.length > 1;
+  const head = rolling ? words.slice(0, -3).join(' ') : clean;
+  const step = useStep(phrases.length, 2200);
   return (
     <h1 className="story-title" aria-label={clean}>
       <span className="story-word" aria-hidden="true">
-        {words.slice(0, cut).join(' ')}
-        {emphasis ? ' ' : ''}
+        {head}
+        {rolling ? ' ' : ''}
       </span>
-      {emphasis ? (
-        <span className="story-emphasis" aria-hidden="true">
-          {words.slice(cut).join(' ')}
+      {rolling ? (
+        <span className="story-roll" aria-hidden="true">
+          {phrases.map((phrase, index) => {
+            const previous = (step + phrases.length - 1) % phrases.length;
+            const moving = index === step ? 'is-on' : index === previous ? 'is-out' : undefined;
+            return (
+              <span key={phrase} className={moving}>
+                {phrase}
+              </span>
+            );
+          })}
         </span>
       ) : null}
     </h1>
@@ -124,6 +145,25 @@ function WorkLine({ item, index }: { item: PageSection; index: number }) {
       <span className="story-index">{String(index + 1).padStart(2, '0')}</span>
       <p>{item.body}</p>
     </li>
+  );
+}
+
+function AmarisTabs({ items, label }: { items: readonly PageSection[]; label: string }) {
+  const step = useStep(items.length, 5000);
+  return (
+    <div className="story-wrap story-tabs">
+      <h2 id="work-heading" className="story-tabs-label">
+        {label}
+      </h2>
+      <ol className="story-work">
+        {items.map((item, index) => (
+          <li key={item.id} data-active={index === step ? 'true' : 'false'}>
+            <span className="story-index">{String(index + 1).padStart(2, '0')}</span>
+            <p>{item.body}</p>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
@@ -257,7 +297,12 @@ function StoryPage({
           <div className="story-copy">
             {page.relation ? <p className="story-kicker">{page.relation}</p> : null}
             {page.headline ? (
-              <StoryTitle text={page.headline} emphasis={page.slug === 'mantu'} />
+              <StoryTitle
+                text={page.headline}
+                phrases={
+                  page.slug === 'mantu' ? ['before the bid.', 'in the room.', 'on this page.'] : []
+                }
+              />
             ) : null}
             {page.lede ? <p className="story-lede">{page.lede}</p> : null}
           </div>
@@ -281,16 +326,7 @@ function StoryPage({
           </div>
         ) : null}
         {page.slug === 'amaris' && work.length > 0 ? (
-          <div className="story-wrap story-tabs">
-            <h2 id="work-heading" className="story-tabs-label">
-              {page.relation || 'Work'}
-            </h2>
-            <ol className="story-work">
-              {work.map((item, index) => (
-                <WorkLine key={item.id} item={item} index={index} />
-              ))}
-            </ol>
-          </div>
+          <AmarisTabs items={work} label={page.relation || 'Work'} />
         ) : null}
       </div>
       <main id="story" className="story-light">
