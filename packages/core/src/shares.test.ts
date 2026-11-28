@@ -58,6 +58,17 @@ describe('defaultShareTitle', () => {
     expect(long.endsWith(' + 1 more')).toBe(true);
     expect(defaultShareTitle(['y'.repeat(300)])).toHaveLength(200);
   });
+
+  it('does not cut an emoji in half when a long title is shortened', () => {
+    const film = '\uD83C\uDFAC';
+    const title = defaultShareTitle([film.repeat(100), 'Second']);
+    const suffix = ' + 1 more';
+    expect(title.endsWith(suffix)).toBe(true);
+    expect(title.length).toBeLessThanOrEqual(200);
+    const head = title.slice(0, -suffix.length);
+    const last = head.charCodeAt(head.length - 1);
+    expect(last < 0xd800 || last > 0xdbff).toBe(true);
+  });
 });
 
 describe('normalizeShareBodyInput', () => {
