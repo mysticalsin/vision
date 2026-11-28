@@ -5,7 +5,8 @@ import { IdSchema } from './common.js';
 export const TaxonomyKind = z.enum(['service_line', 'offer', 'use_case']);
 export type TaxonomyKind = z.infer<typeof TaxonomyKind>;
 
-const termName = z.string().trim().min(1).max(80);
+export const TERM_NAME_MAX = 80;
+const termName = z.string().trim().min(1).max(TERM_NAME_MAX);
 const position = z.number().int().min(0).max(10_000);
 
 export const CreateTaxonomyTermBody = z.object({
