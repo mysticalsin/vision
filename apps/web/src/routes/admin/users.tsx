@@ -179,10 +179,7 @@ export default function UsersPage() {
 
   return (
     <>
-      <PageHeader
-        title="Users"
-        description="People who can sign in. Assign a role to decide what each person can open."
-      />
+      <PageHeader title="Users" />
 
       <div className="relative mb-6 max-w-md">
         <Search
