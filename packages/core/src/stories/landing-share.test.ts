@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { composePage, meetingSource, newsSource, storySource } from './landing.js';
+import {
+  composePage,
+  meetingSource,
+  newsSource,
+  storySource,
+  type ComposedPage,
+} from './landing.js';
 import {
   LANDING_SHARE_MAX_MS,
   LANDING_SHARE_MIN_MS,
@@ -110,5 +116,38 @@ describe('landing document share', () => {
     expect(text).toContain('The film stays in the room.');
     expect(text).toContain('Amaris');
     expect(text).not.toContain('<');
+  });
+
+  it('leaves a link out of the document when the page would not show it', () => {
+    const page: ComposedPage = {
+      origin: 'bid',
+      slug: 'amaris',
+      name: 'Amaris',
+      headline: 'Note',
+      lede: '',
+      anonymized: false,
+      videos: [],
+      sections: [
+        {
+          id: 'news-1',
+          kind: 'news',
+          heading: 'Harbour note',
+          body: 'Today',
+          url: 'javascript:alert(1)',
+        },
+        {
+          id: 'news-2',
+          kind: 'news',
+          heading: 'Room note',
+          body: 'Yesterday',
+          url: 'https://example.com/room',
+        },
+      ],
+    };
+    const text = landingOfficeText(landingOfficeDocument(page, null));
+    expect(text).toContain('Harbour note');
+    expect(text).toContain('Today');
+    expect(text).not.toContain('javascript:');
+    expect(text).toContain('https://example.com/room');
   });
 });

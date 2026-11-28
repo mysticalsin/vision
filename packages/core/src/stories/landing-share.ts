@@ -188,9 +188,8 @@ function officeSection(section: PageSection): { id: string; label: string; value
       : section.kind === 'outcome'
         ? 'Outcome'
         : section.heading.trim() || 'Note';
-  const value = [section.body.trim(), section.url?.trim() ?? '']
-    .filter((part) => part !== '')
-    .join('\n');
+  const url = section.url ? publicHttpsUrl(section.url) : null;
+  const value = [section.body.trim(), url ?? ''].filter((part) => part !== '').join('\n');
   return { id: section.id, label, value };
 }
 
