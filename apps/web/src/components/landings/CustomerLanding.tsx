@@ -279,7 +279,9 @@ function StoryPage({
             <ol className="story-work">
               {work.map((item, index) => (
                 <li key={item.id}>
-                  <span className="story-index">{String(index + 1).padStart(2, '0')}</span>
+                  {page.slug === 'mantu' ? null : (
+                    <span className="story-index">{String(index + 1).padStart(2, '0')}</span>
+                  )}
                   <p>{item.body}</p>
                 </li>
               ))}

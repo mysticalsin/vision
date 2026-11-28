@@ -72,6 +72,16 @@ describe('branded customer page', () => {
       'src',
       '/brand/symbol-white.png',
     );
+    expect(screen.queryByText('01')).not.toBeInTheDocument();
+    expect(screen.getByText('A short operations film cut for the review.')).toBeVisible();
+    expect(
+      screen.getByText(
+        'The written scope beside the film: one region, the delivery plan, the open questions.',
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByText('A page that stays readable on a phone in the corridor before the meeting.'),
+    ).toBeVisible();
   });
 
   it('records mantu for the company page and does not open montu', async () => {
