@@ -292,6 +292,7 @@ const PATH_BASE = 'https://vision.local';
 /**
  * A source a `video` element may use: an https URL, or a same-origin path.
  * A library id, a `javascript:` URL, a `data:` URL, and any other scheme are omitted.
+ * A path that collapses to `//host` is omitted, so the element cannot load another site.
  */
 export function playableVideoSrc(value: string): string | null {
   const trimmed = value.trim();
@@ -305,7 +306,8 @@ export function playableVideoSrc(value: string): string | null {
       return null;
     }
     if (url.origin !== PATH_BASE || credentialQuery(url.search)) return null;
-    return `${url.pathname}${url.search}`;
+    const result = `${url.pathname}${url.search}`;
+    return /^\/(?!\/)/.test(result) ? result : null;
   }
   return publicHttpsUrl(trimmed);
 }
