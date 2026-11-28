@@ -7,6 +7,7 @@ export interface ReadLandingSurface {
   motion: 'on' | 'off';
   animation: string;
   width: number;
+  columns: string;
   /** Computed background colour, such as `rgb(23, 18, 26)`. */
   background: string;
   mark: string | null;
@@ -54,6 +55,8 @@ export async function readLandingSurface(page: Page): Promise<ReadLandingSurface
     const animation = title ? getComputedStyle(title).animationName : 'none';
     const highlight = title ? getComputedStyle(title).borderBottomColor : '';
     const mark = root.querySelector('.story-mark-img')?.getAttribute('src') ?? null;
+    const hero = root.querySelector('.story-hero');
+    const columns = hero ? getComputedStyle(hero).gridTemplateColumns : 'none';
     const regions = [...root.querySelectorAll('[data-region]')].map(
       (node) => node.getAttribute('data-region') ?? '',
     );
@@ -64,6 +67,7 @@ export async function readLandingSurface(page: Page): Promise<ReadLandingSurface
       motion,
       animation,
       width: window.innerWidth,
+      columns,
       background: getComputedStyle(root).backgroundColor,
       mark,
       regions,

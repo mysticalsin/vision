@@ -103,6 +103,26 @@ describe('landing observation', () => {
       );
       expect(typedReview.passed).toBe(false);
       expect(typedReview.findings.join('\n')).toContain('Font');
+      await page.setContent(`<!doctype html>
+        <div class="story-page" data-accent="#FFFFFF" data-highlight="#FFFFFF" data-font="Arial" data-motion="off" style="background-color:#17121A; --story-accent:#6600AE; font-family:'Space Grotesk', sans-serif">
+          <img class="story-mark-img" src="/brand/symbol-white.png" alt="">
+          <h1 class="story-title" style="border-bottom: 3px solid #F8F060">Mantu</h1>
+          <div class="story-hero" style="display:grid; grid-template-columns: 100px 100px"></div>
+          <div data-region="film"></div>
+          <div data-region="work"></div>
+          <div data-region="story"></div>
+        </div>`);
+      const split = await readLandingSurface(page);
+      const splitReview = critiqueLandingSurface(
+        {
+          ...split,
+          background: rgbCssToHex(split.background) ?? '',
+          highlight: rgbCssToHex(split.highlight) ?? '',
+        },
+        { customer: 'montu', reducedMotion: true },
+      );
+      expect(splitReview.passed).toBe(false);
+      expect(splitReview.findings.join('\n')).toContain('column');
       expect(observed.accent).toBe('#6600AE');
       expect(observed.width).toBe(390);
       await page.setContent('<p class="rule" style="border-bottom: 3px solid #F8F060">Mantu</p>');

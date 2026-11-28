@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  columnHolds,
   composeLanding,
   critiqueLandingSurface,
   reviewLandingPack,
@@ -68,6 +69,7 @@ describe('landing pack', () => {
         motion: pack.page.motion,
         animation: 'none',
         width: 390,
+        columns: 'none',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
@@ -83,6 +85,7 @@ describe('landing pack', () => {
         motion: 'on',
         animation: 'none',
         width: 390,
+        columns: 'none',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
         regions: ['film'],
@@ -144,6 +147,7 @@ describe('landing pack', () => {
         motion: pack.page.motion,
         animation: 'none',
         width: 390,
+        columns: 'none',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
@@ -159,6 +163,7 @@ describe('landing pack', () => {
         motion: pack.page.motion,
         animation: 'none',
         width: 390,
+        columns: 'none',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
@@ -179,6 +184,7 @@ describe('landing pack', () => {
         motion: 'off',
         animation: 'story-rule',
         width: 390,
+        columns: 'none',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
@@ -195,6 +201,7 @@ describe('landing pack', () => {
         motion: 'on',
         animation: 'none',
         width: 390,
+        columns: 'none',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
@@ -211,6 +218,7 @@ describe('landing pack', () => {
         motion: 'on',
         animation: 'story-rule',
         width: 390,
+        columns: 'none',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
@@ -246,6 +254,7 @@ describe('landing pack', () => {
         motion: 'off',
         animation: 'none',
         width: 400,
+        columns: 'none',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
@@ -262,6 +271,7 @@ describe('landing pack', () => {
         motion: 'off',
         animation: 'none',
         width: 768,
+        columns: '200px 200px',
         background: pack.page.background,
         mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
@@ -281,6 +291,7 @@ describe('landing pack', () => {
         motion: 'off',
         animation: 'none',
         width: 390,
+        columns: 'none',
         background: '#0E0E10',
         mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
@@ -297,6 +308,7 @@ describe('landing pack', () => {
         motion: 'off',
         animation: 'none',
         width: 390,
+        columns: 'none',
         background: rgbCssToHex('rgb(23, 18, 26)') ?? '',
         mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
@@ -318,6 +330,7 @@ describe('landing pack', () => {
         motion: 'off',
         animation: 'none',
         width: 390,
+        columns: 'none',
         background: mantu.page.background,
         mark: null,
         regions: ['film', 'work', 'story'],
@@ -337,6 +350,7 @@ describe('landing pack', () => {
         motion: 'off',
         animation: 'none',
         width: 390,
+        columns: 'none',
         background: amaris.page.background,
         mark: '/brand/symbol-white.png',
         regions: ['film', 'work', 'story'],
@@ -353,6 +367,7 @@ describe('landing pack', () => {
         motion: 'off',
         animation: 'none',
         width: 390,
+        columns: 'none',
         background: amaris.page.background,
         mark: null,
         regions: ['film', 'work', 'story'],
@@ -360,5 +375,46 @@ describe('landing pack', () => {
       { customer: 'amaris', reducedMotion: true },
     );
     expect(plain.passed).toBe(true);
+  });
+
+  it('keeps a phone page to one column', () => {
+    const pack = composeLanding({ customer: 'montu', reducedMotion: true });
+    expect(columnHolds('none')).toBe(true);
+    expect(columnHolds('350px')).toBe(true);
+    expect(columnHolds('minmax(0, 1fr)')).toBe(true);
+    expect(columnHolds('200px 200px')).toBe(false);
+    const split = critiqueLandingSurface(
+      {
+        accent: pack.page.accent,
+        highlight: pack.page.highlight,
+        font: pack.page.font,
+        motion: 'off',
+        animation: 'none',
+        width: 390,
+        columns: 'minmax(0, 0.9fr) minmax(0, 1.1fr)',
+        background: pack.page.background,
+        mark: '/brand/symbol-white.png',
+        regions: ['film', 'work', 'story'],
+      },
+      { customer: 'montu', reducedMotion: true },
+    );
+    expect(split.passed).toBe(false);
+    expect(split.findings.join('\n')).toContain('column');
+    const phone = critiqueLandingSurface(
+      {
+        accent: pack.page.accent,
+        highlight: pack.page.highlight,
+        font: '"Space Grotesk", sans-serif',
+        motion: 'off',
+        animation: 'none',
+        width: 390,
+        columns: '350px',
+        background: pack.page.background,
+        mark: '/brand/symbol-white.png',
+        regions: ['film', 'work', 'story'],
+      },
+      { customer: 'montu', reducedMotion: true },
+    );
+    expect(phone.passed).toBe(true);
   });
 });

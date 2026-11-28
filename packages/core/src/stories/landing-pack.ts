@@ -248,6 +248,8 @@ export interface ObservedLanding {
   animation: string;
   /** Measured viewport width in CSS pixels. */
   width: number;
+  /** Computed grid-template-columns. One track on a phone. */
+  columns: string;
   /** Page ground, as `#RRGGBB`. */
   background: string;
   /** Mark image address. Null when the page has no mark. */
@@ -263,6 +265,27 @@ export const LANDING_VIEWPORTS = [390, 768, 1280] as const;
 /** True when the measured width is one of the pack widths. */
 export function viewportHolds(width: number): boolean {
   return (LANDING_VIEWPORTS as readonly number[]).includes(width);
+}
+
+/** True when a computed grid has a single column. A space outside parentheses is another track. */
+export function columnHolds(template: string): boolean {
+  const value = template.trim();
+  if (value === '' || value === 'none') return true;
+  let depth = 0;
+  let tracks = 0;
+  let token = false;
+  for (const char of value) {
+    if (char === '(') depth += 1;
+    else if (char === ')') depth = Math.max(0, depth - 1);
+    else if (/\s/.test(char) && depth === 0) {
+      if (token) tracks += 1;
+      token = false;
+      continue;
+    }
+    if (!/\s/.test(char)) token = true;
+  }
+  if (token) tracks += 1;
+  return tracks <= 1;
 }
 const LUMA_C1 = (0.01 * 255) ** 2;
 
@@ -343,6 +366,9 @@ export function critiqueLandingSurface(
     findings.push('Title motion does not match the pack.');
   }
   if (!viewportHolds(observed.width)) findings.push('Viewport does not match the pack.');
+  if (observed.width === 390 && !columnHolds(observed.columns)) {
+    findings.push('The phone page is not one column.');
+  }
   if (!markHolds(pack.page.slug, observed.mark)) findings.push('Mark does not match the pack.');
   for (const region of SURFACE_REGIONS) {
     if (!observed.regions.includes(region)) findings.push(`Missing region ${region}.`);
