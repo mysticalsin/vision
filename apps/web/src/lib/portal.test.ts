@@ -9,6 +9,7 @@ import { parseMonths } from '@/components/admin/settings/RetentionTab';
 import { positionChanges } from '@/components/admin/settings/TaxonomyTab';
 import { confirmsEmail, normalisedEmail } from '@/routes/admin/privacy';
 import { copyFor, matchesUser } from '@/routes/admin/users';
+import { localDayStart } from './portal';
 import { isErasedViewer } from './shares';
 
 describe('positionChanges', () => {
@@ -187,5 +188,15 @@ describe('isErasedViewer', () => {
     expect(isErasedViewer('erased')).toBe(true);
     expect(isErasedViewer('erased:01J0')).toBe(true);
     expect(isErasedViewer('pat@client.com')).toBe(false);
+  });
+});
+
+describe('localDayStart', () => {
+  it('keeps local midnight of a real day and drops a day that does not exist', () => {
+    expect(localDayStart('2026-12-01')).toBe(new Date(2026, 11, 1).getTime());
+    expect(localDayStart('2024-02-29')).toBe(new Date(2024, 1, 29).getTime());
+    expect(localDayStart('2026-02-31')).toBeNull();
+    expect(localDayStart('2026-02-29')).toBeNull();
+    expect(localDayStart('2026-13-01')).toBeNull();
   });
 });

@@ -280,8 +280,18 @@ export interface AuditFilter {
   to: string;
 }
 
-/** Local midnight at the start of a `YYYY-MM-DD` day. */
-const dayStart = (day: string) => new Date(`${day}T00:00:00`).getTime();
+/** Local midnight at the start of a real `YYYY-MM-DD` day, or null when that day does not exist. */
+export function localDayStart(day: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const date = Number(match[3]);
+  const at = new Date(year, month - 1, date);
+  if (at.getFullYear() !== year || at.getMonth() !== month - 1 || at.getDate() !== date)
+    return null;
+  return at.getTime();
+}
 
 export function useAudit(filter: AuditFilter) {
   const query = useInfiniteQuery({
@@ -291,9 +301,11 @@ export function useAudit(filter: AuditFilter) {
       const params = new URLSearchParams({ limit: '50' });
       if (filter.prefix) params.set('prefix', filter.prefix);
       if (filter.actorId) params.set('actorId', filter.actorId);
-      if (filter.from) params.set('from', String(dayStart(filter.from)));
+      const from = filter.from ? localDayStart(filter.from) : null;
+      const to = filter.to ? localDayStart(filter.to) : null;
+      if (from !== null) params.set('from', String(from));
       // The end day is inclusive: up to the last millisecond of it.
-      if (filter.to) params.set('to', String(dayStart(filter.to) + 86_400_000 - 1));
+      if (to !== null) params.set('to', String(to + 86_400_000 - 1));
       if (pageParam) params.set('cursor', pageParam);
       return api<{ items: AuditRow[]; nextCursor: string | null }>(`/api/admin/audit?${params}`, {
         signal,
