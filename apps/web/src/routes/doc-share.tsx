@@ -60,7 +60,7 @@ export default function DocSharePage() {
   }, [token]);
 
   function sendCode() {
-    if (sendingCode.current) return;
+    if (sendingCode.current || verifying.current) return;
     sendingCode.current = true;
     setCodePending(true);
     setError('');
@@ -209,7 +209,12 @@ export default function DocSharePage() {
                     }}
                   />
                 </label>
-                <Button type="button" variant="secondary" onClick={sendCode} disabled={codePending}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={sendCode}
+                  disabled={codePending || verifyPending}
+                >
                   Send a new code
                 </Button>
               </>
