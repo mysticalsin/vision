@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ProblemTemplateBody } from './schemas/rooms.js';
 import { rightsVerdict, type RightsFacts } from './rooms.js';
 import { assembleRoom, type RoomProof, type RoomTemplate } from './problem-room.js';
 
@@ -57,5 +58,23 @@ describe('assembleRoom', () => {
     const later = assembleRoom(template, proof('revoked'));
     expect(later.available).toBe(false);
     expect(later.evidence).toBe(false);
+  });
+});
+
+describe('problem template range', () => {
+  const body = {
+    name: 'Review',
+    statement: 'How many days the review takes.',
+    assumptions: [{ id: 'days', name: 'Days', unit: 'days', min: 0, max: 90 }],
+  };
+
+  it('rejects a minimum that sits above the maximum', () => {
+    expect(
+      ProblemTemplateBody.safeParse({
+        ...body,
+        assumptions: [{ id: 'days', name: 'Days', unit: 'days', min: 90, max: 0 }],
+      }).success,
+    ).toBe(false);
+    expect(ProblemTemplateBody.safeParse(body).success).toBe(true);
   });
 });

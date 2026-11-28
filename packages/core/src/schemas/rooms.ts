@@ -98,13 +98,18 @@ export const AnswerQuestionBody = z.object({
 });
 export type AnswerQuestionBody = z.infer<typeof AnswerQuestionBody>;
 
-const TemplateAssumption = z.object({
-  id: z.string().trim().min(1).max(ASSUMPTION_ID_MAX),
-  name: z.string().trim().min(1).max(ASSUMPTION_NAME_MAX),
-  unit: z.string().trim().min(1).max(ASSUMPTION_UNIT_MAX),
-  min: z.number().finite(),
-  max: z.number().finite(),
-});
+const TemplateAssumption = z
+  .object({
+    id: z.string().trim().min(1).max(ASSUMPTION_ID_MAX),
+    name: z.string().trim().min(1).max(ASSUMPTION_NAME_MAX),
+    unit: z.string().trim().min(1).max(ASSUMPTION_UNIT_MAX),
+    min: z.number().finite(),
+    max: z.number().finite(),
+  })
+  .refine((item) => item.min <= item.max, {
+    message: 'The minimum must not be above the maximum',
+    path: ['max'],
+  });
 
 /** One screening's problem. The list and each text field are capped. */
 export const ProblemTemplateBody = z.object({
