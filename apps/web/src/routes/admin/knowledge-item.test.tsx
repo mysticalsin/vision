@@ -184,4 +184,21 @@ describe('knowledge item text', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent('EU proposal');
     expect(screen.queryByText('Knowledge list')).not.toBeInTheDocument();
   });
+
+  it('does not call a failed load a missing item', async () => {
+    stubApi({
+      [`/api/admin/knowledge/items/${item.id}`]: () =>
+        json({ error: { code: 'internal', message: 'SQLITE_ERROR: disk' } }, 500),
+    });
+    renderRoutes(
+      [
+        { path: '/knowledge/:id', element: <KnowledgeItemPage /> },
+        { path: '/knowledge', element: <p>Knowledge</p> },
+      ],
+      [`/knowledge/${item.id}`],
+    );
+    expect(await screen.findByText('Could not load')).toBeInTheDocument();
+    expect(screen.queryByText('Not found')).not.toBeInTheDocument();
+    expect(screen.queryByText(/SQLITE_ERROR/)).not.toBeInTheDocument();
+  });
 });

@@ -172,6 +172,7 @@ export function useKnowledgeItems() {
 export function useKnowledgeItem(id: string) {
   return useQuery({
     queryKey: [...RESOURCE_KEY, 'one', id],
+    retry: false,
     queryFn: () => knowledgeResource.getOne(id),
   });
 }

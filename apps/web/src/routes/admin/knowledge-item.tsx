@@ -6,9 +6,17 @@ import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { KnowledgeText } from '@/components/admin/KnowledgeText';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
+import { ApiError } from '@/lib/api';
 import { formatDateTimeWithZone } from '@/lib/format';
 import { useDeleteKnowledge, useKnowledgeItem } from '@/lib/knowledge';
 import { errorMessage } from '@/lib/portal';
+
+function loadText(error: unknown): string {
+  if (error instanceof ApiError && error.status === 404) return 'Not found';
+  if (error instanceof ApiError && error.status === 403)
+    return 'You do not have access to do that.';
+  return 'Could not load';
+}
 
 function Row({ label, value }: { label: string; value: string }) {
   if (value.trim() === '') return null;
@@ -65,7 +73,7 @@ export default function KnowledgeItemPage() {
         }
       />
       {query.isPending ? <p>Loading</p> : null}
-      {query.isError ? <p className="text-danger">Not found</p> : null}
+      {query.isError ? <p className="text-danger">{loadText(query.error)}</p> : null}
       {item ? (
         <div className="grid max-w-3xl gap-8">
           <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2">
