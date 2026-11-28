@@ -315,6 +315,11 @@
   letter-spacing: -0.03em;
 }
 
+.story-cookie:focus {
+  outline: 2px solid var(--story-cookie-ink);
+  outline-offset: 3px;
+}
+
 .story-cookie {
   position: fixed;
   z-index: 30;

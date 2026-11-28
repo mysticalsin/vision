@@ -49,10 +49,16 @@ function readChoice(): LandingChoice {
 }
 
 function CookieNotice({ onAccept, onRefuse }: { onAccept: () => void; onRefuse: () => void }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    dialogRef.current?.focus();
+  }, []);
   return (
     <div
+      ref={dialogRef}
       className="story-cookie"
       role="dialog"
+      tabIndex={-1}
       aria-labelledby="landing-cookie-title"
       aria-describedby="landing-cookie-body"
       aria-modal="false"
@@ -76,6 +82,10 @@ function CookieNotice({ onAccept, onRefuse }: { onAccept: () => void; onRefuse: 
 
 function NameForm({ error, onSave }: { error: boolean; onSave: (name: string) => void }) {
   const [name, setName] = useState('');
+  const fieldRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    fieldRef.current?.focus();
+  }, []);
   return (
     <form
       className="story-cookie"
@@ -86,6 +96,7 @@ function NameForm({ error, onSave }: { error: boolean; onSave: (name: string) =>
     >
       <label htmlFor="landing-visitor-name">Your name</label>
       <input
+        ref={fieldRef}
         id="landing-visitor-name"
         className="story-name-field"
         name="visitor"

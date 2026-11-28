@@ -192,6 +192,7 @@ describe('cookie gate', () => {
     const track = vi.fn();
     const first = renderWithProviders(<CustomerLanding slug="amaris" onTrack={track} />);
     expect(screen.getByRole('dialog', { name: 'Accept tracking?' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Accept tracking?' })).toHaveFocus();
     expect(document.querySelector('.story-page')).toHaveAttribute('data-sheet', 'open');
     expect(screen.getByRole('button', { name: 'Accept' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Refuse' })).toBeVisible();
@@ -210,6 +211,7 @@ describe('cookie gate', () => {
     await user.click(screen.getByRole('button', { name: 'Accept' }));
     expect(screen.queryByRole('dialog', { name: 'Accept tracking?' })).not.toBeInTheDocument();
     expect(screen.getByLabelText('Your name')).toBeVisible();
+    expect(screen.getByLabelText('Your name')).toHaveFocus();
     expect(document.querySelector('.story-page')).toHaveAttribute('data-sheet', 'open');
     expect(document.cookie).toContain(`${LANDING_TRACK_COOKIE}=accepted`);
     expect(track).toHaveBeenCalledWith(expect.objectContaining({ customer: 'amaris' }));
