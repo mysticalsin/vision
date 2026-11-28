@@ -94,15 +94,20 @@ describe('security headers', () => {
     for (const res of responses) expectSecurityHeaders(res);
   });
 
-  it.each(['/s/abc', '/api/public/x', '/s', '/api/public', '/assets/index-abc.css'])(
-    'sends Referrer-Policy: no-referrer on %s',
-    async (path) => {
-      const res = await testApp().request(`${ORIGIN}${path}`);
-      expectSecurityHeaders(res, 'no-referrer');
-    },
-  );
+  it.each([
+    '/s/abc',
+    '/d/abc',
+    '/d',
+    '/api/public/x',
+    '/s',
+    '/api/public',
+    '/assets/index-abc.css',
+  ])('sends Referrer-Policy: no-referrer on %s', async (path) => {
+    const res = await testApp().request(`${ORIGIN}${path}`);
+    expectSecurityHeaders(res, 'no-referrer');
+  });
 
-  it.each(['/', '/library', '/api/ok', '/sample/abc', '/api/publicity', '/assetsx'])(
+  it.each(['/', '/library', '/api/ok', '/sample/abc', '/api/publicity', '/assetsx', '/draft'])(
     'keeps the default Referrer-Policy on %s',
     async (path) => {
       const res = await appWithRoutes().request(`${ORIGIN}${path}`);
