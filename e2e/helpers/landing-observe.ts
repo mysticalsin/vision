@@ -20,6 +20,14 @@ export async function readComputedColor(
   return value.trim();
 }
 
+/** The computed font stack on our own page. */
+export async function readComputedFont(page: Page, selector: string): Promise<string> {
+  const value = await page.locator(selector).evaluate((element) => {
+    return getComputedStyle(element).fontFamily;
+  });
+  return value.trim();
+}
+
 /** The viewport width of our own page. */
 export async function readViewportWidth(page: Page): Promise<number> {
   return page.evaluate(() => window.innerWidth);

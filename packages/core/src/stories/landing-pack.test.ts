@@ -4,6 +4,7 @@ import {
   critiqueLandingSurface,
   reviewLandingPack,
   rgbCssToHex,
+  fontHolds,
   titleMotionHolds,
   verifyPackSwatch,
   viewportHolds,
@@ -118,5 +119,10 @@ describe('landing pack', () => {
     const pack = composeLanding({ customer: 'amaris', reducedMotion: false });
     const spec = pack.artifacts['responsive-spec'] as { widths: number[] };
     expect(spec.widths).toEqual([390, 768, 1280]);
+  });
+
+  it('accepts Space Grotesk in a computed font stack', () => {
+    expect(fontHolds('"Space Grotesk", sans-serif', 'Space Grotesk')).toBe(true);
+    expect(fontHolds('Arial, sans-serif', 'Space Grotesk')).toBe(false);
   });
 });

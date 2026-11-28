@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   critiqueLandingSurface,
+  fontHolds,
   rgbCssToHex,
   titleMotionHolds,
   verifyPackSwatch,
@@ -13,8 +14,13 @@ process.env['PLAYWRIGHT_BROWSERS_PATH'] ??= new URL(
 ).pathname;
 
 const { webkit } = await import('@playwright/test');
-const { readComputedAnimationName, readComputedColor, readLandingSurface, readViewportWidth } =
-  await import('./landing-observe');
+const {
+  readComputedAnimationName,
+  readComputedColor,
+  readComputedFont,
+  readLandingSurface,
+  readViewportWidth,
+} = await import('./landing-observe');
 
 describe('landing observation', () => {
   it('reads our own landing marks in the browser', async () => {
@@ -45,6 +51,10 @@ describe('landing observation', () => {
       expect(titleMotionHolds(still, 'off')).toBe(true);
       await page.setViewportSize({ width: 390, height: 800 });
       expect(viewportHolds(await readViewportWidth(page))).toBe(true);
+      await page.setContent(
+        '<p class="mark" style="font-family: \'Space Grotesk\', sans-serif">Mantu</p>',
+      );
+      expect(fontHolds(await readComputedFont(page, '.mark'), 'Space Grotesk')).toBe(true);
     } finally {
       await browser.close();
     }

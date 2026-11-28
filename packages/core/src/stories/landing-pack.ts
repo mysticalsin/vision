@@ -261,6 +261,13 @@ export function verifyPackSwatch(
   return { passed: mismatch === 0, mismatch, similarity };
 }
 
+/** True when the computed font stack names the pack face. */
+export function fontHolds(computedFamily: string, expected: string): boolean {
+  const face = expected.trim().toLowerCase();
+  if (face === '') return false;
+  return computedFamily.toLowerCase().includes(face);
+}
+
 /** The title rule runs only when motion is on. Reduced motion leaves the name `none`. */
 export function titleMotionHolds(animationName: string, motion: 'on' | 'off'): boolean {
   const names = animationName
