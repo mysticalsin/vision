@@ -206,14 +206,14 @@ function StoryPage({
     (section) => section.kind !== 'work' && section.kind !== 'story' && section.kind !== 'outcome',
   );
   const pack =
-    page.slug === 'amaris' || page.slug === 'montu'
+    !page.anonymized && (page.slug === 'amaris' || page.slug === 'montu')
       ? composeLanding({ customer: page.slug, reducedMotion: reducedMotion() })
       : null;
   const note = landingSourceNote(page.origin) || null;
   return (
     <div
       className="story-page"
-      data-customer={page.slug}
+      data-customer={page.anonymized ? undefined : page.slug}
       data-accent={pack?.page.accent}
       data-highlight={pack?.page.highlight}
       data-font={pack?.page.font}

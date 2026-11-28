@@ -79,6 +79,23 @@ describe('branded customer page', () => {
     expect(document.querySelector('.story-mark-img')).toBeNull();
   });
 
+  it('does not wear the customer brand when the page is anonymized', () => {
+    const { unmount } = renderWithProviders(
+      <CustomerLanding slug="montu" anonymized onTrack={vi.fn()} />,
+    );
+    const mantu = document.querySelector('.story-page');
+    expect(mantu).toHaveAttribute('data-anonymized', 'true');
+    expect(mantu).not.toHaveAttribute('data-customer', 'montu');
+    expect(mantu).not.toHaveAttribute('data-accent', '#6600AE');
+    expect(mantu).not.toHaveAttribute('data-highlight', '#F8F060');
+    unmount();
+    renderWithProviders(<CustomerLanding slug="amaris" anonymized onTrack={vi.fn()} />);
+    const amaris = document.querySelector('.story-page');
+    expect(amaris).not.toHaveAttribute('data-customer', 'amaris');
+    expect(amaris).not.toHaveAttribute('data-accent', '#1C2567');
+    expect(amaris).not.toHaveAttribute('data-highlight', '#FFDD77');
+  });
+
   it('records montu when the address says mantu', async () => {
     const user = userEvent.setup();
     const track = vi.fn();
