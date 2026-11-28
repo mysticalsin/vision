@@ -104,7 +104,7 @@ describe('landing page studio', () => {
       page: { name: string; anonymized: boolean };
       download: boolean;
     };
-    expect(viewed.page.name).toBe('Montu');
+    expect(viewed.page.name).toBe('Mantu');
     expect(viewed.page.anonymized).toBe(false);
     expect(viewed.download).toBe(false);
     const blocked = await call(app, 'GET', `/api/public/d/${montu}/docx`, { cookie });

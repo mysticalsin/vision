@@ -3,11 +3,12 @@
  * Meeting lines come from `meetingBrief` when a screening is attached. News is a
  * headline the operator already confirmed. This environment has no Spotlight Rev,
  * meeting, or news credential. Pass a client in. Otherwise stories are the local
- * sample (Amaris and Montu), and meeting and news add nothing.
+ * sample (Amaris and Mantu), and meeting and news add nothing.
  */
 
 import type { ProposalDocument } from '../bids/assemble.js';
 import { meetingBrief, type BriefQuestion, type MeetingBrief } from '../rooms.js';
+import { canonicalLandingSlug } from './landing-pack.js';
 
 export const LANDING_TRACK_COOKIE = 'vision_landing_track';
 export const LANDING_REFUSAL_KEY = 'vision-landing-refused';
@@ -150,7 +151,7 @@ export interface ComposePageInput {
 
 const NAMES: Readonly<Record<string, string>> = {
   amaris: 'Amaris',
-  montu: 'Montu',
+  montu: 'Mantu',
 };
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -186,7 +187,7 @@ export function pageKey(customer: string): string {
 }
 
 function customerKey(customer: string): string {
-  return pageKey(customer);
+  return canonicalLandingSlug(customer) ?? pageKey(customer);
 }
 
 export function landingChoice(cookieHeader: string, refusal: string | null): LandingChoice {
@@ -367,9 +368,9 @@ const AMARIS: CustomerLanding = {
 const MONTU: CustomerLanding = {
   origin: 'local-sample',
   slug: 'montu',
-  name: 'Montu',
+  name: 'Mantu',
   headline: 'Watch the operations review before the bid.',
-  lede: 'Montu asked for the warehouse story in the room, not as a slide of a link. The film is on this page, next to the work already done.',
+  lede: 'Mantu asked for the warehouse story in the room, not as a slide of a link. The film is on this page, next to the work already done.',
   work: [
     'A short operations film cut for the review.',
     'The written scope beside the film: one region, the delivery plan, the open questions.',
@@ -379,14 +380,14 @@ const MONTU: CustomerLanding = {
     id: 'montu-review',
     title: 'The operations review, watched before the bid',
     summary:
-      "Montu's operations lead wanted the film in hand before the proposal meeting. An attachment kept going missing in the thread.",
+      "Mantu's operations lead wanted the film in hand before the proposal meeting. An attachment kept going missing in the thread.",
     outcome:
       'The review starts from the film on this page. The proposal that follows cites the page.',
   },
   video: {
     src: '/landings/montu.mp4',
     poster: '/landings/montu.jpg',
-    title: 'Operations review, embedded for Montu',
+    title: 'Operations review, embedded for Mantu',
   },
 };
 
@@ -423,7 +424,7 @@ export function spotlightRevSource(client: SpotlightRevClient): SuccessStorySour
   };
 }
 
-/** Spotlight Rev when a client is connected. The local Amaris and Montu sample otherwise. */
+/** Spotlight Rev when a client is connected. The local Amaris and Mantu sample otherwise. */
 export function storySource(client: SpotlightRevClient | null): SuccessStorySource {
   return client ? spotlightRevSource(client) : localSampleSource;
 }
@@ -671,7 +672,8 @@ export function composePage(input: ComposePageInput): ComposedPage | null {
   const story = storyOn(input);
   const bid = input.bid ?? null;
   if (!story && !bid) return null;
-  const slug = pageKey(input.customer ?? story?.slug ?? '');
+  const requested = input.customer ?? story?.slug ?? '';
+  const slug = canonicalLandingSlug(requested) ?? pageKey(requested);
   if (slug !== '' && !PAGE_ID.test(slug)) return null;
   const anonymized = input.anonymized === true;
   const displayName = story?.name ?? bid?.companyLabel ?? '';

@@ -1,0 +1,206 @@
+/**
+ * The landing pack the studio keeps beside a page.
+ * The visitor sees `page` only. The artifact names are the side files.
+ * Brand colours are the Amaris and Mantu packs Tony supplied. Logos are not redrawn here.
+ */
+
+export const LANDING_ARTIFACTS = [
+  'recon-report',
+  'page-map',
+  'design-tokens',
+  'asset-manifest',
+  'interaction-spec',
+  'motion-spec',
+  'responsive-spec',
+  'architecture',
+  'implementation-plan',
+  'qa-report',
+] as const;
+
+export type LandingArtifactName = (typeof LANDING_ARTIFACTS)[number];
+
+export interface LandingShown {
+  slug: string;
+  name: string;
+  createLabel: string;
+  openLabel: string;
+  font: string;
+  /** Page ground. */
+  background: string;
+  /** Primary brand colour. */
+  accent: string;
+  /** Second brand colour, used for a single highlight. */
+  highlight: string;
+  motion: 'on' | 'off';
+}
+
+export interface LandingQa {
+  passed: boolean;
+  findings: readonly string[];
+}
+
+export interface LandingPack {
+  page: LandingShown;
+  artifacts: Partial<Record<LandingArtifactName, unknown>>;
+}
+
+export interface LandingRequest {
+  customer: string;
+  reducedMotion: boolean;
+}
+
+interface Brand {
+  slug: 'amaris' | 'montu';
+  name: string;
+  font: string;
+  background: string;
+  accent: string;
+  highlight: string;
+}
+
+const AMARIS: Brand = {
+  slug: 'amaris',
+  name: 'Amaris',
+  font: 'Space Grotesk',
+  background: '#0E0E10',
+  accent: '#1C2567',
+  highlight: '#FFDD77',
+};
+
+const MANTU: Brand = {
+  slug: 'montu',
+  name: 'Mantu',
+  font: 'Space Grotesk',
+  background: '#17121A',
+  accent: '#6600AE',
+  highlight: '#F8F060',
+};
+
+/** `montu` stays the address. `Mantu` and the older spelling both open that page. */
+export function canonicalLandingSlug(customer: string): 'amaris' | 'montu' | null {
+  const key = customer.trim().toLowerCase();
+  if (key === 'amaris') return 'amaris';
+  if (key === 'montu' || key === 'mantu') return 'montu';
+  return null;
+}
+
+function brandFor(customer: string): Brand | null {
+  const slug = canonicalLandingSlug(customer);
+  if (slug === 'amaris') return AMARIS;
+  if (slug === 'montu') return MANTU;
+  return null;
+}
+
+function saysMontu(value: string): boolean {
+  return /\bMontu\b/.test(value);
+}
+
+function shown(brand: Brand, reducedMotion: boolean): LandingShown {
+  return {
+    slug: brand.slug,
+    name: brand.name,
+    createLabel: `Create the ${brand.name} link`,
+    openLabel: `Open ${brand.name}`,
+    font: brand.font,
+    background: brand.background,
+    accent: brand.accent,
+    highlight: brand.highlight,
+    motion: reducedMotion ? 'off' : 'on',
+  };
+}
+
+function sideFiles(page: LandingShown): Partial<Record<LandingArtifactName, unknown>> {
+  return {
+    'recon-report': {
+      customer: page.name,
+      address: `/for/${page.slug}`,
+      ask: 'A public page and a document link. No sign-in on the page.',
+    },
+    'page-map': {
+      regions: ['film', 'work', 'story'],
+      document: ['PowerPoint', 'Word proposal'],
+    },
+    'design-tokens': {
+      font: page.font,
+      background: page.background,
+      accent: page.accent,
+      highlight: page.highlight,
+    },
+    'asset-manifest': {
+      film: `/landings/${page.slug}.mp4`,
+      poster: `/landings/${page.slug}.jpg`,
+      logo: 'supplied brand file, not redrawn',
+    },
+    'interaction-spec': {
+      open: page.openLabel,
+      create: page.createLabel,
+      document: 'One copied link. Download and watermark start off.',
+    },
+    'motion-spec': {
+      motion: page.motion,
+      note:
+        page.motion === 'off'
+          ? 'Reduced motion is on. The page does not animate.'
+          : 'One film. No extra motion library until a shot needs it.',
+    },
+    'responsive-spec': {
+      widths: [390, 768, 1280],
+      type: 'The page stays one column on a phone.',
+    },
+    architecture: {
+      modules: ['landing page', 'document share'],
+      boundary: 'The page does not describe how it was assembled.',
+    },
+    'implementation-plan': {
+      steps: ['Read the brand tokens', 'Show the page', 'Offer the document link'],
+    },
+  };
+}
+
+/** What is wrong with a pack. A missing side file or the old customer spelling fails. */
+export function reviewLandingPack(pack: LandingPack): LandingQa {
+  const findings: string[] = [];
+  if (
+    saysMontu(pack.page.name) ||
+    saysMontu(pack.page.createLabel) ||
+    saysMontu(pack.page.openLabel)
+  ) {
+    findings.push('The customer name is Mantu, not Montu.');
+  }
+  for (const name of LANDING_ARTIFACTS) {
+    if (pack.artifacts[name] === undefined) findings.push(`Missing ${name}.`);
+  }
+  const qa = pack.artifacts['qa-report'];
+  if (
+    qa !== undefined &&
+    typeof qa === 'object' &&
+    qa !== null &&
+    'passed' in qa &&
+    qa.passed !== true
+  ) {
+    findings.push('The qa-report does not pass.');
+  }
+  return { passed: findings.length === 0, findings };
+}
+
+/**
+ * Assemble a landing. The visitor receives `page`.
+ * Side files are filled, then checked, then filled again if the check found a gap.
+ */
+export function composeLanding(request: LandingRequest): LandingPack {
+  const brand = brandFor(request.customer) ?? MANTU;
+  const page = shown(brand, request.reducedMotion);
+  let artifacts = sideFiles(page);
+  const draft: LandingPack = { page, artifacts };
+  const first = reviewLandingPack({
+    ...draft,
+    artifacts: { ...artifacts, 'qa-report': { passed: true, findings: [] } },
+  });
+  if (!first.passed) artifacts = sideFiles(page);
+  const qa = reviewLandingPack({
+    page,
+    artifacts: { ...artifacts, 'qa-report': { passed: true, findings: [] } },
+  });
+  artifacts = { ...artifacts, 'qa-report': qa };
+  return { page, artifacts };
+}
