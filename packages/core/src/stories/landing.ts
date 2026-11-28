@@ -290,6 +290,23 @@ export function publicHttpsUrl(value: string): string | null {
 
 const PATH_BASE = 'https://vision.local';
 
+/** True when a same-origin path walks upward, including after percent-decoding. */
+function unsafeFilmPath(path: string): boolean {
+  let current = path;
+  for (let i = 0; i < 4; i++) {
+    if (current.includes('..') || current.includes('\\') || current.includes(':')) return true;
+    let next: string;
+    try {
+      next = decodeURIComponent(current);
+    } catch {
+      return true;
+    }
+    if (next === current) return false;
+    current = next;
+  }
+  return true;
+}
+
 /**
  * A source a `video` element may use: an https URL, or a same-origin path.
  * A library id, a `javascript:` URL, a `data:` URL, and any other scheme are omitted.
@@ -298,7 +315,7 @@ export function playableVideoSrc(value: string): string | null {
   const trimmed = value.trim();
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
     if (trimmed.length > 2000 || hasControl(trimmed)) return null;
-    if (trimmed.includes('\\') || trimmed.includes('..') || trimmed.includes(':')) return null;
+    if (unsafeFilmPath(trimmed)) return null;
     let url: URL;
     try {
       url = new URL(trimmed, PATH_BASE);

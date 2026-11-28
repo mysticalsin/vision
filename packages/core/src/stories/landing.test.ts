@@ -263,6 +263,9 @@ describe('composePage', () => {
       'https://cdn.example/chosen.mp4',
     );
     expect(playableVideoSrc('/landings/amaris.mp4')).toBe('/landings/amaris.mp4');
+    expect(playableVideoSrc('/landings/%2e%2e/secret')).toBeNull();
+    expect(playableVideoSrc('/landings/%2E%2E/secret')).toBeNull();
+    expect(playableVideoSrc('/landings/%252e%252e/secret')).toBeNull();
   });
 
   it('adds nothing from a meeting or news source that is not connected', () => {
