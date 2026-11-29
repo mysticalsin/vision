@@ -490,22 +490,90 @@ function channelsOf(value: string): [number, number, number] | null {
   return hex ? rgbOf(hex) : null;
 }
 
+type Rgb = [number, number, number];
+
+interface Ink {
+  rgb: Rgb;
+  alpha: number;
+}
+
+function alphaOf(raw: string | undefined, percent: string | undefined): number | null {
+  if (raw === undefined) return 1;
+  const amount = Number(raw);
+  if (!Number.isFinite(amount)) return null;
+  const alpha = percent === '%' ? amount / 100 : amount;
+  if (!Number.isFinite(alpha)) return null;
+  return Math.min(1, Math.max(0, alpha));
+}
+
+/** Flat rgb, including an alpha the channel reader drops. */
+function inkOf(value: string): Ink | null {
+  const trimmed = value.trim();
+  const hex = rgbOf(trimmed);
+  if (hex) return { rgb: hex, alpha: 1 };
+  const srgb = /^color\(srgb\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)(?:\s*\/\s*([0-9.]+)(%)?)?/.exec(
+    trimmed,
+  );
+  if (srgb?.[1] && srgb[2] && srgb[3]) {
+    const channels = [srgb[1], srgb[2], srgb[3]].map((channel) =>
+      Math.round(Number(channel) * 255),
+    );
+    if (channels.some((channel) => !Number.isInteger(channel) || channel < 0 || channel > 255)) {
+      return null;
+    }
+    const alpha = alphaOf(srgb[4], srgb[5]);
+    if (alpha === null) return null;
+    return { rgb: [channels[0] ?? 0, channels[1] ?? 0, channels[2] ?? 0], alpha };
+  }
+  const rgb = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*([0-9.]+))?/.exec(
+    trimmed,
+  );
+  if (!rgb?.[1] || !rgb[2] || !rgb[3]) return null;
+  const channels = [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+  if (channels.some((channel) => !Number.isInteger(channel) || channel < 0 || channel > 255)) {
+    return null;
+  }
+  const alpha = alphaOf(rgb[4], undefined);
+  if (alpha === null) return null;
+  return { rgb: [channels[0] ?? 0, channels[1] ?? 0, channels[2] ?? 0], alpha };
+}
+
+function blend(src: Rgb, alpha: number, dst: Rgb): Rgb {
+  const cover = 1 - alpha;
+  return [
+    Math.round(src[0] * alpha + dst[0] * cover),
+    Math.round(src[1] * alpha + dst[1] * cover),
+    Math.round(src[2] * alpha + dst[2] * cover),
+  ];
+}
+
+function onPaper(ink: Ink, paper: Rgb): Rgb {
+  if (ink.alpha >= 1) return ink.rgb;
+  return blend(ink.rgb, ink.alpha, paper);
+}
+
 function channelLuminance(channel: number): number {
   const unit = channel / 255;
   return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
 }
 
-/** WCAG contrast of two colours. Null when either colour is not a flat rgb or hex. */
+/**
+ * WCAG contrast after translucent ink is laid on the paper.
+ * Null when either colour is not rgb, hex, or `color(srgb)`.
+ * A missing alpha is opaque. Fully clear ink is the paper itself.
+ */
 export function contrastRatio(foreground: string, background: string): number | null {
-  const left = channelsOf(foreground);
-  const right = channelsOf(background);
+  const left = inkOf(foreground);
+  const right = inkOf(background);
   if (!left || !right) return null;
-  const lum = (rgb: readonly [number, number, number]) =>
+  const paper = onPaper(right, [255, 255, 255]);
+  const ink = onPaper(left, paper);
+  const lum = (rgb: Rgb) =>
     0.2126 * channelLuminance(rgb[0]) +
     0.7152 * channelLuminance(rgb[1]) +
     0.0722 * channelLuminance(rgb[2]);
-  const hi = Math.max(lum(left), lum(right));
-  const lo = Math.min(lum(left), lum(right));
+  const hi = Math.max(lum(ink), lum(paper));
+  const lo = Math.min(lum(ink), lum(paper));
   return (hi + 0.05) / (lo + 0.05);
 }
 
