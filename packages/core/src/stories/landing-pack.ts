@@ -614,6 +614,42 @@ export function critiqueLandingSurface(
   return { passed: findings.length === 0, findings };
 }
 
+interface ShareReading {
+  films: readonly string[];
+  documents: readonly { href: string; label?: string }[];
+  watermark?: string | null;
+}
+
+function shareMark(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
+
+/** Films, file links, file names, and the watermark. A matching href with the wrong name still fails. */
+function shareReadingFindings(expected: ShareReading, reading: ShareReading): string[] {
+  const findings: string[] = [];
+  const sameFilms =
+    expected.films.length === reading.films.length &&
+    expected.films.every((src, index) => reading.films[index] === src);
+  if (!sameFilms) findings.push('The film on the page does not match the share.');
+  const expectedHrefs = expected.documents.map((item) => item.href);
+  const readHrefs = reading.documents.map((item) => item.href);
+  const sameDocuments =
+    expectedHrefs.length === readHrefs.length &&
+    expectedHrefs.every((href, index) => readHrefs[index] === href);
+  if (!sameDocuments) findings.push('The document links do not match the share.');
+  const expectedNames = expected.documents.map((item) => item.label ?? '');
+  const readNames = reading.documents.map((item) => item.label ?? '');
+  const sameNames =
+    expectedNames.length === readNames.length &&
+    expectedNames.every((label, index) => readNames[index] === label);
+  if (!sameNames) findings.push('The document names do not match the share.');
+  if (shareMark(expected.watermark) !== shareMark(reading.watermark)) {
+    findings.push('The watermark does not match the share.');
+  }
+  return findings;
+}
+
 /**
  * Build a landing, compare it with a browser reading of our own page, then check the side files.
  * The visitor receives `page` only. The reading may be the colours the browser computed.
@@ -622,10 +658,10 @@ export function runLandingFactory(input: {
   customer: string;
   reducedMotion: boolean;
   observed: ObservedLanding;
-  /** A browser reading of the films and files, against the offer the page should show. */
+  /** A browser reading of the films, the files, and the watermark, against the offer. */
   offer?: {
-    expected: { films: readonly string[]; documents: readonly { href: string }[] };
-    reading: { films: readonly string[]; documents: readonly { href: string }[] };
+    expected: ShareReading;
+    reading: ShareReading;
   };
 }): { page: LandingShown; passed: boolean; findings: readonly string[] } {
   const request = { customer: input.customer, reducedMotion: input.reducedMotion };
@@ -633,19 +669,8 @@ export function runLandingFactory(input: {
   const qa = reviewLandingPack(pack);
   const critic = critiqueLandingSurface(input.observed, request);
   const findings = [...qa.findings, ...critic.findings];
-  if (input.offer) {
-    const { expected, reading } = input.offer;
-    const sameFilms =
-      expected.films.length === reading.films.length &&
-      expected.films.every((src, index) => reading.films[index] === src);
-    if (!sameFilms) findings.push('The film on the page does not match the share.');
-    const expectedHrefs = expected.documents.map((item) => item.href);
-    const readHrefs = reading.documents.map((item) => item.href);
-    const sameDocuments =
-      expectedHrefs.length === readHrefs.length &&
-      expectedHrefs.every((href, index) => readHrefs[index] === href);
-    if (!sameDocuments) findings.push('The document links do not match the share.');
-  }
+  if (input.offer)
+    findings.push(...shareReadingFindings(input.offer.expected, input.offer.reading));
   return { page: pack.page, passed: findings.length === 0, findings };
 }
 

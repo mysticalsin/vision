@@ -726,6 +726,37 @@ describe('landing pack', () => {
     expect(wrongFilm.findings.join('\n')).toContain(
       'The film on the page does not match the share.',
     );
+    const full = {
+      films: ['/landings/montu.mp4'],
+      documents: [{ label: 'PowerPoint', href: '/api/public/d/tok/pptx' }],
+      watermark: 'Ada at Example',
+    };
+    const file = full.documents[0] ?? { label: 'PowerPoint', href: '/api/public/d/tok/pptx' };
+    const held = runLandingFactory({
+      customer: 'montu',
+      reducedMotion: true,
+      observed,
+      offer: { expected: full, reading: { ...full, watermark: '  Ada at Example  ' } },
+    });
+    expect(held.passed, held.findings.join('\n')).toBe(true);
+    const liedOffer = runLandingFactory({
+      customer: 'montu',
+      reducedMotion: true,
+      observed,
+      offer: {
+        expected: full,
+        reading: {
+          films: full.films,
+          documents: [{ label: 'Word proposal', href: file.href }],
+          watermark: 'Someone else',
+        },
+      },
+    });
+    expect(liedOffer.passed).toBe(false);
+    expect(liedOffer.findings).toEqual([
+      'The document names do not match the share.',
+      'The watermark does not match the share.',
+    ]);
   });
 
   it('reads a WebKit color(srgb) swatch as the pack colour', () => {
