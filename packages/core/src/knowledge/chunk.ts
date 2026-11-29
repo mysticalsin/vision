@@ -48,7 +48,7 @@ function sectionsOf(markdown: string): Section[] {
     if (heading !== null || text !== '') out.push({ heading, body: text });
     body = [];
   };
-  for (const line of markdown.replace(/\r\n/g, '\n').split('\n')) {
+  for (const line of markdown.replace(/\r\n|\r/g, '\n').split('\n')) {
     const match = HEADING.exec(line.trim());
     if (match) {
       flush();

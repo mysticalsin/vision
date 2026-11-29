@@ -41,6 +41,9 @@ describe('knowledge chunks', () => {
     expect(packed[0]?.text).toContain('Alpha.');
     expect(packed[0]?.text).toContain('Beta.');
     expect(chunkDocument('version-1', '   ')).toEqual([]);
+    expect(chunkDocument('v', '# One\r\rAlpha.\r\r# Two\r\rBeta.')).toEqual(
+      chunkDocument('v', '# One\n\nAlpha.\n\n# Two\n\nBeta.'),
+    );
   });
 
   it('keeps a whole character when a long word is split', () => {
