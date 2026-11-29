@@ -18,6 +18,17 @@ function ipv4Bucket(ip: string): string | null {
   return `${octets[0]}.${octets[1]}.${octets[2]}.0/24`;
 }
 
+/** `::ffff:7f00:1` is the same address as `::ffff:127.0.0.1`. */
+function mappedIpv4(ip: string): string | null {
+  const dotted = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
+  if (dotted?.[1]) return dotted[1];
+  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(ip);
+  if (!hex?.[1] || !hex[2]) return null;
+  const hi = Number.parseInt(hex[1], 16);
+  const lo = Number.parseInt(hex[2], 16);
+  return `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
+}
+
 function ipv6Bucket(ip: string): string | null {
   const sides = ip.split('::');
   if (sides.length > 2) return null;
@@ -38,13 +49,8 @@ function ipv6Bucket(ip: string): string | null {
 export function ipBucket(ip: string | undefined): string {
   const value = (ip ?? '').trim();
   if (!value) return UNKNOWN;
-  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(value);
-  return (
-    (mapped?.[1] ? ipv4Bucket(mapped[1]) : null) ??
-    ipv4Bucket(value) ??
-    ipv6Bucket(value) ??
-    UNKNOWN
-  );
+  const mapped = mappedIpv4(value);
+  return (mapped ? ipv4Bucket(mapped) : null) ?? ipv4Bucket(value) ?? ipv6Bucket(value) ?? UNKNOWN;
 }
 
 /**

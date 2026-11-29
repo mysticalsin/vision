@@ -36,6 +36,8 @@ describe('ipBucket', () => {
 
   it('treats IPv4-mapped IPv6 as IPv4', () => {
     expect(ipBucket('::ffff:203.0.113.77')).toBe('203.0.113.0/24');
+    expect(ipBucket('::ffff:cb00:714d')).toBe('203.0.113.0/24');
+    expect(ipBucket('::FFFF:7F00:1')).toBe('127.0.0.0/24');
   });
 
   it('falls back to a single shared bucket for missing or malformed addresses', () => {
@@ -66,7 +68,10 @@ describe('enforceOtpRequestLimits', () => {
 
   it('hits a normalized email key and an IP bucket key', async () => {
     const { hits, limiter } = recorder();
-    await enforceOtpRequestLimits(limiter, { email: ' Sam.Staff@Example.invalid', ip: '203.0.113.77' });
+    await enforceOtpRequestLimits(limiter, {
+      email: ' Sam.Staff@Example.invalid',
+      ip: '203.0.113.77',
+    });
     expect(hits).toEqual([
       { key: 'otp:email:sam.staff@example.invalid', limit: 5, windowMs: 900_000 },
       { key: 'otp:ip:203.0.113.0/24', limit: 20, windowMs: 900_000 },
