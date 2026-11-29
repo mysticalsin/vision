@@ -728,20 +728,20 @@ describe('landing pack', () => {
       'The film on the page does not match the share.',
     );
     const full = {
-      films: ['/landings/montu.mp4'],
+      films: ['/landings/mantu.mp4'],
       documents: [{ label: 'PowerPoint', href: '/api/public/d/tok/pptx' }],
       watermark: 'Ada at Example',
     };
     const file = full.documents[0] ?? { label: 'PowerPoint', href: '/api/public/d/tok/pptx' };
     const held = runLandingFactory({
-      customer: 'montu',
+      customer: 'mantu',
       reducedMotion: true,
       observed,
       offer: { expected: full, reading: { ...full, watermark: '  Ada at Example  ' } },
     });
     expect(held.passed, held.findings.join('\n')).toBe(true);
     const liedOffer = runLandingFactory({
-      customer: 'montu',
+      customer: 'mantu',
       reducedMotion: true,
       observed,
       offer: {
