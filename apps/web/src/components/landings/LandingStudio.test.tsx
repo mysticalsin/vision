@@ -144,6 +144,27 @@ describe('landing page studio', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('plays the film staff pick from the list', async () => {
+    const user = userEvent.setup();
+    renderStudio();
+    const landing = screen.getByRole('region', { name: 'Landing pages' });
+    const choice = within(landing).getByLabelText('Mantu Choose a film');
+    expect(within(choice).getAllByRole('option').length).toBeGreaterThan(2);
+    await user.selectOptions(choice, '/landings/amaris.mp4');
+    expect(within(landing).getByLabelText('Mantu Chosen video')).toHaveValue(
+      '/landings/amaris.mp4',
+    );
+    expect(within(landing).getByRole('link', { name: 'Open Mantu' })).toHaveAttribute(
+      'href',
+      '/for/mantu?film=%2Flandings%2Famaris.mp4',
+    );
+    await user.selectOptions(choice, '');
+    expect(within(landing).getByRole('link', { name: 'Open Mantu' })).toHaveAttribute(
+      'href',
+      '/for/mantu',
+    );
+  });
+
   it('does not create a link when the chosen film cannot be used', async () => {
     const user = userEvent.setup();
     renderStudio();

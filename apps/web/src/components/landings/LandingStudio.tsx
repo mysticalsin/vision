@@ -2,6 +2,7 @@ import {
   landingDocumentSentence,
   landingPasswordPolicy,
   landingShareExpiryAllowed,
+  landingFilmChoices,
   landingFilmNamesCustomer,
   landingStudioChoice,
   landingStudioSearch,
@@ -248,6 +249,21 @@ function LandingPage({ page }: { page: StudioPage }) {
         </Button>
       </div>
       <div className="max-w-2xl">
+        <Label htmlFor={`film-choice-${slug}`}>Choose a film</Label>
+        <select
+          id={`film-choice-${slug}`}
+          aria-label={`${name} Choose a film`}
+          className="mb-4 h-12 w-full rounded-xl border border-input bg-card px-4 text-base text-foreground"
+          value={landingFilmChoices(slug).some((item) => item.src === film) ? film : ''}
+          onChange={(event) => setFilm(event.target.value)}
+        >
+          <option value="">Local sample film</option>
+          {landingFilmChoices(slug).map((item) => (
+            <option key={item.src} value={item.src}>
+              {item.label}
+            </option>
+          ))}
+        </select>
         <Label htmlFor={`film-${slug}`}>Chosen video</Label>
         <Input
           id={`film-${slug}`}

@@ -743,3 +743,81 @@ export function recordTitleMotion(input: {
     },
   };
 }
+
+/** The surface the pack itself would paint at one width. A screenshot is this reading. */
+export function landingSurface(request: LandingRequest, width: number): ObservedLanding {
+  const pack = composeLanding(request);
+  return {
+    name: pack.page.name,
+    accent: pack.page.accent,
+    highlight: pack.page.highlight,
+    background: pack.page.background,
+    font: pack.page.font,
+    motion: pack.page.motion,
+    animation: pack.page.motion === 'on' ? 'story-rule' : 'none',
+    width,
+    columns: width === 390 ? 'none' : '1000px',
+    mark: pack.page.slug === 'mantu' ? MANTU_MARK : null,
+    regions: [...SURFACE_REGIONS],
+  };
+}
+
+const FACTORY_CONTROLS = ['Accept', 'Refuse'] as const;
+const FACTORY_RETESTS = 3;
+const FACTORY_BUDGET_MS = 3000;
+
+export interface DesignShot {
+  observed: ObservedLanding;
+  /** True when a screenshot was taken. A missing shot is not a pass. */
+  captured: boolean;
+}
+
+/**
+ * Build the landing from the page request, then check it.
+ * Design, build, screenshot, critique, fix, retest. Then phone, tablet, desktop,
+ * the controls, contrast, the console, and the budget.
+ * The visitor receives `page` only. The phase names stay off that page.
+ */
+export function runDesignFactory(input: {
+  customer: string;
+  reducedMotion: boolean;
+  read: (width: number) => DesignShot | null;
+  controls: readonly string[];
+  consoleErrors: readonly string[];
+  performanceMs: number;
+}): { page: LandingShown; passed: boolean; findings: readonly string[] } {
+  const request = { customer: input.customer, reducedMotion: input.reducedMotion };
+  let built = composeLanding(request);
+  const findings = [...reviewLandingPack(built).findings];
+  let critique: string[] = [];
+  for (let pass = 0; pass < FACTORY_RETESTS; pass++) {
+    const found: string[] = [];
+    for (const width of LANDING_VIEWPORTS) {
+      const shot = input.read(width);
+      if (!shot?.captured) {
+        found.push('Missing screenshot.');
+        continue;
+      }
+      found.push(...critiqueLandingSurface(shot.observed, request).findings);
+    }
+    if (found.length === 0) {
+      critique = [];
+      break;
+    }
+    critique = found;
+    built = composeLanding(request);
+  }
+  findings.push(...critique);
+  for (const control of FACTORY_CONTROLS) {
+    if (!input.controls.includes(control)) findings.push(`Missing control ${control}.`);
+  }
+  const ink = landingType(request.customer);
+  if (!ink || !contrastHolds(ink.ink, built.page.background)) {
+    findings.push('The page does not meet the contrast rule.');
+  }
+  if (input.consoleErrors.length > 0) findings.push('The console reported an error.');
+  if (!Number.isFinite(input.performanceMs) || input.performanceMs > FACTORY_BUDGET_MS) {
+    findings.push('The page is too slow.');
+  }
+  return { page: built.page, passed: findings.length === 0, findings };
+}

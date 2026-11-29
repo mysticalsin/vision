@@ -511,7 +511,11 @@ describe('landing page studio', () => {
         'recon-report': { customer: string };
       };
     };
-    expect(JSON.stringify(body)).not.toContain('Art Director');
+    const packed = JSON.stringify(body);
+    expect(packed).not.toContain('Art Director');
+    expect(packed).not.toContain('Visual Critic');
+    expect(packed).not.toContain('UX Architect');
+    expect(packed).not.toContain('Frontend Builder');
     expect(body.artifacts['design-tokens'].accent).toBe('#6600AE');
     expect(body.artifacts['qa-report'].passed).toBe(true);
     expect(body.artifacts['recon-report'].customer).toBe('Mantu');

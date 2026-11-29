@@ -22,6 +22,7 @@ import {
   landingRecipients,
   landingShareExpiryAllowed,
   landingShareLive,
+  landingFilmChoices,
   landingStudioChoice,
   landingStudioSearch,
   verifyLandingPassword,
@@ -30,6 +31,29 @@ import {
 const NOW = 1_700_000_000_000;
 
 describe('landing document share', () => {
+  it('offers more than one film and the page plays the one staff pick', () => {
+    const films = landingFilmChoices('mantu');
+    expect(films.map((film) => film.src)).toEqual(['/landings/mantu.mp4', '/landings/amaris.mp4']);
+    expect(landingFilmChoices('amaris')).toHaveLength(2);
+    expect(landingFilmChoices('other')).toEqual([]);
+    const picked = films[1];
+    expect(picked).toBeDefined();
+    const page = composePage({
+      customer: 'mantu',
+      story: storySource(null),
+      videos: [
+        {
+          kind: 'asset',
+          id: picked?.src ?? '',
+          title: picked?.label ?? '',
+          src: picked?.src ?? '',
+        },
+      ],
+    });
+    expect(page?.videos.map((video) => video.src)).toContain('/landings/amaris.mp4');
+    expect(page?.videos.map((video) => video.src)).toContain('/landings/mantu.mp4');
+  });
+
   it('offers Word, PowerPoint, and plain text only when download is on', () => {
     expect(publicLandingDocuments('tok/en', false)).toEqual([]);
     expect(publicLandingDocuments('tok/en', true)).toEqual([

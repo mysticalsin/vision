@@ -131,6 +131,15 @@ export function landingRecipients(emails: readonly string[]): string[] | null {
   return out.length >= 1 && out.length <= 50 ? out : null;
 }
 
+/** The films staff can pick. Each company page offers more than one. */
+export function landingFilmChoices(slug: string): readonly { src: string; label: string }[] {
+  const mantu = { src: '/landings/mantu.mp4', label: 'Operations review' };
+  const amaris = { src: '/landings/amaris.mp4', label: 'Talk to Data' };
+  if (slug === 'mantu') return [mantu, amaris];
+  if (slug === 'amaris') return [amaris, mantu];
+  return [];
+}
+
 /**
  * An operator-picked film: an https address, or a same-origin Vision asset path.
  * Anything else is dropped. The local sample film stays on the page either way.

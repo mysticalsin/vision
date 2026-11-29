@@ -13,6 +13,8 @@ import {
   landingType,
   reconLandingType,
   titleMotionHolds,
+  landingSurface,
+  runDesignFactory,
   runLandingFactory,
   recordTitleMotion,
   surveyLanding,
@@ -879,5 +881,69 @@ describe('landing pack', () => {
     expect(drifted.passed).toBe(false);
     expect(drifted.findings.join('\n')).toContain('timing');
     expect(drifted.page).toEqual(moving.page);
+  });
+
+  it('runs the design loop from the page request and keeps the phases off the page', () => {
+    const request = { customer: 'mantu', reducedMotion: true };
+    const shot = (width: number) => ({ observed: landingSurface(request, width), captured: true });
+    const made = runDesignFactory({
+      ...request,
+      read: shot,
+      controls: ['Accept', 'Refuse'],
+      consoleErrors: [],
+      performanceMs: 40,
+    });
+    expect(made.passed).toBe(true);
+    expect(made.page.name).toBe('Mantu');
+    expect(made.page.slug).toBe('mantu');
+    const leaked = JSON.stringify(made.page);
+    expect(leaked).not.toContain('Art Director');
+    expect(leaked).not.toContain('UX Architect');
+    expect(leaked).not.toContain('Frontend Builder');
+    expect(leaked).not.toContain('Visual Critic');
+    let reads = 0;
+    const repaired = runDesignFactory({
+      ...request,
+      read: (width) => {
+        reads += 1;
+        if (reads <= 3) {
+          return {
+            observed: { ...landingSurface(request, width), accent: '#111111' },
+            captured: true,
+          };
+        }
+        return shot(width);
+      },
+      controls: ['Accept', 'Refuse'],
+      consoleErrors: [],
+      performanceMs: 40,
+    });
+    expect(repaired.passed).toBe(true);
+    expect(reads).toBeGreaterThan(3);
+    const stuck = runDesignFactory({
+      ...request,
+      read: (width) => ({
+        observed: { ...landingSurface(request, width), accent: '#111111' },
+        captured: true,
+      }),
+      controls: ['Accept', 'Refuse'],
+      consoleErrors: [],
+      performanceMs: 40,
+    });
+    expect(stuck.passed).toBe(false);
+    expect(stuck.findings.join('\n')).toContain('Accent');
+    expect(JSON.stringify(stuck.page)).not.toContain('Visual Critic');
+    const blind = runDesignFactory({
+      ...request,
+      read: () => null,
+      controls: ['Refuse'],
+      consoleErrors: ['boom'],
+      performanceMs: 9000,
+    });
+    expect(blind.passed).toBe(false);
+    expect(blind.findings.join('\n')).toContain('Missing screenshot.');
+    expect(blind.findings.join('\n')).toContain('Missing control Accept.');
+    expect(blind.findings.join('\n')).toContain('The console reported an error.');
+    expect(blind.findings.join('\n')).toContain('The page is too slow.');
   });
 });
