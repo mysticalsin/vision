@@ -13,6 +13,7 @@ import {
   meetingSource,
   newsSource,
   playableVideoSrc,
+  publicHttpsUrl,
   storySource,
   trackingCookieAssignment,
   type SpotlightRevClient,
@@ -259,6 +260,11 @@ describe('composePage', () => {
     expect(playableVideoSrc('http://cdn.example/film.mp4')).toBeNull();
     expect(playableVideoSrc('https://user:pass@cdn.example/film.mp4')).toBeNull();
     expect(playableVideoSrc('https://cdn.example/film.mp4?token=secret')).toBeNull();
+    expect(playableVideoSrc('https://cdn.example/film.mp4#token=secret')).toBeNull();
+    expect(publicHttpsUrl('https://cdn.example/a#access_token=secret')).toBeNull();
+    expect(playableVideoSrc('https://cdn.example/film.mp4#t=12')).toBe(
+      'https://cdn.example/film.mp4#t=12',
+    );
     expect(playableVideoSrc('https://cdn.example/chosen.mp4')).toBe(
       'https://cdn.example/chosen.mp4',
     );

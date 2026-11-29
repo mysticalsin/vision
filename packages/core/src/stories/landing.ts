@@ -250,7 +250,7 @@ export function acceptLandingOpen(input: {
 }
 
 function credentialQuery(search: string): boolean {
-  const raw = search.startsWith('?') ? search.slice(1) : search;
+  const raw = search.replace(/^[?#]/, '');
   if (raw === '') return false;
   for (const part of raw.split('&')) {
     const eq = part.indexOf('=');
@@ -271,7 +271,7 @@ function authorityHasUserinfo(value: string): boolean {
   return match?.[1]?.includes('@') ?? false;
 }
 
-/** An https address with no userinfo and no credential in the query. Anything else is dropped. */
+/** An https address with no userinfo and no credential in the query or the fragment. Anything else is dropped. */
 export function publicHttpsUrl(value: string): string | null {
   const trimmed = value.trim();
   if (trimmed === '' || trimmed.length > 2000 || hasControl(trimmed)) return null;
@@ -284,7 +284,7 @@ export function publicHttpsUrl(value: string): string | null {
     return null;
   }
   if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') return null;
-  if (credentialQuery(url.search)) return null;
+  if (credentialQuery(url.search) || credentialQuery(url.hash)) return null;
   return url.href;
 }
 
