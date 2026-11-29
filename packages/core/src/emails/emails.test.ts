@@ -223,6 +223,17 @@ describe('forwardNoticeEmail', () => {
     const untitled = forwardNoticeEmail({ appOrigin, viewerEmail: 'pat@client.com', title: null });
     expect(untitled.text).toContain('verified and opened your screening via a forwarded link.');
   });
+
+  it('keeps a line break in the title from inventing another line', () => {
+    const mail = forwardNoticeEmail({
+      appOrigin,
+      viewerEmail: 'pat@client.com',
+      title: 'Q3\nBcc: evil@x.com',
+    });
+    expect(mail.text.split('\n').some((line) => line.startsWith('Bcc:'))).toBe(false);
+    expect(mail.text).toContain("opened 'Q3 Bcc: evil@x.com' via a forwarded link.");
+    expect(mail.html).not.toContain('<br>');
+  });
 });
 
 describe('URL safety', () => {

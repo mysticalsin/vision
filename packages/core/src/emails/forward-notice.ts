@@ -5,6 +5,7 @@ import {
   present,
   renderHtml,
   renderText,
+  singleLine,
   type EmailContent,
 } from './layout.js';
 
@@ -14,9 +15,9 @@ export function forwardNoticeEmail(input: {
   viewerEmail: string;
   title?: string | null | undefined;
 }): EmailContent {
-  const email = normalizeEmail(input.viewerEmail);
+  const email = singleLine(normalizeEmail(input.viewerEmail));
   const title = present(input.title);
-  const screening = title ? `'${title}'` : 'your screening';
+  const screening = title ? `'${singleLine(title)}'` : 'your screening';
   const sentence = `${email} (${emailDomain(email)}) verified and opened ${screening} via a forwarded link.`;
   return {
     subject: 'Your screening was forwarded',
