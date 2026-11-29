@@ -10,11 +10,11 @@ import {
 
 describe('share page recon', () => {
   it('matches the film and the document links a visitor was offered', () => {
-    const page = composePage({ customer: 'montu', story: storySource(null) });
+    const page = composePage({ customer: 'mantu', story: storySource(null) });
     expect(page).not.toBeNull();
     if (!page) return;
     const offer = shareOffer({ token: 'tok', download: true, videos: page.videos });
-    expect(offer.films).toEqual(['/landings/montu.mp4']);
+    expect(offer.films).toEqual(['/landings/mantu.mp4']);
     expect(offer.documents.map((item) => item.href)).toEqual([
       '/api/public/d/tok/pptx',
       '/api/public/d/tok/docx',
@@ -63,7 +63,7 @@ describe('share page recon', () => {
   });
 
   it('fails when the film, the work, and the story on the page do not match', () => {
-    const page = composePage({ customer: 'montu', story: storySource(null) });
+    const page = composePage({ customer: 'mantu', story: storySource(null) });
     expect(page).not.toBeNull();
     if (!page) return;
     const story = page.sections.find((section) => section.kind === 'story');
@@ -106,7 +106,7 @@ describe('share page recon', () => {
   });
 
   it('fails when the headline, the lede, and the kicker on the page do not match', () => {
-    const page = composePage({ customer: 'montu', story: storySource(null) });
+    const page = composePage({ customer: 'mantu', story: storySource(null) });
     expect(page).not.toBeNull();
     if (!page) return;
     const reading = {
@@ -134,7 +134,7 @@ describe('share page recon', () => {
   });
 
   it('fails when the flag, the prepared line, and the source on the page do not match', () => {
-    const page = composePage({ customer: 'montu', story: storySource(null) });
+    const page = composePage({ customer: 'mantu', story: storySource(null) });
     expect(page).not.toBeNull();
     if (!page) return;
     const reading = {

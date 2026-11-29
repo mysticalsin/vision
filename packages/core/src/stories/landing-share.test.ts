@@ -37,10 +37,10 @@ describe('landing document share', () => {
       { label: 'Word proposal', href: '/api/public/d/tok%2Fen/docx' },
       { label: 'Plain text', href: '/api/public/d/tok%2Fen/txt' },
     ]);
-    expect(studioLandingDocuments('montu', '?film=1').map((item) => item.href)).toEqual([
-      '/api/landing-pages/montu/pptx?film=1',
-      '/api/landing-pages/montu/docx?film=1',
-      '/api/landing-pages/montu/txt?film=1',
+    expect(studioLandingDocuments('mantu', '?film=1').map((item) => item.href)).toEqual([
+      '/api/landing-pages/mantu/pptx?film=1',
+      '/api/landing-pages/mantu/docx?film=1',
+      '/api/landing-pages/mantu/txt?film=1',
     ]);
     expect(bidLandingDocuments('01ARZ3NDEKTSV4RRFFQ69G5FAV')).toEqual([
       { label: 'PowerPoint', href: '/api/bids/01ARZ3NDEKTSV4RRFFQ69G5FAV/answers/pptx' },
@@ -114,7 +114,7 @@ describe('landing document share', () => {
 
   it('leaves a film that names the customer out of an anonymized studio link', () => {
     const amaris = { name: 'Amaris', slug: 'amaris' };
-    const mantu = { name: 'Mantu', slug: 'montu' };
+    const mantu = { name: 'Mantu', slug: 'mantu' };
     expect(landingStudioSearch('https://cdn.example/amaris.mp4', true, amaris)).toBe('?anon=1');
     expect(landingStudioSearch('https://cdn.example/reel.mp4', true, amaris)).toBe(
       '?film=https%3A%2F%2Fcdn.example%2Freel.mp4&anon=1',
@@ -167,7 +167,7 @@ describe('landing document share', () => {
   });
 
   it('fails when the document drops the opening, the work, the story, or the film', () => {
-    const page = composePage({ customer: 'montu', story: storySource(null) });
+    const page = composePage({ customer: 'mantu', story: storySource(null) });
     expect(page).not.toBeNull();
     if (!page) return;
     const document = landingOfficeDocument(page, null);
@@ -271,7 +271,7 @@ describe('landing document share', () => {
           id: 'script-still',
           kind: 'sample',
           title: 'Script still',
-          src: '/landings/montu.mp4',
+          src: '/landings/mantu.mp4',
           poster: 'javascript:alert(1)',
           anonymized: false,
         },
@@ -283,7 +283,7 @@ describe('landing document share', () => {
     expect(text).toContain(library);
     expect(text).toContain('/landings/amaris.mp4');
     expect(text).toContain('/landings/amaris.jpg');
-    expect(text).toContain('/landings/montu.mp4');
+    expect(text).toContain('/landings/mantu.mp4');
     expect(text).toContain('Good film');
     expect(text).toContain('Script still');
   });
@@ -309,7 +309,7 @@ describe('landing document share', () => {
           id: 'empty',
           kind: 'sample',
           title: '\u0000',
-          src: '/landings/montu.mp4',
+          src: '/landings/mantu.mp4',
           anonymized: false,
         },
       ],
@@ -319,7 +319,7 @@ describe('landing document share', () => {
     expect(text).not.toContain('Good\nfilm');
     expect(text).not.toContain('\u0000');
     expect(text).toContain('/landings/amaris.mp4');
-    expect(text).not.toContain('/landings/montu.mp4');
+    expect(text).not.toContain('/landings/mantu.mp4');
   });
 
   it('keeps a section on one line in the document', () => {
@@ -375,10 +375,10 @@ describe('landing document share', () => {
   });
 
   it('wears the page brand on a named document and leaves it off when anonymized', () => {
-    const mantu = composePage({ customer: 'montu', story: storySource(null) });
+    const mantu = composePage({ customer: 'mantu', story: storySource(null) });
     const amaris = composePage({ customer: 'amaris', story: storySource(null) });
     const hidden = composePage({
-      customer: 'montu',
+      customer: 'mantu',
       story: storySource(null),
       anonymized: true,
     });
@@ -406,9 +406,9 @@ describe('landing document share', () => {
   });
 
   it('puts the page film in the named document and leaves an outside address out', () => {
-    const mantu = composePage({ customer: 'montu', story: storySource(null) });
+    const mantu = composePage({ customer: 'mantu', story: storySource(null) });
     const hidden = composePage({
-      customer: 'montu',
+      customer: 'mantu',
       story: storySource(null),
       anonymized: true,
     });
@@ -416,7 +416,7 @@ describe('landing document share', () => {
     expect(hidden).not.toBeNull();
     if (!mantu || !hidden) return;
     expect(landingOfficeDocument(mantu, null).videos).toEqual([
-      { id: 'sample:montu', kind: 'video', name: '/landings/montu.mp4' },
+      { id: 'sample:mantu', kind: 'video', name: '/landings/mantu.mp4' },
     ]);
     expect(landingOfficeDocument(hidden, null).videos).toEqual([]);
     const outside: ComposedPage = {

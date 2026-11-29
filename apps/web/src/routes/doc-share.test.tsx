@@ -93,7 +93,7 @@ describe('shared landing document', () => {
 
   it('shows the pictures and films the file contains', async () => {
     const montu = composePage({
-      customer: 'montu',
+      customer: 'mantu',
       story: storySource(null),
       meeting: meetingSource(null),
       news: newsSource(null),
@@ -103,7 +103,7 @@ describe('shared landing document', () => {
       '/api/public/d/tok': () =>
         json({
           title: 'The film stays in the room.',
-          page: 'montu',
+          page: 'mantu',
           passwordRequired: false,
           signIn: 'otp',
         }),
@@ -116,7 +116,7 @@ describe('shared landing document', () => {
     expect(picture).not.toBeNull();
     expect(picture).toHaveAttribute('src', '/brand/symbol-white.png');
     expect(film).not.toBeNull();
-    expect(film).toHaveAttribute('src', '/landings/montu.mp4');
+    expect(film).toHaveAttribute('src', '/landings/mantu.mp4');
   });
 
   it('drops the previous share before the next link loads', async () => {
@@ -125,7 +125,7 @@ describe('shared landing document', () => {
       release = resolve;
     });
     const next = composePage({
-      customer: 'montu',
+      customer: 'mantu',
       story: storySource(null),
       meeting: meetingSource(null),
       news: newsSource(null),
@@ -143,7 +143,7 @@ describe('shared landing document', () => {
         gate.then(() =>
           json({
             title: 'The next room.',
-            page: 'montu',
+            page: 'mantu',
             passwordRequired: false,
             signIn: 'otp',
           }),
