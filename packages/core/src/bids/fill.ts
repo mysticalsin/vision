@@ -351,19 +351,25 @@ function fromRegister(field: TemplateField, input: FillInput): FilledField {
 }
 
 /**
- * A chunk that fits in a citation is cited whole. The 200-character search window
- * would otherwise cut the last word of a short passage ("Northwind" becomes "Nor").
+ * A chunk that fits in a citation is cited whole. The search window
+ * would otherwise cut a word at either edge ("Northwind" becomes "Nor" or "hwind").
  */
 function knowledgeSpan(text: string, tokens: readonly string[]): { start: number; end: number } {
   if (text.length <= CITATION_SPAN_MAX) return { start: 0, end: text.length };
   const span = passageSpan(text, tokens);
+  let start = span.start;
   let end = span.end;
-  if (end < text.length && end > span.start && isInsideWord(text, end)) {
+  if (start > 0 && isInsideWord(text, start)) {
+    let wordStart = start;
+    while (wordStart > 0 && !/\s/.test(text[wordStart - 1] ?? '')) wordStart -= 1;
+    if (end - wordStart <= CITATION_SPAN_MAX) start = wordStart;
+  }
+  if (end < text.length && end > start && isInsideWord(text, end)) {
     let wordEnd = end;
     while (wordEnd < text.length && !/\s/.test(text[wordEnd] ?? '')) wordEnd += 1;
-    if (wordEnd - span.start <= CITATION_SPAN_MAX) end = wordEnd;
+    if (wordEnd - start <= CITATION_SPAN_MAX) end = wordEnd;
   }
-  return { start: span.start, end };
+  return { start, end };
 }
 
 function isInsideWord(text: string, index: number): boolean {

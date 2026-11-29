@@ -246,4 +246,31 @@ describe('proposal fill', () => {
     expect(work?.citation?.span).toBe(work?.value);
     expect(text.slice(work?.citation?.start, work?.citation?.end)).toBe(work?.value);
   });
+
+  it('does not start a long citation in the middle of a word', () => {
+    const word = 'Northwind';
+    const wordAt = 396;
+    const prefix = 'aa '.repeat(200).slice(0, wordAt);
+    const spaced = prefix.endsWith(' ') ? prefix : `${prefix.slice(0, wordAt - 1)} `;
+    const token = 'warehouse delivery plan test harbour';
+    const text =
+      `${spaced}${word}${'y'.repeat(520 - (spaced.length + word.length))}${token}`.padEnd(600, 'z');
+    expect(text.length).toBeGreaterThan(500);
+    expect(text.slice(wordAt, wordAt + word.length)).toBe(word);
+    expect(text[400]).toBe('h');
+    const work = fillProposal({
+      company: 'mantu',
+      now: NOW,
+      facts: [],
+      rfpText: SAMPLE_RFP,
+      context: SAMPLE_CONTEXT,
+      passages: [{ itemId: 'item', chunkId: 'chunk', text }],
+      knowledgeAllowed: true,
+    }).find((field) => field.id === 'relevant_work');
+    expect(work?.status).toBe('filled');
+    const start = work?.citation?.start ?? 0;
+    expect(text[start - 1] === undefined || /\s/.test(text[start - 1] ?? '')).toBe(true);
+    expect(work?.value.startsWith('hwind')).toBe(false);
+    expect(work?.value).toContain(word);
+  });
 });
