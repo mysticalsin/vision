@@ -151,7 +151,7 @@ export interface ComposePageInput {
 
 const NAMES: Readonly<Record<string, string>> = {
   amaris: 'Amaris',
-  montu: 'Mantu',
+  mantu: 'Mantu',
 };
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -223,7 +223,7 @@ export function landingOpenEvent(
   label?: string,
 ): LandingOpen | null {
   const slug = pageKey(customer);
-  if (choice !== 'accepted' || slug === '' || !PAGE_ID.test(slug)) return null;
+  if (choice !== 'accepted' || slug === '' || slug === 'montu' || !PAGE_ID.test(slug)) return null;
   const event: LandingOpen = { customer: slug, at };
   const name = visitorLabelFromLink(label);
   if (name !== '') event.label = name;
@@ -243,6 +243,7 @@ export function acceptLandingOpen(input: {
   if (input.choice !== 'accepted') return null;
   if (typeof input.pageId !== 'string' || typeof input.label !== 'string') return null;
   if (typeof input.at !== 'number' || !Number.isSafeInteger(input.at) || input.at <= 0) return null;
+  if (pageKey(input.pageId) === 'montu') return null;
   const pageId = canonicalLandingSlug(input.pageId) ?? pageKey(input.pageId);
   const label = visitorLabelFromLink(input.label);
   if (!PAGE_ID.test(pageId) || label === '') return null;
@@ -394,10 +395,10 @@ const AMARIS: CustomerLanding = {
   slug: 'amaris',
   name: 'Amaris',
   headline: 'The film stays in the room.',
-  lede: 'Amaris teams were mailing finished explainers. The work put those films on a page the customer can open, with the file kept off the attachment.',
+  lede: 'Amaris is part of Mantu, not a customer. The teams were mailing finished explainers. Those films go on a page the customer can open, with the file kept off the attachment.',
   work: [
     'A screening room for the Talk to Data explainer, with chapters and no download.',
-    'Amaris stays off the customer list when a film names the firm itself.',
+    'Amaris is part of Mantu. Mantu is the company.',
     'This page, so the account team can send the film before the meeting.',
   ],
   story: {
@@ -414,9 +415,9 @@ const AMARIS: CustomerLanding = {
   },
 };
 
-const MONTU: CustomerLanding = {
+const MANTU: CustomerLanding = {
   origin: 'local-sample',
-  slug: 'montu',
+  slug: 'mantu',
   name: 'Mantu',
   headline: 'Watch the operations review before the bid.',
   lede: 'Mantu asked for the warehouse story in the room, not as a slide of a link. The film is on this page, next to the work already done.',
@@ -426,7 +427,7 @@ const MONTU: CustomerLanding = {
     'A page that stays readable on a phone in the corridor before the meeting.',
   ],
   story: {
-    id: 'montu-review',
+    id: 'mantu-review',
     title: 'The operations review, watched before the bid',
     summary:
       "Mantu's operations lead wanted the film in hand before the proposal meeting. An attachment kept going missing in the thread.",
@@ -434,15 +435,15 @@ const MONTU: CustomerLanding = {
       'The review starts from the film on this page. The proposal that follows cites the page.',
   },
   video: {
-    src: '/landings/montu.mp4',
-    poster: '/landings/montu.jpg',
+    src: '/landings/mantu.mp4',
+    poster: '/landings/mantu.jpg',
     title: 'Operations review, embedded for Mantu',
   },
 };
 
 const LOCAL: Readonly<Record<string, CustomerLanding>> = {
   amaris: AMARIS,
-  montu: MONTU,
+  mantu: MANTU,
 };
 
 export const localSampleSource: SuccessStorySource = {

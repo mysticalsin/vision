@@ -68,6 +68,11 @@ describe('landing opens', () => {
       json: { pageId: 'Mantu', at: 22, label: 'Ada' },
     });
     expect(created.status).toBe(201);
-    expect(await created.json()).toEqual({ open: { name: 'Ada', at: 22, page: 'montu' } });
+    expect(await created.json()).toEqual({ open: { name: 'Ada', at: 22, page: 'mantu' } });
+    const old = await call(app, 'POST', '/api/landing-opens', {
+      cookie: COOKIE,
+      json: { pageId: 'montu', at: 22, label: 'Ada' },
+    });
+    expect(old.status).toBe(400);
   });
 });
