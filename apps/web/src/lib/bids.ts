@@ -57,6 +57,13 @@ export interface BidDraft {
   sources: { rfp: string; context: string };
   assets: BidAsset[];
   review: { at: number } | null;
+  pastWork?: {
+    origin: 'local-sample' | 'spotlight-rev';
+    note: string;
+    title: string;
+    summary: string;
+    work: readonly string[];
+  };
 }
 
 /** Where this bid sits on the way to the three answers. */

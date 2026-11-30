@@ -309,6 +309,32 @@ export default function BidPage() {
       />
       <div data-testid="bid-page" className="grid min-w-0 max-w-3xl gap-10">
         <Coverage filled={draft.coverage.filled} total={draft.coverage.total} />
+        {draft.pastWork ? (
+          <section
+            data-testid="past-work"
+            data-origin={draft.pastWork.origin}
+            aria-labelledby="past-work-heading"
+            className="grid gap-3 rounded-3xl border border-border bg-card px-6 py-5 shadow-(--shadow-card)"
+          >
+            <h2 id="past-work-heading" className="text-xl text-heading">
+              Past work
+            </h2>
+            <p className="text-sm leading-relaxed text-muted-foreground">{draft.pastWork.note}</p>
+            {draft.pastWork.title ? (
+              <h3 className="text-lg text-heading">{draft.pastWork.title}</h3>
+            ) : null}
+            {draft.pastWork.summary ? (
+              <p className="text-base leading-relaxed">{draft.pastWork.summary}</p>
+            ) : null}
+            {draft.pastWork.work.length > 0 ? (
+              <ul className="grid list-disc gap-2 pl-5 text-base leading-relaxed">
+                {draft.pastWork.work.map((line, index) => (
+                  <li key={`${index}-${line}`}>{line}</li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+        ) : null}
         {filled.length > 0 ? (
           <section className="grid gap-4" aria-labelledby="filled-heading">
             <div className="flex items-baseline justify-between gap-4">

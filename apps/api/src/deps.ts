@@ -10,6 +10,7 @@ import type {
   SearchIndex,
   SessionStore,
   ScopeSignalProvider,
+  SpotlightRevClient,
   Storage,
   Workflow,
 } from '@vision/core';
@@ -49,6 +50,11 @@ export interface AppDeps {
   landingMark?: () => Promise<Uint8Array | null>;
   /** A film that lives on our own page. Unset in tests that do not place it. */
   landingAsset?: (path: string) => Promise<Uint8Array | null>;
+  /**
+   * Spotlight Rev, when a real client is connected.
+   * Nothing in this process constructs one. Unset means the local sample.
+   */
+  spotlight?: SpotlightRevClient | null;
 }
 
 export const systemClock: Clock = { now: () => Date.now() };

@@ -68,6 +68,8 @@ export function assembleProposal(input: {
   company: FactCompany;
   fields: readonly { id: string; label: string; status: 'filled' | 'empty'; value: string }[];
   media: readonly ProposalMedia[];
+  /** Past work already chosen. Empty means the proposal has none. */
+  pastWork?: string;
 }): ProposalDocument {
   const rank = new Map(PROPOSAL_FIELDS.map((field, index) => [field.id, index]));
   const sections = input.fields
@@ -78,6 +80,8 @@ export function assembleProposal(input: {
         (rank.get(a.id) ?? PROPOSAL_FIELDS.length) - (rank.get(b.id) ?? PROPOSAL_FIELDS.length),
     )
     .map((field) => ({ id: field.id, label: field.label, value: field.value.trim() }));
+  const past = input.pastWork?.trim() ?? '';
+  if (past !== '') sections.push({ id: 'past_work', label: 'Past work', value: past });
   return {
     title: input.title,
     companyLabel: FACT_COMPANY_LABEL[input.company],

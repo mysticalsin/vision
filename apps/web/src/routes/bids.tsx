@@ -7,6 +7,8 @@ import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
+import { BidModel } from '@/components/bids/BidModel';
+import { RfpDrop } from '@/components/bids/RfpDrop';
 import { LandingStudio } from '@/components/landings/LandingStudio';
 import { rebindDeletedBidCache, useBids } from '@/lib/bids';
 
@@ -34,7 +36,7 @@ export default function BidsPage() {
     <>
       <PageHeader
         title="Bid Pipeline"
-        description="A file or a paste. A finished bid becomes a landing page, a PowerPoint, and a Word proposal."
+        description="Drop an RFP. A finished bid becomes a landing page, a PowerPoint, and a Word proposal."
         actions={
           empty || pending ? null : (
             <Button asChild>
@@ -47,6 +49,8 @@ export default function BidsPage() {
         }
       />
       <div data-testid="bids-page" className="grid min-w-0 max-w-3xl gap-8">
+        <RfpDrop />
+        <BidModel />
         <LandingStudio />
         {pending ? (
           <div role="status" className="grid gap-4">

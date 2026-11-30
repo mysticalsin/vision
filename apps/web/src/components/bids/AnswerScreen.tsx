@@ -4,6 +4,7 @@ import {
   FACT_COMPANY_LABEL,
   answerPendingMessage,
   assembleProposal,
+  pastWorkText,
   bidLandingDocuments,
   composePage,
   meetingSource,
@@ -117,11 +118,13 @@ export function AnswerScreen({
     name: asset.name,
     url: `/api/bids/${id}/assets/${asset.id}`,
   }));
+  const pastWork = draft.pastWork ? pastWorkText(draft.pastWork) : undefined;
   const sections = assembleProposal({
     title: draft.bid.title,
     company: draft.bid.company,
     fields: draft.fields,
     media: [],
+    ...(pastWork ? { pastWork } : {}),
   }).sections;
   if (layout === 'page') {
     const chosen: ChosenVideo[] = draft.assets
@@ -145,6 +148,7 @@ export function AnswerScreen({
           kind: asset.kind,
           name: asset.name,
         })),
+        ...(pastWork ? { pastWork } : {}),
       }),
       videos: chosen,
     });

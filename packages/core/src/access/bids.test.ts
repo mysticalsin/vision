@@ -19,5 +19,7 @@ describe('bid answer paths', () => {
       expect(bidAccess([], path)).toBe('not_found');
     }
     expect(bidAccess(['bid'], '/api/bids/not-an-id/answers/pptx')).toBe('not_found');
+    expect(bidAccess(['bid'], '/api/bids/model-key')).toBe('ok');
+    expect(bidAccess([], '/api/bids/model-key')).toBe('not_found');
   });
 });

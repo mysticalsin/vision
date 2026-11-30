@@ -65,4 +65,17 @@ describe('assemble proposal', () => {
     expect(proposalText(doc)).not.toContain('harbour.png');
     expect(proposalText(doc)).not.toContain('harbour.mp4');
   });
+
+  it('adds past work after the filled fields', () => {
+    const doc = assembleProposal({
+      title: 'TEST Harbour bid',
+      company: 'mantu',
+      fields: [field('buyer', 'Buyer', 'TEST Harbour')],
+      media: [],
+      pastWork: 'These stories are a local sample.\nThe operations review',
+    });
+    expect(doc.sections.map((section) => section.id)).toEqual(['buyer', 'past_work']);
+    expect(proposalText(doc)).toContain('Past work');
+    expect(proposalText(doc)).toContain('local sample');
+  });
 });

@@ -4,6 +4,7 @@ import {
   answerPendingMessage,
   answerBlock,
   assembleProposal,
+  pastWorkText,
   proposalText,
   bidAssetKey,
   bidAssetName,
@@ -22,7 +23,8 @@ import type { AppDeps } from '../deps.js';
 import { currentUser } from '../middleware/auth.js';
 import type { AppEnv } from '../types.js';
 import { idParam } from '../validate.js';
-import { loadBidView, presentBid, type BidView } from './bid-draft.js';
+import { pastWorkFor } from './bid-past.js';
+import { loadBidView, presentBidResponse, type BidView } from './bid-draft.js';
 
 const ID = '[0-9A-HJKMNP-TV-Z]{26}';
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -128,7 +130,7 @@ export function mountBidAnswerRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
       await deps.storage.delete(key);
       throw err;
     }
-    return c.json(presentBid(await loadBidView(deps, view.row.id)), 201);
+    return c.json(await presentBidResponse(deps, await loadBidView(deps, view.row.id)), 201);
   });
 
   app.get(`/api/bids/:id{${ID}}/assets/:assetId{${ID}}`, async (c) => {
@@ -170,7 +172,7 @@ export function mountBidAnswerRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
     );
     if (!removed) throw new AppError('not_found', 'Not found');
     await deps.storage.delete(bidAssetKey(view.row.id, asset.id));
-    return c.json(presentBid(await loadBidView(deps, view.row.id)));
+    return c.json(await presentBidResponse(deps, await loadBidView(deps, view.row.id)));
   });
 
   app.post(`/api/bids/:id{${ID}}/review`, async (c) => {
@@ -211,6 +213,7 @@ export function mountBidAnswerRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
     const view = await loadBidView(deps, idParam(c, 'id'));
     const message = answerPendingMessage(blockOf(view));
     if (message) throw new AppError('conflict', message);
+    const past = await pastWorkFor(deps, view.row.company);
     const document = assembleProposal({
       title: view.row.title,
       company: view.row.company,
@@ -221,6 +224,7 @@ export function mountBidAnswerRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
         value: field.value,
       })),
       media: view.assets.map((asset) => ({ id: asset.id, kind: asset.kind, name: asset.name })),
+      pastWork: pastWorkText(past),
     });
     const bytes =
       format === 'txt'

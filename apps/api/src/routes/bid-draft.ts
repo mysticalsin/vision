@@ -39,6 +39,7 @@ import type { AppDeps } from '../deps.js';
 import { currentUser } from '../middleware/auth.js';
 import type { AppEnv, StaffUser } from '../types.js';
 import { idParam } from '../validate.js';
+import { pastWorkFor } from './bid-past.js';
 
 function textField(form: FormData, key: string): string | undefined {
   const value = form.get(key);
@@ -86,6 +87,11 @@ export function presentBid(view: BidView) {
     })),
     review: view.review ? { at: view.review.reviewedAt } : null,
   };
+}
+
+/** The bid, plus past work from Spotlight Rev or the local sample. */
+export async function presentBidResponse(deps: AppDeps, view: BidView) {
+  return { ...presentBid(view), pastWork: await pastWorkFor(deps, view.row.company) };
 }
 
 export async function loadBidView(deps: AppDeps, id: string): Promise<BidView> {
@@ -279,12 +285,12 @@ export function mountBidDraftRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
       }),
     );
     const loaded = await loadBidView(deps, id);
-    return c.json(presentBid(loaded), 201);
+    return c.json(await presentBidResponse(deps, loaded), 201);
   });
 
   app.get('/api/bids/:id{[0-9A-HJKMNP-TV-Z]{26}}', async (c) => {
     const loaded = await loadBidView(deps, idParam(c, 'id'));
-    return c.json(presentBid(loaded));
+    return c.json(await presentBidResponse(deps, loaded));
   });
 
   app.delete('/api/bids/:id{[0-9A-HJKMNP-TV-Z]{26}}', async (c) => {
@@ -349,7 +355,7 @@ export function mountBidDraftRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
       }),
     );
     const again = await loadBidView(deps, loaded.row.id);
-    return c.json(presentBid(again));
+    return c.json(await presentBidResponse(deps, again));
   });
 
   app.post('/api/bids/:id{[0-9A-HJKMNP-TV-Z]{26}}/export', async (c) => {
@@ -367,7 +373,7 @@ export function mountBidDraftRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
       }),
     );
     return c.json({
-      ...presentBid(loaded),
+      ...(await presentBidResponse(deps, loaded)),
       exportedAt: at,
     });
   });

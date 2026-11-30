@@ -56,6 +56,7 @@ export function bidAccess(sections: readonly string[], path: string): BidDecisio
     return 'ok';
   }
   if (isFactsPath(path)) return 'ok';
+  if (path === '/api/bids/model-key') return 'ok';
   if (isBidItemPath(path)) return 'ok';
   return 'not_found';
 }

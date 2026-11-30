@@ -19,7 +19,7 @@ import { CopyButton } from '@/components/share/CopyLink';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input, Label } from '@/components/ui/input';
-import { ApiError, api } from '@/lib/api';
+import { api } from '@/lib/api';
 
 interface ShareRow {
   id: string;
@@ -555,82 +555,6 @@ function DocumentSend({ page }: { page: StudioPage }) {
   );
 }
 
-function ModelKey() {
-  const [key, setKey] = useState('');
-  const [saved, setSaved] = useState<boolean | null>(null);
-  const [error, setError] = useState('');
-  const [pending, setPending] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    void api<{ saved?: boolean }>('/api/landing-pages/model-key').then(
-      (body) => {
-        if (live) setSaved(body.saved === true);
-      },
-      () => {
-        if (live) setSaved(null);
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    if (pending) return;
-    setPending(true);
-    setError('');
-    try {
-      const body = await api<{ saved?: boolean }>('/api/landing-pages/model-key', {
-        method: 'PUT',
-        body: { key },
-      });
-      setSaved(body.saved === true);
-      setKey('');
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not save the key.');
-    } finally {
-      setPending(false);
-    }
-  }
-
-  return (
-    <form className="grid max-w-xl gap-4" onSubmit={(event) => void save(event)}>
-      <div>
-        <h2 className="text-xl text-heading">Model key</h2>
-        <p className="mt-2 text-base leading-relaxed text-muted-foreground">
-          The landing factory can use Anthropic Opus when a key is saved. Leave this empty and the
-          current factory stays. The key is kept on the server and is not shown again.
-        </p>
-      </div>
-      {saved === true ? (
-        <p className="text-sm text-muted-foreground">An Anthropic key is saved.</p>
-      ) : saved === false ? (
-        <p className="text-sm text-muted-foreground">No Anthropic key is saved.</p>
-      ) : null}
-      <div>
-        <Label htmlFor="landing-model-key">Anthropic key</Label>
-        <Input
-          id="landing-model-key"
-          type="password"
-          autoComplete="off"
-          value={key}
-          onChange={(event) => setKey(event.target.value)}
-        />
-      </div>
-      {error ? (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      ) : null}
-      <Button type="submit" className="w-fit" disabled={pending}>
-        Save key
-      </Button>
-    </form>
-  );
-}
-
 const selectClass =
   'h-12 w-full min-w-0 rounded-xl border border-input bg-card px-4 text-base text-foreground transition-[border-color,box-shadow] duration-150 focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring';
 
@@ -766,7 +690,6 @@ export function LandingStudio() {
             Mantu is the company. Amaris is part of Mantu. A visitor opens a page with no sign-in.
           </p>
         </div>
-        <ModelKey />
         <div className="grid min-w-0">
           {pages.map((page) => (
             <LandingPage key={page.slug} page={page} />
