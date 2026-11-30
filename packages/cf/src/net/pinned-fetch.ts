@@ -268,6 +268,10 @@ function cappedResponse(response: Response, bytes: Uint8Array): Response {
   const headers = new Headers();
   const type = response.headers.get('content-type');
   if (type) headers.set('content-type', type);
+  const session = response.headers.get('mcp-session-id');
+  if (session && session.trim() !== '' && !/[\r\n]/.test(session)) {
+    headers.set('mcp-session-id', session.trim());
+  }
   return new Response(responseBody(bytes), {
     status: response.status,
     statusText: response.statusText,

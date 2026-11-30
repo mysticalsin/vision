@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { McpProbeResult } from '@vision/core';
+import type { McpCallResult, McpProbeResult } from '@vision/core';
 import { newId, newShareToken, SEARCH_PER_MINUTE, SHARE_CREATE_PER_HOUR } from '@vision/core';
 import { shares, videos } from '@vision/db';
 import { createApp } from '../src/app.js';
@@ -35,6 +35,9 @@ function countingProbe() {
       async probe(): Promise<McpProbeResult> {
         calls += 1;
         return { outcome: 'success', tools: ['search'], elapsedMs: 1 };
+      },
+      async call(): Promise<McpCallResult> {
+        return { outcome: 'failed', errorClass: 'unreachable' };
       },
     },
   };

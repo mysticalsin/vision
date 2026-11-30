@@ -57,10 +57,33 @@ export interface McpProbeFailure {
 
 export type McpProbeResult = McpProbeSuccess | McpProbeFailure;
 
+/** One `tools/call` on the same connection probe already uses. */
+export interface McpCall {
+  serverUrl: string;
+  token: string;
+  allowlist: readonly string[];
+  name: string;
+  args: Record<string, unknown>;
+}
+
+export interface McpCallSuccess {
+  outcome: 'success';
+  result: unknown;
+}
+
+export interface McpCallFailure {
+  outcome: 'unauthenticated' | 'failed';
+  errorClass: McpErrorClass;
+}
+
+export type McpCallResult = McpCallSuccess | McpCallFailure;
+
 /**
  * Outbound MCP call. Core defines the port. The Cloudflare fetch adapter and the test fake live
  * outside this package, and this file does not call fetch.
  */
 export interface McpTransport {
   probe(input: McpProbe): Promise<McpProbeResult>;
+  /** `tools/call` through the same adapter as `probe`. */
+  call(input: McpCall): Promise<McpCallResult>;
 }

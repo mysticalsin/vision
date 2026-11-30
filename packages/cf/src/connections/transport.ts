@@ -3,6 +3,8 @@ import {
   checkServerUrl,
   MCP_RESPONSE_MAX_BYTES,
   MCP_TEST_TIMEOUT_MS,
+  type McpCall,
+  type McpCallResult,
   type McpErrorClass,
   type McpProbe,
   type McpProbeResult,
@@ -17,6 +19,7 @@ interface RpcOk {
   status: number;
   contentType: string;
   body: string;
+  headers: Headers;
 }
 interface RpcFail {
   ok: false;
@@ -95,6 +98,14 @@ function errorClassFor(reason: PinnedFetchReason): McpErrorClass {
   return 'unreachable';
 }
 
+function sessionOf(headers: Headers): string | null {
+  const value = headers.get('mcp-session-id');
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (trimmed === '' || trimmed.length > 200 || /[\r\n]/.test(trimmed)) return null;
+  return trimmed;
+}
+
 async function rpc(
   fetchImpl: typeof fetch,
   url: string,
@@ -102,6 +113,7 @@ async function rpc(
   signal: AbortSignal,
   allowlist: readonly string[],
   message: Record<string, unknown>,
+  session?: string | null,
 ): Promise<RpcOk | RpcFail> {
   const fetched = await pinnedFetch(
     url,
@@ -113,6 +125,7 @@ async function rpc(
         Accept: 'application/json, text/event-stream',
         'Content-Type': 'application/json',
         'MCP-Protocol-Version': PROTOCOL,
+        ...(session ? { 'mcp-session-id': session } : {}),
       },
       body: JSON.stringify(message),
       signal,
@@ -146,10 +159,39 @@ async function rpc(
     status: response.status,
     contentType: response.headers.get('content-type') ?? '',
     body,
+    headers: response.headers,
   };
 }
 
-/** Workers fetch adapter. Called only when an administrator runs Test, and only for an allowlisted https URL. */
+function rpcResult(body: string, contentType: string): unknown | undefined {
+  const payload = contentType.includes('text/event-stream')
+    ? body
+        .split('\n')
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => line.slice(5).trim())
+        .filter((line) => line !== '' && line !== '[DONE]')
+        .at(-1)
+    : body;
+  if (!payload) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(payload);
+  } catch {
+    return undefined;
+  }
+  if (!parsed || typeof parsed !== 'object' || !('result' in parsed)) return undefined;
+  if ('error' in parsed && (parsed as { error?: unknown }).error) return undefined;
+  return (parsed as { result: unknown }).result;
+}
+
+function callFailure(errorClass: McpErrorClass): McpCallResult {
+  return {
+    outcome: errorClass === 'unauthenticated' ? 'unauthenticated' : 'failed',
+    errorClass,
+  };
+}
+
+/** Workers fetch adapter. Probe and tools/call both use this client, and only for an allowlisted https URL. */
 export class FetchMcpTransport implements McpTransport {
   constructor(private readonly fetchImpl: typeof fetch = globalThis.fetch) {}
 
@@ -210,6 +252,60 @@ export class FetchMcpTransport implements McpTransport {
       return { outcome: 'failed', errorClass, elapsedMs: elapsed(started) };
     }
   }
+
+  async call(input: McpCall): Promise<McpCallResult> {
+    const gate = checkServerUrl(input.serverUrl, input.allowlist);
+    if (!gate.ok) return { outcome: 'failed', errorClass: 'off_allowlist' };
+    const name = input.name.trim();
+    if (name === '' || (input.token !== '' && name.includes(input.token))) {
+      return { outcome: 'failed', errorClass: 'bad_response' };
+    }
+    const signal = AbortSignal.timeout(MCP_TEST_TIMEOUT_MS);
+    try {
+      const opened = await rpc(this.fetchImpl, gate.url, input.token, signal, input.allowlist, {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion: PROTOCOL,
+          capabilities: {},
+          clientInfo: { name: 'vision', version: '0.1.0' },
+        },
+      });
+      if (!opened.ok) return callFailure(opened.errorClass);
+      const session = sessionOf(opened.headers);
+      const noted = await rpc(
+        this.fetchImpl,
+        gate.url,
+        input.token,
+        signal,
+        input.allowlist,
+        { jsonrpc: '2.0', method: 'notifications/initialized' },
+        session,
+      );
+      if (!noted.ok) return callFailure(noted.errorClass);
+      const called = await rpc(
+        this.fetchImpl,
+        gate.url,
+        input.token,
+        signal,
+        input.allowlist,
+        {
+          jsonrpc: '2.0',
+          id: 2,
+          method: 'tools/call',
+          params: { name, arguments: input.args },
+        },
+        session,
+      );
+      if (!called.ok) return callFailure(called.errorClass);
+      const result = rpcResult(called.body, called.contentType);
+      if (result === undefined) return { outcome: 'failed', errorClass: 'bad_response' };
+      return { outcome: 'success', result };
+    } catch (err) {
+      return callFailure(isTimeout(err) ? 'timeout' : 'unreachable');
+    }
+  }
 }
 
 /**
@@ -221,5 +317,11 @@ export class FakeMcpTransport implements McpTransport {
     const gate = checkServerUrl(input.serverUrl, input.allowlist);
     if (!gate.ok) return { outcome: 'failed', errorClass: 'off_allowlist', elapsedMs: 0 };
     return { outcome: 'success', tools: ['search', 'read'], elapsedMs: 1 };
+  }
+
+  async call(input: McpCall): Promise<McpCallResult> {
+    const gate = checkServerUrl(input.serverUrl, input.allowlist);
+    if (!gate.ok) return { outcome: 'failed', errorClass: 'off_allowlist' };
+    return { outcome: 'failed', errorClass: 'unreachable' };
   }
 }

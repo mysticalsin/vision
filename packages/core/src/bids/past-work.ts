@@ -1,22 +1,24 @@
 /**
  * Past work for a proposal.
- * Spotlight Rev is called only when a real client is passed in. This module
- * does not construct a client, and it does not invent a host or a token.
- * With no client, the proposal uses the typed local sample and says so.
+ * Spotlight Ref is called from the bid route, and only for a saved connection.
+ * This module does not choose a host or a token.
+ * With no citations, the proposal uses the typed local sample and says nothing was pulled.
  */
 
 import {
   landingSourceNote,
   localSampleSource,
+  playableVideoSrc,
   storySource,
   type SpotlightRevClient,
 } from '../stories/landing.js';
 import { BID_TITLE_MAX } from './fill.js';
+import { SPOTLIGHT_CONNECTION_NAME, citationLines } from './spotlight-ref.js';
 
 export type PastWorkOrigin = 'local-sample' | 'spotlight-rev';
 
-/** How a saved MCP row relates to a client this process can call. */
-export type SpotlightAvailability = 'absent' | 'not_connected' | 'unwired';
+/** How a saved MCP row relates to a call this process can make. */
+export type SpotlightAvailability = 'absent' | 'not_connected' | 'unwired' | 'not_pulled';
 
 export interface BidPastWork {
   origin: PastWorkOrigin;
@@ -28,12 +30,8 @@ export interface BidPastWork {
 
 const LOCAL_NOTE = landingSourceNote('local-sample');
 const SPOTLIGHT_NOTE = landingSourceNote('spotlight-rev');
-const EMPTY_NOTE =
-  'Spotlight Rev did not return work for this bid. The proposal uses the local sample.';
-const UNWIRED_NOTE =
-  'Spotlight Rev is saved as a connection, and this pipeline has no client for it yet. Nothing was pulled. The proposal uses the local sample.';
-
-const SPOTLIGHT_NAME = /spotlight\s*rev/i;
+const NOTHING_PULLED_NOTE = 'Nothing was pulled. The proposal uses the local sample.';
+const CITATION_NOTE = 'These citations were pulled from Spotlight Ref.';
 
 /** A title for a dropped file. The extension is dropped. An empty name becomes "Proposal". */
 export function titleFromFileName(name: string): string {
@@ -46,13 +44,13 @@ export function titleFromFileName(name: string): string {
 }
 
 /**
- * A connection whose name is Spotlight Rev. Status is the only signal used.
- * A URL on the row is ignored here, because this function does not call it.
+ * A connection whose name is Spotlight Ref or Spotlight Rev.
+ * Status is the only signal used. A URL on the row is ignored here.
  */
 export function spotlightAvailability(
   rows: readonly { name: string; status: string }[],
 ): SpotlightAvailability {
-  const row = rows.find((item) => SPOTLIGHT_NAME.test(item.name));
+  const row = rows.find((item) => SPOTLIGHT_CONNECTION_NAME.test(item.name));
   if (!row) return 'absent';
   if (row.status !== 'connected') return 'not_connected';
   return 'unwired';
@@ -74,9 +72,9 @@ function withNote(company: string, note: string): BidPastWork {
 }
 
 /**
- * Asks Spotlight Rev when `client` is set. A thrown call or an empty answer
- * stays on the local sample and does not claim a pull. No client means the
- * local sample, including when a connection row exists but nothing here can call it.
+ * Asks an injected client when one is set. A story is past work only when it
+ * includes a real video src. Anything else stays on the local sample and does
+ * not claim a pull.
  */
 export async function bidPastWork(
   client: SpotlightRevClient | null,
@@ -84,14 +82,17 @@ export async function bidPastWork(
   availability: SpotlightAvailability = 'absent',
 ): Promise<BidPastWork> {
   if (!client) {
-    if (availability === 'unwired') return withNote(company, UNWIRED_NOTE);
+    if (availability === 'unwired' || availability === 'not_pulled') {
+      return withNote(company, NOTHING_PULLED_NOTE);
+    }
     return localPast(company);
   }
   try {
     const page = await storySource(client).landing(company);
     if (!page || page.origin !== 'spotlight-rev' || page.story.title.trim() === '') {
-      return withNote(company, EMPTY_NOTE);
+      return withNote(company, NOTHING_PULLED_NOTE);
     }
+    if (playableVideoSrc(page.video.src) === null) return withNote(company, NOTHING_PULLED_NOTE);
     return {
       origin: 'spotlight-rev',
       note: SPOTLIGHT_NOTE,
@@ -100,8 +101,29 @@ export async function bidPastWork(
       work: page.work,
     };
   } catch {
-    return withNote(company, EMPTY_NOTE);
+    return withNote(company, NOTHING_PULLED_NOTE);
   }
+}
+
+/**
+ * One citation per Spotlight Ref reference. Title and description only.
+ * An empty list stays on the local sample and does not claim a pull.
+ */
+export function citedPastWork(
+  company: string,
+  references: readonly { title: string; description: string | null }[],
+): BidPastWork {
+  const lines = citationLines(references);
+  if (lines.length === 0) return withNote(company, NOTHING_PULLED_NOTE);
+  const first = references.find((reference) => reference.title.trim() !== '');
+  const summary = (first?.description ?? '').replace(/\s+/g, ' ').trim();
+  return {
+    origin: 'spotlight-rev',
+    note: CITATION_NOTE,
+    title: (first?.title ?? '').replace(/\s+/g, ' ').trim(),
+    summary,
+    work: lines,
+  };
 }
 
 /** The words a proposal can cite for past work, including the source sentence. */

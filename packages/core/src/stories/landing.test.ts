@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { assembleProposal } from '../bids/assemble.js';
 import { meetingBrief, type BriefQuestion } from '../rooms.js';
+import { spotlightRefFilm } from '../bids/spotlight-ref.js';
 import {
   acceptLandingOpen,
   composePage,
@@ -64,6 +65,30 @@ describe('customer stories', () => {
     expect(landing?.story.title).toBe('From Spotlight Rev');
     expect(landing?.video.src).toBe('/from-spotlight.mp4');
     expect(landing?.headline).not.toBe(localSampleSource.peek('amaris')?.headline);
+  });
+
+  it('keeps the local film when a client returns no video src', async () => {
+    const client: SpotlightRevClient = {
+      successStories: () =>
+        Promise.resolve([
+          {
+            id: 'ref-1',
+            title: 'Warehouse cutover',
+            summary: 'One region went live.',
+            outcome: '',
+            work: ['Warehouse cutover. One region went live.'],
+            video: spotlightRefFilm(),
+          },
+        ]),
+    };
+    const source = storySource(client);
+    const mantu = await source.landing('mantu');
+    expect(mantu?.origin).toBe('local-sample');
+    expect(mantu?.video.src).toBe('/landings/mantu.mp4');
+    const amaris = await source.landing('Amaris');
+    expect(amaris?.work.join(' ')).toContain('Amaris is part of Mantu');
+    expect(await source.landing('montu')).toBeNull();
+    expect(await source.landing('other')).toBeNull();
   });
 });
 

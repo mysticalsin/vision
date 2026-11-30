@@ -51,8 +51,8 @@ export interface AppDeps {
   /** A film that lives on our own page. Unset in tests that do not place it. */
   landingAsset?: (path: string) => Promise<Uint8Array | null>;
   /**
-   * Spotlight Rev, when a real client is connected.
-   * Nothing in this process constructs one. Unset means the local sample.
+   * An injected story client. The bid route leaves this unset and calls
+   * `spotlight_ref` from a saved connection instead. Unset is not a host.
    */
   spotlight?: SpotlightRevClient | null;
 }

@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { sealCredential } from '@vision/cf';
-import type { McpProbe, McpProbeResult, McpTransport } from '@vision/core';
+import type { McpCallResult, McpProbe, McpProbeResult, McpTransport } from '@vision/core';
 import { connections } from '@vision/db';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
@@ -21,6 +21,10 @@ class ScriptedTransport implements McpTransport {
     this.calls.push(input);
     if (this.during) await this.during(input);
     return this.result;
+  }
+
+  async call(): Promise<McpCallResult> {
+    return { outcome: 'failed', errorClass: 'unreachable' };
   }
 }
 

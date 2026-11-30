@@ -161,4 +161,68 @@ describe('FetchMcpTransport', () => {
     expect(result.tools.some((name) => name.includes(TOKEN))).toBe(false);
     expect(JSON.stringify(result)).not.toContain(TOKEN);
   });
+
+  it('calls tools/call on the session initialize returned and leaves the token out of the result', async () => {
+    const seen: { session: string | null; body: string }[] = [];
+    let calls = 0;
+    const mcp = transport(async (_input, init) => {
+      calls += 1;
+      const headers = new Headers(init?.headers);
+      seen.push({ session: headers.get('mcp-session-id'), body: String(init?.body ?? '') });
+      if (calls === 1) {
+        return new Response(JSON.stringify({ result: { protocolVersion: '2024-11-05' } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json', 'mcp-session-id': 'session-1' },
+        });
+      }
+      if (calls === 2) return new Response('{}', { status: 200 });
+      return new Response(
+        JSON.stringify({
+          result: {
+            content: [
+              {
+                type: 'text',
+                text: JSON.stringify({ references: [{ id: 'r', title: 'T', description: 'D' }] }),
+              },
+            ],
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+    const result = await mcp.call({
+      serverUrl: ALLOWED,
+      token: TOKEN,
+      allowlist: ['https://wiki.example.com'],
+      name: 'spotlight_ref',
+      args: { query: 'mantu' },
+    });
+    expect(calls).toBe(3);
+    expect(seen[1]?.session).toBe('session-1');
+    expect(seen[2]?.session).toBe('session-1');
+    expect(seen[2]?.body).toContain('"method":"tools/call"');
+    expect(seen[2]?.body).toContain('"name":"spotlight_ref"');
+    expect(seen[2]?.body).toContain('"query":"mantu"');
+    expect(seen[2]?.body).not.toContain(TOKEN);
+    expect(result).toMatchObject({ outcome: 'success' });
+    expect(JSON.stringify(result)).not.toContain(TOKEN);
+  });
+
+  it('does not call fetch for a tools/call whose host is off the allowlist', async () => {
+    let calls = 0;
+    const mcp = transport(async () => {
+      calls += 1;
+      return new Response('{}', { status: 200 });
+    });
+    const result = await mcp.call({
+      serverUrl: 'https://127.0.0.1/mcp',
+      token: TOKEN,
+      allowlist: ['https://127.0.0.1'],
+      name: 'spotlight_ref',
+      args: { query: 'mantu' },
+    });
+    expect(calls).toBe(0);
+    expect(result).toEqual({ outcome: 'failed', errorClass: 'off_allowlist' });
+    expect(JSON.stringify(result)).not.toContain(TOKEN);
+  });
 });

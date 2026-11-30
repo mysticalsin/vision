@@ -1,5 +1,7 @@
 import { env } from 'cloudflare:test';
-import type { SpotlightRevClient } from '@vision/core';
+import { sealCredential } from '@vision/cf';
+import type { McpCall, McpCallResult, McpProbeResult, SpotlightRevClient } from '@vision/core';
+import { newId } from '@vision/core';
 import { connections, settingsRepo } from '@vision/db';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { call, csrfHeaders, ORIGIN, signedIn, testApp, testConfig, testDeps } from './helpers.js';
@@ -190,7 +192,7 @@ describe('dropped RFP past work', () => {
     const draft = (await created.json()) as { pastWork: { origin: string; note: string } };
     const body = JSON.stringify(draft);
     expect(draft.pastWork.origin).toBe('local-sample');
-    expect(draft.pastWork.note).toContain('no client for it yet');
+    expect(draft.pastWork.note).toBe('Nothing was pulled. The proposal uses the local sample.');
     expect(draft.pastWork.note).not.toContain(
       'Stories on this page were pulled from Spotlight Rev.',
     );
@@ -214,7 +216,231 @@ describe('dropped RFP past work', () => {
       pastWork: { origin: string; note: string; title: string };
     };
     expect(draft.pastWork.origin).toBe('local-sample');
-    expect(draft.pastWork.note).toContain('did not return work');
+    expect(draft.pastWork.note).toContain('Nothing was pulled');
+    expect(draft.pastWork.note).not.toContain(
+      'Stories on this page were pulled from Spotlight Rev.',
+    );
     expect(draft.pastWork.title).toBe('The operations review, watched before the bid');
+  });
+});
+
+const SPOTLIGHT_TOKEN = 'synthetic-spotlight-token-0123456789';
+const SPOTLIGHT_URL = 'https://wiki.example.com/mcp';
+const DOCUMENT_URL = 'https://docs.example/warehouse.pdf';
+
+class RecordingCall {
+  readonly calls: McpCall[] = [];
+  result: McpCallResult = { outcome: 'failed', errorClass: 'unreachable' };
+  async probe(): Promise<McpProbeResult> {
+    return { outcome: 'success', tools: ['spotlight_ref'], elapsedMs: 1 };
+  }
+  async call(input: McpCall): Promise<McpCallResult> {
+    this.calls.push(input);
+    return this.result;
+  }
+}
+
+function referencePayload() {
+  return {
+    outcome: 'success' as const,
+    result: {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            mode: 'semantic',
+            references: [
+              {
+                id: 'r1',
+                title: 'Warehouse cutover',
+                description: 'One region went live.',
+                industry: 'logistics',
+                valueEur: 12,
+                usageCount: 2,
+                documentUrl: DOCUMENT_URL,
+                tags: ['ops'],
+                scoreBps: 8000,
+              },
+              {
+                id: 'r2',
+                title: 'Second reference',
+                description: null,
+                industry: null,
+                valueEur: null,
+                usageCount: 0,
+                documentUrl: null,
+                tags: [],
+                scoreBps: 1000,
+              },
+            ],
+          }),
+        },
+      ],
+    },
+  };
+}
+
+async function saveSpotlight(
+  deps: ReturnType<typeof testDeps>,
+  adminId: string,
+  name: string,
+  status: 'connected' | 'not_connected',
+  tools: string[],
+) {
+  const key = deps.config.secrets.mcpCredentialKey;
+  if (!key) throw new Error('the test binding sets MCP_CREDENTIAL_KEY');
+  const id = newId(1_700_000_000_000);
+  await connections.insertConnection(deps.db, {
+    id,
+    name,
+    description: 'Saved Spotlight connection',
+    serverType: 'other',
+    serverUrl: SPOTLIGHT_URL,
+    status,
+    dataSources: ['case_studies'],
+    allowedUses: ['knowledge_ingestion'],
+    responsibleUserId: adminId,
+    credentialCiphertext: await sealCredential(key, id, SPOTLIGHT_TOKEN),
+    actorId: adminId,
+    at: 1_700_000_000_000,
+  });
+  await connections.setConnectionStatus(deps.db, id, {
+    status,
+    at: 1_700_000_000_001,
+    actorId: adminId,
+    tools,
+  });
+  await env.DB.prepare('DELETE FROM mcp_allowlist WHERE origin = ?')
+    .bind('https://wiki.example.com')
+    .run();
+  await connections.addAllowlist(deps.db, {
+    origin: 'https://wiki.example.com',
+    actorId: adminId,
+    at: 1_700_000_000_000,
+  });
+}
+
+describe('Spotlight Ref past work', () => {
+  it('cites references from a connected Spotlight Ref row and does not film the document', async () => {
+    const mcp = new RecordingCall();
+    mcp.result = referencePayload();
+    const deps = testDeps({ mcp });
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+    await saveSpotlight(deps, admin.user.id, 'Spotlight Ref', 'connected', ['spotlight_ref']);
+    const created = await app.request(`${ORIGIN}/api/bids`, {
+      method: 'POST',
+      headers: { ...csrfHeaders, Cookie: admin.cookie },
+      body: rfp({ title: 'Harbour', company: 'mantu' }),
+    });
+    const draft = (await created.json()) as {
+      pastWork: { origin: string; note: string; title: string; summary: string; work: string[] };
+    };
+    const body = JSON.stringify(draft);
+    expect(mcp.calls).toHaveLength(1);
+    expect(mcp.calls[0]).toMatchObject({
+      serverUrl: SPOTLIGHT_URL,
+      token: SPOTLIGHT_TOKEN,
+      name: 'spotlight_ref',
+      args: { query: 'mantu' },
+    });
+    expect(mcp.calls[0]?.allowlist).toContain('https://wiki.example.com');
+    expect(draft.pastWork.origin).toBe('spotlight-rev');
+    expect(draft.pastWork.note).toBe('These citations were pulled from Spotlight Ref.');
+    expect(draft.pastWork.work).toEqual([
+      'Warehouse cutover. One region went live.',
+      'Second reference',
+    ]);
+    expect(body).not.toContain(SPOTLIGHT_TOKEN);
+    expect(body).not.toContain(SPOTLIGHT_URL);
+    expect(body).not.toContain(DOCUMENT_URL);
+    expect(body).not.toContain('Stories on this page were pulled from Spotlight Rev.');
+  });
+
+  it('accepts a row named Spotlight Rev when the stored tool is spotlight_ref', async () => {
+    const mcp = new RecordingCall();
+    mcp.result = referencePayload();
+    const deps = testDeps({ mcp });
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+    await saveSpotlight(deps, admin.user.id, 'Spotlight Rev', 'connected', ['spotlight_ref']);
+    const created = await app.request(`${ORIGIN}/api/bids`, {
+      method: 'POST',
+      headers: { ...csrfHeaders, Cookie: admin.cookie },
+      body: rfp({ title: 'Harbour', company: 'amaris' }),
+    });
+    const draft = (await created.json()) as { pastWork: { origin: string; work: string[] } };
+    expect(mcp.calls[0]?.args).toEqual({ query: 'amaris' });
+    expect(mcp.calls[0]?.name).toBe('spotlight_ref');
+    expect(draft.pastWork.origin).toBe('spotlight-rev');
+    expect(draft.pastWork.work[0]).toBe('Warehouse cutover. One region went live.');
+  });
+
+  it('stays on the local sample when the tool is missing, the call fails, or the list is empty', async () => {
+    const missing = new RecordingCall();
+    const deps = testDeps({ mcp: missing });
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+    await saveSpotlight(deps, admin.user.id, 'Spotlight Ref', 'connected', ['search']);
+    const created = await app.request(`${ORIGIN}/api/bids`, {
+      method: 'POST',
+      headers: { ...csrfHeaders, Cookie: admin.cookie },
+      body: rfp({ title: 'Harbour', company: 'amaris' }),
+    });
+    const draft = (await created.json()) as {
+      pastWork: { origin: string; note: string; title: string; work: string[] };
+    };
+    expect(missing.calls).toHaveLength(0);
+    expect(draft.pastWork.origin).toBe('local-sample');
+    expect(draft.pastWork.note).toBe('Nothing was pulled. The proposal uses the local sample.');
+    expect(draft.pastWork.title).toBe('Customer films stay in the room');
+    expect(draft.pastWork.work.join(' ')).toContain('Amaris is part of Mantu');
+    expect(JSON.stringify(draft)).not.toContain('Stories on this page were pulled');
+
+    await env.DB.prepare(`DELETE FROM mcp_connections WHERE lower(name) LIKE '%spotlight%'`).run();
+    const failed = new RecordingCall();
+    const failedDeps = testDeps({ mcp: failed });
+    const failedApp = testApp(failedDeps);
+    const failedAdmin = await signedIn(failedDeps, 'admin');
+    await saveSpotlight(failedDeps, failedAdmin.user.id, 'Spotlight Ref', 'connected', [
+      'spotlight_ref',
+    ]);
+    const failedDraft = await failedApp.request(`${ORIGIN}/api/bids`, {
+      method: 'POST',
+      headers: { ...csrfHeaders, Cookie: failedAdmin.cookie },
+      body: rfp({ title: 'Harbour', company: 'mantu' }),
+    });
+    const failedBody = (await failedDraft.json()) as {
+      pastWork: { origin: string; note: string; title: string };
+    };
+    expect(failed.calls).toHaveLength(1);
+    expect(failedBody.pastWork.origin).toBe('local-sample');
+    expect(failedBody.pastWork.note).toBe(
+      'Nothing was pulled. The proposal uses the local sample.',
+    );
+    expect(failedBody.pastWork.title).toBe('The operations review, watched before the bid');
+
+    await env.DB.prepare(`DELETE FROM mcp_connections WHERE lower(name) LIKE '%spotlight%'`).run();
+    const empty = new RecordingCall();
+    empty.result = { outcome: 'success', result: { references: [] } };
+    const emptyDeps = testDeps({ mcp: empty });
+    const emptyApp = testApp(emptyDeps);
+    const emptyAdmin = await signedIn(emptyDeps, 'admin');
+    await saveSpotlight(emptyDeps, emptyAdmin.user.id, 'Spotlight Ref', 'connected', [
+      'spotlight_ref',
+    ]);
+    const emptyDraft = await emptyApp.request(`${ORIGIN}/api/bids`, {
+      method: 'POST',
+      headers: { ...csrfHeaders, Cookie: emptyAdmin.cookie },
+      body: rfp({ title: 'Harbour', company: 'mantu' }),
+    });
+    const emptyBody = (await emptyDraft.json()) as {
+      pastWork: { origin: string; note: string; title: string; work: string[] };
+    };
+    expect(empty.calls).toHaveLength(1);
+    expect(emptyBody.pastWork.origin).toBe('local-sample');
+    expect(emptyBody.pastWork.note).toBe('Nothing was pulled. The proposal uses the local sample.');
+    expect(emptyBody.pastWork.title).toBe('The operations review, watched before the bid');
+    expect(JSON.stringify(emptyBody)).not.toContain(DOCUMENT_URL);
   });
 });

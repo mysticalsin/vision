@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SpotlightRevClient } from '../stories/landing.js';
 import {
   bidPastWork,
+  citedPastWork,
   pastWorkText,
   spotlightAvailability,
   titleFromFileName,
@@ -64,10 +65,9 @@ describe('past work', () => {
     for (const client of [empty, broken]) {
       const work = await bidPastWork(client, 'mantu');
       expect(work.origin).toBe('local-sample');
-      expect(work.note).toBe(
-        'Spotlight Rev did not return work for this bid. The proposal uses the local sample.',
-      );
+      expect(work.note).toBe('Nothing was pulled. The proposal uses the local sample.');
       expect(work.title).toBe('The operations review, watched before the bid');
+      expect(work.note).not.toContain('Stories on this page were pulled from Spotlight Rev.');
     }
   });
 
@@ -77,17 +77,42 @@ describe('past work', () => {
     expect(spotlightAvailability([{ name: 'Spotlight Rev', status: 'not_connected' }])).toBe(
       'not_connected',
     );
+    expect(spotlightAvailability([{ name: 'Spotlight Ref', status: 'not_connected' }])).toBe(
+      'not_connected',
+    );
     expect(spotlightAvailability([{ name: 'spotlight   rev', status: 'connected' }])).toBe(
       'unwired',
+    );
+    expect(spotlightAvailability([{ name: 'Spotlight Revolution', status: 'connected' }])).toBe(
+      'absent',
     );
   });
 
   it('keeps the local sample when a connection is saved and no client is passed', async () => {
     const work = await bidPastWork(null, 'mantu', 'unwired');
     expect(work.origin).toBe('local-sample');
-    expect(work.note).toContain('no client for it yet');
+    expect(work.note).toBe('Nothing was pulled. The proposal uses the local sample.');
     expect(work.note).not.toContain('Stories on this page were pulled from Spotlight Rev.');
     expect(work.title).toBe('The operations review, watched before the bid');
+  });
+
+  it('cites each Spotlight Ref title and description', () => {
+    const work = citedPastWork('mantu', [
+      { title: 'Warehouse cutover', description: 'One region went live.' },
+      { title: 'Second reference', description: null },
+    ]);
+    expect(work.origin).toBe('spotlight-rev');
+    expect(work.note).toBe('These citations were pulled from Spotlight Ref.');
+    expect(work.title).toBe('Warehouse cutover');
+    expect(work.summary).toBe('One region went live.');
+    expect(work.work).toEqual(['Warehouse cutover. One region went live.', 'Second reference']);
+    expect(pastWorkText(work)).not.toContain(
+      'Stories on this page were pulled from Spotlight Rev.',
+    );
+    const empty = citedPastWork('Amaris', []);
+    expect(empty.origin).toBe('local-sample');
+    expect(empty.note).toBe('Nothing was pulled. The proposal uses the local sample.');
+    expect(empty.work.join(' ')).toContain('Amaris is part of Mantu');
   });
 });
 

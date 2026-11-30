@@ -466,9 +466,9 @@ export function spotlightRevSource(client: SpotlightRevClient): SuccessStorySour
       const slug = customerKey(customer);
       const stories = await client.successStories(slug);
       const first = stories.find(
-        (story) => story.video.src.trim() !== '' && story.title.trim() !== '',
+        (story) => story.title.trim() !== '' && playableVideoSrc(story.video.src) !== null,
       );
-      if (!first) return null;
+      if (!first) return localSampleSource.landing(customer);
       return pageFromStory('spotlight-rev', slug, first);
     },
   };
