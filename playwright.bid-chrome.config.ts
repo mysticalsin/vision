@@ -16,7 +16,7 @@ const chrome = {
 /** Drop-RFP and provider checks in installed Google Chrome, desktop and phone. */
 export default defineConfig({
   testDir: './e2e',
-  testMatch: /bid-pipeline\.spec\.ts/,
+  testMatch: /bid-pipeline\.spec\.ts|spotlight-chrome\.spec\.ts/,
   globalSetup: './e2e/global-setup.ts',
   fullyParallel: false,
   workers: 1,

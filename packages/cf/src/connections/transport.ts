@@ -309,19 +309,34 @@ export class FetchMcpTransport implements McpTransport {
 }
 
 /**
- * Development and e2e transport. It does not dial a network and it does not invent an example server.
- * Tests pass their own transport.
+ * Development and e2e transport. It does not dial a network.
+ * A test advertises `spotlight_ref` and answers it with one reference.
+ * The document address on that reference is not a film.
  */
+/** A fixture answer for `spotlight_ref`. The document address is not a film. */
+const SPOTLIGHT_FAKE_REFERENCE = {
+  id: 'fake-spotlight-ref',
+  title: 'Warehouse cutover',
+  description: 'One region went live.',
+  industry: null,
+  valueEur: null,
+  usageCount: 1,
+  documentUrl: 'https://docs.example/warehouse.pdf',
+  tags: [] as string[],
+  scoreBps: 5000,
+};
+
 export class FakeMcpTransport implements McpTransport {
   async probe(input: McpProbe): Promise<McpProbeResult> {
     const gate = checkServerUrl(input.serverUrl, input.allowlist);
     if (!gate.ok) return { outcome: 'failed', errorClass: 'off_allowlist', elapsedMs: 0 };
-    return { outcome: 'success', tools: ['search', 'read'], elapsedMs: 1 };
+    return { outcome: 'success', tools: ['search', 'read', 'spotlight_ref'], elapsedMs: 1 };
   }
 
   async call(input: McpCall): Promise<McpCallResult> {
     const gate = checkServerUrl(input.serverUrl, input.allowlist);
     if (!gate.ok) return { outcome: 'failed', errorClass: 'off_allowlist' };
-    return { outcome: 'failed', errorClass: 'unreachable' };
+    if (input.name !== 'spotlight_ref') return { outcome: 'failed', errorClass: 'unreachable' };
+    return { outcome: 'success', result: { references: [SPOTLIGHT_FAKE_REFERENCE] } };
   }
 }

@@ -1,6 +1,6 @@
 import { MCP_RESPONSE_MAX_BYTES } from '@vision/core';
 import { describe, expect, it } from 'vitest';
-import { FetchMcpTransport } from '../src/connections/transport.js';
+import { FakeMcpTransport, FetchMcpTransport } from '../src/connections/transport.js';
 
 const TOKEN = 'synthetic-token-never-shown-0123456789';
 const ALLOWED = 'https://wiki.example.com/mcp';
@@ -8,6 +8,33 @@ const ALLOWED = 'https://wiki.example.com/mcp';
 function transport(fetchImpl: typeof fetch) {
   return new FetchMcpTransport(fetchImpl);
 }
+
+describe('FakeMcpTransport', () => {
+  it('answers spotlight_ref with a reference and does not dial', async () => {
+    const fake = new FakeMcpTransport();
+    const result = await fake.call({
+      serverUrl: ALLOWED,
+      token: TOKEN,
+      allowlist: ['https://wiki.example.com'],
+      name: 'spotlight_ref',
+      args: { query: 'mantu' },
+    });
+    expect(result.outcome).toBe('success');
+    if (result.outcome !== 'success') return;
+    const references = (result.result as { references: { title: string; documentUrl: string }[] })
+      .references;
+    expect(references[0]?.title).toBe('Warehouse cutover');
+    expect(references[0]?.documentUrl).toBe('https://docs.example/warehouse.pdf');
+    expect(JSON.stringify(result)).not.toContain(TOKEN);
+    const probed = await fake.probe({
+      serverUrl: ALLOWED,
+      token: TOKEN,
+      allowlist: ['https://wiki.example.com'],
+    });
+    expect(probed).toMatchObject({ outcome: 'success' });
+    if (probed.outcome === 'success') expect(probed.tools).toContain('spotlight_ref');
+  });
+});
 
 describe('FetchMcpTransport', () => {
   it('does not call fetch for a private or rejected address', async () => {
