@@ -1,9 +1,9 @@
 import { env } from 'cloudflare:test';
 import { parseDocument } from '@vision/cf';
-import { devOutbox } from '@vision/db';
+import { devOutbox, settingsRepo } from '@vision/db';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { call, signedIn, testApp, testDeps } from './helpers.js';
-import { readLandingAsset, readLandingMark } from '../src/routes/landing-pages.js';
+import { call, signedIn, testApp, testConfig, testDeps } from './helpers.js';
+import { askLandingModel, readLandingAsset, readLandingMark } from '../src/routes/landing-pages.js';
 
 const deps = testDeps();
 const app = testApp(deps);
@@ -590,6 +590,72 @@ describe('landing page studio', () => {
       shares: { opened?: { email: string }[] }[];
     };
     expect(body.shares[0]?.opened?.map((open) => open.email)).toEqual(['bea@example.com']);
+  });
+
+  it('keeps an Anthropic key on the server and leaves an empty key unused', async () => {
+    const config = testConfig();
+    config.secrets = { ...config.secrets, mcpCredentialKey: 'k'.repeat(32) };
+    const keyed = testDeps({ config });
+    const keyedApp = testApp(keyed);
+    const admin = await signedIn(keyed, 'admin');
+    const secret = 'test-anthropic-key-value';
+    expect((await call(keyedApp, 'GET', '/api/landing-pages/model-key')).status).toBe(401);
+    const empty = await call(keyedApp, 'GET', '/api/landing-pages/model-key', {
+      cookie: admin.cookie,
+    });
+    expect(empty.status).toBe(200);
+    expect(await empty.json()).toEqual({ saved: false });
+    const cleared = await call(keyedApp, 'PUT', '/api/landing-pages/model-key', {
+      cookie: admin.cookie,
+      json: { key: '   ' },
+    });
+    expect(await cleared.json()).toEqual({ saved: false });
+    const saved = await call(keyedApp, 'PUT', '/api/landing-pages/model-key', {
+      cookie: admin.cookie,
+      json: { key: secret },
+    });
+    expect(saved.status).toBe(200);
+    const savedBody = JSON.stringify(await saved.json());
+    expect(savedBody).toBe('{"saved":true}');
+    expect(savedBody).not.toContain(secret);
+    const stored = JSON.stringify(await settingsRepo.get(keyed.db, 'landing-model-anthropic'));
+    expect(stored).not.toContain(secret);
+    const again = await call(keyedApp, 'GET', '/api/landing-pages/model-key', {
+      cookie: admin.cookie,
+    });
+    expect(JSON.stringify(await again.json())).toBe('{"saved":true}');
+    const pack = await call(keyedApp, 'GET', '/api/landing-pages/mantu/pack', {
+      cookie: admin.cookie,
+    });
+    const packed = JSON.stringify(await pack.json());
+    expect(pack.status).toBe(200);
+    expect(packed).toContain('"passed":true');
+    expect(packed).not.toContain(secret);
+    expect(packed).not.toContain('Art Director');
+    const gone = await call(keyedApp, 'PUT', '/api/landing-pages/model-key', {
+      cookie: admin.cookie,
+      json: { key: '' },
+    });
+    expect(await gone.json()).toEqual({ saved: false });
+    const header = new Headers();
+    const vote = await askLandingModel(
+      secret,
+      { name: 'Mantu', slug: 'mantu' },
+      async (_url, init) => {
+        new Headers(init?.headers).forEach((value, name) => header.set(name, value));
+        return new Response(JSON.stringify({ content: [{ text: 'yes' }] }), { status: 200 });
+      },
+    );
+    expect(vote).toBe(true);
+    expect(header.get('x-api-key')).toBe(secret);
+    const refused = await askLandingModel(secret, { name: 'Mantu', slug: 'mantu' }, async () => {
+      return new Response(JSON.stringify({ content: [{ text: 'no' }] }), { status: 200 });
+    });
+    expect(refused).toBe(false);
+    const quiet = await askLandingModel(secret, { name: 'Mantu', slug: 'mantu' }, async () => {
+      return new Response(JSON.stringify({ content: [{ text: `no ${secret}` }] }), { status: 200 });
+    });
+    expect(quiet).toBeNull();
   });
 });
 

@@ -1,4 +1,5 @@
 import { proposalDocx, proposalPptx, type OfficeMedia } from '@vision/cf/bids/office';
+import { openCredential, sealCredential } from '@vision/cf';
 import {
   AppError,
   EmailSchema,
@@ -45,7 +46,7 @@ import {
   verifyLandingPassword,
   type ComposedPage,
 } from '@vision/core';
-import { landingSharesRepo, recordAudit } from '@vision/db';
+import { landingSharesRepo, recordAudit, settingsRepo } from '@vision/db';
 import { Hono, type Context } from 'hono';
 import type { AppDeps } from '../deps.js';
 import { auditFor } from '../admin-audit.js';
@@ -100,6 +101,44 @@ async function liveByToken(deps: AppDeps, token: string) {
  * personalized presentation stay behind a sign-in. A shared document is one
  * link, copied here. Nothing is emailed as an invitation, and nothing calls ManDoc.
  */
+const MODEL_NAME = 'claude-opus-4-5';
+
+/** Opus answers yes or no. A failed call leaves the factory unchanged. The key stays in the header. */
+export async function askLandingModel(
+  key: string,
+  page: { name: string; slug: string },
+  ask: typeof fetch = fetch,
+): Promise<boolean | null> {
+  try {
+    const response = await ask('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': key,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify({
+        model: MODEL_NAME,
+        max_tokens: 16,
+        messages: [
+          {
+            role: 'user',
+            content: `One scene. Motion only on the title. Reply yes or no. ${page.name} ${page.slug}.`,
+          },
+        ],
+      }),
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { content?: { text?: string }[] };
+    const text = (body.content ?? []).map((part) => part.text ?? '').join(' ');
+    if (text.includes(key)) return null;
+    if (/\bno\b/i.test(text) && !/\byes\b/i.test(text)) return false;
+    return true;
+  } catch {
+    return null;
+  }
+}
+
 export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
@@ -197,11 +236,75 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
     return fileResponse(bytes, type, `${story.slug}-landing.${format}`);
   }
 
+  const modelSetting = 'landing-model-anthropic';
+  const modelRow = 'landing-model-anthropic';
+
+  async function storedModelKey(): Promise<string | null> {
+    const secret = deps.config.secrets.mcpCredentialKey;
+    if (!secret) return null;
+    const row = await settingsRepo.get(deps.db, modelSetting);
+    const sealed =
+      typeof row === 'object' && row !== null && 'sealed' in row && typeof row.sealed === 'string'
+        ? row.sealed
+        : '';
+    if (sealed === '') return null;
+    try {
+      return await openCredential(secret, modelRow, sealed);
+    } catch {
+      return null;
+    }
+  }
+
+  async function modelAgrees(page: { name: string; slug: string }): Promise<boolean | null> {
+    const key = await storedModelKey();
+    if (!key) return null;
+    return askLandingModel(key, page);
+  }
+
+  app.get('/api/landing-pages/model-key', async (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json({ saved: (await storedModelKey()) !== null });
+  });
+
+  app.put('/api/landing-pages/model-key', async (c) => {
+    let body: { key?: unknown };
+    try {
+      body = (await c.req.json()) as { key?: unknown };
+    } catch {
+      throw new AppError('validation', 'Request body must be valid JSON');
+    }
+    if (typeof body.key !== 'string') {
+      throw new AppError('validation', 'Enter a key, or leave it empty.');
+    }
+    const value = body.key.trim();
+    if (value.length > 500) throw new AppError('validation', 'That key is too long.');
+    const secret = deps.config.secrets.mcpCredentialKey;
+    if (value !== '' && secret === null) {
+      throw new AppError('unavailable', 'A key cannot be saved on this server.');
+    }
+    const sealed =
+      value === '' || secret === null ? null : await sealCredential(secret, modelRow, value);
+    await settingsRepo.put(
+      deps.db,
+      modelSetting,
+      { sealed },
+      auditFor(deps, c, {
+        action: 'landing.model',
+        targetType: 'landing_page',
+        targetId: 'mantu',
+        metadata: { saved: sealed !== null },
+        at: deps.clock.now(),
+      }),
+    );
+    c.header('Cache-Control', 'no-store');
+    return c.json({ saved: sealed !== null });
+  });
+
   app.get('/api/landing-pages/:customer/docx', (c) => sendOffice(c, 'docx'));
   app.get('/api/landing-pages/:customer/pptx', (c) => sendOffice(c, 'pptx'));
   app.get('/api/landing-pages/:customer/txt', (c) => sendOffice(c, 'txt'));
 
-  app.get('/api/landing-pages/:customer/pack', (c) => {
+  app.get('/api/landing-pages/:customer/pack', async (c) => {
     const story = localPage(c.req.param('customer') ?? '');
     const request = { customer: story.slug, reducedMotion: false };
     const pack = composeLanding(request);
@@ -212,10 +315,11 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
       consoleErrors: [],
       performanceMs: 1,
     });
+    const agreed = await modelAgrees(factory.page);
     c.header('Cache-Control', 'no-store');
     return c.json({
       artifacts: pack.artifacts,
-      passed: reviewLandingPack(pack).passed && factory.passed,
+      passed: reviewLandingPack(pack).passed && factory.passed && agreed !== false,
       page: factory.page,
     });
   });

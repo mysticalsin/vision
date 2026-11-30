@@ -79,6 +79,7 @@ export const AUDIT_ACTIONS = [
   'bid.share',
   'bid.deleted',
   'landing.share',
+  'landing.model',
   'landing.revoke',
   'landing.link_view',
   'landing.forward',

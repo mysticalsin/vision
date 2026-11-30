@@ -143,6 +143,31 @@ describe('landing page studio', () => {
     expect(landing).not.toHaveTextContent('Frontend Builder');
   });
 
+  it('saves a model key without showing it again', async () => {
+    const secret = 'test-anthropic-key-value';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (path.endsWith('/model-key') && method === 'PUT') return json({ saved: true });
+        if (path.endsWith('/model-key')) return json({ saved: false });
+        if (path.endsWith('/pack') && method === 'GET') return json({ passed: true });
+        if (path.endsWith('/shares') && method === 'GET') return json({ shares: [] });
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    const user = userEvent.setup();
+    renderStudio();
+    const landing = screen.getByRole('region', { name: 'Landing pages' });
+    expect(await within(landing).findByText('No Anthropic key is saved.')).toBeVisible();
+    await user.type(within(landing).getByLabelText('Anthropic key'), secret);
+    await user.click(within(landing).getByRole('button', { name: 'Save key' }));
+    expect(await within(landing).findByText('An Anthropic key is saved.')).toBeVisible();
+    expect(landing).not.toHaveTextContent(secret);
+    expect(within(landing).getByLabelText('Anthropic key')).toHaveValue('');
+  });
+
   it('names each studio field for its customer', () => {
     renderStudio();
     const landing = screen.getByRole('region', { name: 'Landing pages' });
