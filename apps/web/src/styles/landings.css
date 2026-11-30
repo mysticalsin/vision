@@ -1,6 +1,6 @@
 /*
- * Customer landing pages. Original layout. Colours are chosen for these two pages
- * and are not a copy of a proprietary theme.
+ * The public screening room. One scene: the film, the work, the story.
+ * Colours are the Amaris and Mantu packs. The title rule is the only motion.
  */
 
 .story-page {
@@ -14,10 +14,16 @@
   --story-cookie-bg: #14241c;
   --story-cookie-ink: #f4f1ea;
   --story-cookie-line: #8aa396;
+  position: relative;
+  isolation: isolate;
+  overflow-x: clip;
   min-height: 100dvh;
   background: var(--story-paper);
   color: var(--story-ink);
   color-scheme: light;
+  font-family: 'Space Grotesk', sans-serif;
+  scrollbar-color: var(--story-line) var(--story-paper);
+  touch-action: manipulation;
 }
 
 .story-page[data-customer='amaris'] {
@@ -25,13 +31,13 @@
   --story-ink: #ffffff;
   --story-muted: #c5cdd8;
   --story-card: #1c2567;
-  --story-line: #272674;
+  --story-line: #8f99e8;
   --story-accent: #1c2567;
   --story-highlight: #ffdd77;
   --story-accent-ink: #ffdd77;
-  --story-cookie-bg: #fffaf4;
-  --story-cookie-ink: #1c140e;
-  --story-cookie-line: #8d7966;
+  --story-cookie-bg: #ffffff;
+  --story-cookie-ink: #17121a;
+  --story-cookie-line: #1c2567;
   color-scheme: dark;
   font-family: 'Space Grotesk', sans-serif;
 }
@@ -45,8 +51,60 @@
   --story-accent: #6600ae;
   --story-highlight: #f8f060;
   --story-accent-ink: #f8f060;
+  --story-cookie-bg: #ffffff;
+  --story-cookie-ink: #17121a;
+  --story-cookie-line: #6600ae;
   color-scheme: dark;
   font-family: 'Space Grotesk', sans-serif;
+}
+
+/* Two capsules, flat ground plus a gradient capsule, cut by the edge. They stay out of the words. */
+.story-page[data-customer='mantu']::before,
+.story-page[data-customer='amaris']::before,
+.story-page[data-customer='mantu']::after,
+.story-page[data-customer='amaris']::after {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  border-radius: 999px;
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+.story-page[data-customer='mantu']::before {
+  top: 7rem;
+  right: -9rem;
+  width: 16rem;
+  height: 4.75rem;
+  background: linear-gradient(100deg, #7f00da, #6600ae);
+  transform: rotate(-18deg);
+}
+
+.story-page[data-customer='mantu']::after {
+  top: 16.5rem;
+  right: -8rem;
+  width: 13rem;
+  height: 3.75rem;
+  background: linear-gradient(100deg, #6600ae, #17121a);
+  transform: rotate(16deg);
+}
+
+.story-page[data-customer='amaris']::before {
+  top: 7rem;
+  right: -9rem;
+  width: 16rem;
+  height: 4.75rem;
+  background: linear-gradient(100deg, #515fc5, #272674);
+  transform: rotate(-18deg);
+}
+
+.story-page[data-customer='amaris']::after {
+  top: 16.5rem;
+  right: -8rem;
+  width: 13rem;
+  height: 3.75rem;
+  background: linear-gradient(100deg, #272674, #1c2567);
+  transform: rotate(16deg);
 }
 
 .story-page[data-choice='pending'],
@@ -58,6 +116,17 @@
 .story-page h2,
 .story-page h3 {
   color: var(--story-ink);
+  scroll-margin-top: 1.25rem;
+  text-wrap: balance;
+}
+
+.story-page[data-sheet='open'] :is(h1, h2, h3, .story-film) {
+  scroll-margin-bottom: 16rem;
+}
+
+.story-page ::selection {
+  background: var(--story-highlight, var(--story-accent));
+  color: #17121a;
 }
 
 .story-cookie h2 {
@@ -65,8 +134,14 @@
 }
 
 .story-wrap {
-  width: min(72rem, calc(100% - 2rem));
+  width: min(76rem, calc(100% - 2.5rem));
   margin-inline: auto;
+}
+
+.story-bar,
+.story-page main {
+  position: relative;
+  z-index: 1;
 }
 
 .story-skip {
@@ -110,22 +185,25 @@
 }
 
 .story-bar {
-  padding: 1.35rem 0 0.25rem;
+  padding: 1.15rem 0 0.15rem;
 }
 
 .story-bar-inner {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 0.5rem 1.5rem;
+  gap: 0.65rem 1.5rem;
 }
 
 .story-mark {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
   margin: 0;
   font-size: 1.2rem;
-  font-weight: 700;
-  letter-spacing: -0.04em;
+  font-weight: 600;
+  letter-spacing: -0.03em;
 }
 
 .story-prepared {
@@ -136,46 +214,59 @@
 
 .story-flag {
   margin: 0;
+  padding: 0.28rem 0.75rem;
+  border: 1px solid var(--story-highlight, var(--story-accent));
+  border-radius: 999px;
   color: var(--story-highlight, var(--story-accent));
   font-size: 0.82rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.3;
 }
 
 .story-hero {
   display: grid;
-  gap: 1.75rem;
-  padding: 1.5rem 0 2.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.35rem 2.5rem;
+  align-items: start;
+  padding: 1.15rem 0 2.25rem;
+}
+
+.story-copy {
+  min-width: 0;
+}
+
+.story-stage {
+  min-width: 0;
 }
 
 .story-kicker {
-  margin: 0 0 0.8rem;
+  margin: 0 0 0.7rem;
   color: var(--story-highlight, var(--story-accent));
-  font-size: 0.82rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 0.95rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
 }
 
 .story-title {
   margin: 0;
   max-width: 14ch;
-  font-size: clamp(2.5rem, 7vw, 4.6rem);
+  font-size: clamp(2.35rem, 4.8vw, 3.85rem);
   font-weight: 600;
   letter-spacing: -0.03em;
-  line-height: 0.96;
+  line-height: 0.98;
   width: fit-content;
-  padding-bottom: 0.35rem;
+  padding-bottom: 0.4rem;
   border-bottom: 3px solid var(--story-highlight, var(--story-accent));
 }
 
 .story-lede {
-  max-width: 38rem;
-  margin: 1.1rem 0 0;
+  max-width: 36rem;
+  margin: 1rem 0 0;
   color: var(--story-muted);
-  font-size: 1.15rem;
+  font-size: 1.08rem;
   line-height: 1.5;
+  text-wrap: pretty;
 }
 
 .story-film {
@@ -188,13 +279,14 @@
   width: 100%;
   aspect-ratio: 16 / 9;
   border: 0;
-  border-radius: 1.25rem;
+  border-radius: 1rem 1rem 0 0;
   background: #000;
   object-fit: cover;
 }
 
 .story-film figcaption {
-  margin-top: 0.75rem;
+  margin: 0;
+  padding: 0.75rem 1rem 0.9rem;
   color: var(--story-muted);
   font-size: 0.95rem;
   line-height: 1.4;
@@ -209,17 +301,18 @@
   padding: 0 0 3rem;
 }
 
+.story-work-block h2,
 .story-section h2 {
-  margin: 0 0 1.1rem;
-  font-size: clamp(1.6rem, 3vw, 2.1rem);
-  font-weight: 700;
+  margin: 0 0 0.85rem;
+  font-size: clamp(1.35rem, 2.4vw, 1.85rem);
+  font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1.15;
 }
 
 .story-work {
   display: grid;
-  gap: 0.85rem;
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -231,14 +324,15 @@
   gap: 0.9rem;
   align-items: start;
   min-width: 0;
-  padding: 1rem 0;
+  padding: 0.85rem 0;
   border-top: 1px solid var(--story-line);
 }
 
 .story-work p {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 1.02rem;
   line-height: 1.45;
+  text-wrap: pretty;
 }
 
 .story-index {
@@ -246,7 +340,7 @@
   font-size: 1.25rem;
   font-weight: 500;
   letter-spacing: 0.04em;
-  line-height: 1;
+  line-height: 1.2;
   font-variant-numeric: lining-nums tabular-nums;
 }
 
@@ -254,32 +348,15 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.story-page[data-customer='amaris'] .story-work li {
-  display: block;
-  padding: 1.15rem 1.15rem 1.25rem;
-  border: 0;
-  border-radius: 1.15rem;
-  background: var(--story-card);
-}
-
-.story-page[data-customer='amaris'] .story-index {
-  display: block;
-  margin-bottom: 0.55rem;
-}
-
 .story-films {
   display: grid;
-  gap: 1rem;
+  gap: 0;
   min-width: 0;
-  padding: 0.65rem;
-  border-radius: 1.5rem;
-  background: color-mix(in srgb, var(--story-accent) 78%, #000);
-}
-
-.story-mark {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--story-highlight, var(--story-accent)) 72%, transparent);
+  border-radius: 1.05rem;
+  background: #0c0a0e;
+  overflow: hidden;
 }
 
 .story-mark-img {
@@ -294,6 +371,7 @@
   white-space: pre-wrap;
   font-size: 1.05rem;
   line-height: 1.5;
+  text-wrap: pretty;
 }
 
 .story-name-field {
@@ -303,6 +381,7 @@
   border: 1px solid var(--story-cookie-line);
   background: transparent;
   color: inherit;
+  caret-color: var(--story-cookie-ink);
   padding: 0.4rem 0.9rem;
   font: inherit;
 }
@@ -312,6 +391,7 @@
   margin: 0;
   font-size: 1.12rem;
   line-height: 1.55;
+  text-wrap: pretty;
 }
 
 .story-outcome {
@@ -321,6 +401,7 @@
   border-left: 3px solid var(--story-highlight, var(--story-accent));
   font-size: 1.15rem;
   line-height: 1.45;
+  text-wrap: pretty;
 }
 
 .story-note {
@@ -335,14 +416,20 @@
   min-height: 100dvh;
   place-items: center;
   padding: 2rem 1.25rem;
-  background: #f3f0e8;
-  color: #17241e;
+  background: #17121a;
+  color: #ffffff;
+  font-family: 'Space Grotesk', sans-serif;
 }
 
 .story-status h1 {
   margin: 0;
-  font-size: 1.8rem;
+  max-width: 14ch;
+  color: #ffffff;
+  font-size: clamp(2rem, 6vw, 3.2rem);
+  font-weight: 600;
   letter-spacing: -0.03em;
+  line-height: 1.02;
+  text-wrap: balance;
 }
 
 .story-cookie:focus {
@@ -354,17 +441,18 @@
   position: fixed;
   z-index: 30;
   right: 0;
-  bottom: 1rem;
+  bottom: 0;
   left: 0;
   display: grid;
-  gap: 0.85rem;
-  width: min(40rem, calc(100% - 2rem));
-  margin-inline: auto;
-  padding: 1.15rem 1.2rem 1.2rem;
-  border-radius: 1.25rem;
+  gap: 0.45rem 1.5rem;
+  width: auto;
+  margin: 0;
+  padding: 0.95rem 1.25rem calc(0.95rem + env(safe-area-inset-bottom));
+  border-radius: 0;
   background: var(--story-cookie-bg);
   color: var(--story-cookie-ink);
-  box-shadow: 0 18px 50px rgb(8 10 16 / 0.28);
+  box-shadow: 0 -16px 40px rgb(8 10 16 / 0.32);
+  overscroll-behavior: contain;
 }
 
 /* Amaris keeps a light sheet on a dark page. Native fields must not inherit the page's dark scheme. */
@@ -372,16 +460,22 @@
   color-scheme: light;
 }
 
+.story-page[data-customer='mantu'] .story-cookie {
+  color-scheme: light;
+}
+
 .story-cookie h2 {
   margin: 0;
-  font-size: 1.15rem;
+  font-size: 1.05rem;
+  font-weight: 600;
   letter-spacing: -0.02em;
 }
 
 .story-cookie p {
   margin: 0;
-  font-size: 0.98rem;
-  line-height: 1.45;
+  max-width: 42rem;
+  font-size: 0.95rem;
+  line-height: 1.4;
 }
 
 .story-cookie-actions {
@@ -396,6 +490,10 @@
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color 150ms ease-out,
+    color 150ms ease-out;
 }
 
 .story-cookie button:focus-visible {
@@ -415,6 +513,20 @@
   color: var(--story-accent-ink);
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .story-refuse:hover {
+    background: color-mix(in srgb, var(--story-cookie-ink) 8%, transparent);
+  }
+
+  .story-page[data-customer='mantu'] .story-accept:hover {
+    background: #7f00da;
+  }
+
+  .story-page[data-customer='amaris'] .story-accept:hover {
+    background: #272674;
+  }
+}
+
 .story-page[data-motion='off'],
 .story-page[data-motion='off'] * {
   animation: none;
@@ -422,23 +534,67 @@
   scroll-behavior: auto;
 }
 
+@media (min-width: 720px) {
+  .story-cookie:has(.story-cookie-actions) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding-inline: max(1.5rem, calc((100% - 76rem) / 2));
+  }
+
+  .story-cookie:has(.story-cookie-actions) h2,
+  .story-cookie:has(.story-cookie-actions) p {
+    grid-column: 1;
+  }
+
+  .story-cookie:has(.story-cookie-actions) .story-cookie-actions {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    grid-template-columns: auto auto;
+  }
+}
+
 @media (min-width: 900px) {
-  .story-page[data-customer='mantu'] .story-hero {
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-    align-items: end;
-    gap: 2.5rem;
-  }
-
+  .story-page[data-customer='mantu'] .story-hero,
   .story-page[data-customer='amaris'] .story-hero {
-    gap: 2rem;
+    grid-template-columns: minmax(0, 0.92fr) minmax(18rem, 1.08fr);
+    grid-template-areas:
+      'copy stage'
+      'work stage';
+    align-items: start;
+    gap: 1.5rem 2.75rem;
   }
 
-  .story-page[data-customer='amaris'] .story-work {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .story-page[data-customer='mantu'] .story-copy,
+  .story-page[data-customer='amaris'] .story-copy {
+    grid-area: copy;
+  }
+
+  .story-page[data-customer='mantu'] .story-stage,
+  .story-page[data-customer='amaris'] .story-stage {
+    grid-area: stage;
+  }
+
+  .story-page[data-customer='mantu'] .story-work-block,
+  .story-page[data-customer='amaris'] .story-work-block {
+    grid-area: work;
+    align-self: start;
   }
 
   .story-page[data-customer='amaris'] .story-film {
-    max-width: 68rem;
+    max-width: none;
+  }
+}
+
+@media (max-width: 899px) {
+  .story-page[data-customer='mantu']::before,
+  .story-page[data-customer='amaris']::before,
+  .story-page[data-customer='mantu']::after,
+  .story-page[data-customer='amaris']::after {
+    display: none;
+  }
+
+  .story-stage {
+    order: -1;
   }
 }
 

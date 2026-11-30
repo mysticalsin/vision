@@ -227,6 +227,17 @@ function StoryPage({
   const reduced = useReducedMotion();
   const pack = brand ? composeLanding({ customer: brand, reducedMotion: reduced }) : null;
   const note = landingSourceNote(page.origin) || null;
+  const ground = pack?.page.background;
+  useEffect(() => {
+    if (!ground) return;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) return;
+    const previous = meta.getAttribute('content');
+    meta.setAttribute('content', ground);
+    return () => {
+      if (previous !== null) meta.setAttribute('content', previous);
+    };
+  }, [ground]);
   return (
     <div
       className="story-page"
@@ -257,8 +268,10 @@ function StoryPage({
       </a>
       <header className="story-bar">
         <div className="story-wrap story-bar-inner">
-          <p className="story-mark">
-            {brand === 'mantu' ? <img className="story-mark-img" src={MANTU_MARK} alt="" /> : null}
+          <p className="story-mark" translate="no">
+            {brand === 'mantu' ? (
+              <img className="story-mark-img" src={MANTU_MARK} alt="" width={525} height={342} />
+            ) : null}
             {page.name || 'Vision'}
           </p>
           <p className="story-prepared">Prepared with Vision</p>
@@ -267,7 +280,7 @@ function StoryPage({
       </header>
       <main id="story">
         <section className="story-wrap story-hero">
-          <div>
+          <div className="story-copy">
             {brand === 'amaris' ? (
               <p className="story-kicker">Part of Mantu</p>
             ) : page.name ? (
@@ -276,36 +289,37 @@ function StoryPage({
             {page.headline ? <h1 className="story-title">{page.headline}</h1> : null}
             {page.lede ? <p className="story-lede">{page.lede}</p> : null}
           </div>
-          <Films videos={page.videos} />
+          <div className="story-stage">
+            <Films videos={page.videos} />
+          </div>
+          {work.length > 0 ? (
+            <section className="story-work-block" data-region="work" aria-labelledby="work-heading">
+              <h2 id="work-heading">
+                {brand === 'amaris'
+                  ? 'Part of Mantu'
+                  : page.name
+                    ? `Work with ${page.name}`
+                    : 'Work'}
+              </h2>
+              <ol className="story-work">
+                {work.map((item, index) => (
+                  <li key={item.id}>
+                    {page.slug === 'mantu' || brand === 'mantu' ? null : (
+                      <span className="story-index">{String(index + 1).padStart(2, '0')}</span>
+                    )}
+                    <p>{item.body}</p>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
         </section>
-        {work.length > 0 ? (
-          <section
-            className="story-wrap story-section"
-            data-region="work"
-            aria-labelledby="work-heading"
-          >
-            <h2 id="work-heading">
-              {brand === 'amaris' ? 'Part of Mantu' : page.name ? `Work with ${page.name}` : 'Work'}
-            </h2>
-            <ol className="story-work">
-              {work.map((item, index) => (
-                <li key={item.id}>
-                  {page.slug === 'mantu' || brand === 'mantu' ? null : (
-                    <span className="story-index">{String(index + 1).padStart(2, '0')}</span>
-                  )}
-                  <p>{item.body}</p>
-                </li>
-              ))}
-            </ol>
-          </section>
-        ) : null}
         {story || outcome ? (
           <section
             className="story-wrap story-section"
             data-region="story"
             aria-labelledby="story-heading"
           >
-            <p className="story-kicker">Success story</p>
             {story ? <h2 id="story-heading">{story.heading}</h2> : null}
             {story?.body ? <p className="story-summary">{story.body}</p> : null}
             {outcome?.body ? <p className="story-outcome">{outcome.body}</p> : null}
@@ -506,7 +520,7 @@ export function CustomerLanding({
   if (!ready && state.status === 'loading') {
     return (
       <p className="story-status" role="status">
-        Loading
+        Loading…
       </p>
     );
   }
