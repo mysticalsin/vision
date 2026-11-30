@@ -12,11 +12,10 @@ test('staff drop an RFP and save a provider key', async ({ page }, testInfo) => 
   const secret = `x${testInfo.project.name}`.replace(/[^a-z0-9]/gi, 'x').padEnd(24, 'x');
   await page.goto('/bids');
   await expect(page.getByRole('heading', { name: 'Bid Pipeline', exact: true })).toBeVisible();
-  await expect(page.getByRole('option', { name: 'Montu' })).toHaveCount(0);
-  await expect(page.getByRole('option', { name: 'Mantu' })).toBeAttached();
-  await expect(page.getByRole('option', { name: 'Amaris' })).toBeAttached();
-  await expect(page.getByRole('option', { name: 'Anthropic' })).toBeAttached();
-  await expect(page.getByRole('option', { name: 'Gemini' })).toBeAttached();
+  await expect(page.locator('#rfp-company option', { hasText: 'Montu' })).toHaveCount(0);
+  await expect(page.locator('#rfp-company option', { hasText: 'Mantu' })).toHaveCount(1);
+  await expect(page.locator('#rfp-company option', { hasText: 'Amaris' })).toHaveCount(1);
+  await expect(page.locator('#bid-model-provider option')).toHaveText(['Anthropic', 'Gemini']);
   await expect(page.getByLabel('Provider')).toBeVisible();
   await expect(page.getByLabel('Key')).toBeVisible();
 

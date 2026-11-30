@@ -102,10 +102,11 @@ describe('bid pipeline drop and provider', () => {
     renderRoutes(createRoutes, ['/bids']);
     const page = await screen.findByTestId('bids-page');
     expect(within(page).queryByRole('option', { name: 'Montu' })).not.toBeInTheDocument();
-    expect(within(page).getByRole('option', { name: 'Mantu' })).toBeInTheDocument();
-    expect(within(page).getByRole('option', { name: 'Amaris' })).toBeInTheDocument();
-    expect(within(page).getByRole('option', { name: 'Anthropic' })).toBeInTheDocument();
-    expect(within(page).getByRole('option', { name: 'Gemini' })).toBeInTheDocument();
+    expect(within(page).getAllByRole('option', { name: 'Mantu' }).length).toBeGreaterThan(0);
+    expect(within(page).getAllByRole('option', { name: 'Amaris' }).length).toBeGreaterThan(0);
+    const provider = within(page).getByLabelText('Provider');
+    expect(within(provider).getByRole('option', { name: 'Anthropic' })).toBeInTheDocument();
+    expect(within(provider).getByRole('option', { name: 'Gemini' })).toBeInTheDocument();
     expect(await within(page).findByText('No model key is saved.')).toBeVisible();
 
     await user.selectOptions(within(page).getByLabelText('Provider'), 'gemini');
