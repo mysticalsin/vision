@@ -1,0 +1,60 @@
+name: Deploy to Cloudflare
+
+on:
+  workflow_dispatch:
+    inputs:
+      skip_migrations:
+        description: 'Skip remote D1 migrations (default: false)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Migrate D1 and deploy Vision to Cloudflare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || '294885a27b3cc0a1cbe5d0ccbe38de4f' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify Cloudflare API token secret is set
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN is not set. Add it under GitHub Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Apply remote D1 migrations
+        if: ${{ !inputs.skip_migrations }}
+        working-directory: apps/api
+        run: npx wrangler d1 migrations apply vision --remote
+
+      - name: Build web app and deploy Worker + Media container
+        run: npm run deploy
+
+      - name: Verify live deployment
+        run: |
+          set -euo pipefail
+          META_STATUS=$(curl -sS -o /dev/null -w '%{http_code}' https://vision.tony-walteur.workers.dev/api/public/meta)
+          ME_STATUS=$(curl -sS -o /dev/null -w '%{http_code}' https://vision.tony-walteur.workers.dev/api/me)
+          MANTU_STATUS=$(curl -sS -o /dev/null -w '%{http_code}' https://vision.tony-walteur.workers.dev/for/mantu)
+          echo "Smoke check: /api/public/meta=$META_STATUS /api/me=$ME_STATUS /for/mantu=$MANTU_STATUS"
+          test "$META_STATUS" = "200"
+          test "$ME_STATUS" = "401"
+          test "$MANTU_STATUS" = "200"
