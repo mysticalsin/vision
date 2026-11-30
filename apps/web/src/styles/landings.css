@@ -368,6 +368,7 @@
 .story-prose {
   max-width: 40rem;
   margin: 0;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
   font-size: 1.05rem;
   line-height: 1.5;

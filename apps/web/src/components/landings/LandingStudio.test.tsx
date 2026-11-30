@@ -37,6 +37,23 @@ describe('landing page studio', () => {
     );
   });
 
+  it('generates a page from the customer context', async () => {
+    const user = userEvent.setup();
+    const note = 'The warehouse lead wants this film before the review.';
+    renderStudio();
+    const form = screen.getByRole('region', { name: 'Generate a page' });
+    expect(within(form).queryByRole('option', { name: 'Montu' })).not.toBeInTheDocument();
+    expect(within(form).getByLabelText('Customer')).toHaveValue('mantu');
+    await user.type(within(form).getByLabelText('Customer context'), note);
+    await user.click(within(form).getByRole('button', { name: 'Generate the page' }));
+    const generated = await screen.findByRole('region', { name: 'Generated page' });
+    expect(generated).toHaveTextContent(note);
+    expect(generated.querySelector('video')).toHaveAttribute('src', '/landings/mantu.mp4');
+    expect(within(generated).getByRole('dialog', { name: 'Accept tracking?' })).toBeVisible();
+    expect(screen.getByText('Page generated for Mantu.')).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Open Montu' })).not.toBeInTheDocument();
+  });
+
   it('shows public landing pages and a document link as two parts', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(async () => undefined);

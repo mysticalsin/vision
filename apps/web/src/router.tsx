@@ -141,6 +141,13 @@ export const createRoutes = (client: QueryClient): RouteObject[] => [
                 },
               },
               {
+                path: 'studio',
+                lazy: async () => {
+                  await assertSection(client, 'bid');
+                  return { Component: (await import('@/routes/landing-studio')).default };
+                },
+              },
+              {
                 path: 'facts',
                 lazy: async () => {
                   await assertSection(client, 'bid');

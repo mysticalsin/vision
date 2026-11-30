@@ -24,13 +24,14 @@ describe('navFor', () => {
     const nav = navFor(['bid', 'bid.reviews']);
     expect(
       nav.primary.map((item) => item.label).filter((label) => label !== 'Company facts'),
-    ).toEqual(['Bid Pipeline']);
+    ).toEqual(['Bid Pipeline', 'Landing page studio']);
     expect(nav.admin).toEqual([]);
   });
 
   it('shows Company facts beside Bid Pipeline when bid is granted', () => {
     expect(navFor(['bid', 'bid.reviews']).primary.map((item) => item.label)).toEqual([
       'Bid Pipeline',
+      'Landing page studio',
       'Company facts',
     ]);
     expect(navFor(['bid']).primary.map((item) => item.label)).toContain('Company facts');
@@ -74,7 +75,7 @@ describe('navFor', () => {
       navFor(['bid'])
         .primary.map((item) => item.label)
         .filter((label) => label !== 'Company facts'),
-    ).toEqual(['Bid Pipeline']);
+    ).toEqual(['Bid Pipeline', 'Landing page studio']);
     expect(navFor([...SECTIONS]).primary.map((item) => item.label)).toContain('Knowledge');
     expect(navFor([...SECTIONS]).admin.map((item) => item.label)).not.toContain('Knowledge');
   });

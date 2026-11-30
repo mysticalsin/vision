@@ -12,6 +12,7 @@ import {
   ListChecks,
   Lock,
   MonitorPlay,
+  PenLine,
   ScrollText,
   Search,
   Settings,
@@ -42,6 +43,7 @@ export const STAFF_NAV: readonly NavItem[] = [
 
 export const BID_NAV: readonly NavItem[] = [
   { to: '/bids', label: sectionLabel('bid'), icon: Briefcase, section: 'bid', end: true },
+  { to: '/bids/studio', label: 'Landing page studio', icon: PenLine, section: 'bid' },
   { to: '/bids/facts', label: 'Company facts', icon: FileText, section: 'bid' },
 ];
 

@@ -4,6 +4,8 @@ import { meetingBrief, type BriefQuestion } from '../rooms.js';
 import {
   acceptLandingOpen,
   composePage,
+  landingFromContext,
+  LANDING_CONTEXT_LIMIT,
   LANDING_TRACK_COOKIE,
   hasTrackingCookie,
   landingChoice,
@@ -444,5 +446,44 @@ describe('composePage', () => {
       body: '2026-11-03',
       url: 'https://news.example/warehouse',
     });
+  });
+});
+
+describe('landingFromContext', () => {
+  it('builds Amaris and Mantu from the context and keeps the film', () => {
+    const note = 'The warehouse lead wants this film before the review.';
+    const mantu = landingFromContext({ customer: 'Mantu', context: note });
+    const amaris = landingFromContext({
+      customer: 'amaris',
+      context: '  Show the Talk to Data film.  ',
+    });
+    expect(mantu?.slug).toBe('mantu');
+    expect(mantu?.name).toBe('Mantu');
+    expect(mantu?.origin).toBe('local-sample');
+    expect(mantu?.videos[0]?.src).toBe('/landings/mantu.mp4');
+    expect(mantu?.sections.find((section) => section.id === 'context_note')).toEqual({
+      id: 'context_note',
+      kind: 'bid',
+      heading: 'Context',
+      body: note,
+    });
+    expect(amaris?.slug).toBe('amaris');
+    expect(amaris?.name).toBe('Amaris');
+    expect(amaris?.videos[0]?.src).toBe('/landings/amaris.mp4');
+    expect(amaris?.sections.find((section) => section.id === 'context_note')?.body).toBe(
+      'Show the Talk to Data film.',
+    );
+  });
+
+  it('refuses an empty note, a note that is too long, and the older spelling', () => {
+    expect(landingFromContext({ customer: 'mantu', context: '   ' })).toBeNull();
+    expect(landingFromContext({ customer: 'montu', context: 'A page for Montu' })).toBeNull();
+    expect(landingFromContext({ customer: 'other', context: 'A page' })).toBeNull();
+    expect(
+      landingFromContext({ customer: 'mantu', context: 'a'.repeat(LANDING_CONTEXT_LIMIT + 1) }),
+    ).toBeNull();
+    expect(
+      landingFromContext({ customer: 'mantu', context: 'a'.repeat(LANDING_CONTEXT_LIMIT) })?.slug,
+    ).toBe('mantu');
   });
 });

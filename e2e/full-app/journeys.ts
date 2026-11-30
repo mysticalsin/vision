@@ -71,6 +71,8 @@ export async function navigation(session: Session): Promise<void> {
     '/search': 'Search',
     '/screenings': 'My screenings',
     '/bids': 'Bid Pipeline',
+    '/bids/studio': 'Landing page studio',
+    '/bids/facts': 'Company facts',
     '/knowledge': 'Knowledge',
     '/admin': 'Dashboard',
     '/admin/upload': 'Upload',

@@ -758,3 +758,36 @@ export function composePage(input: ComposePageInput): ComposedPage | null {
     anonymized,
   };
 }
+
+/** Staff context on a generated page. Longer notes are refused, not cut. */
+export const LANDING_CONTEXT_LIMIT = 2000;
+
+/**
+ * One customer page from the context staff wrote.
+ * Amaris and Mantu only. The older spelling is not a page.
+ * The local sample supplies the film. This does not fetch, and it does not call a model.
+ */
+export function landingFromContext(input: {
+  customer: string;
+  context: string;
+}): ComposedPage | null {
+  const slug = canonicalLandingSlug(input.customer);
+  if (!slug) return null;
+  const context = stripControls(input.context).replace(/\s+/g, ' ').trim();
+  if (context === '' || context.length > LANDING_CONTEXT_LIMIT) return null;
+  const story = storySource(null).peek(slug);
+  if (!story) return null;
+  return composePage({
+    customer: slug,
+    resolved: story,
+    meeting: meetingSource(null),
+    news: newsSource(null),
+    bid: {
+      title: story.headline,
+      companyLabel: story.name,
+      sections: [{ id: 'context_note', label: 'Context', value: context }],
+      images: [],
+      videos: [],
+    },
+  });
+}

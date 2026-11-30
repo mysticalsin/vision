@@ -104,7 +104,8 @@ function BidEntry() {
   const { data: user } = useMe();
   const { pathname } = useLocation();
   if (!hasSection(user?.sections ?? [], 'bid')) return null;
-  const here = pathname === '/bids' || pathname.startsWith('/bids/');
+  const onStudio = pathname === '/bids/studio';
+  const here = !onStudio && (pathname === '/bids' || pathname.startsWith('/bids/'));
   return (
     <Link
       to="/bids"
@@ -115,6 +116,25 @@ function BidEntry() {
       )}
     >
       Bid Pipeline
+    </Link>
+  );
+}
+
+function StudioEntry() {
+  const { data: user } = useMe();
+  const { pathname } = useLocation();
+  if (!hasSection(user?.sections ?? [], 'bid')) return null;
+  const here = pathname === '/bids/studio';
+  return (
+    <Link
+      to="/bids/studio"
+      aria-current={here ? 'page' : undefined}
+      className={cn(
+        'order-last min-h-11 basis-full rounded-full px-4 py-2 text-center text-sm font-medium sm:order-none sm:basis-auto sm:whitespace-nowrap',
+        here ? 'bg-primary text-primary-foreground' : 'bg-accent text-accent-foreground',
+      )}
+    >
+      Landing page studio
     </Link>
   );
 }
@@ -136,6 +156,7 @@ export function Topbar() {
         </Button>
       </SheetTrigger>
       <BidEntry />
+      <StudioEntry />
       <SearchBox />
       <Button asChild variant="ghost" size="icon" className="ml-auto sm:hidden">
         <Link to="/search" aria-label="Search">

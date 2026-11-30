@@ -30,6 +30,8 @@ export const ADMIN_NAV = [
   'Search',
   'My screenings',
   'Bid Pipeline',
+  'Landing page studio',
+  'Company facts',
   'Knowledge',
   'Dashboard',
   'Upload',

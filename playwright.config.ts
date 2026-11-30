@@ -43,7 +43,11 @@ export default defineConfig({
       // helpers/*.test.ts are vitest checks, not browser specs.
       testIgnore: [/auth\.setup\.ts/, /helpers\/.*\.test\.ts/, /full-app\//],
       dependencies: ['setup'],
-      use: { ...devices['Desktop Chrome'], baseURL: origin(SERVERS.chromium) },
+      use: {
+        ...devices['Desktop Chrome'],
+        ...(process.env['PLAYWRIGHT_CHANNEL'] === 'chrome' ? { channel: 'chrome' as const } : {}),
+        baseURL: origin(SERVERS.chromium),
+      },
     },
     {
       name: 'webkit',

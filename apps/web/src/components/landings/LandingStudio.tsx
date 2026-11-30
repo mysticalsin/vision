@@ -1,5 +1,7 @@
 import {
+  LANDING_CONTEXT_LIMIT,
   landingDocumentSentence,
+  landingFromContext,
   landingPasswordPolicy,
   landingShareExpiryAllowed,
   landingFilmChoices,
@@ -8,9 +10,11 @@ import {
   landingStudioSearch,
   studioLandingDocuments,
   studioLandingPack,
+  type ComposedPage,
 } from '@vision/core';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
+import { CustomerLanding } from '@/components/landings/CustomerLanding';
 import { CopyButton } from '@/components/share/CopyLink';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -627,7 +631,121 @@ function ModelKey() {
   );
 }
 
-/** Two parts on Bid Pipeline: public landing pages, and one copied link per document. */
+const selectClass =
+  'h-12 w-full min-w-0 rounded-xl border border-input bg-card px-4 text-base text-foreground transition-[border-color,box-shadow] duration-150 focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring';
+
+function GeneratePage() {
+  const [customer, setCustomer] = useState<'mantu' | 'amaris'>('mantu');
+  const [context, setContext] = useState('');
+  const [page, setPage] = useState<ComposedPage | null>(null);
+  const [error, setError] = useState('');
+  const field = useRef<HTMLTextAreaElement>(null);
+
+  function generate(event: FormEvent) {
+    event.preventDefault();
+    const next = landingFromContext({ customer, context });
+    const shown = next?.sections.some((section) => section.id === 'context_note') === true;
+    if (!next || !shown) {
+      setPage(null);
+      const length = context.trim().length;
+      setError(
+        length === 0
+          ? 'Add the customer context.'
+          : length > LANDING_CONTEXT_LIMIT
+            ? 'Use at most 2,000 characters.'
+            : 'That page cannot be generated.',
+      );
+      field.current?.focus();
+      return;
+    }
+    setError('');
+    setPage(next);
+  }
+
+  return (
+    <section className="grid min-w-0 gap-8" aria-labelledby="studio-generate">
+      <div className="max-w-xl">
+        <h2 id="studio-generate" className="text-2xl text-heading">
+          Generate a page
+        </h2>
+        <p className="mt-3 max-w-[62ch] text-base leading-relaxed text-muted-foreground">
+          Mantu is the company. Amaris is part of Mantu. Write the customer context and the studio
+          generates one page, with the film and the tracking notice. The public page stays
+          /for/mantu. /for/montu is not a page.
+        </p>
+      </div>
+      <form className="grid max-w-2xl gap-6" onSubmit={generate}>
+        <div>
+          <Label htmlFor="studio-customer">Customer</Label>
+          <select
+            id="studio-customer"
+            name="customer"
+            autoComplete="off"
+            className={selectClass}
+            value={customer}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (value === 'amaris' || value === 'mantu') setCustomer(value);
+            }}
+          >
+            <option value="mantu">Mantu</option>
+            <option value="amaris">Amaris</option>
+          </select>
+        </div>
+        <div>
+          <Label htmlFor="customer-context">Customer context</Label>
+          <textarea
+            ref={field}
+            id="customer-context"
+            name="context"
+            autoComplete="off"
+            required
+            maxLength={LANDING_CONTEXT_LIMIT}
+            className={areaClass}
+            placeholder="What this customer needs from the page…"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? 'customer-context-error' : 'customer-context-hint'}
+            value={context}
+            onChange={(event) => setContext(event.target.value)}
+          />
+          {error ? (
+            <p id="customer-context-error" role="alert" className="mt-2 text-sm text-danger">
+              {error}
+            </p>
+          ) : (
+            <p
+              id="customer-context-hint"
+              className="mt-2 max-w-[62ch] text-sm leading-relaxed text-muted-foreground"
+            >
+              The words stay on this generated page. They are not written to the public address.
+            </p>
+          )}
+        </div>
+        <div>
+          <Button type="submit" size="lg" className="touch-manipulation">
+            Generate the page
+          </Button>
+        </div>
+      </form>
+      {page ? (
+        <div className="grid min-w-0 gap-4">
+          <p role="status" className="text-sm text-muted-foreground">
+            {`Page generated for ${page.name}.`}
+          </p>
+          <div
+            className="min-w-0 overflow-x-clip rounded-3xl border border-border"
+            role="region"
+            aria-label="Generated page"
+          >
+            <CustomerLanding slug={page.slug} page={page} />
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** Staff open this from the navigator. Context becomes one customer page. */
 export function LandingStudio() {
   const amaris = useStudioPage('amaris', 'Amaris');
   const mantu = useStudioPage('mantu', 'Mantu');
@@ -638,6 +756,7 @@ export function LandingStudio() {
 
   return (
     <section className="grid min-w-0 gap-20" aria-label="Landing page studio">
+      <GeneratePage />
       <section className="grid min-w-0 gap-10" aria-labelledby="studio-landing-pages">
         <div className="max-w-xl">
           <h2 id="studio-landing-pages" className="text-2xl text-heading">
