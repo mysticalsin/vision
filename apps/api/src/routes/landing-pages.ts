@@ -36,6 +36,7 @@ import {
   landingShareLive,
   landingStudioChoice,
   hashLandingPassword,
+  llmProvider,
   meetingSource,
   newId,
   newShareToken,
@@ -45,6 +46,7 @@ import {
   storySource,
   verifyLandingPassword,
   type ComposedPage,
+  type LlmProviderId,
 } from '@vision/core';
 import { landingSharesRepo, recordAudit, settingsRepo } from '@vision/db';
 import { Hono, type Context } from 'hono';
@@ -239,26 +241,28 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
   const modelSetting = 'landing-model-anthropic';
   const modelRow = 'landing-model-anthropic';
 
-  async function storedModelKey(): Promise<string | null> {
+  async function storedModelKey(): Promise<{ key: string; provider: LlmProviderId } | null> {
     const secret = deps.config.secrets.mcpCredentialKey;
     if (!secret) return null;
     const row = await settingsRepo.get(deps.db, modelSetting);
-    const sealed =
-      typeof row === 'object' && row !== null && 'sealed' in row && typeof row.sealed === 'string'
-        ? row.sealed
-        : '';
+    const record =
+      typeof row === 'object' && row !== null ? (row as Record<string, unknown>) : null;
+    const sealed = typeof record?.sealed === 'string' ? record.sealed : '';
     if (sealed === '') return null;
+    const providerRaw = typeof record?.provider === 'string' ? llmProvider(record.provider) : null;
+    const provider: LlmProviderId = providerRaw?.id ?? 'anthropic';
     try {
-      return await openCredential(secret, modelRow, sealed);
+      const key = await openCredential(secret, modelRow, sealed);
+      return key.trim() === '' ? null : { key, provider };
     } catch {
       return null;
     }
   }
 
   async function modelAgrees(page: { name: string; slug: string }): Promise<boolean | null> {
-    const key = await storedModelKey();
-    if (!key) return null;
-    return askLandingModel(key, page);
+    const stored = await storedModelKey();
+    if (!stored || stored.provider !== 'anthropic') return null;
+    return askLandingModel(stored.key, page);
   }
 
   app.get('/api/landing-pages/model-key', async (c) => {
@@ -267,9 +271,9 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
   });
 
   app.put('/api/landing-pages/model-key', async (c) => {
-    let body: { key?: unknown };
+    let body: { key?: unknown; provider?: unknown };
     try {
-      body = (await c.req.json()) as { key?: unknown };
+      body = (await c.req.json()) as { key?: unknown; provider?: unknown };
     } catch {
       throw new AppError('validation', 'Request body must be valid JSON');
     }
@@ -278,21 +282,33 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
     }
     const value = body.key.trim();
     if (value.length > 500) throw new AppError('validation', 'That key is too long.');
+    let provider: LlmProviderId = 'anthropic';
+    if (body.provider !== undefined) {
+      const chosen = typeof body.provider === 'string' ? llmProvider(body.provider) : null;
+      if (!chosen) throw new AppError('validation', 'Choose a provider.');
+      provider = chosen.id;
+    }
     const secret = deps.config.secrets.mcpCredentialKey;
     if (value !== '' && secret === null) {
       throw new AppError('unavailable', 'A key cannot be saved on this server.');
     }
     const sealed =
       value === '' || secret === null ? null : await sealCredential(secret, modelRow, value);
+    const storedValue =
+      sealed === null
+        ? { sealed: null }
+        : provider === 'anthropic'
+          ? { sealed }
+          : { sealed, provider };
     await settingsRepo.put(
       deps.db,
       modelSetting,
-      { sealed },
+      storedValue,
       auditFor(deps, c, {
         action: 'landing.model',
         targetType: 'landing_page',
         targetId: 'mantu',
-        metadata: { saved: sealed !== null },
+        metadata: { saved: sealed !== null, provider: sealed !== null ? provider : null },
         at: deps.clock.now(),
       }),
     );

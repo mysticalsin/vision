@@ -84,6 +84,10 @@ export const AUDIT_ACTIONS = [
   'landing.revoke',
   'landing.link_view',
   'landing.forward',
+  'landing.generate',
+  'landing.publish',
+  'landing.archive',
+  'landing.update',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

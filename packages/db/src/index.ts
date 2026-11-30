@@ -42,3 +42,9 @@ export * as bidsRepo from './repos/bids.js';
 export type { BidRow, BidFieldRow, BidAssetRow } from './repos/bids.js';
 export * as landingOpensRepo from './repos/landing-opens.js';
 export * as landingSharesRepo from './repos/landing-shares.js';
+export * as personalizedLandingsRepo from './repos/personalized-landings.js';
+export type {
+  PersonalizedLandingRow,
+  PersonalizedLandingVideoRow,
+  PersonalizedLandingStatus,
+} from './repos/personalized-landings.js';

@@ -9,7 +9,15 @@ import {
   shareState,
   type GrantClaims,
 } from '@vision/core';
-import { adminVideos, library, rooms, settingsRepo, users, viewers } from '@vision/db';
+import {
+  adminVideos,
+  library,
+  personalizedLandingsRepo,
+  rooms,
+  settingsRepo,
+  users,
+  viewers,
+} from '@vision/db';
 import { Hono, type Context } from 'hono';
 import type { AppDeps } from '../deps.js';
 import { resolveRange } from '../http-range.js';
@@ -69,6 +77,14 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
         videoId: claims.videoId,
       });
       if (share && shareState(share, clock.now()) === 'active') return;
+    }
+    if (kind === 'landing' && subjectId) {
+      const allowed = await personalizedLandingsRepo.isVideoPlayableOnPublishedLanding(
+        db,
+        subjectId,
+        claims.videoId,
+      );
+      if (allowed) return;
     }
     throw new AppError('forbidden', 'Playback is no longer available');
   }

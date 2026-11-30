@@ -36,6 +36,12 @@ describe('playback grants', () => {
     expect(await verifyGrant(await signGrant(viewer, SECRET), SECRET, NOW)).toEqual(viewer);
   });
 
+  it('round-trips a landing:{ULID} playback grant', async () => {
+    const landing: GrantClaims = { ...claims, sub: `landing:${ID('G')}` };
+    const token = await signGrant(landing, SECRET);
+    expect(await verifyGrant(token, SECRET, NOW)).toEqual(landing);
+  });
+
   it('rejects an expired grant, including exactly at exp', async () => {
     const token = await signGrant(claims, SECRET);
     expect(await verifyGrant(token, SECRET, claims.exp - 1)).not.toBeNull();
@@ -61,6 +67,7 @@ describe('playback grants', () => {
   it('refuses to sign invalid claims', async () => {
     const bad = [
       { ...claims, sub: 'root' },
+      { ...claims, sub: 'landing:bad' },
       { ...claims, sub: `user:../${ID('A')}` },
       { ...claims, videoId: '../etc/passwd' },
       { ...claims, versionId: 7 },
@@ -81,6 +88,7 @@ describe('playback grants', () => {
     expect(await verifyGrant(forged(claims), SECRET, NOW)).toEqual(claims);
     expect(await verifyGrant(forged({ ...claims, videoId: '../x' }), SECRET, NOW)).toBeNull();
     expect(await verifyGrant(forged({ ...claims, sub: 'admin' }), SECRET, NOW)).toBeNull();
+    expect(await verifyGrant(forged({ ...claims, sub: 'landing:bad' }), SECRET, NOW)).toBeNull();
     expect(await verifyGrant(forged({ ...claims, exp: '9' }), SECRET, NOW)).toBeNull();
     expect(await verifyGrant(forged([claims]), SECRET, NOW)).toBeNull();
     expect(await verifyGrant(forged('not json'), SECRET, NOW)).toBeNull();

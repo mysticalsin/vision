@@ -115,6 +115,12 @@ export const createRoutes = (client: QueryClient): RouteObject[] => [
     errorElement: <RouteError />,
   },
   {
+    path: '/p/:slug',
+    lazy: () => loadDefault(() => import('@/routes/personalized-landing')),
+    HydrateFallback: Splash,
+    errorElement: <RouteError />,
+  },
+  {
     path: '/d/:token',
     lazy: () => loadDefault(() => import('@/routes/doc-share')),
     HydrateFallback: Splash,

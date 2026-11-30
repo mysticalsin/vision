@@ -1370,3 +1370,70 @@ export const landingDocSessions = sqliteTable(
   },
   (t) => [uniqueIndex('landing_doc_sessions_token_hash').on(t.tokenHash)],
 );
+
+/**
+ * Personalized landing pages generated for a customer/recipient. Migration 0021.
+ */
+export const personalizedLandings = sqliteTable(
+  'personalized_landings',
+  {
+    id: id(),
+    slug: text('slug').notNull(),
+    customer: text('customer').$type<FactCompany>().notNull(),
+    recipientCompany: text('recipient_company').notNull().default(''),
+    title: text('title').notNull(),
+    status: text('status', { enum: ['draft', 'published', 'archived'] })
+      .notNull()
+      .default('draft'),
+    archetype: text('archetype').notNull().default('cinematic-screening'),
+    anonymized: integer('anonymized', { mode: 'boolean' }).notNull().default(false),
+    specJson: text('spec_json', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
+    packJson: text('pack_json', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
+    qualityJson: text('quality_json', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
+    sourcesJson: text('sources_json', { mode: 'json' })
+      .$type<unknown[]>()
+      .notNull()
+      .default(jsonDefault('[]')),
+    engine: text('engine').notNull().default('deterministic'),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    publishedAt: integer('published_at'),
+  },
+  (t) => [
+    uniqueIndex('uq_personalized_landings_slug').on(t.slug),
+    index('idx_personalized_landings_updated').on(t.updatedAt),
+    index('idx_personalized_landings_status_slug').on(t.status, t.slug),
+    check('personalized_landings_customer_check', sql`${t.customer} IN ('amaris', 'mantu')`),
+    check(
+      'personalized_landings_status_check',
+      sql`${t.status} IN ('draft', 'published', 'archived')`,
+    ),
+    check('personalized_landings_anonymized_check', sql`${t.anonymized} IN (0, 1)`),
+  ],
+);
+
+/**
+ * Vision videos attached to a personalized landing page. Migration 0021.
+ */
+export const personalizedLandingVideos = sqliteTable(
+  'personalized_landing_videos',
+  {
+    landingId: text('landing_id')
+      .notNull()
+      .references(() => personalizedLandings.id, { onDelete: 'cascade' }),
+    videoId: text('video_id')
+      .notNull()
+      .references(() => videos.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull().default(0),
+    caption: text('caption'),
+    featured: integer('featured', { mode: 'boolean' }).notNull().default(false),
+  },
+  (t) => [
+    primaryKey({ columns: [t.landingId, t.videoId] }),
+    index('idx_personalized_landing_videos_video').on(t.videoId),
+    check('personalized_landing_videos_featured_check', sql`${t.featured} IN (0, 1)`),
+  ],
+);

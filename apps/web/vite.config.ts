@@ -53,6 +53,12 @@ export default defineConfig({
               priority: 30,
               minShareCount: 1,
             },
+            {
+              name: 'three',
+              test: /node_modules[/\\]three[/\\]/,
+              priority: 25,
+              minShareCount: 1,
+            },
           ],
         },
       },

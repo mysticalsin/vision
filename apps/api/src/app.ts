@@ -26,6 +26,7 @@ import { bidRoutes } from './routes/bids.js';
 import { authRoutes } from './routes/auth.js';
 import { devRoutes } from './routes/dev.js';
 import { internalStorageRoutes } from './routes/internal-storage.js';
+import { landingFactoryRoutes } from './routes/landing-factory.js';
 import { landingOpenRoutes } from './routes/landing-opens.js';
 import { landingPageRoutes } from './routes/landing-pages.js';
 import { libraryRoutes } from './routes/library.js';
@@ -45,6 +46,7 @@ export const MAX_JSON_BODY_BYTES = 64 * 1024;
 const KNOWLEDGE_BODY_BYTES = 25 * 1024 * 1024 + 64 * 1024;
 const UPLOAD_PART_PATH = /^\/api\/admin\/uploads\/[^/]+\/parts\/[^/]+$/;
 const KNOWLEDGE_UPLOAD_PATH = '/api/admin/knowledge/items';
+const LANDING_GENERATE_PATH = '/api/landing-pages/studio/generate';
 const BID_ASSET_PATH = /^\/api\/bids\/[0-9A-HJKMNP-TV-Z]{26}\/assets$/;
 const ASSET_BODY_BYTES = 8 * 1024 * 1024 + 64 * 1024;
 const jsonBodyLimit = bodyLimit({
@@ -83,7 +85,9 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): Hono<AppEnv>
     if (c.req.method === 'PUT' && UPLOAD_PART_PATH.test(c.req.path)) return next();
     if (
       c.req.method === 'POST' &&
-      (c.req.path === KNOWLEDGE_UPLOAD_PATH || c.req.path === '/api/bids')
+      (c.req.path === KNOWLEDGE_UPLOAD_PATH ||
+        c.req.path === '/api/bids' ||
+        c.req.path === LANDING_GENERATE_PATH)
     ) {
       return knowledgeBodyLimit(c, next);
     }
@@ -118,6 +122,7 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): Hono<AppEnv>
   app.route('/', playbackRoutes(deps));
   app.route('/', publicShareRoutes(deps));
   app.route('/', landingOpenRoutes(deps));
+  app.route('/', landingFactoryRoutes(deps));
   app.route('/', landingPageRoutes(deps));
   app.route('/', internalStorageRoutes(deps));
   if (deps.config.environment === 'development' || deps.config.environment === 'e2e') {
