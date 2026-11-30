@@ -256,11 +256,19 @@ async function readCapped(
   return bytes;
 }
 
+/** A fresh ArrayBuffer. `Uint8Array<ArrayBufferLike>` is not a `Response` body. */
+function responseBody(bytes: Uint8Array): ArrayBuffer | null {
+  if (bytes.byteLength === 0) return null;
+  const copy = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(copy).set(bytes);
+  return copy;
+}
+
 function cappedResponse(response: Response, bytes: Uint8Array): Response {
   const headers = new Headers();
   const type = response.headers.get('content-type');
   if (type) headers.set('content-type', type);
-  return new Response(bytes.byteLength === 0 ? null : bytes, {
+  return new Response(responseBody(bytes), {
     status: response.status,
     statusText: response.statusText,
     headers,
