@@ -851,6 +851,7 @@ describe('landing pack', () => {
     const spec = moving.artifacts['motion-spec'] as { duration?: string; easing?: string };
     expect(spec.duration).toBe('0.7s');
     expect(spec.easing).toBe('ease-out');
+    expect((moving.artifacts['motion-spec'] as { only?: string }).only).toBe('title-rule');
     const still = composeLanding({ customer: 'mantu', reducedMotion: true });
     const quiet = still.artifacts['motion-spec'] as { duration?: string };
     expect(quiet.duration).toBe('0s');
@@ -945,5 +946,33 @@ describe('landing pack', () => {
     expect(blind.findings.join('\n')).toContain('Missing control Accept.');
     expect(blind.findings.join('\n')).toContain('The console reported an error.');
     expect(blind.findings.join('\n')).toContain('The page is too slow.');
+    const wide = runDesignFactory({
+      ...request,
+      read: (width) => ({
+        observed: { ...landingSurface(request, width), width: 1280 },
+        captured: true,
+      }),
+      controls: ['Accept', 'Refuse'],
+      consoleErrors: [],
+      performanceMs: 40,
+    });
+    expect(wide.passed).toBe(false);
+    expect(wide.findings.join('\n')).toContain('The screenshot is not the requested width.');
+    expect(JSON.stringify(wide.page)).not.toContain('Art Director');
+    const pack = composeLanding(request);
+    const map = pack.artifacts['page-map'] as { regions: string[] };
+    const splitScene = reviewLandingPack({
+      ...pack,
+      artifacts: { ...pack.artifacts, 'page-map': { ...map, regions: ['film', 'story'] } },
+    });
+    expect(splitScene.passed).toBe(false);
+    expect(splitScene.findings.join('\n')).toContain('The page is not one scene.');
+    const motion = pack.artifacts['motion-spec'] as { only?: string };
+    const extraMotion = reviewLandingPack({
+      ...pack,
+      artifacts: { ...pack.artifacts, 'motion-spec': { ...motion, only: 'scroll' } },
+    });
+    expect(extraMotion.passed).toBe(false);
+    expect(extraMotion.findings.join('\n')).toContain('Motion is only the title rule.');
   });
 });

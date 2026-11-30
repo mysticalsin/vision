@@ -118,6 +118,31 @@ describe('landing page studio', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('runs the factory from the studio and keeps the pipeline off the page', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).split('?')[0] ?? '';
+        const method = init?.method ?? 'GET';
+        if (path.endsWith('/pack') && method === 'GET') {
+          return json({
+            passed: true,
+            page: { name: path.includes('mantu') ? 'Mantu' : 'Amaris' },
+          });
+        }
+        if (path.endsWith('/shares') && method === 'GET') return json({ shares: [] });
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+      }),
+    );
+    renderStudio();
+    const landing = screen.getByRole('region', { name: 'Landing pages' });
+    expect(await within(landing).findAllByText('The page is ready.')).toHaveLength(2);
+    expect(landing).not.toHaveTextContent('Art Director');
+    expect(landing).not.toHaveTextContent('Visual Critic');
+    expect(landing).not.toHaveTextContent('UX Architect');
+    expect(landing).not.toHaveTextContent('Frontend Builder');
+  });
+
   it('names each studio field for its customer', () => {
     renderStudio();
     const landing = screen.getByRole('region', { name: 'Landing pages' });

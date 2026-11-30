@@ -54,6 +54,7 @@ function useStudioPage(slug: string, name: string) {
   const [link, setLink] = useState('');
   const [error, setError] = useState('');
   const [createPending, setCreatePending] = useState(false);
+  const [ready, setReady] = useState(false);
   const creating = useRef(false);
 
   const search = landingStudioSearch(film, anonymized, { name, slug });
@@ -85,6 +86,14 @@ function useStudioPage(slug: string, name: string) {
       },
       () => {
         if (live) setShares([]);
+      },
+    );
+    void api<{ passed?: boolean }>(`/api/landing-pages/${slug}/pack`).then(
+      (body) => {
+        if (live) setReady(body.passed === true);
+      },
+      () => {
+        if (live) setReady(false);
       },
     );
     return () => {
@@ -178,6 +187,7 @@ function useStudioPage(slug: string, name: string) {
     namedFilm,
     passwordProblem,
     expiryProblem,
+    ready,
     createShare,
     showLink,
     revoke,
@@ -234,6 +244,7 @@ function LandingPage({ page }: { page: StudioPage }) {
     rejected,
     hiddenAsset,
     namedFilm,
+    ready,
   } = page;
   return (
     <article className="grid min-w-0 gap-8 border-t border-border py-10 first:border-t-0 first:pt-0 sm:py-12">
@@ -243,6 +254,7 @@ function LandingPage({ page }: { page: StudioPage }) {
           <p className="mt-2 text-base leading-relaxed text-muted-foreground">
             Public. A visitor opens this with no sign-in.
           </p>
+          {ready ? <p className="mt-2 text-sm text-muted-foreground">The page is ready.</p> : null}
         </div>
         <Button asChild variant="secondary" className="w-fit">
           <Link to={`/for/${slug}${search}`}>{`Open ${name}`}</Link>

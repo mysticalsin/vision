@@ -216,6 +216,7 @@ function sideFiles(page: LandingShown): Partial<Record<LandingArtifactName, unkn
       ask: 'A public page and a document link. No sign-in on the page.',
     },
     'page-map': {
+      scene: 1,
       regions: ['film', 'work', 'story'],
       document: LANDING_DOCUMENT_FORMATS.map((item) => item.label),
     },
@@ -237,12 +238,13 @@ function sideFiles(page: LandingShown): Partial<Record<LandingArtifactName, unkn
     },
     'motion-spec': {
       motion: page.motion,
+      only: 'title-rule',
       duration: page.motion === 'off' ? '0s' : '0.7s',
       ...(page.motion === 'on' ? { easing: 'ease-out' } : {}),
       note:
         page.motion === 'off'
           ? 'Reduced motion is on. The page does not animate.'
-          : 'One film. The title rule runs for 0.7s, ease-out. No extra motion library until a shot needs it.',
+          : 'One film. The title rule runs for 0.7s, ease-out. Nothing else moves.',
     },
     'responsive-spec': {
       widths: [...LANDING_VIEWPORTS],
@@ -306,6 +308,13 @@ export function reviewLandingPack(pack: LandingPack): LandingQa {
     if (!named) findings.push('The send note does not name the document files.');
   }
   const map = pack.artifacts['page-map'];
+  if (typeof map === 'object' && map !== null) {
+    const regions = 'regions' in map && Array.isArray(map.regions) ? map.regions : [];
+    const scene = ['film', 'work', 'story'];
+    const oneScene =
+      regions.length === scene.length && scene.every((region, index) => regions[index] === region);
+    if (!oneScene) findings.push('The page is not one scene.');
+  }
   const documents =
     typeof map === 'object' && map !== null && 'document' in map ? map.document : undefined;
   if (Array.isArray(documents)) {
@@ -340,6 +349,8 @@ export function reviewLandingPack(pack: LandingPack): LandingQa {
     if (flag === null || !titleTimingHolds(duration, flag === 'off' ? 'ease' : easing, flag)) {
       findings.push('Title timing does not match the pack.');
     }
+    const only = 'only' in motionSpec ? motionSpec.only : undefined;
+    if (only !== 'title-rule') findings.push('Motion is only the title rule.');
   }
   const recon = pack.artifacts['recon-report'];
   if (typeof recon === 'object' && recon !== null) {
@@ -796,6 +807,10 @@ export function runDesignFactory(input: {
       const shot = input.read(width);
       if (!shot?.captured) {
         found.push('Missing screenshot.');
+        continue;
+      }
+      if (shot.observed.width !== width) {
+        found.push('The screenshot is not the requested width.');
         continue;
       }
       found.push(...critiqueLandingSurface(shot.observed, request).findings);
