@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ADMIN_STATE, expect, test, type Page } from './fixtures';
+import type { Page } from '@playwright/test';
+import { ADMIN_STATE, expect, test } from './fixtures';
 
 const RFP = `Buyer: TEST Harbour
 Need: A warehouse delivery plan for TEST Harbour
@@ -34,7 +35,7 @@ print('\\n'.join(parts))`,
 
 async function boxesOverlap(page: Page, film: string, notice: string): Promise<boolean> {
   return page.evaluate(
-    ([filmSelector, noticeSelector]) => {
+    ([filmSelector, noticeSelector]: readonly [string, string]) => {
       const filmBox = document.querySelector(filmSelector)?.getBoundingClientRect();
       const noticeBox = document.querySelector(noticeSelector)?.getBoundingClientRect();
       if (!filmBox || !noticeBox || filmBox.height === 0 || noticeBox.height === 0) return true;
