@@ -50,6 +50,7 @@ export function answerPendingMessage(block: AnswerBlock): string | null {
 /**
  * Open fields first, then a missing picture or video, then review.
  * Ready means every field is filled, a picture and a video are placed, and someone has reviewed it.
+ * The landing page, the PowerPoint, and the Word file are written from the filled fields before that.
  */
 export function answerBlock(input: {
   openFields: number;

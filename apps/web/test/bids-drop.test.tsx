@@ -58,9 +58,8 @@ beforeEach(() => {
   };
 });
 
-describe('bid pipeline drop and provider', () => {
-  it('saves a provider key without showing it, then builds a proposal from a dropped RFP', async () => {
-    let model = { saved: false, provider: null as string | null };
+describe('bid pipeline drop', () => {
+  it('builds a proposal from a dropped RFP and does not show a model', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -78,19 +77,6 @@ describe('bid pipeline drop and provider', () => {
           });
         }
         if (path.endsWith('/api/notifications')) return json({ items: [], nextCursor: null });
-        if (path.endsWith('/model-key') && method === 'PUT') {
-          const body = JSON.parse(String(init?.body ?? '{}')) as {
-            key?: string;
-            provider?: string;
-          };
-          model = body.key?.trim()
-            ? { saved: true, provider: body.provider ?? null }
-            : { saved: false, provider: null };
-          const payload = JSON.stringify(model);
-          expect(payload).not.toContain(secret);
-          return json(model);
-        }
-        if (path.endsWith('/model-key')) return json(model);
         if (path.endsWith('/api/bids') && method === 'POST') return json(draft, 201);
         if (path.endsWith('/api/bids')) return json({ bids: [] });
         if (path.includes('/api/bids/')) return json(draft);
@@ -102,18 +88,14 @@ describe('bid pipeline drop and provider', () => {
     renderRoutes(createRoutes, ['/bids']);
     const page = await screen.findByTestId('bids-page');
     expect(within(page).queryByRole('option', { name: 'Montu' })).not.toBeInTheDocument();
-    expect(within(page).getAllByRole('option', { name: 'Mantu' }).length).toBeGreaterThan(0);
-    expect(within(page).getAllByRole('option', { name: 'Amaris' }).length).toBeGreaterThan(0);
-    const provider = within(page).getByLabelText('Provider');
-    expect(within(provider).getByRole('option', { name: 'Anthropic' })).toBeInTheDocument();
-    expect(within(provider).getByRole('option', { name: 'Gemini' })).toBeInTheDocument();
-    expect(await within(page).findByText('No model key is saved.')).toBeVisible();
-
-    await user.selectOptions(within(page).getByLabelText('Provider'), 'gemini');
-    await user.type(within(page).getByLabelText('Key'), secret);
-    await user.click(within(page).getByRole('button', { name: 'Save key' }));
-    expect(await within(page).findByText('A Gemini key is saved.')).toBeVisible();
-    expect(within(page).getByLabelText('Key')).toHaveValue('');
+    expect(within(page).getByRole('option', { name: 'Mantu' })).toBeInTheDocument();
+    expect(within(page).getByRole('option', { name: 'Amaris' })).toBeInTheDocument();
+    expect(within(page).queryByLabelText('Provider')).not.toBeInTheDocument();
+    expect(within(page).queryByLabelText('Key')).not.toBeInTheDocument();
+    expect(within(page).queryByRole('button', { name: 'Save key' })).not.toBeInTheDocument();
+    expect(page).not.toHaveTextContent('Anthropic');
+    expect(page).not.toHaveTextContent('Gemini');
+    expect(page).not.toHaveTextContent('Claude');
     expect(page).not.toHaveTextContent(secret);
 
     const file = new File(['Buyer: TEST Harbour\n'], 'harbour-rfp.txt', { type: 'text/plain' });
@@ -125,5 +107,17 @@ describe('bid pipeline drop and provider', () => {
     expect(past).toHaveTextContent('The operations review, watched before the bid');
     expect(screen.getByTestId('field-buyer')).toHaveTextContent('TEST Harbour');
     expect(screen.getByRole('heading', { level: 1, name: 'harbour rfp' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Landing page' })).toHaveAttribute(
+      'href',
+      '/bids/01ARZ3NDEKTSV4RRFFQ69G5FAV/page',
+    );
+    expect(screen.getByRole('link', { name: 'PowerPoint' })).toHaveAttribute(
+      'href',
+      '/api/bids/01ARZ3NDEKTSV4RRFFQ69G5FAV/answers/pptx',
+    );
+    expect(screen.getByRole('link', { name: 'Word document' })).toHaveAttribute(
+      'href',
+      '/api/bids/01ARZ3NDEKTSV4RRFFQ69G5FAV/answers/docx',
+    );
   });
 });

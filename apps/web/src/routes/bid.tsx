@@ -308,6 +308,12 @@ export default function BidPage() {
         }
       />
       <div data-testid="bid-page" className="grid min-w-0 max-w-3xl gap-10">
+        <BidAnswers
+          id={draft.bid.id}
+          fields={draft.fields}
+          assets={draft.assets ?? []}
+          review={draft.review ?? null}
+        />
         <Coverage filled={draft.coverage.filled} total={draft.coverage.total} />
         {draft.pastWork ? (
           <section
@@ -450,12 +456,6 @@ export default function BidPage() {
           </section>
         ) : null}
         <BidMedia id={draft.bid.id} assets={draft.assets ?? []} />
-        <BidAnswers
-          id={draft.bid.id}
-          fields={draft.fields}
-          assets={draft.assets ?? []}
-          review={draft.review ?? null}
-        />
         <section className="grid gap-2 border-t border-border pt-8" aria-labelledby="delete-bid">
           <h2 id="delete-bid" className="text-lg text-heading">
             Delete

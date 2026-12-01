@@ -31,8 +31,8 @@ export function BidMedia({ id, assets }: { id: string; assets: readonly BidAsset
           Pictures and videos
         </h2>
         <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          Add a picture and a video. They are placed in the landing page, the PowerPoint, and the
-          Word proposal.
+          A picture and a video you add are placed in the landing page, the PowerPoint, and the Word
+          document. The proposal can be taken out without them.
         </p>
       </div>
       {error ? (

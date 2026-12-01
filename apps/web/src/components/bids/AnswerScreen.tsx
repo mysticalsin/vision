@@ -7,6 +7,7 @@ import {
   pastWorkText,
   bidLandingDocuments,
   composePage,
+  localSampleSource,
   meetingSource,
   newsSource,
   type AnswerBlock,
@@ -127,14 +128,21 @@ export function AnswerScreen({
     ...(pastWork ? { pastWork } : {}),
   }).sections;
   if (layout === 'page') {
-    const chosen: ChosenVideo[] = draft.assets
+    const uploaded: ChosenVideo[] = draft.assets
       .filter((asset) => asset.kind === 'video')
       .map((asset) => ({
-        kind: 'asset',
+        kind: 'asset' as const,
         id: asset.id,
         title: asset.name,
         src: `/api/bids/${id}/assets/${asset.id}`,
       }));
+    const sample = localSampleSource.peek(draft.bid.company);
+    const chosen: ChosenVideo[] =
+      uploaded.length > 0
+        ? uploaded
+        : sample
+          ? [{ kind: 'url', url: sample.video.src, title: sample.video.title }]
+          : [];
     const page = composePage({
       customer: draft.bid.id,
       meeting: meetingSource(null),

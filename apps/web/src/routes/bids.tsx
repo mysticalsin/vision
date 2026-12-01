@@ -7,9 +7,8 @@ import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
-import { BidModel } from '@/components/bids/BidModel';
+import { BidOutputs } from '@/components/bids/BidOutputs';
 import { RfpDrop } from '@/components/bids/RfpDrop';
-import { LandingStudio } from '@/components/landings/LandingStudio';
 import { rebindDeletedBidCache, useBids } from '@/lib/bids';
 
 /** Bid Pipeline. A person without `bid` does not reach this page. */
@@ -36,7 +35,7 @@ export default function BidsPage() {
     <>
       <PageHeader
         title="Bid Pipeline"
-        description="Drop an RFP. A finished bid becomes a landing page, a PowerPoint, and a Word proposal."
+        description="Drop an RFP. Take the proposal as a landing page, a PowerPoint, or a Word document."
         actions={
           empty || pending ? null : (
             <Button asChild>
@@ -50,8 +49,6 @@ export default function BidsPage() {
       />
       <div data-testid="bids-page" className="grid min-w-0 max-w-3xl gap-8">
         <RfpDrop />
-        <BidModel />
-        <LandingStudio />
         {pending ? (
           <div role="status" className="grid gap-4">
             <span className="sr-only">Loading</span>
@@ -96,13 +93,13 @@ export default function BidsPage() {
               return (
                 <li
                   key={bid.id}
-                  className="relative rounded-3xl border border-border bg-card p-5 shadow-(--shadow-card) transition-[border-color] duration-150 hover:border-primary focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring"
+                  className="grid gap-4 rounded-3xl border border-border bg-card p-5 shadow-(--shadow-card)"
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
                     <div className="min-w-0">
                       <Link
                         to={`/bids/${bid.id}`}
-                        className="break-words text-lg font-medium text-heading after:absolute after:inset-0 after:content-[''] focus-visible:outline-none"
+                        className="break-words text-lg font-medium text-heading focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                       >
                         {bid.title}
                       </Link>
@@ -126,6 +123,7 @@ export default function BidsPage() {
                       style={{ width: `${Math.round(ratio)}%` }}
                     />
                   </div>
+                  <BidOutputs id={bid.id} />
                 </li>
               );
             })}

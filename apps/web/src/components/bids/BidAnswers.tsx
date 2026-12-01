@@ -1,8 +1,9 @@
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { bidAnswerBlock, type BidAsset, type BidField } from '@/lib/bids';
+import { BidOutputs } from './BidOutputs';
 
-/** The three answers that come from one bid, once the fields and the media are in place. */
+/** Where a built proposal is taken out, and the optional review that follows. */
 export function BidAnswers({
   id,
   fields,
@@ -30,60 +31,37 @@ export function BidAnswers({
     review,
   });
   const open = fields.some((field) => field.status !== 'filled');
-  const needsMedia =
-    assets.every((asset) => asset.kind !== 'image') ||
-    assets.every((asset) => asset.kind !== 'video');
 
   return (
     <section className="grid gap-4" aria-labelledby="bid-answers" data-testid="bid-answers">
       <div className="grid gap-2">
         <h2 id="bid-answers" className="text-xl text-heading">
-          Answers
+          Output
         </h2>
         <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          One file becomes a landing page, a PowerPoint, and a Word proposal.
+          Take this proposal as a landing page, a PowerPoint, or a Word document. All three use the
+          same filled fields.
         </p>
       </div>
       {open ? (
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Fill the open fields. The value has to appear in the file or the paste.
+          Open fields are left out until someone saves a value from the file or the paste.
         </p>
       ) : null}
-      {needsMedia ? (
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          Add a picture and a video before writing the answer.
-        </p>
-      ) : null}
+      <BidOutputs id={id} />
       {block === 'review' ? (
         <div>
-          <Button asChild>
-            <Link to={`/bids/${id}/review`}>Write the answer</Link>
+          <Button asChild variant="secondary">
+            <Link to={`/bids/${id}/review`}>Mark it reviewed</Link>
           </Button>
         </div>
       ) : null}
       {block === 'ready' ? (
-        <ul className="grid gap-3">
-          <li>
-            <Link className="text-base font-medium text-heading underline" to={`/bids/${id}/ready`}>
-              Ready to send
-            </Link>
-          </li>
-          <li>
-            <Link className="text-base text-heading underline" to={`/bids/${id}/page`}>
-              Landing page
-            </Link>
-          </li>
-          <li>
-            <Link className="text-base text-heading underline" to={`/bids/${id}/slides`}>
-              PowerPoint
-            </Link>
-          </li>
-          <li>
-            <Link className="text-base text-heading underline" to={`/bids/${id}/document`}>
-              Word proposal
-            </Link>
-          </li>
-        </ul>
+        <div>
+          <Button asChild variant="secondary">
+            <Link to={`/bids/${id}/ready`}>Ready to send</Link>
+          </Button>
+        </div>
       ) : null}
     </section>
   );

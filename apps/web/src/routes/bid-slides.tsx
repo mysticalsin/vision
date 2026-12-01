@@ -10,7 +10,7 @@ export default function BidSlidesPage() {
       title="PowerPoint"
       description="Each slide is in the file as well."
       layout="slides"
-      showWhen={(block) => block === 'ready'}
+      showWhen={() => true}
       download={{ href: `/api/bids/${id}/answers/pptx`, label: 'Download the PowerPoint' }}
       testId="powerpoint"
     />

@@ -1,5 +1,6 @@
 import { Link, useParams } from 'react-router';
 import { answerPendingMessage } from '@vision/core';
+import { BidOutputs } from '@/components/bids/BidOutputs';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -50,23 +51,7 @@ export default function BidReadyPage() {
         title="Ready to send"
         description="The landing page, the PowerPoint, and the Word proposal are ready. The link stays in Vision. Nothing is emailed."
       />
-      <ul className="grid gap-3">
-        <li>
-          <Link className="text-lg font-medium text-heading underline" to={`/bids/${id}/page`}>
-            Landing page
-          </Link>
-        </li>
-        <li>
-          <Link className="text-lg font-medium text-heading underline" to={`/bids/${id}/slides`}>
-            PowerPoint
-          </Link>
-        </li>
-        <li>
-          <Link className="text-lg font-medium text-heading underline" to={`/bids/${id}/document`}>
-            Word proposal
-          </Link>
-        </li>
-      </ul>
+      <BidOutputs id={id} />
       <section className="grid gap-2 rounded-3xl border border-border bg-card px-6 py-5">
         <h2 className="text-lg text-heading">Internal link</h2>
         <p className="break-all font-mono text-base">{`/bids/${id}`}</p>

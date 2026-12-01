@@ -138,10 +138,30 @@ describe('bid answers', () => {
     expect(byId('buyer')?.value).toBe('TEST Harbour');
     expect(byId('legal_name')?.status).toBe('filled');
     expect(byId('price')?.status).toBe('empty');
-    expect(
-      (await call(app, 'GET', `/api/bids/${draft.bid.id}/answers/pptx`, { cookie: admin.cookie }))
-        .status,
-    ).toBe(409);
+    const earlyPptx = await call(app, 'GET', `/api/bids/${draft.bid.id}/answers/pptx`, {
+      cookie: admin.cookie,
+    });
+    const earlyDocx = await call(app, 'GET', `/api/bids/${draft.bid.id}/answers/docx`, {
+      cookie: admin.cookie,
+    });
+    const earlyTxt = await call(app, 'GET', `/api/bids/${draft.bid.id}/answers/txt`, {
+      cookie: admin.cookie,
+    });
+    expect(earlyPptx.status).toBe(200);
+    expect(earlyDocx.status).toBe(200);
+    expect(earlyTxt.status).toBe(200);
+    expect(earlyPptx.headers.get('content-type')).toBe(PPTX);
+    expect(earlyDocx.headers.get('content-type')).toBe(DOCX);
+    const earlyWords = await earlyTxt.text();
+    expect(earlyWords).toContain('TEST Harbour');
+    expect(earlyWords).toContain('Spotlight Rev is not connected');
+    expect(earlyWords).not.toContain('Montu');
+    expect(await parseDocument(new Uint8Array(await earlyPptx.arrayBuffer()), PPTX)).toContain(
+      'TEST Harbour',
+    );
+    expect(await parseDocument(new Uint8Array(await earlyDocx.arrayBuffer()), DOCX)).toContain(
+      'TEST Harbour',
+    );
     expect(
       (
         await upload(
@@ -176,15 +196,6 @@ describe('bid answers', () => {
       );
       expect(saved.status, fieldId).toBe(200);
     }
-
-    expect(
-      (await call(app, 'GET', `/api/bids/${draft.bid.id}/answers/docx`, { cookie: admin.cookie }))
-        .status,
-    ).toBe(409);
-    expect(
-      (await call(app, 'GET', `/api/bids/${draft.bid.id}/answers/txt`, { cookie: admin.cookie }))
-        .status,
-    ).toBe(409);
 
     const reviewed = await call(app, 'POST', `/api/bids/${draft.bid.id}/review`, {
       cookie: admin.cookie,
@@ -238,10 +249,12 @@ describe('bid answers', () => {
         })
       ).status,
     ).toBe(200);
-    expect(
-      (await call(app, 'GET', `/api/bids/${draft.bid.id}/answers/pptx`, { cookie: admin.cookie }))
-        .status,
-    ).toBe(409);
+    const after = await call(app, 'GET', `/api/bids/${draft.bid.id}/answers/pptx`, {
+      cookie: admin.cookie,
+    });
+    expect(after.status).toBe(200);
+    const afterZip = await JSZip.loadAsync(new Uint8Array(await after.arrayBuffer()));
+    expect(afterZip.file('ppt/media/video1.mp4')).toBeNull();
     expect(
       (await call(app, 'GET', `/api/bids/${draft.bid.id}/answers/pptx`, { cookie: member.cookie }))
         .status,

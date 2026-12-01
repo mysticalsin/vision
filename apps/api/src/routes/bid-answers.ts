@@ -211,8 +211,6 @@ export function mountBidAnswerRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
 
   async function sendOffice(c: Context<AppEnv>, format: 'docx' | 'pptx' | 'txt') {
     const view = await loadBidView(deps, idParam(c, 'id'));
-    const message = answerPendingMessage(blockOf(view));
-    if (message) throw new AppError('conflict', message);
     const past = await pastWorkFor(deps, view.row.company);
     const document = assembleProposal({
       title: view.row.title,

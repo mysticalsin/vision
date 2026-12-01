@@ -57,10 +57,20 @@ describe('bid answers', () => {
         ),
     });
     renderRoutes(createRoutes, [`/bids/${BID}`]);
-    expect(await screen.findByText(/Fill the open fields/)).toBeInTheDocument();
-    expect(screen.getAllByText(/Add a picture and a video/).length).toBeGreaterThan(0);
-    expect(screen.queryByRole('link', { name: 'Write the answer' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Landing page' })).not.toBeInTheDocument();
+    expect(await screen.findByText(/Open fields are left out/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Mark it reviewed' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Landing page' })).toHaveAttribute(
+      'href',
+      `/bids/${BID}/page`,
+    );
+    expect(screen.getByRole('link', { name: 'PowerPoint' })).toHaveAttribute(
+      'href',
+      `/api/bids/${BID}/answers/pptx`,
+    );
+    expect(screen.getByRole('link', { name: 'Word document' })).toHaveAttribute(
+      'href',
+      `/api/bids/${BID}/answers/docx`,
+    );
   });
 
   it('offers the three answers once the bid is reviewed', async () => {
@@ -97,11 +107,11 @@ describe('bid answers', () => {
     );
     expect(screen.getByRole('link', { name: 'PowerPoint' })).toHaveAttribute(
       'href',
-      `/bids/${BID}/slides`,
+      `/api/bids/${BID}/answers/pptx`,
     );
-    expect(screen.getByRole('link', { name: 'Word proposal' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Word document' })).toHaveAttribute(
       'href',
-      `/bids/${BID}/document`,
+      `/api/bids/${BID}/answers/docx`,
     );
   });
 
@@ -294,5 +304,29 @@ describe('bid answers', () => {
       'href',
       `/api/bids/${BID}/answers/txt`,
     );
+  });
+
+  it('uses the Mantu film when the proposal has no video of its own', async () => {
+    stubApi({
+      ...signedInAs(owner),
+      '/api/bids': () => json({ bids: [] }),
+      [`/api/bids/${BID}`]: () =>
+        json(
+          draft({
+            fields: [filled],
+            assets: [],
+            review: null,
+          }),
+        ),
+    });
+    renderRoutes(createRoutes, [`/bids/${BID}/page`]);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'TEST Harbour bid' }),
+    ).toBeVisible();
+    expect(document.querySelector('video')).toHaveAttribute('src', '/landings/mantu.mp4');
+    expect(document.querySelector('.story-page')).toHaveAttribute('data-customer', 'mantu');
+    expect(screen.getByRole('dialog', { name: 'Accept tracking?' })).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Sources' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Buyer: TEST Harbour')).not.toBeInTheDocument();
   });
 });
