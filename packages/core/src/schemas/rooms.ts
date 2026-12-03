@@ -81,7 +81,18 @@ export const PutVideoRightsBody = z
       .array(z.enum(RIGHTS_CHANNELS))
       .max(RIGHTS_CHANNELS.length)
       .transform((c) => [...new Set(c)]),
-    evidenceSource: optionalText(500),
+    /** The permission source shown on the rights form. Drop control and format characters. */
+    evidenceSource: z
+      .string()
+      .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+      .pipe(
+        z
+          .string()
+          .trim()
+          .max(500)
+          .transform((value) => (value === '' ? null : value)),
+      )
+      .nullable(),
     evidenceDate: calendarDate.nullable(),
     /** Shown when a story is picked for a screening. Keep tab and line breaks. */
     caveats: z
@@ -156,8 +167,16 @@ export type AnswerQuestionBody = z.infer<typeof AnswerQuestionBody>;
 const TemplateAssumption = z
   .object({
     id: z.string().trim().min(1).max(ASSUMPTION_ID_MAX),
-    name: z.string().trim().min(1).max(ASSUMPTION_NAME_MAX),
-    unit: z.string().trim().min(1).max(ASSUMPTION_UNIT_MAX),
+    /** Shown next to the viewer's number. Drop control and format characters, including bidi marks. */
+    name: z
+      .string()
+      .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+      .pipe(z.string().trim().min(1).max(ASSUMPTION_NAME_MAX)),
+    /** Shown after the viewer's number. Drop control and format characters, including bidi marks. */
+    unit: z
+      .string()
+      .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+      .pipe(z.string().trim().min(1).max(ASSUMPTION_UNIT_MAX)),
     min: z.number().finite(),
     max: z.number().finite(),
   })
@@ -169,7 +188,11 @@ const TemplateAssumption = z
 /** One screening's problem. The list and each text field are capped. */
 export const ProblemTemplateBody = z.object({
   name: z.string().trim().min(1).max(TEMPLATE_NAME_MAX),
-  statement: z.string().trim().min(1).max(TEMPLATE_STATEMENT_MAX),
+  /** Shown to the viewer. Drop control and format characters, including bidi marks. */
+  statement: z
+    .string()
+    .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+    .pipe(z.string().trim().min(1).max(TEMPLATE_STATEMENT_MAX)),
   assumptions: z.array(TemplateAssumption).min(1).max(TEMPLATE_ASSUMPTIONS_MAX),
 });
 export type ProblemTemplateBody = z.infer<typeof ProblemTemplateBody>;

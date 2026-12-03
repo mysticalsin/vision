@@ -117,4 +117,42 @@ describe('knowledge port', () => {
     const accepted = feedKnowledge(source, item(provenance));
     expect(accepted.provenance.author).toBe('Ada Lovelace');
   });
+
+  it('refuses a web address that carries a password or a token', () => {
+    const source = uploadKnowledgeSource();
+    for (const webUrl of [
+      'https://user:secret@example.com/doc',
+      'https://example.com/doc?token=secret',
+    ]) {
+      const provenance = valid();
+      provenance.webUrl = webUrl;
+      let caught: unknown;
+      try {
+        feedKnowledge(source, item(provenance));
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(AppError);
+      expect((caught as AppError).message).not.toContain('secret');
+    }
+    const plain = valid();
+    plain.webUrl = 'https://example.com/doc?page=1';
+    expect(feedKnowledge(source, item(plain)).provenance.webUrl).toBe(
+      'https://example.com/doc?page=1',
+    );
+  });
+
+  it('stores region, client and sector without bidi marks', () => {
+    const source = uploadKnowledgeSource();
+    const provenance = valid();
+    provenance.region = 'EU\u202e';
+    const accepted = feedKnowledge(source, {
+      ...item(provenance),
+      client: 'Acme\u202e',
+      sector: 'Trade\u202e',
+    });
+    expect(accepted.provenance.region).toBe('EU');
+    expect(accepted.client).toBe('Acme');
+    expect(accepted.sector).toBe('Trade');
+  });
 });

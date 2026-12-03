@@ -3,8 +3,20 @@ import { z } from 'zod';
 import { IdSchema } from './common.js';
 import { DATA_SOURCES, SERVER_TYPES, STORED_USES } from '../connections/permissions.js';
 
-const name = z.string().trim().min(1).max(80);
-const description = z.string().trim().min(1).max(280);
+/** A connection name is a heading. Drop control and format characters, including bidi marks. */
+const name = z
+  .string()
+  .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+  .pipe(z.string().trim().min(1).max(80));
+/** Shown under the connection name. Keep tab and line breaks. Drop other control and format characters. */
+const description = z
+  .string()
+  .transform((value) =>
+    value.replace(/[\p{Cc}\p{Cf}]/gu, (char) =>
+      char === '\t' || char === '\n' || char === '\r' ? char : '',
+    ),
+  )
+  .pipe(z.string().trim().min(1).max(280));
 const serverUrl = z.string().trim().min(1).max(2000);
 const dataSources = z.array(z.enum(DATA_SOURCES)).max(DATA_SOURCES.length);
 const allowedUses = z.array(z.enum(STORED_USES)).max(STORED_USES.length);

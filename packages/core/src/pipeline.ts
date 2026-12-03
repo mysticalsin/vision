@@ -1,7 +1,7 @@
 import type { TranscriptSegment } from './ai/types.js';
 import { formatMs } from './ai/prompts.js';
 import { detectCustomers } from './detection/detect.js';
-import { buildChunks, EMBED_BATCH, visibleLine } from './indexing.js';
+import { buildChunks, EMBED_BATCH, visibleLine, visibleScreenText } from './indexing.js';
 import { mediaManifestSchema, type MediaManifest } from './media-manifest.js';
 import type {
   Ai,
@@ -217,14 +217,18 @@ async function runSteps(deps: PipelineDeps, versionId: string, step: StepRunner)
     segments.sort((a, b) => a.startMs - b.startMs);
 
     const ocr: OcrLine[] = manifest.frames.flatMap((frame) =>
-      frame.ocr
-        .filter((line) => line.text.trim() !== '')
-        .map((line) => ({
-          atMs: frame.ms,
-          text: line.text.trim(),
-          frameKey: frame.key,
-          ...(line.conf === undefined ? {} : { confidence: line.conf }),
-        })),
+      frame.ocr.flatMap((line) => {
+        const text = visibleScreenText(line.text);
+        if (text === '') return [];
+        return [
+          {
+            atMs: frame.ms,
+            text,
+            frameKey: frame.key,
+            ...(line.conf === undefined ? {} : { confidence: line.conf }),
+          },
+        ];
+      }),
     );
 
     const frames: { ms: number; jpeg: ArrayBuffer }[] = [];

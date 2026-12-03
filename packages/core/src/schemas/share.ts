@@ -24,6 +24,12 @@ function plainShareMessage(value: string): string {
 
 const shareMessage = z.string().transform(plainShareMessage).pipe(z.string().max(2000));
 
+/** A screening title is a heading. Drop control and format characters, including bidi marks. */
+const shareTitle = z
+  .string()
+  .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+  .pipe(z.string().max(200));
+
 /**
  * Structural schema (no clock). Fine for form-shape checks in the web client;
  * the API must use `createShareBodySchema(now)` so past expiry dates are rejected.
@@ -33,7 +39,7 @@ export const CreateShareBody = z.object({
   recipients: z.array(EmailSchema).max(50),
   expiry: ShareExpiry,
   message: shareMessage.optional(),
-  title: z.string().max(200).optional(),
+  title: shareTitle.optional(),
   watermark: z.boolean().default(true),
   acknowledgeNamedCustomers: z.boolean().optional(),
   /** Exact viewer domains; invited recipients may open it whatever their domain. Absent or empty: no lock. */

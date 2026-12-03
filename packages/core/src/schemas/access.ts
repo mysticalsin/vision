@@ -5,20 +5,32 @@ import { SIGNAL_KINDS } from '../access/scope.js';
 import { IdSchema } from './common.js';
 
 const reason = z.string().trim().min(1).max(500);
+
+/** A mapping value or region is shown in the table. Drop control and format characters. */
+const mappingLabel = (max: number) =>
+  z
+    .string()
+    .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+    .pipe(z.string().trim().min(1).max(max));
+
 const sectionList = z
   .array(z.enum(SECTIONS))
   .max(SECTIONS.length)
   .refine((list) => new Set(list).size === list.length, 'Duplicate section');
 
 export const PutMappingBody = z.object({
-  directorGroup: z.string().trim().max(120),
+  /** Shown on the access mapping. Drop control and format characters, including bidi marks. */
+  directorGroup: z
+    .string()
+    .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+    .pipe(z.string().trim().max(120)),
   reason,
   entries: z
     .array(
       z.object({
         kind: z.enum(SIGNAL_KINDS),
-        value: z.string().trim().min(1).max(200),
-        region: z.string().trim().min(1).max(64),
+        value: mappingLabel(200),
+        region: mappingLabel(64),
       }),
     )
     .max(500),
@@ -34,8 +46,14 @@ export type ResolveReviewBody = z.infer<typeof ResolveReviewBody>;
 
 export const DecisionsQuery = z.object({ userId: IdSchema });
 
+/** A role name is a label. Drop control and format characters, including bidi marks. */
+const roleName = z
+  .string()
+  .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+  .pipe(z.string().trim().min(1).max(80));
+
 export const CreateRoleBody = z.object({
-  name: z.string().trim().min(1).max(80),
+  name: roleName,
   reason,
   sections: sectionList.optional(),
 });
@@ -43,7 +61,7 @@ export type CreateRoleBody = z.infer<typeof CreateRoleBody>;
 
 export const UpdateRoleBody = z
   .object({
-    name: z.string().trim().min(1).max(80).optional(),
+    name: roleName.optional(),
     sections: sectionList.optional(),
     reason,
   })

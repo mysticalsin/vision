@@ -8,6 +8,8 @@ export const SUMMARY_MAX = 600;
 export const TITLE_MAX = 200;
 /** The editor saves at most this many chapters (`PatchAnalysisBody`). */
 export const ANALYSIS_CHAPTER_MAX = 60;
+/** A chapter title an edit can save (`PatchAnalysisBody`). */
+export const CHAPTER_TITLE_MAX = 120;
 
 /** Keep tab and line breaks. Drop other control and format characters, including bidi marks. */
 function plainProse(value: string): string {
@@ -16,7 +18,7 @@ function plainProse(value: string): string {
   );
 }
 
-/** An organisation name is a detection label. Drop control and format characters, including bidi marks. */
+/** Drop control and format characters, including bidi marks, from a heading or label. */
 function plainHeading(value: string): string {
   return value.replace(/[\p{Cc}\p{Cf}]/gu, '').trim();
 }
@@ -96,7 +98,9 @@ export function normalizeAnalysis(
     if (c.startMs < 0 || c.startMs > durationMs) continue;
     if (chapters.some((x) => x.startMs === c.startMs)) continue;
     if (chapters.length >= ANALYSIS_CHAPTER_MAX) break;
-    chapters.push({ startMs: c.startMs, title: c.title });
+    const title = clipFilename(plainHeading(c.title), CHAPTER_TITLE_MAX);
+    if (title === '') continue;
+    chapters.push({ startMs: c.startMs, title });
   }
 
   const organizations: Analysis['organizations'] = [];
@@ -110,7 +114,7 @@ export function normalizeAnalysis(
   }
 
   return {
-    title: raw.title,
+    title: plainHeading(raw.title),
     summary: plainProse(raw.summary),
     chapters,
     language: raw.language.toLowerCase(),

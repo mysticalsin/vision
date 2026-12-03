@@ -13,7 +13,17 @@ export const PatchVideoBody = z
       .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
       .pipe(z.string().trim().min(1).max(200))
       .optional(),
-    description: z.string().max(5000).nullable().optional(),
+    /** Shown under the title. Keep tab and line breaks. Drop other control and format characters. */
+    description: z
+      .string()
+      .transform((value) =>
+        value.replace(/[\p{Cc}\p{Cf}]/gu, (char) =>
+          char === '\t' || char === '\n' || char === '\r' ? char : '',
+        ),
+      )
+      .pipe(z.string().max(5000))
+      .nullable()
+      .optional(),
     serviceLineId: IdSchema.nullable().optional(),
     offerId: IdSchema.nullable().optional(),
     useCaseIds: z.array(IdSchema).max(20).optional(),
@@ -47,7 +57,11 @@ export type PublishVideoBody = z.infer<typeof PublishVideoBody>;
 export const DeleteVideoBody = z.object({ confirm: z.string().max(200) });
 export type DeleteVideoBody = z.infer<typeof DeleteVideoBody>;
 
-const customerName = z.string().trim().min(1).max(120);
+/** Drop control and format characters so a stored name cannot reverse the label. */
+const customerName = z
+  .string()
+  .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+  .pipe(z.string().trim().min(1).max(120));
 
 /** One of: link an existing customer, create a customer, or dismiss. Strict, so an ambiguous body is rejected. */
 export const ResolveDetectionBody = z.union([
