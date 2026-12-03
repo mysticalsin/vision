@@ -518,3 +518,30 @@ describe('landingFromContext', () => {
     ).toBe('mantu');
   });
 });
+
+describe('public page addresses and visitor labels', () => {
+  it('drops bidi control characters from a landing visitor name', () => {
+    expect(
+      acceptLandingOpen({
+        choice: 'accepted',
+        pageId: 'mantu',
+        label: 'Ada\u202EevL',
+        at: 1_700_000_000_000,
+      })?.label,
+    ).toBe('AdaevL');
+  });
+
+  it('drops a loopback, private, or link-local host, including one written as a single number', () => {
+    expect(publicHttpsUrl('https://2130706433/film.mp4')).toBeNull();
+    expect(playableVideoSrc('https://2130706433/film.mp4')).toBeNull();
+    expect(publicHttpsUrl('https://127.0.0.1/film.mp4')).toBeNull();
+    expect(publicHttpsUrl('https://[::1]/film.mp4')).toBeNull();
+    expect(publicHttpsUrl('https://169.254.169.254/latest')).toBeNull();
+    expect(publicHttpsUrl('https://127.0.0.1.nip.io/film.mp4')).toBeNull();
+    expect(publicHttpsUrl('https://cdn.example/chosen.mp4')).toBe('https://cdn.example/chosen.mp4');
+    expect(publicHttpsUrl('https://8.8.8.8/film.mp4')).toBe('https://8.8.8.8/film.mp4');
+    expect(playableVideoSrc('https://cdn.example/chosen.mp4')).toBe(
+      'https://cdn.example/chosen.mp4',
+    );
+  });
+});

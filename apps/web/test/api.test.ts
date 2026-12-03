@@ -97,6 +97,22 @@ describe('api()', () => {
     });
   });
 
+  it('does not show a raw database error in the UI', async () => {
+    stubFetch(
+      json(
+        { error: { code: 'internal', message: 'Failed query: select "email" from users' } },
+        500,
+      ),
+    );
+    const err = await api('/api/x').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({
+      status: 500,
+      code: 'internal',
+      message: 'Something went wrong. Try again.',
+    });
+  });
+
   it('keeps an error code without a message usable', async () => {
     stubFetch(json({ error: { code: 'internal' } }, 500));
     const err = await api('/api/x').catch((e: unknown) => e);

@@ -7,6 +7,7 @@
  */
 
 import type { ProposalDocument } from '../bids/assemble.js';
+import { pageHostBlocked } from '../connections/allowlist.js';
 import { meetingBrief, type BriefQuestion, type MeetingBrief } from '../rooms.js';
 import { canonicalLandingSlug } from './landing-pack.js';
 
@@ -172,9 +173,9 @@ function hasControl(value: string): boolean {
 
 function stripControls(value: string): string {
   let out = '';
-  for (let i = 0; i < value.length; i++) {
-    if (isControl(value.charCodeAt(i))) continue;
-    out += value.charAt(i);
+  for (const char of value) {
+    if (/[\p{Cc}\p{Cf}]/u.test(char)) continue;
+    out += char;
   }
   return out;
 }
@@ -209,7 +210,7 @@ export function trackingCookieAssignment(secure: boolean): string {
   return secure ? `${base}; Secure` : base;
 }
 
-/** The name on the link, trimmed. Empty when the operator did not name a recipient. */
+/** The name on the link, trimmed, without control or bidi characters. Empty when the operator did not name a recipient. */
 export function visitorLabelFromLink(value: string | null | undefined): string {
   if (!value) return '';
   return stripControls(value.trim()).slice(0, 80);
@@ -272,7 +273,7 @@ function authorityHasUserinfo(value: string): boolean {
   return match?.[1]?.includes('@') ?? false;
 }
 
-/** An https address with no userinfo and no credential in the query or the fragment. Anything else is dropped. */
+/** An https address with no userinfo, no credential in the query or fragment, and no private host. Anything else is dropped. */
 export function publicHttpsUrl(value: string): string | null {
   const trimmed = value.trim();
   if (trimmed === '' || trimmed.length > 2000 || hasControl(trimmed)) return null;
@@ -285,7 +286,9 @@ export function publicHttpsUrl(value: string): string | null {
     return null;
   }
   if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') return null;
-  if (credentialQuery(url.search) || credentialQuery(url.hash)) return null;
+  if (credentialQuery(url.search) || credentialQuery(url.hash) || pageHostBlocked(url.hostname)) {
+    return null;
+  }
   return url.href;
 }
 

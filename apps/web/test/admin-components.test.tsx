@@ -231,6 +231,29 @@ describe('ConfirmCustomerDialog', () => {
   });
 });
 
+describe('AnalysisEditor chapter times', () => {
+  it('saves a chapter that is not on a whole second at the same millisecond', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async () => json({ ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderWithProviders(
+      <AnalysisEditor
+        versionId="01R"
+        analysis={{
+          summary: 'The summary.',
+          chapters: [{ startMs: 1500, title: 'Intro' }],
+          transcript: [],
+          languageDetected: 'en',
+        }}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Save summary and chapters' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).chapters).toEqual([{ startMs: 1500, title: 'Intro' }]);
+  });
+});
+
 describe('parseTime', () => {
   it('reads m:ss, h:mm:ss and seconds, and refuses anything else', () => {
     expect(parseTime('1:15')).toBe(75_000);

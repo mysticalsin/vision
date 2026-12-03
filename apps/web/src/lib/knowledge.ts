@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError, api } from './api';
+import { ApiError, api, messageForUi } from './api';
 
 export interface KnowledgeProvenance {
   adapter: 'upload' | 'mcp' | 'graph';
@@ -144,7 +144,7 @@ export const knowledgeResource = {
       throw new ApiError(
         res.status,
         error?.code ?? `http_${res.status}`,
-        error?.message || 'Something went wrong. Try again.',
+        messageForUi(error?.message),
       );
     }
     const created = payload as { created: boolean; item: KnowledgeItem };

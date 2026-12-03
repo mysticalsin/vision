@@ -70,6 +70,15 @@ export function armRequestDeadline(caller: AbortSignal | undefined): {
   };
 }
 
+/** A database or stack message is not a sentence the UI may show. */
+export function messageForUi(message: unknown): string {
+  if (typeof message !== 'string' || message.trim() === '') return GENERIC_MESSAGE;
+  if (/[\r\n]/.test(message) || /failed query:|sqlite|syntax error/i.test(message)) {
+    return GENERIC_MESSAGE;
+  }
+  return message;
+}
+
 function errorFrom(status: number, payload: unknown): ApiError {
   const error = (payload as { error?: unknown } | undefined)?.error;
   if (error && typeof error === 'object') {
@@ -77,7 +86,7 @@ function errorFrom(status: number, payload: unknown): ApiError {
     return new ApiError(
       status,
       typeof code === 'string' ? code : `http_${status}`,
-      typeof message === 'string' && message ? message : GENERIC_MESSAGE,
+      messageForUi(message),
       details,
     );
   }

@@ -222,14 +222,40 @@ export function sliceSpan(text: string, start: number, end: number): string | nu
   return text.slice(start, end);
 }
 
+const ALNUM = /[\p{L}\p{N}]/u;
+
+function isAlnum(char: string | undefined): boolean {
+  return char !== undefined && ALNUM.test(char);
+}
+
+function glued(left: string | undefined, right: string | undefined): boolean {
+  return isAlnum(left) && isAlnum(right);
+}
+
+/** First index where `value` stands alone, not inside a longer word or number. */
+function boundedIndex(source: string, value: string): number {
+  if (value === '') return -1;
+  let from = 0;
+  while (from <= source.length - value.length) {
+    const at = source.indexOf(value, from);
+    if (at === -1) return -1;
+    const before = at === 0 ? undefined : source[at - 1];
+    const after = source[at + value.length];
+    if (!glued(before, value[0]) && !glued(value[value.length - 1], after)) return at;
+    from = at + 1;
+  }
+  return -1;
+}
+
 /**
  * The first place `value` appears in `text`, as indexes the claim checker can cite.
  * The span is the value itself, so it cannot be longer than 500 characters.
+ * A value that is only part of a longer word or number does not match.
  */
 export function quoteSpan(text: string, value: string): { start: number; end: number } | null {
   const needle = value.trim();
   if (needle === '' || needle.length > CITATION_SPAN_MAX) return null;
-  const start = text.indexOf(needle);
+  const start = boundedIndex(text, needle);
   if (start < 0) return null;
   return { start, end: start + needle.length };
 }
@@ -239,7 +265,7 @@ export function factWindow(
   source: string,
   value: string,
 ): { start: number; end: number; span: string } | null {
-  const at = source.indexOf(value);
+  const at = boundedIndex(source, value);
   if (at < 0 || value === '') return null;
   if (source.length <= CITATION_SPAN_MAX) {
     return { start: 0, end: source.length, span: source };
@@ -263,7 +289,7 @@ export function checkClaim(input: {
   if (!citation || citation.span === '') return { ok: false, reason: 'A citation is required' };
   if (citation.span.length > CITATION_SPAN_MAX)
     return { ok: false, reason: 'The citation is too long' };
-  if (!citation.span.includes(value))
+  if (boundedIndex(citation.span, value) < 0)
     return { ok: false, reason: 'The value is not in the cited span' };
   if (input.rule === 'register' && citation.type !== 'fact') {
     return { ok: false, reason: COMPANY_CLAIM };

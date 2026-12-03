@@ -38,8 +38,10 @@ process.env['PLAYWRIGHT_BROWSERS_PATH'] ??= new URL(
 
 /** WebKit reports color-mix as color(srgb). Those channels are 0–1 sRGB. */
 function flatColor(value: string): string {
-  const match = /^color\(srgb\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)/.exec(value.trim());
+  const trimmed = value.trim();
+  const match = /^color\(srgb\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)/.exec(trimmed);
   if (!match) return value;
+  if (/^color\(srgb\s+[0-9.]+\s+[0-9.]+\s+[0-9.]+\s*\//.test(trimmed)) return trimmed;
   const channels = [match[1], match[2], match[3]].map((channel) =>
     Math.round(Number(channel) * 255),
   );

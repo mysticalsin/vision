@@ -13,12 +13,24 @@ interface Row {
   title: string;
 }
 
-/** `1:15` or `1:02:05` or plain seconds to milliseconds; null when it is not a time. */
+/** Clock text for the editor. A fractional second is kept, so a later save does not move the chapter. */
+export function formatEditableTime(ms: number): string {
+  const whole = Math.max(0, Math.floor(ms / 1000));
+  const frac = Math.max(0, ms - whole * 1000);
+  const clock = formatDuration(whole);
+  return frac === 0 ? clock : `${clock}.${String(frac).padStart(3, '0')}`;
+}
+
+/** `1:15`, `1:02:05`, `1:02:05.250`, or plain seconds, as milliseconds. Null when it is not a time. */
 export function parseTime(text: string): number | null {
-  const parts = text.trim().split(':');
-  if (parts.length > 3 || parts.some((p) => !/^\d+$/.test(p))) return null;
-  const seconds = parts.reduce((total, p) => total * 60 + Number(p), 0);
-  return seconds * 1000;
+  const trimmed = text.trim();
+  const fraction = /^(.*)\.(\d{1,3})$/.exec(trimmed);
+  const clock = fraction?.[1] ?? trimmed;
+  const parts = clock.split(':');
+  if (parts.length > 3 || parts.some((part) => !/^\d+$/.test(part))) return null;
+  const seconds = parts.reduce((total, part) => total * 60 + Number(part), 0);
+  const millis = fraction?.[2] ? Number(fraction[2].padEnd(3, '0')) : 0;
+  return seconds * 1000 + millis;
 }
 
 /** The AI's summary and chapters, editable. Saved to the version being reviewed. */
@@ -37,7 +49,7 @@ export function AnalysisEditor({
   const [rows, setRows] = useState<Row[]>(
     (analysis?.chapters ?? []).map((c, key) => ({
       key,
-      time: formatDuration(c.startMs / 1000),
+      time: formatEditableTime(c.startMs),
       title: c.title,
     })),
   );

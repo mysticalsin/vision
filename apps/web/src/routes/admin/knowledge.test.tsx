@@ -170,6 +170,36 @@ describe('knowledge page states', () => {
     expect(await screen.findByText('Could not upload')).toBeInTheDocument();
   });
 
+  it('shows a normal upload refusal and hides a raw database error', async () => {
+    const user = userEvent.setup();
+    const file = new File(['hello'], 'note.txt', { type: 'text/plain' });
+    stubApi({
+      '/api/admin/knowledge/items': () =>
+        json({ error: { code: 'validation', message: 'That file is too large' } }, 400),
+    });
+    page();
+    await user.selectOptions(await screen.findByLabelText('Confidentiality'), 'internal');
+    await user.upload(screen.getByLabelText('Upload'), file);
+    await user.click(await screen.findByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('That file is too large')).toBeInTheDocument();
+    cleanup();
+
+    stubApi({
+      '/api/admin/knowledge/items': () =>
+        json(
+          { error: { code: 'internal', message: 'Failed query: select "email" from users' } },
+          500,
+        ),
+    });
+    page();
+    await user.selectOptions(await screen.findByLabelText('Confidentiality'), 'internal');
+    await user.upload(screen.getByLabelText('Upload'), file);
+    await user.click(await screen.findByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Something went wrong. Try again.')).toBeInTheDocument();
+    expect(screen.queryByText(/Failed query/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/select "email"/)).not.toBeInTheDocument();
+  });
+
   it('shows a network error when search cannot be reached', async () => {
     const user = userEvent.setup();
     vi.stubGlobal(

@@ -83,6 +83,13 @@ describe('landing pack', () => {
     expect(contrastHolds('nope', '#000000')).toBe(false);
   });
 
+  it('does not count transparent ink as solid black', () => {
+    expect(contrastHolds('rgba(0, 0, 0, 0)', '#ffffff')).toBe(false);
+    expect(contrastHolds('rgba(0, 0, 0, 0.05)', '#ffffff')).toBe(false);
+    expect(contrastHolds('color(srgb 0 0 0 / 0)', '#ffffff')).toBe(false);
+    expect(contrastHolds('rgba(0, 0, 0, 1)', '#ffffff')).toBe(true);
+  });
+
   it('names the page Mantu at /for/mantu', () => {
     expect(composeLanding({ customer: 'Montu', reducedMotion: true }).page.slug).toBe('unknown');
     const pack = composeLanding({ customer: 'Mantu', reducedMotion: true });

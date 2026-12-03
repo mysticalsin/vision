@@ -206,6 +206,18 @@ describe('proposal fill', () => {
     expect(need?.value).toBe('A warehouse plan');
   });
 
+  it('does not cite a number that is only part of a longer number', () => {
+    expect(quoteSpan('The fee is 100.', '10')).toBeNull();
+    expect(quoteSpan('The fee is 10.', '10')).toEqual({ start: 11, end: 13 });
+    expect(
+      checkClaim({
+        value: '10',
+        citation: { type: 'rfp', span: 'The fee is 100.', start: 0, end: 15 },
+        rule: 'document',
+      }).ok,
+    ).toBe(false);
+  });
+
   it('finds a quote in the sample and still leaves pricing for a person to save', () => {
     const price = quoteSpan(SAMPLE_RFP, 'EUR 500 a day');
     expect(price).not.toBeNull();
