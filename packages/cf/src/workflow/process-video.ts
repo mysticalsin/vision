@@ -102,7 +102,7 @@ export abstract class ProcessVideoWorkflowBase<Env> extends WorkflowEntrypoint<
 
   override async run(event: Readonly<WorkflowEvent<ProcessVideoParams>>, step: WorkflowStep) {
     const { versionId } = event.payload;
-    const deps = this.createDeps(this.env);
+    const deps = { ...this.createDeps(this.env), runId: event.instanceId };
     const runner = workflowStepRunner(step);
     try {
       await runPipeline(deps, versionId, runner);

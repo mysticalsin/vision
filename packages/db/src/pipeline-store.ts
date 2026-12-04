@@ -5,6 +5,7 @@ import {
   type NewDetection,
   type PipelineMedia,
   type PipelineStore,
+  type PipelineWrite,
 } from '@vision/core';
 import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Db } from './client.js';
@@ -34,6 +35,27 @@ function slices<T>(items: readonly T[], size: number): T[][] {
 
 /** Video statuses that move to `needs_review` when a new version is ready (published, archived, deleted do not). */
 const REVIEWABLE_VIDEO_STATUSES = ['processing', 'needs_review'] as const;
+
+/**
+ * The only workflow id a status write may match. A null id matches nothing: the attempt's id is
+ * stored before the workflow starts, so a row with no id is not this run and not an older one.
+ * A caller that names its run matches that id. A caller that does not matches only the id this
+ * read observed.
+ */
+function exactRun(runId: string | undefined, observed: string | null): SQL {
+  const id = runId === undefined ? observed : runId;
+  if (id == null) return sql`1 = 0`;
+  return eq(videoVersions.workflowId, id);
+}
+
+/** A lost compare-and-set. The log carries the operation class and the version id, never the error text. */
+function casLost(
+  op: 'markProcessing' | 'markReady' | 'markFailed',
+  versionId: string,
+): PipelineWrite {
+  console.warn('pipeline.cas_lost', { op, versionId });
+  return { ok: false, reason: 'lost' };
+}
 
 /** The `PipelineStore` port over D1. D1 has no transactions: multi-row replacements go through `db.batch`. */
 export function createPipelineStore(db: Db): PipelineStore {
@@ -78,19 +100,28 @@ export function createPipelineStore(db: Db): PipelineStore {
       return row ?? null;
     },
 
-    async markProcessing(versionId) {
+    async markProcessing(versionId, runId?: string) {
       const [row] = await db
-        .select({ status: videoVersions.status })
+        .select({ status: videoVersions.status, workflowId: videoVersions.workflowId })
         .from(videoVersions)
         .where(eq(videoVersions.id, versionId))
         .limit(1);
-      if (!row) return;
+      if (!row) return { ok: false, reason: 'missing' };
       const decision = decideVersion(row.status, 'startProcessing', versionId);
-      if (!decision.ok) return;
-      await db
+      if (!decision.ok) return { ok: false, reason: 'rejected' };
+      const updated = await db
         .update(videoVersions)
         .set({ status: decision.status, error: null })
-        .where(and(eq(videoVersions.id, versionId), eq(videoVersions.status, row.status)));
+        .where(
+          and(
+            eq(videoVersions.id, versionId),
+            eq(videoVersions.status, row.status),
+            exactRun(runId, row.workflowId),
+          ),
+        )
+        .returning({ id: videoVersions.id });
+      if (updated.length === 0) return casLost('markProcessing', versionId);
+      return { ok: true };
     },
 
     async saveMedia(versionId, media: PipelineMedia) {
@@ -226,41 +257,37 @@ export function createPipelineStore(db: Db): PipelineStore {
       ]);
     },
 
-    async markReady(versionId, at) {
+    async markReady(versionId, at, runId?: string) {
       const [version] = await db
         .select({
           id: videoVersions.id,
           videoId: videoVersions.videoId,
           status: videoVersions.status,
+          workflowId: videoVersions.workflowId,
         })
         .from(videoVersions)
         .where(eq(videoVersions.id, versionId))
         .limit(1);
-      if (!version) return;
+      if (!version) return { ok: false, reason: 'missing' };
       const decision = decideVersion(version.status, 'handToReview', version.id);
-      if (!decision.ok) return;
-      // The version update is the compare-and-set. A failure or a publish that lands after the
-      // read matches nothing, and RETURNING is empty. The parent video is not in this batch:
-      // a zero-row version write must not still move the video to needs_review.
-      const [wrote] = await db.batch([
+      if (!decision.ok) return { ok: false, reason: 'rejected' };
+      // The version statement's own RETURNING decides the compare-and-set. The video update
+      // runs only after that result is known, so it does not depend on statement order.
+      const [updated] = await db.batch([
         db
           .update(videoVersions)
           .set({ status: decision.status, error: null })
-          .where(and(eq(videoVersions.id, versionId), eq(videoVersions.status, version.status)))
+          .where(
+            and(
+              eq(videoVersions.id, versionId),
+              eq(videoVersions.status, version.status),
+              exactRun(runId, version.workflowId),
+            ),
+          )
           .returning({ id: videoVersions.id }),
       ]);
-      if (wrote.length === 0) {
-        // Lost the compare-and-set. Re-read the version and leave both rows alone.
-        await db
-          .select({ status: videoVersions.status })
-          .from(videoVersions)
-          .where(eq(videoVersions.id, versionId))
-          .limit(1);
-        return;
-      }
-      // Notify only when this call's compare-and-set wrote the decided status.
-      const wroteThisStatus = sql`EXISTS (SELECT 1 FROM video_versions WHERE id = ${version.id} AND status = ${decision.status})`;
-      const inserts = await notifyAdmins('version_ready', version, at, {}, wroteThisStatus);
+      if (updated.length === 0) return casLost('markReady', versionId);
+      const inserts = await notifyAdmins('version_ready', version, at);
       await db.batch([
         db
           .update(videos)
@@ -273,9 +300,10 @@ export function createPipelineStore(db: Db): PipelineStore {
           ),
         ...inserts,
       ]);
+      return { ok: true };
     },
 
-    async markFailed(versionId, error, at) {
+    async markFailed(versionId, error, at, runId?: string) {
       const [version] = await db
         .select({
           id: videoVersions.id,
@@ -286,26 +314,30 @@ export function createPipelineStore(db: Db): PipelineStore {
         .from(videoVersions)
         .where(eq(videoVersions.id, versionId))
         .limit(1);
-      if (!version) return;
+      if (!version) return { ok: false, reason: 'missing' };
       const decision = decideVersion(version.status, 'fail', version.id);
-      if (!decision.ok) return;
-      // The workflow id is part of the dedupe key: a failure after a reprocess is a new run and notifies again.
-      // The guard sees the status this batch wrote, so a lost race notifies nobody.
-      const wroteThisStatus = sql`EXISTS (SELECT 1 FROM video_versions WHERE id = ${version.id} AND status = ${decision.status})`;
-      const inserts = await notifyAdmins(
-        'version_failed',
-        version,
-        at,
-        { workflowId: version.workflowId ?? '' },
-        wroteThisStatus,
-      );
-      await db.batch([
+      if (!decision.ok) return { ok: false, reason: 'rejected' };
+      const [updated] = await db.batch([
         db
           .update(videoVersions)
           .set({ status: decision.status, error })
-          .where(and(eq(videoVersions.id, versionId), eq(videoVersions.status, version.status))),
-        ...inserts,
+          .where(
+            and(
+              eq(videoVersions.id, versionId),
+              eq(videoVersions.status, version.status),
+              exactRun(runId, version.workflowId),
+            ),
+          )
+          .returning({ id: videoVersions.id }),
       ]);
+      if (updated.length === 0) return casLost('markFailed', versionId);
+      // The workflow id is part of the dedupe key: a failure after a reprocess is a new run and notifies again.
+      // `error` stays out of the payload and out of the lost-compare-and-set log.
+      const claimed = runId ?? version.workflowId ?? '';
+      const inserts = await notifyAdmins('version_failed', version, at, { workflowId: claimed });
+      const [first, ...rest] = inserts;
+      if (first) await db.batch([first, ...rest]);
+      return { ok: true };
     },
   };
 }

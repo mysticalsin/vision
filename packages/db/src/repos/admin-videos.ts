@@ -614,11 +614,15 @@ async function transition(
 
 // ---------------------------------------------------------------- reprocess
 
-/** failed -> processing (error cleared). Resolves false when the version was not failed (e.g. a double click). */
+/**
+ * failed -> processing, error cleared, and this attempt's workflow id stored in the same update.
+ * Resolves false when the version was not failed (e.g. a double click).
+ */
 export async function beginReprocess(
   db: Db,
   videoId: string,
   versionId: string,
+  workflowId: string,
   at: number,
   audit: AuditEntry,
 ): Promise<boolean> {
@@ -636,7 +640,7 @@ export async function beginReprocess(
     auditInsertIf(db, audit, precondition),
     db
       .update(videoVersions)
-      .set({ status: decision.status, error: null, workflowId: null })
+      .set({ status: decision.status, error: null, workflowId })
       .where(
         and(
           eq(videoVersions.id, versionId),

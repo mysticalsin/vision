@@ -204,6 +204,7 @@ class FakeStore implements PipelineStore {
   }
   async markProcessing() {
     if (this.version) Object.assign(this.version, { status: 'processing', error: null });
+    return { ok: true as const };
   }
   async saveMedia(_: string, media: PipelineMedia) {
     this.media = media;
@@ -242,18 +243,20 @@ class FakeStore implements PipelineStore {
     }
   }
   async markReady() {
-    if (!this.version) return;
+    if (!this.version) return { ok: false as const, reason: 'missing' as const };
     this.version.status = 'needs_review';
     if (['processing', 'needs_review'].includes(this.version.videoStatus)) {
       this.version.videoStatus = 'needs_review';
     }
     this.notify('version_ready');
+    return { ok: true as const };
   }
   async markFailed(_: string, error: string) {
-    if (!this.version) return;
+    if (!this.version) return { ok: false as const, reason: 'missing' as const };
     this.version.status = 'failed';
     this.version.error = error;
     this.notify('version_failed');
+    return { ok: true as const };
   }
 }
 

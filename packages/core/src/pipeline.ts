@@ -48,6 +48,11 @@ export interface PipelineDeps {
   mediaProvider?: MediaProviderFlag;
   /** Server-side diagnostics only; never shown to users. */
   log?: (event: string, data: Record<string, unknown>) => void;
+  /**
+   * Workflow instance id of this run. Ready and failure writes carry it so a late step from an
+   * older instance cannot finish a version a newer run has claimed.
+   */
+  runId?: string;
 }
 
 /** A failure the pipeline recognises. Its message is short, non-sensitive and safe to show to admins. */
@@ -137,7 +142,10 @@ async function runSteps(deps: PipelineDeps, versionId: string, step: StepRunner)
       applyTransition(loadVersionProcessing(found.status), starting, deps.log);
       throw new NonRetryableStepError('Video version is not waiting to be processed');
     }
-    await store.markProcessing(versionId);
+    const started = await store.markProcessing(versionId, deps.runId);
+    if (!started.ok) {
+      throw new NonRetryableStepError('Video version is not waiting to be processed');
+    }
     return { videoId: found.videoId, sourceKey: found.sourceKey };
   });
   const { videoId } = version;
@@ -331,17 +339,22 @@ async function runSteps(deps: PipelineDeps, versionId: string, step: StepRunner)
     return { chunks: chunks.length };
   });
 
-  await step.do('ready', () => store.markReady(versionId, deps.clock.now()));
+  await step.do('ready', async () => {
+    const written = await store.markReady(versionId, deps.clock.now(), deps.runId);
+    if (!written.ok) {
+      throw new NonRetryableStepError('Video version is not waiting to be processed');
+    }
+  });
 }
 
 /** Marks the version failed (short, non-sensitive message) and notifies admins. Safe to run more than once. */
 export async function failPipeline(
-  deps: Pick<PipelineDeps, 'clock' | 'store'>,
+  deps: Pick<PipelineDeps, 'clock' | 'store' | 'runId'>,
   versionId: string,
   error: unknown,
 ): Promise<void> {
   const message = error instanceof PipelineError ? error.message : 'Processing failed';
-  await deps.store.markFailed(versionId, message, deps.clock.now());
+  await deps.store.markFailed(versionId, message, deps.clock.now(), deps.runId);
 }
 
 function languageOf(chunkLanguages: string[], fallback: string): string {

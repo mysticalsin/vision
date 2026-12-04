@@ -8,6 +8,7 @@ import {
   PublishVideoBody,
   USE_CASE_SAVE_CONFLICT,
   PutVideoRightsBody,
+  processingInstanceId,
   resolveRightsGate,
   rightsVerdict,
   ROOM_SETTING_KEYS,
@@ -112,7 +113,22 @@ export function adminVideoRoutes(deps: AppDeps): Hono<AppEnv> {
       adminVideos.sourcesOf(db, video.id),
       adminAnalytics.videoEngagement(db, video.id),
     ]);
-    return c.json({ video, versions: versionList, customerIds, useCaseIds, sources, engagement });
+    // The video row has no failed status. A failed version leaves the row at processing, and a
+    // new cut of a published video leaves the row published. The page badge reads this version.
+    const current = versionList.find((v) => v.id === video.currentVersionId);
+    return c.json({
+      video: {
+        ...video,
+        currentVersion: current
+          ? { number: current.number, status: current.status, error: current.error }
+          : null,
+      },
+      versions: versionList,
+      customerIds,
+      useCaseIds,
+      sources,
+      engagement,
+    });
   });
 
   // ------------------------------------------------------------ rights and freshness
@@ -371,10 +387,12 @@ export function adminVideoRoutes(deps: AppDeps): Hono<AppEnv> {
     }
 
     const at = clock.now();
+    const workflowId = processingInstanceId(version.id, at);
     const started = await adminVideos.beginReprocess(
       db,
       video.id,
       version.id,
+      workflowId,
       at,
       auditFor(deps, c, {
         action: 'version.reprocess',
@@ -386,12 +404,10 @@ export function adminVideoRoutes(deps: AppDeps): Hono<AppEnv> {
     );
     if (!started) throw new AppError('conflict', 'Only a failed version can be reprocessed');
 
-    let workflowId: string;
     try {
-      workflowId = await workflow.start(version.id);
-      await versions.setWorkflowId(db, version.id, workflowId);
+      await workflow.start(version.id, workflowId);
     } catch (err) {
-      await versions.markFailed(db, version.id, 'Processing could not be started');
+      await versions.markFailed(db, version.id, 'Processing could not be started', workflowId);
       throw err;
     }
     return c.json({ versionId: version.id, status: 'processing', workflowId }, 202);

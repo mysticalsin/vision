@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { displayNameFromEmail, emailDomain, newId, normalizeEmail, stableId } from './ids.js';
+import {
+  displayNameFromEmail,
+  emailDomain,
+  newId,
+  normalizeEmail,
+  processingInstanceId,
+  stableId,
+} from './ids.js';
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
@@ -26,6 +33,17 @@ describe('newId', () => {
     const before = newId(Date.now() - 1000).slice(0, 10);
     const id = newId().slice(0, 10);
     expect(id >= before).toBe(true);
+  });
+});
+
+describe('processingInstanceId', () => {
+  it('is the version id, a hyphen, and a fresh ULID, within the workflow instance limit', () => {
+    const versionId = '01ARYZ6S41TSV4RRFFQ69G5FAV';
+    const id = processingInstanceId(versionId, 1469918176385);
+    expect(id.startsWith(`${versionId}-`)).toBe(true);
+    expect(id.slice(versionId.length + 1)).toMatch(ULID);
+    expect(id.length).toBeLessThanOrEqual(100);
+    expect(processingInstanceId(versionId, 42)).not.toBe(processingInstanceId(versionId, 42));
   });
 });
 

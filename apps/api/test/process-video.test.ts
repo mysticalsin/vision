@@ -9,6 +9,7 @@ import { createDb, schema, users, videos } from '@vision/db';
 const db = createDb(env.DB);
 const VIDEO = '01JVIDEO0000000000000000AA';
 const VERSION = '01JVERSION00000000000000AA';
+const INSTANCE = `${VERSION}-01ARYZ6S41TSV4RRFFQ69G5FAV`;
 
 beforeEach(async () => {
   await env.DB.batch(
@@ -45,6 +46,7 @@ async function seed() {
     sourceName: 'final.mp4',
     createdBy: admin.id,
     at: 1,
+    workflowId: INSTANCE,
   });
   await env.DB.prepare('INSERT INTO customers (id, name, aliases, created_at) VALUES (?, ?, ?, ?)')
     .bind('CUST1', 'ACME Logistics', '[]', 1)
@@ -68,8 +70,8 @@ describe('ProcessVideoWorkflow (Cloudflare Workflows engine)', () => {
       await m.disableRetryDelays();
     });
 
-    const instanceId = await workflow.start(VERSION);
-    expect(instanceId.startsWith(`${VERSION}-`)).toBe(true);
+    const instanceId = await workflow.start(VERSION, INSTANCE);
+    expect(instanceId).toBe(INSTANCE);
     const [instance] = await instances.get();
     await instance?.waitForStatus('complete');
 
@@ -139,7 +141,7 @@ describe('ProcessVideoWorkflow (Cloudflare Workflows engine)', () => {
       await m.mockStepError({ name: 'analyze' }, new Error('model said: secret-token-123'));
     });
 
-    await new CloudflareWorkflow(env.PROCESS_VIDEO).start(VERSION);
+    await new CloudflareWorkflow(env.PROCESS_VIDEO).start(VERSION, INSTANCE);
     const [instance] = await instances.get();
     await instance?.waitForStatus('errored');
     if (!instance) throw new Error('missing workflow instance');
@@ -167,7 +169,7 @@ describe('ProcessVideoWorkflow (Cloudflare Workflows engine)', () => {
       await m.disableSleeps();
     });
 
-    await new CloudflareWorkflow(env.PROCESS_VIDEO).start(VERSION);
+    await new CloudflareWorkflow(env.PROCESS_VIDEO).start(VERSION, INSTANCE);
     const [instance] = await instances.get();
     await instance?.waitForStatus('complete');
 

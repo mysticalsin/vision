@@ -391,7 +391,7 @@ Not specified (High, LATER). Kept High because a stuck refresh drops playback. W
 | From | Event | Guard | To | Side effects |
 |---|---|---|---|---|
 | processing, failed | startProcessing | canStart | processing | clear error |
-| failed | reprocess | canReprocess | processing | clear error and workflow id |
+| failed | reprocess | canReprocess | processing | clear error and store this attempt's workflow id |
 | processing, needs_review | handToReview | canHandToReview | needs_review | notify admins, and move a reviewable video to needs_review |
 | processing, failed | fail | canFail | failed | store the message, notify admins |
 | uploading, ready, unrecognized | any of the above | denied | rejected | logged, row unchanged |

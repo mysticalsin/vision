@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CloudflareWorkflow, STEP_CONFIG, type ProcessVideoParams } from '../src/index.js';
 
 const VERSION = '01ARYZ6S41TSV4RRFFQ69G5FAV';
+const INSTANCE = `${VERSION}-01ARYZ6S41TSV4RRFFQ69G5FAV`;
 
 function binding() {
   const created: { id?: string; params?: ProcessVideoParams }[] = [];
@@ -15,21 +16,20 @@ function binding() {
 }
 
 describe('CloudflareWorkflow', () => {
-  it('creates an instance with the version as params and resolves to its id', async () => {
+  it('creates an instance with the id the caller already stored', async () => {
     const { stub, created } = binding();
-    const id = await new CloudflareWorkflow(stub).start(VERSION);
+    const id = await new CloudflareWorkflow(stub).start(VERSION, INSTANCE);
 
-    expect(created).toHaveLength(1);
-    expect(created[0]?.params).toEqual({ versionId: VERSION });
-    expect(id).toBe(created[0]?.id);
-    expect(id).toMatch(new RegExp(`^${VERSION}-[0-9A-Z]{26}$`));
-    expect(id.length).toBeLessThanOrEqual(100);
+    expect(created).toEqual([{ id: INSTANCE, params: { versionId: VERSION } }]);
+    expect(id).toBe(INSTANCE);
   });
 
-  it('uses a fresh instance id each time, so a version can be started again', async () => {
-    const { stub } = binding();
-    const workflow = new CloudflareWorkflow(stub);
-    expect(await workflow.start(VERSION)).not.toBe(await workflow.start(VERSION));
+  it('rejects an instance id the platform would not accept, without creating one', async () => {
+    const { stub, created } = binding();
+    await expect(new CloudflareWorkflow(stub).start(VERSION, 'x'.repeat(101))).rejects.toThrow(
+      'too long',
+    );
+    expect(created).toEqual([]);
   });
 
   it('lets a failing create reject (the upload then marks the version failed)', async () => {
@@ -38,7 +38,9 @@ describe('CloudflareWorkflow', () => {
         throw new Error('workflows unavailable');
       },
     } as unknown as Workflow<ProcessVideoParams>;
-    await expect(new CloudflareWorkflow(stub).start(VERSION)).rejects.toThrow('unavailable');
+    await expect(new CloudflareWorkflow(stub).start(VERSION, INSTANCE)).rejects.toThrow(
+      'unavailable',
+    );
   });
 });
 
