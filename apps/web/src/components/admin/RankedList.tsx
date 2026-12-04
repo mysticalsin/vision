@@ -25,6 +25,7 @@ export function RankedList({
   rows,
   empty,
   headingLevel: Heading = 'h2',
+  wrapLabel = false,
 }: {
   title: string;
   /** What the figure counts, for assistive tech and the visible caption: "plays", "screenings". */
@@ -34,6 +35,8 @@ export function RankedList({
   rows: readonly RankedRow[];
   empty: ReactNode;
   headingLevel?: 'h2' | 'h3';
+  /** Wrap the label. An ellipsis would hide the end, which is where a short id sits. */
+  wrapLabel?: boolean;
 }) {
   const widths = barWidths(rows.map((r) => r.value));
   return (
@@ -49,7 +52,13 @@ export function RankedList({
           {rows.map((r, i) => (
             <li key={r.key} className="grid gap-1.5">
               <div className="flex items-baseline justify-between gap-3">
-                <span className="min-w-0 truncate text-sm font-medium text-foreground">
+                <span
+                  className={
+                    wrapLabel
+                      ? 'min-w-0 flex-1 text-sm font-medium break-words whitespace-normal text-foreground'
+                      : 'min-w-0 truncate text-sm font-medium text-foreground'
+                  }
+                >
                   <span className="mr-2 tabular-nums text-muted-foreground">{i + 1}.</span>
                   {r.to ? (
                     <Link to={r.to} className="text-heading hover:underline">

@@ -77,10 +77,21 @@ export function evenlySpaced(total: number, count: number): number[] {
 }
 
 /**
+ * A class token. Anything else could be a message, and a message can carry a document, a URL or an address.
+ */
+const ERROR_CLASS = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+
+function stepErrorClass(error: unknown): string {
+  const name = error instanceof Error ? error.name : '';
+  return ERROR_CLASS.test(name) ? name : 'Error';
+}
+
+/**
  * The whole processing orchestration for one video version: media job, transcription, analysis, customer
  * detection, indexing, hand-over to review. Every step is idempotent (re-running it leaves the same rows),
  * so the runner may retry any step and a restarted workflow may repeat finished ones.
  * Throws PipelineError (never a raw error) when the pipeline cannot finish; the caller then runs `failPipeline`.
+ * The log line names the step and the error class. It does not keep the message.
  */
 export async function runPipeline(
   deps: PipelineDeps,
@@ -105,9 +116,10 @@ export async function runPipeline(
     deps.log?.('pipeline.step_failed', {
       versionId,
       step: current,
-      code: error instanceof Error ? error.name : 'unknown',
+      error: stepErrorClass(error),
     });
-    throw new PipelineError(`Processing failed in step ${current}`, { cause: error });
+    // The message stays off this error. The workflow rethrows it, and a cause would keep the raw text.
+    throw new PipelineError(`Processing failed in step ${current}`);
   }
 }
 

@@ -105,6 +105,9 @@ async function event(
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test helper
 const json = (res: Response) => res.json() as Promise<Record<string, any>>;
 
+/** What analytics shows when a staff member has no display name. Never the email. */
+const unnamedMember = (userId: string) => `Unnamed member ${userId.slice(-8)}`;
+
 describe('GET /api/admin/analytics', () => {
   it('is admin only', async () => {
     const ctx = await setup();
@@ -194,10 +197,12 @@ describe('GET /api/admin/analytics', () => {
     expect(body.topSharers).toHaveLength(2);
     expect(body.topSharers).toEqual(
       expect.arrayContaining([
-        { userId: ctx.admin.user.id, name: ctx.admin.user.email, screenings: 1 },
-        { userId: ctx.member.user.id, name: ctx.member.user.email, screenings: 1 },
+        { userId: ctx.admin.user.id, name: unnamedMember(ctx.admin.user.id), screenings: 1 },
+        { userId: ctx.member.user.id, name: unnamedMember(ctx.member.user.id), screenings: 1 },
       ]),
     );
+    expect(JSON.stringify(body)).not.toContain(ctx.admin.user.email);
+    expect(JSON.stringify(body)).not.toContain(ctx.member.user.email);
     expect(body.recentForwards).toEqual([
       {
         viewerId: expect.any(String),
@@ -306,8 +311,9 @@ describe('GET /api/admin/analytics', () => {
       ]);
       expect(body.topByShares).toEqual([{ videoId: a, title: 'Alpha', shares: inside }]);
       expect(body.topSharers).toEqual([
-        { userId: ctx.admin.user.id, name: ctx.admin.user.email, screenings: inside },
+        { userId: ctx.admin.user.id, name: unnamedMember(ctx.admin.user.id), screenings: inside },
       ]);
+      expect(JSON.stringify(body)).not.toContain(ctx.admin.user.email);
       const forwarded = (body.recentForwards as { at: number }[]).map((f) => f.at);
       expect(forwarded).toHaveLength(inside);
       expect(Math.max(...forwarded)).toBe(NOW);

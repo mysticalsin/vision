@@ -4,6 +4,15 @@ import { countedViewerSql } from './shares.js';
 
 const TOP = 10;
 const RECENT_FORWARDS = 10;
+const SHARER_ID_CHARS = 8;
+
+/**
+ * A staff label for the analytics page. A blank name is not a name, and the account email is never used.
+ */
+function sharerLabel(name: string | null, userId: string): string {
+  if (typeof name === 'string' && name.trim() !== '') return name;
+  return `Unnamed member ${userId.slice(-SHARER_ID_CHARS)}`;
+}
 
 export interface AnalyticsPeriod {
   /** Epoch ms: the window's first moment (included). */
@@ -17,7 +26,7 @@ export interface AnalyticsPeriod {
  * with times), so they follow the retention of view events and drop when a viewer is erased; viewers and forwards
  * count verified people, whose rows survive an erase. A viewer who denied or withdrew is left out by the
  * same `countedViewerSql` the screening total uses. No email address leaves this function: forwards carry the
- * viewer's domain only.
+ * viewer's domain only, and a sharer with no name is `Unnamed member` plus a short id.
  */
 export async function globalAnalytics(db: Db, { since, now }: AnalyticsPeriod) {
   const [totals, events, topByPlays, topByShares, sharers, forwards] = await Promise.all([
@@ -49,8 +58,8 @@ export async function globalAnalytics(db: Db, { since, now }: AnalyticsPeriod) {
       FROM share_items i JOIN shares s ON s.id = i.share_id JOIN videos v ON v.id = i.video_id
       WHERE s.created_at BETWEEN ${since} AND ${now}
       GROUP BY i.video_id ORDER BY shares DESC, i.video_id LIMIT ${TOP}`),
-    db.all<{ userId: string; name: string; screenings: number }>(sql`
-      SELECT s.created_by AS userId, COALESCE(u.name, u.email) AS name, count(*) AS screenings
+    db.all<{ userId: string; name: string | null; screenings: number }>(sql`
+      SELECT s.created_by AS userId, u.name AS name, count(*) AS screenings
       FROM shares s JOIN users u ON u.id = s.created_by
       WHERE s.created_at BETWEEN ${since} AND ${now}
       GROUP BY s.created_by ORDER BY screenings DESC, s.created_by LIMIT ${TOP}`),
@@ -87,7 +96,11 @@ export async function globalAnalytics(db: Db, { since, now }: AnalyticsPeriod) {
       watchedMs: Number(r.watchedMs),
     })),
     topByShares: topByShares.map((r) => ({ ...r, shares: Number(r.shares) })),
-    topSharers: sharers.map((r) => ({ ...r, screenings: Number(r.screenings) })),
+    topSharers: sharers.map((r) => ({
+      userId: r.userId,
+      name: sharerLabel(r.name, r.userId),
+      screenings: Number(r.screenings),
+    })),
     recentForwards: forwards,
   };
 }

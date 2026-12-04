@@ -114,7 +114,7 @@ Viewer export and erase: [gdpr/dsar-procedure.md](gdpr/dsar-procedure.md). Reten
 - Admins get a notification and the video shows `failed`. **Videos**, the version, **Reprocess**.
 - Workflow state: `npx wrangler workflows instances list vision-process-video --status errored`.
 - Containers: `npx wrangler containers list`.
-- Logs for the failing step: `npx wrangler tail vision --format pretty` while you reprocess. Look for `pipeline.step_failed` (it names the step and the error).
+- Logs for the failing step: `npx wrangler tail vision --format pretty` while you reprocess. Look for `pipeline.step_failed` (it names the step and the error class, not the message).
 
 ### Suspected compromise of the platform
 

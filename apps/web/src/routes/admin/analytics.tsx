@@ -281,6 +281,7 @@ export default function AnalyticsPage() {
                   unit="screenings"
                   unitOne="screening"
                   empty="Nobody has created a screening in this window."
+                  wrapLabel
                   rows={data.topSharers.map((s) => ({
                     key: s.userId,
                     label: s.name,

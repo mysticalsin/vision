@@ -609,32 +609,93 @@ describe('media job handling', () => {
   });
 });
 
+const STEP_TOKEN = 'tok_synthetic_7f3a9c';
+const STEP_EMAIL = 'ada.synthetic@example.com';
+
+class StepBoom extends Error {
+  override readonly name = 'StepBoom';
+}
+
+/** Logs, the version row the UI reads, and the message shown for the failure. */
+function leaked(w: World, error: unknown): string {
+  const cause = error instanceof Error ? (error as { cause?: unknown }).cause : undefined;
+  const causeText =
+    cause instanceof Error
+      ? `${cause.name}: ${cause.message}`
+      : typeof cause === 'string'
+        ? cause
+        : '';
+  const message = error instanceof Error ? error.message : '';
+  return JSON.stringify({ logs: w.logs, version: w.store.version, message, causeText });
+}
+
 describe('failures', () => {
-  it('reports a short message naming the step, never the underlying error', async () => {
+  it('logs the error class and step, never a token or an email', async () => {
     const w = world();
-    w.ai.failAnalyze = new Error('model said: api-key sk-123 invalid');
+    w.ai.failAnalyze = new StepBoom(`model refused ${STEP_TOKEN} for ${STEP_EMAIL}`);
     const error = await runPipeline(w.deps, VERSION, new MemoryRunner()).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(PipelineError);
     expect((error as Error).message).toBe('Processing failed in step analyze');
-    expect((error as Error).message).not.toContain('sk-123');
+    expect((error as { cause?: unknown }).cause).toBeUndefined();
     expect(w.logs).toEqual([
       {
         event: 'pipeline.step_failed',
-        data: {
-          versionId: VERSION,
-          step: 'analyze',
-          code: 'Error',
-        },
+        data: { versionId: VERSION, step: 'analyze', error: 'StepBoom' },
       },
     ]);
-    expect(JSON.stringify(w.logs)).not.toContain('sk-123');
-    expect(JSON.stringify(w.logs)).not.toContain('model said');
     await failPipeline(w.deps, VERSION, error);
     expect(w.store.version).toMatchObject({
       status: 'failed',
       error: 'Processing failed in step analyze',
     });
+    const text = leaked(w, error);
+    expect(text).not.toContain(STEP_TOKEN);
+    expect(text).not.toContain(STEP_EMAIL);
+  });
+
+  it('logs a stable class when a step throws a string that carries a token and an email', async () => {
+    const w = world();
+    w.ai.analyze = async () => {
+      throw `refused ${STEP_TOKEN} for ${STEP_EMAIL}`;
+    };
+    const error = await runPipeline(w.deps, VERSION, new MemoryRunner()).catch((e: unknown) => e);
+
+    expect((error as Error).message).toBe('Processing failed in step analyze');
+    expect((error as { cause?: unknown }).cause).toBeUndefined();
+    expect(w.logs).toEqual([
+      {
+        event: 'pipeline.step_failed',
+        data: { versionId: VERSION, step: 'analyze', error: 'Error' },
+      },
+    ]);
+    await failPipeline(w.deps, VERSION, error);
+    expect(w.store.version).toMatchObject({
+      status: 'failed',
+      error: 'Processing failed in step analyze',
+    });
+    const text = leaked(w, error);
+    expect(text).not.toContain(STEP_TOKEN);
+    expect(text).not.toContain(STEP_EMAIL);
+  });
+
+  it('does not log an error name that is not a class token', async () => {
+    const w = world();
+    const leakedName = new Error('ignored');
+    leakedName.name = `Error ${STEP_TOKEN} ${STEP_EMAIL}`;
+    w.ai.failAnalyze = leakedName;
+    const error = await runPipeline(w.deps, VERSION, new MemoryRunner()).catch((e: unknown) => e);
+
+    expect(w.logs).toEqual([
+      {
+        event: 'pipeline.step_failed',
+        data: { versionId: VERSION, step: 'analyze', error: 'Error' },
+      },
+    ]);
+    await failPipeline(w.deps, VERSION, error);
+    const text = leaked(w, error);
+    expect(text).not.toContain(STEP_TOKEN);
+    expect(text).not.toContain(STEP_EMAIL);
   });
 
   it('does not retry a missing version or invalid media output', async () => {
