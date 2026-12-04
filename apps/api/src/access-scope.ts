@@ -96,9 +96,10 @@ function scopeKey(result: {
 }
 
 /**
- * Tries a fresh derivation. A cache that has not expired is kept when that fails.
- * An expired cache plus a failed recompute is a denial. A result that matches the last
- * decision is not written again.
+ * A cache that has not expired is returned as stored, including when every account is
+ * recomputed. An expired cache is derived again. If that fails, the denial stands: a
+ * fresh cache already returned above. A result that matches the last decision is not
+ * written again.
  */
 export async function ensureScope(deps: ScopeDeps, userId: string): Promise<ScopeView> {
   const user = await users.findById(deps.db, userId);
@@ -106,8 +107,24 @@ export async function ensureScope(deps: ScopeDeps, userId: string): Promise<Scop
     throw new AppError('forbidden', 'Access could not be confirmed');
   }
   const now = deps.clock.now();
-  await auditExpiredExceptions(deps, now);
   const cached = await access.readScope(deps.db, userId);
+  if (cached !== null && cached.expiresAt > now) {
+    const previous = await access.latestDecision(deps.db, userId);
+    return withException(
+      deps,
+      userId,
+      previous ?? {
+        regions: cached.regions,
+        director: cached.director,
+        missing: false,
+        conflicts: false,
+        reason: null,
+      },
+      cached.expiresAt,
+      now,
+    );
+  }
+  await auditExpiredExceptions(deps, now);
   try {
     const { result, mapping, signals, admin } = await compute(deps, user, now);
     const previous = await access.latestDecision(deps.db, userId);

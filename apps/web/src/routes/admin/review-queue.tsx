@@ -32,7 +32,7 @@ export default function ReviewQueuePage() {
           description="Check your connection, then try again."
           action={<Button onClick={() => void queue.refetch()}>Try again</Button>}
         />
-      ) : queue.data.items.length === 0 ? (
+      ) : queue.items.length === 0 ? (
         <EmptyState
           icon={ListChecks}
           title="The queue is clear"
@@ -44,37 +44,42 @@ export default function ReviewQueuePage() {
           }
         />
       ) : (
-        <ul className="grid gap-3">
-          {queue.data.items.map((item) => {
+        <ul className="grid w-full min-w-0 gap-3">
+          {queue.items.map((item) => {
             const { pending, total } = item.detections;
             return (
               <li
                 key={item.versionId}
-                className="grid gap-4 rounded-3xl border border-border bg-card p-4 shadow-(--shadow-card) sm:grid-cols-[11rem_1fr_auto] sm:items-center"
+                className="grid w-full min-w-0 max-w-full gap-4 rounded-3xl border border-border bg-card p-4 shadow-(--shadow-card) sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_auto] sm:items-center"
               >
-                <AdminPoster src={item.posterUrl} className="w-full sm:w-44" />
+                <AdminPoster src={item.posterUrl} className="w-full min-w-0 max-w-full sm:w-44" />
                 <div className="grid min-w-0 gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="min-w-0 text-lg break-words">{item.title}</h2>
+                  <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+                    <h2 className="min-w-0 max-w-full text-lg [overflow-wrap:anywhere]">
+                      {item.title}
+                    </h2>
                     {item.isNewVersion ? (
                       <Badge tone="purple">New version {item.versionNumber}</Badge>
                     ) : null}
                   </div>
-                  <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+                  <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3 text-sm text-muted-foreground">
                     <Badge tone={pending > 0 ? 'warning' : 'neutral'}>
                       {total === 0
                         ? 'No names detected'
                         : `${pending} of ${total} ${total === 1 ? 'name' : 'names'} to decide`}
                     </Badge>
-                    <span>
+                    <span className="min-w-0 max-w-full [overflow-wrap:anywhere]">
                       Uploaded {formatDateTime(item.uploadedAt)}
                       {item.uploadedBy ? ` by ${item.uploadedBy}` : ''}
                     </span>
                   </div>
                 </div>
                 <Button asChild>
-                  <Link to={`/admin/review/${item.videoId}?versionId=${item.versionId}`}>
-                    Review<span className="sr-only">: {item.title}</span>
+                  <Link
+                    to={`/admin/review/${item.videoId}?versionId=${item.versionId}`}
+                    aria-label={`Review: ${item.title}`}
+                  >
+                    Review
                   </Link>
                 </Button>
               </li>
@@ -82,6 +87,17 @@ export default function ReviewQueuePage() {
           })}
         </ul>
       )}
+      {queue.hasNextPage ? (
+        <div className="mt-6 flex justify-center">
+          <Button
+            variant="secondary"
+            loading={queue.isFetchingNextPage}
+            onClick={() => void queue.fetchNextPage()}
+          >
+            Load more
+          </Button>
+        </div>
+      ) : null}
     </>
   );
 }

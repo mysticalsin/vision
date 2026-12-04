@@ -280,6 +280,31 @@ describe('GET /api/admin/review-queue', () => {
       detections: { pending: 1, total: 1 },
     });
   });
+
+  it('returns one page and a cursor when limit is set', async () => {
+    const ctx = await setup();
+    await seedVideo(ctx, { title: 'Older', at: START });
+    await seedVideo(ctx, { title: 'Newer', at: START + 5000 });
+
+    const first = await call(ctx.app, 'GET', '/api/admin/review-queue?limit=1', {
+      cookie: ctx.admin.cookie,
+    });
+    expect(first.status).toBe(200);
+    const page = await json(first);
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0].title).toBe('Older');
+    expect(page.nextCursor).toEqual(expect.any(String));
+
+    const second = await call(
+      ctx.app,
+      'GET',
+      `/api/admin/review-queue?limit=1&cursor=${encodeURIComponent(page.nextCursor)}`,
+      { cookie: ctx.admin.cookie },
+    );
+    const rest = await json(second);
+    expect(rest.items.map((item: { title: string }) => item.title)).toEqual(['Newer']);
+    expect(rest.nextCursor).toBeNull();
+  });
 });
 
 describe('GET /api/admin/summary', () => {

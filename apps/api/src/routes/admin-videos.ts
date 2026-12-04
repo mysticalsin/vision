@@ -1,5 +1,6 @@
 import {
   AdminVideoListQuery,
+  PageQuery,
   AppError,
   assertCan,
   canPublish,
@@ -80,16 +81,22 @@ export function adminVideoRoutes(deps: AppDeps): Hono<AppEnv> {
     return c.json({ items: page.items, nextCursor: cursorOf(page.nextCursor) });
   });
 
-  /** Versions waiting for review, oldest first. */
+  /** One page of versions waiting for review, oldest first. */
   app.get('/api/admin/review-queue', async (c) => {
     actor(c, 'video.read_unpublished');
-    const rows = await adminVideos.reviewQueue(db);
+    const q = parseQuery(c, PageQuery);
+    const cursor = parseCursor(q.cursor);
+    const page = await adminVideos.reviewQueue(db, {
+      limit: q.limit,
+      ...(cursor ? { cursor } : {}),
+    });
     return c.json({
-      items: rows.map(({ hasPoster, pending, total, ...r }) => ({
+      items: page.items.map(({ hasPoster, pending, total, ...r }) => ({
         ...r,
         detections: { pending, total },
         posterUrl: hasPoster ? `/api/admin/versions/${r.versionId}/poster` : null,
       })),
+      nextCursor: cursorOf(page.nextCursor),
     });
   });
 

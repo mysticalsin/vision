@@ -1,0 +1,9 @@
+DROP INDEX IF EXISTS `idx_scope_reviews_status_expires`;
+DROP INDEX IF EXISTS `idx_audit_action_target`;
+DROP INDEX IF EXISTS `idx_notifications_share_flagged`;
+DROP INDEX IF EXISTS `idx_notifications_names_customer`;
+DROP INDEX IF EXISTS `idx_viewers_origin_verified`;
+DROP INDEX IF EXISTS `idx_shares_live`;
+DROP INDEX IF EXISTS `idx_video_versions_status_created`;
+DROP INDEX IF EXISTS `idx_videos_status_created`;
+DROP INDEX IF EXISTS `idx_videos_list_created`;
