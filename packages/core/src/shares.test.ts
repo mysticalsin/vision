@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AppError,
   createShareBodySchema,
+  buyerFacingShareTitle,
   defaultShareTitle,
   newShareToken,
   decryptShareToken,
@@ -68,6 +69,40 @@ describe('defaultShareTitle', () => {
     const head = title.slice(0, -suffix.length);
     const last = head.charCodeAt(head.length - 1);
     expect(last < 0xd800 || last > 0xdbff).toBe(true);
+  });
+});
+
+describe('buyerFacingShareTitle', () => {
+  const cedar = { title: 'Cedar payroll briefing', audience: 'internal' as const };
+  const harbor = { title: 'Harbor office walkthrough', audience: 'external' as const };
+
+  it('rebuilds a generated title from the videos a buyer can still see', () => {
+    const items = [cedar, harbor];
+    const stored = defaultShareTitle(items.map((item) => item.title));
+    expect(stored).toBe('Cedar payroll briefing + 1 more');
+    expect(buyerFacingShareTitle(stored, items)).toBe('Harbor office walkthrough');
+  });
+
+  it('drops the hidden count when a later video becomes internal', () => {
+    const items = [harbor, cedar, { title: 'Maple intro', audience: 'named_client' as const }];
+    const stored = defaultShareTitle(items.map((item) => item.title));
+    expect(stored).toBe('Harbor office walkthrough + 2 more');
+    expect(buyerFacingShareTitle(stored, items)).toBe('Harbor office walkthrough + 1 more');
+  });
+
+  it('keeps a title the sender typed, and a missing title', () => {
+    expect(buyerFacingShareTitle('Q3 stories', [cedar, harbor])).toBe('Q3 stories');
+    expect(buyerFacingShareTitle(null, [cedar, harbor])).toBeNull();
+  });
+
+  it('leaves a generated title unchanged when every video stays visible', () => {
+    const items = [harbor, { title: 'Cedar payroll briefing', audience: null }];
+    const stored = defaultShareTitle(items.map((item) => item.title));
+    expect(buyerFacingShareTitle(stored, items)).toBe(stored);
+  });
+
+  it('does not name a video when the generated title has nothing left to show', () => {
+    expect(buyerFacingShareTitle(defaultShareTitle([cedar.title]), [cedar])).toBe('Screening');
   });
 });
 

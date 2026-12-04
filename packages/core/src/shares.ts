@@ -2,6 +2,7 @@ import { base64url, fromBase64url, randomToken, sha256Hex } from './crypto.js';
 import { clipFilename } from './knowledge/filename.js';
 import { AppError } from './errors.js';
 import { normalizeEmail } from './ids.js';
+import { buyerShareVisible, type RightsAudience } from './rooms.js';
 import type { ShareExpiry } from './schemas/share.js';
 
 const DAY_MS = 86_400_000;
@@ -55,6 +56,28 @@ export function defaultShareTitle(titles: readonly string[]): string {
   const [first = 'Screening', ...rest] = named;
   const suffix = rest.length > 0 ? ` + ${rest.length} more` : '';
   return clipFilename(first, SHARE_TITLE_MAX - suffix.length) + suffix;
+}
+
+export interface ShareTitleItem {
+  title: string;
+  audience?: RightsAudience | null;
+}
+
+/**
+ * The title a buyer is shown. A title the sender typed is kept. A title Vision generated from the
+ * video names is rebuilt from the videos the buyer may still see, so an internal story is not named
+ * and "+ N more" matches the videos on the page. The stored screening title is a separate record.
+ */
+export function buyerFacingShareTitle(
+  stored: string | null,
+  items: readonly ShareTitleItem[],
+): string | null {
+  if (stored === null || stored !== defaultShareTitle(items.map((item) => item.title))) {
+    return stored;
+  }
+  return defaultShareTitle(
+    items.filter((item) => buyerShareVisible(item.audience)).map((item) => item.title),
+  );
 }
 
 const unique = <T>(items: readonly T[]): T[] => [...new Set(items)];

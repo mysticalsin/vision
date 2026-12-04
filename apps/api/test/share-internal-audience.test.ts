@@ -510,6 +510,70 @@ describe('existing buyer links and an internal audience', () => {
     expect(named.items.map((item) => item.title)).toEqual([KEPT, HIDDEN]);
   }, 20_000);
 
+  it('rebuilds a generated title so the landing and the reel do not name an internal video', async () => {
+    const ctx = await setup();
+    const hidden = await seedVideo(ctx, HIDDEN, { poster: POSTER, segment: SEGMENT });
+    const kept = await seedVideo(ctx, KEPT, { poster: 'POSTER-LX1-KEPT', segment: 'SEG-LX1-KEPT' });
+    const create = (title?: string) =>
+      call(ctx.app, 'POST', '/api/shares', {
+        cookie: ctx.member.cookie,
+        json: {
+          videoIds: [hidden.videoId, kept.videoId],
+          recipients: [],
+          expiry: { kind: 'days', days: 30 },
+          watermark: false,
+          ...(title ? { title } : {}),
+        },
+      });
+    const generatedRes = await create();
+    const customRes = await create('Q3 stories');
+    expect(generatedRes.status).toBe(201);
+    expect(customRes.status).toBe(201);
+    const generated = (await generatedRes.json()) as { id: string; url: string };
+    const custom = (await customRes.json()) as { url: string };
+    const generatedToken = generated.url.split('/s/')[1] ?? '';
+    const customToken = custom.url.split('/s/')[1] ?? '';
+    expect((await putRights(ctx, hidden.videoId, 'internal')).status).toBe(200);
+
+    const landing = (await (await pub(ctx, 'GET', generatedToken, '')).json()) as {
+      title: string;
+      itemCount: number;
+    };
+    expect(landing).toEqual(
+      expect.objectContaining({ title: KEPT, itemCount: 1, state: 'active' }),
+    );
+    expect(JSON.stringify(landing)).not.toContain(HIDDEN);
+    const customLanding = (await (await pub(ctx, 'GET', customToken, '')).json()) as {
+      title: string;
+      itemCount: number;
+    };
+    expect(customLanding).toMatchObject({ title: 'Q3 stories', itemCount: 1 });
+
+    const cookie = await verifyBuyer(ctx, generatedToken);
+    const reel = (await (await pub(ctx, 'GET', generatedToken, '/reel', { cookie })).json()) as {
+      title: string;
+      items: { title: string }[];
+    };
+    expect(reel.title).toBe(KEPT);
+    expect(reel.items.map((item) => item.title)).toEqual([KEPT]);
+    expect(JSON.stringify(reel)).not.toContain(HIDDEN);
+
+    const detail = await call(ctx.app, 'GET', `/api/shares/${generated.id}`, {
+      cookie: ctx.member.cookie,
+    });
+    expect(detail.status).toBe(200);
+    expect(((await detail.json()) as { share: { title: string } }).share.title).toBe(
+      `${HIDDEN} + 1 more`,
+    );
+
+    expect((await putRights(ctx, hidden.videoId, 'external')).status).toBe(200);
+    const restored = (await (await pub(ctx, 'GET', generatedToken, '')).json()) as {
+      title: string;
+      itemCount: number;
+    };
+    expect(restored).toMatchObject({ title: `${HIDDEN} + 1 more`, itemCount: 2 });
+  });
+
   it('matches an all-internal landing to a link with no videos', async () => {
     const ctx = await setup();
     const hidden = await seedVideo(ctx, HIDDEN, { poster: POSTER, segment: SEGMENT });
