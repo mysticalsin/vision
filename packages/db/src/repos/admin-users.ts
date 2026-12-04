@@ -33,6 +33,7 @@ export async function listUsers(db: Db, f: { limit: number; cursor?: { at: numbe
       id: users.id,
       email: users.email,
       name: users.name,
+      jobTitle: users.jobTitle,
       role: users.role,
       createdAt: users.createdAt,
       lastLoginAt: users.lastLoginAt,
