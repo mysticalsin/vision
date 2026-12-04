@@ -7,19 +7,23 @@ import { isPdfFile, prepareKnowledgeFile } from './knowledge-ocr';
 
 describe('prepareKnowledgeFile golden', () => {
   it.each([
-    ['legacy.doc', 'application/msword'],
-    ['legacy.ppt', 'application/vnd.ms-powerpoint'],
-    ['note.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
-    ['note.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'],
-    ['note.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
-    ['note.txt', 'text/plain'],
-    ['note.md', 'text/markdown'],
-  ])('passes %s through for the server to read', async (name, type) => {
+    ['legacy.doc', 'application/msword', null],
+    ['legacy.ppt', 'application/vnd.ms-powerpoint', null],
+    ['note.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', null],
+    [
+      'note.pptx',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      null,
+    ],
+    ['note.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null],
+    ['note.txt', 'text/plain', 'Harbour'],
+    ['note.md', 'text/markdown', 'Harbour'],
+  ])('passes %s through for the server to read', async (name, type, expectedText) => {
     const prepared = await prepareKnowledgeFile(
       new File(['Harbour'], name, { type }),
       () => undefined,
     );
-    expect(prepared).toEqual({ kind: 'direct' });
+    expect(prepared).toEqual({ kind: 'direct', text: expectedText });
   });
 
   it('treats a pdf name or a pdf type as a pdf, and nothing else', () => {

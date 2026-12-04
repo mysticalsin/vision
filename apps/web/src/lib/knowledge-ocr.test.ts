@@ -1,15 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prepareKnowledgeFile, recogniseDocument } from './knowledge-ocr';
 
-const { createWorker, renderPageAsImage, getDocumentProxy, extractText } = vi.hoisted(() => ({
-  createWorker: vi.fn(),
-  renderPageAsImage: vi.fn(),
-  getDocumentProxy: vi.fn(),
-  extractText: vi.fn(),
-}));
+const { createWorker, renderPageAsImage, getDocumentProxy, extractText, readPageMock } = vi.hoisted(
+  () => ({
+    createWorker: vi.fn(),
+    renderPageAsImage: vi.fn(),
+    getDocumentProxy: vi.fn(),
+    extractText: vi.fn(),
+    readPageMock: vi.fn(),
+  }),
+);
 
 vi.mock('tesseract.js', () => ({ createWorker }));
 vi.mock('unpdf', () => ({ getDocumentProxy, renderPageAsImage, extractText }));
+vi.mock('@/lib/ocr/run', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/ocr/run')>();
+  return {
+    ...actual,
+    readPage: (...args: Parameters<typeof actual.readPage>) => readPageMock(...args),
+  };
+});
 
 function part(bytes: Uint8Array): ArrayBuffer {
   const copy = new ArrayBuffer(bytes.byteLength);
@@ -54,21 +64,30 @@ describe('renderPageAsImage return handling', () => {
     });
     renderPageAsImage.mockResolvedValue(rendered);
     extractText.mockResolvedValue({ text: '', totalPages: 1 });
+    readPageMock.mockImplementation(async (_worker: unknown, image: Blob) => {
+      pageImages.push(image);
+      return {
+        text: 'Northwind keeps the regional proposal',
+        confidence: 92,
+        table: false,
+        steps: [],
+        pipelineBytes: 0,
+      };
+    });
     createWorker.mockImplementation(async (langs: string) => {
       if (langs === 'osd') {
         return {
           detect: async () => ({ data: { script: 'Latin' } }),
-          recognize: async () => ({ data: { text: '', confidence: 0 } }),
+          recognize: async () => ({ data: { text: '', confidence: 0, blocks: null } }),
           reinitialize: async () => undefined,
           terminate: async () => undefined,
         };
       }
       return {
         detect: async () => ({ data: { script: null } }),
-        recognize: async (image: Blob) => {
-          pageImages.push(image);
-          return { data: { text: 'Northwind keeps the regional proposal', confidence: 92 } };
-        },
+        recognize: async () => ({
+          data: { text: 'Northwind keeps the regional proposal', confidence: 92, blocks: null },
+        }),
         reinitialize: async () => undefined,
         terminate: async () => undefined,
       };
@@ -90,6 +109,7 @@ describe('renderPageAsImage return handling', () => {
     renderPageAsImage.mockReset();
     getDocumentProxy.mockReset();
     extractText.mockReset();
+    readPageMock.mockReset();
   });
 
   it('copies the Uint8Array view into a PNG blob of those bytes only', async () => {
@@ -109,9 +129,10 @@ describe('renderPageAsImage return handling', () => {
     expect(view.byteOffset).toBe(0);
     expect(view.buffer.byteLength).toBe(view.byteLength);
     expect(Array.from(view)).toEqual(Array.from(rendered));
-    expect(pageImages.length).toBeGreaterThanOrEqual(1);
+    expect(pageImages).toHaveLength(1);
     const handedToOcr = new Uint8Array(await pageImages[0]!.arrayBuffer());
     expect(Array.from(handedToOcr)).toEqual(Array.from(rendered));
+    expect(handedToOcr).not.toContain(0xab);
   });
 });
 

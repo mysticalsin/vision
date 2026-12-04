@@ -25,13 +25,7 @@
         "heapBytes": null,
         "steps": [],
         "text": "The quick brown fox\njumps over the log",
-        "timesMs": [
-          185,
-          182,
-          178,
-          174,
-          176
-        ]
+        "timesMs": [185, 182, 178, 174, 176]
       },
       "upgraded": {
         "cer": 0,
@@ -42,13 +36,7 @@
         "heapBytes": null,
         "steps": [],
         "text": "The quick brown fox\njumps over the log",
-        "timesMs": [
-          206,
-          198,
-          201,
-          204,
-          201
-        ]
+        "timesMs": [206, 198, 201, 204, 201]
       }
     },
     {
@@ -65,13 +53,7 @@
         "heapBytes": null,
         "steps": [],
         "text": "The quick brown fox\nJumps over the log",
-        "timesMs": [
-          141,
-          135,
-          133,
-          138,
-          136
-        ]
+        "timesMs": [141, 135, 133, 138, 136]
       },
       "upgraded": {
         "cer": 0,
@@ -80,17 +62,9 @@
         "p95Ms": 287,
         "pipelineBytes": 667660,
         "heapBytes": null,
-        "steps": [
-          "deskew"
-        ],
+        "steps": ["deskew"],
         "text": "The quick brown fox jumps over the log",
-        "timesMs": [
-          255,
-          271,
-          287,
-          263,
-          255
-        ]
+        "timesMs": [255, 271, 287, 263, 255]
       }
     },
     {
@@ -107,13 +81,7 @@
         "heapBytes": null,
         "steps": [],
         "text": "The quick brown fox\njumps over the log",
-        "timesMs": [
-          181,
-          196,
-          175,
-          181,
-          183
-        ]
+        "timesMs": [181, 196, 175, 181, 183]
       },
       "upgraded": {
         "cer": 0,
@@ -124,13 +92,7 @@
         "heapBytes": null,
         "steps": [],
         "text": "The quick brown fox\njumps over the log",
-        "timesMs": [
-          198,
-          201,
-          209,
-          198,
-          197
-        ]
+        "timesMs": [198, 201, 209, 198, 197]
       }
     },
     {
@@ -147,13 +109,7 @@
         "heapBytes": null,
         "steps": [],
         "text": "The quick brown fox\n~ jumps over the log",
-        "timesMs": [
-          150,
-          145,
-          150,
-          145,
-          144
-        ]
+        "timesMs": [150, 145, 150, 145, 144]
       },
       "upgraded": {
         "cer": 0,
@@ -162,17 +118,9 @@
         "p95Ms": 236,
         "pipelineBytes": 358400,
         "heapBytes": null,
-        "steps": [
-          "denoise"
-        ],
+        "steps": ["denoise"],
         "text": "The quick brown fox jumps over the log",
-        "timesMs": [
-          226,
-          222,
-          225,
-          229,
-          236
-        ]
+        "timesMs": [226, 222, 225, 229, 236]
       }
     },
     {
@@ -189,13 +137,7 @@
         "heapBytes": null,
         "steps": [],
         "text": "Alpha keeps the note Bravo keeps the note\npro- second column stays\nposal stays",
-        "timesMs": [
-          373,
-          351,
-          349,
-          335,
-          346
-        ]
+        "timesMs": [373, 351, 349, 335, 346]
       },
       "upgraded": {
         "cer": 0,
@@ -204,17 +146,9 @@
         "p95Ms": 386,
         "pipelineBytes": 504000,
         "heapBytes": null,
-        "steps": [
-          "columns"
-        ],
+        "steps": ["columns"],
         "text": "Alpha keeps the note proposal stays\nBravo keeps the note second column stays",
-        "timesMs": [
-          386,
-          359,
-          370,
-          364,
-          368
-        ]
+        "timesMs": [386, 359, 370, 364, 368]
       }
     },
     {
@@ -231,13 +165,7 @@
         "heapBytes": null,
         "steps": [],
         "text": "Item Qty\nBolt 12\nNut 4",
-        "timesMs": [
-          94,
-          90,
-          108,
-          92,
-          92
-        ]
+        "timesMs": [94, 90, 108, 92, 92]
       },
       "upgraded": {
         "cer": 0,
@@ -246,17 +174,9 @@
         "p95Ms": 114,
         "pipelineBytes": 230400,
         "heapBytes": null,
-        "steps": [
-          "table"
-        ],
+        "steps": ["table"],
         "text": "Item | Qty\nBolt | 12\nNut | 4",
-        "timesMs": [
-          113,
-          114,
-          111,
-          110,
-          109
-        ]
+        "timesMs": [113, 114, 111, 110, 109]
       }
     },
     {
@@ -273,13 +193,7 @@
         "heapBytes": null,
         "steps": [],
         "text": "“The quick brown fox jumps",
-        "timesMs": [
-          54,
-          57,
-          57,
-          55,
-          77
-        ]
+        "timesMs": [54, 57, 57, 55, 77]
       },
       "upgraded": {
         "cer": 0,
@@ -288,17 +202,9 @@
         "p95Ms": 156,
         "pipelineBytes": 230400,
         "heapBytes": null,
-        "steps": [
-          "upscale"
-        ],
+        "steps": ["upscale"],
         "text": "The quick brown fox jumps",
-        "timesMs": [
-          131,
-          129,
-          156,
-          130,
-          131
-        ]
+        "timesMs": [131, 129, 156, 130, 131]
       }
     },
     {
@@ -315,13 +221,7 @@
         "heapBytes": null,
         "steps": [],
         "text": "Page one keeps the note\n\nPage two keeps the note",
-        "timesMs": [
-          264,
-          267,
-          268,
-          257,
-          258
-        ]
+        "timesMs": [264, 267, 268, 257, 258]
       },
       "upgraded": {
         "cer": 0,
@@ -332,13 +232,7 @@
         "heapBytes": null,
         "steps": [],
         "text": "Page one keeps the note\n\nPage two keeps the note",
-        "timesMs": [
-          296,
-          305,
-          303,
-          320,
-          323
-        ]
+        "timesMs": [296, 305, 303, 320, 323]
       }
     }
   ]

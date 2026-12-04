@@ -14,10 +14,14 @@ function guardStatus(extra: Record<string, string | undefined>): number | null {
     if (value === undefined) delete env[key];
     else env[key] = value;
   }
-  const result = spawnSync(process.execPath, [join(webRoot, '../../scripts/check-ocr-bench-build.mjs')], {
-    env,
-    encoding: 'utf8',
-  });
+  const result = spawnSync(
+    process.execPath,
+    [join(webRoot, '../../scripts/check-ocr-bench-build.mjs')],
+    {
+      env,
+      encoding: 'utf8',
+    },
+  );
   return result.status;
 }
 

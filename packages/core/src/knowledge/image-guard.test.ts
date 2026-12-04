@@ -14,8 +14,32 @@ function png(width: number, height: number): Uint8Array {
 
 function jpeg(width: number, height: number, orientation: number): Uint8Array {
   const tiff = new Uint8Array([
-    0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x12, 0x01, 0x03, 0x00, 0x01, 0x00,
-    0x00, 0x00, orientation & 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x49,
+    0x49,
+    0x2a,
+    0x00,
+    0x08,
+    0x00,
+    0x00,
+    0x00,
+    0x01,
+    0x00,
+    0x12,
+    0x01,
+    0x03,
+    0x00,
+    0x01,
+    0x00,
+    0x00,
+    0x00,
+    orientation & 0xff,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
   ]);
   const payload = 6 + tiff.length;
   const length = payload + 2;
@@ -27,8 +51,19 @@ function jpeg(width: number, height: number, orientation: number): Uint8Array {
   app.set([0x45, 0x78, 0x69, 0x66, 0x00, 0x00], 4);
   app.set(tiff, 10);
   const sof = new Uint8Array([
-    0xff, 0xc0, 0x00, 0x0b, 0x08, (height >> 8) & 0xff, height & 0xff, (width >> 8) & 0xff,
-    width & 0xff, 0x01, 0x01, 0x11, 0x00,
+    0xff,
+    0xc0,
+    0x00,
+    0x0b,
+    0x08,
+    (height >> 8) & 0xff,
+    height & 0xff,
+    (width >> 8) & 0xff,
+    width & 0xff,
+    0x01,
+    0x01,
+    0x11,
+    0x00,
   ]);
   const out = new Uint8Array(2 + app.length + sof.length + 2);
   out[0] = 0xff;
@@ -50,7 +85,11 @@ describe('raster guard', () => {
   it('refuses a declared 30000 by 30000 header, an empty blob, and a type that is not a raster', () => {
     expect(guardRasterBytes(png(30_000, 30_000))).toEqual({ ok: false, reason: 'too-large' });
     expect(guardRasterBytes(new Uint8Array())).toEqual({ ok: false, reason: 'unsupported' });
-    expect(guardRasterBytes(Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]))).toEqual({
+    expect(
+      guardRasterBytes(
+        Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]),
+      ),
+    ).toEqual({
       ok: false,
       reason: 'unsupported',
     });

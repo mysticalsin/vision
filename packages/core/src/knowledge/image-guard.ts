@@ -7,8 +7,7 @@ export const IMAGE_TOO_LARGE = 'That file is too large';
 export const IMAGE_UNSUPPORTED = "This image type isn't supported";
 
 export type RasterGuard =
-  | { ok: true; width: number; height: number }
-  | { ok: false; reason: 'too-large' | 'unsupported' };
+  { ok: true; width: number; height: number } | { ok: false; reason: 'too-large' | 'unsupported' };
 
 function pngSize(bytes: Uint8Array): { width: number; height: number } | null {
   const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];

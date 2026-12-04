@@ -196,14 +196,14 @@ describe('knowledge upload golden output', () => {
       enc('Harbour line one\nHarbour line two\n'),
       'text/plain',
       'text/plain',
-      'Harbour line one Harbour line two',
+      'Harbour line one\nHarbour line two\n',
     ],
     [
       'note.md',
       enc('# Harbour\n\nSecond line stays.\n'),
       'text/plain',
       'text/markdown',
-      '# Harbour\n\nSecond line stays.',
+      '# Harbour\n\nSecond line stays.\n',
     ],
     [
       'note.pdf',
@@ -217,7 +217,7 @@ describe('knowledge upload golden output', () => {
       wordZip(['Harbour & quay', 'Second paragraph']),
       DOCX,
       DOCX,
-      'Harbour & quay Second paragraph',
+      'Harbour & quay\n\nSecond paragraph',
     ],
     [
       'markup.docx',
@@ -226,8 +226,8 @@ describe('knowledge upload golden output', () => {
       DOCX,
       'Harbour <script>alert(1)</script> & quay',
     ],
-    ['note.xlsx', workbookZip(), XLSX, XLSX, 'Harbour & co 12 Quay & co Second Ten Two'],
-    ['note.pptx', deckZip(), PPTX, PPTX, 'Harbour & co line Ten Two'],
+    ['note.xlsx', workbookZip(), XLSX, XLSX, 'Harbour & co\t12\tQuay & co\nSecond\nTwo\nTen'],
+    ['note.pptx', deckZip(), PPTX, PPTX, 'Harbour & co\nline\nTwo\nTen'],
   ] as const;
 
   it.each(files)(
@@ -236,7 +236,12 @@ describe('knowledge upload golden output', () => {
       const { app, admin } = await knowledgeApp();
       const res = await call(app, 'POST', '/api/admin/knowledge/items', {
         cookie: admin.cookie,
-        body: knowledgeForm(bytes, name, { title: 'Harbour note' }, type),
+        body: knowledgeForm(
+          bytes,
+          name,
+          { title: 'Harbour note', confidentiality: 'internal' },
+          type,
+        ),
       });
       expect(res.status, await res.clone().text()).toBe(201);
       const created = (await res.json()) as {

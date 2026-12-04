@@ -19,8 +19,8 @@ const PDF_ONE = 'Harbour keeps the regional quay';
 const PDF_TWO = 'Harbour keeps the regional quay\nSecond page keeps the quay too';
 const DOCX_TEXT = 'Harbour & quay\n\nSecond paragraph';
 const DOCX_MARKUP = 'Harbour <script>alert(1)</script> & quay';
-const XLSX_TEXT = 'Harbour & co\t12\tQuay & co\nSecond\nTen\nTwo';
-const PPTX_TEXT = 'Harbour & co\nline\nTen\nTwo';
+const XLSX_TEXT = 'Harbour & co\t12\tQuay & co\nSecond\nTwo\nTen';
+const PPTX_TEXT = 'Harbour & co\nline\nTwo\nTen';
 
 function enc(value: string): Uint8Array {
   return new TextEncoder().encode(value);
@@ -330,11 +330,11 @@ describe('parseDocument golden text', () => {
     expect(await parseDocument(wordZip([DOCX_MARKUP]), DOCX)).toBe(DOCX_MARKUP);
   });
 
-  it('extracts a workbook with tabs, and reads sheet names in lexicographic order', async () => {
+  it('extracts a workbook with tabs, and reads sheet names in numeric order', async () => {
     expect(await parseDocument(workbookZip(), XLSX)).toBe(XLSX_TEXT);
   });
 
-  it('extracts a deck, and reads slide names in lexicographic order', async () => {
+  it('extracts a deck, and reads slide names in numeric order', async () => {
     expect(await parseDocument(deckZip(), PPTX)).toBe(PPTX_TEXT);
   });
 });
@@ -415,7 +415,12 @@ describe('readUpload golden', () => {
   const at = 1_700_000_000_000;
 
   async function uploaded(name: string, bytes: Uint8Array, type: string) {
-    return readUpload(new File([bytes], name, { type }), {}, 'actor-1', at);
+    return readUpload(
+      new File([bytes], name, { type }),
+      { confidentiality: 'internal' },
+      'actor-1',
+      at,
+    );
   }
 
   it('returns the same text the parser returns, and the type from the extension', async () => {
@@ -488,12 +493,24 @@ describe('readUpload golden', () => {
   });
 
   it('stores reviewed text for a png and does not parse the image', async () => {
-    const png = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+    const png = new Uint8Array(24);
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+    const view = new DataView(png.buffer);
+    view.setUint32(8, 13);
+    png.set([0x49, 0x48, 0x44, 0x52], 12);
+    view.setUint32(16, 1);
+    view.setUint32(20, 1);
     const missing = await appError(() => uploaded('scan.png', png, 'image/png'));
     expect(missing.message).toBe('That file needs text');
     const reviewed = await readUpload(
       new File([png], 'scan.png', { type: 'image/png' }),
-      { ocrText: 'Reviewed harbour line', ocrConfidence: '80', ocrPages: '[]', ocrCorrected: '0' },
+      {
+        confidentiality: 'internal',
+        ocrText: 'Reviewed harbour line',
+        ocrConfidence: '80',
+        ocrPages: '[]',
+        ocrCorrected: '0',
+      },
       'actor-1',
       at,
     );

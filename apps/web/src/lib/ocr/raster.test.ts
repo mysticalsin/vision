@@ -57,37 +57,34 @@ describe('decode limits', () => {
       decoded += 1;
       throw new Error('allocated');
     });
-    await expect(decodeRgba(new Blob([pngHeader(1_000_001, 1)], { type: 'image/png' }))).rejects.toThrow(
-      'That file is too large',
-    );
-    await expect(decodeRgba(new Blob([pngHeader(1, 1_000_001)], { type: 'image/png' }))).rejects.toThrow(
-      'That file is too large',
-    );
-    await expect(decodeRgba(new Blob([pngHeader(5_001, 8_000)], { type: 'image/png' }))).rejects.toThrow(
-      'That file is too large',
-    );
+    await expect(
+      decodeRgba(new Blob([pngHeader(1_000_001, 1)], { type: 'image/png' })),
+    ).rejects.toThrow('That file is too large');
+    await expect(
+      decodeRgba(new Blob([pngHeader(1, 1_000_001)], { type: 'image/png' })),
+    ).rejects.toThrow('That file is too large');
+    await expect(
+      decodeRgba(new Blob([pngHeader(5_001, 8_000)], { type: 'image/png' })),
+    ).rejects.toThrow('That file is too large');
     expect(decoded).toBe(0);
-    await expect(decodeRgba(new Blob([pngHeader(5_000, 8_000)], { type: 'image/png' }))).rejects.toThrow(
-      'allocated',
-    );
-    await expect(decodeRgba(new Blob([pngHeader(1_000_000, 1)], { type: 'image/png' }))).rejects.toThrow(
-      'allocated',
-    );
+    await expect(
+      decodeRgba(new Blob([pngHeader(5_000, 8_000)], { type: 'image/png' })),
+    ).rejects.toThrow('allocated');
+    await expect(
+      decodeRgba(new Blob([pngHeader(1_000_000, 1)], { type: 'image/png' })),
+    ).rejects.toThrow('allocated');
     expect(decoded).toBe(2);
   });
 
   it('refuses a decoded bitmap that is over the cap after a small header', async () => {
     let reads = 0;
-    vi.stubGlobal(
-      'createImageBitmap',
-      async () => ({
-        width: 1_000_001,
-        height: 1,
-        close() {
-          return undefined;
-        },
-      }),
-    );
+    vi.stubGlobal('createImageBitmap', async () => ({
+      width: 1_000_001,
+      height: 1,
+      close() {
+        return undefined;
+      },
+    }));
     vi.stubGlobal(
       'OffscreenCanvas',
       class {
@@ -153,8 +150,32 @@ function jpeg(width: number, height: number, orientation: number | null): Uint8A
 
 function exifSegment(orientation: number): Uint8Array {
   const tiff = new Uint8Array([
-    0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x12, 0x01, 0x03, 0x00, 0x01, 0x00,
-    0x00, 0x00, orientation & 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x49,
+    0x49,
+    0x2a,
+    0x00,
+    0x08,
+    0x00,
+    0x00,
+    0x00,
+    0x01,
+    0x00,
+    0x12,
+    0x01,
+    0x03,
+    0x00,
+    0x01,
+    0x00,
+    0x00,
+    0x00,
+    orientation & 0xff,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
   ]);
   const payload = 6 + tiff.length;
   const length = payload + 2;

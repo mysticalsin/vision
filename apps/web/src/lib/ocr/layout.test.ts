@@ -164,13 +164,10 @@ describe('tables and page joins', () => {
     const over = ruledGrid(220, 55);
     expect(over).toEqual({ horizontal: [], vertical: [], capped: true });
     expect(
-      reconstructTable(
-        [word('A', 1, 1, 3, 3), word('B', 5, 5, 7, 7)],
-        {
-          horizontal: Array.from({ length: 80 }, (_, index) => index * 2),
-          vertical: Array.from({ length: 80 }, (_, index) => index * 2),
-        },
-      ),
+      reconstructTable([word('A', 1, 1, 3, 3), word('B', 5, 5, 7, 7)], {
+        horizontal: Array.from({ length: 80 }, (_, index) => index * 2),
+        vertical: Array.from({ length: 80 }, (_, index) => index * 2),
+      }),
     ).toBeNull();
     const huge = word('a|'.padEnd(100_001, 'x'), 1, 1, 4, 4);
     expect(
