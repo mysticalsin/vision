@@ -80,6 +80,28 @@ describe('worker wiring (test wrangler config: assets, run_worker_first)', () =>
     ).toThrow(/MEDIA/);
   });
 
+  it('fails fast when MAILER=cloudflare has no EMAIL binding', async () => {
+    const cloudflare = { ...env, MAILER: 'cloudflare' };
+    expect(() =>
+      worker.fetch(new IncomingRequest(`${ORIGIN}/api/nope`), cloudflare, createExecutionContext()),
+    ).toThrow(/Invalid configuration:.*EMAIL/);
+  });
+
+  it('starts with MAILER=cloudflare when the EMAIL binding and EMAIL_FROM exist', async () => {
+    const cloudflare = {
+      ...env,
+      MAILER: 'cloudflare',
+      EMAIL: { send: () => Promise.resolve({ messageId: 'm1' }) },
+      EMAIL_FROM: 'no-reply@example.test',
+    };
+    const res = await worker.fetch(
+      new IncomingRequest(`${ORIGIN}/api/nope`),
+      cloudflare,
+      createExecutionContext(),
+    );
+    expect(res.status).toBe(404);
+  });
+
   it('starts with MEDIA_PROVIDER=container when the MEDIA binding exists', async () => {
     const container = {
       ...env,

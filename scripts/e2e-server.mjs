@@ -31,6 +31,9 @@ export const ADMIN_EMAIL = 'admin@mantu.com';
 
 const env = {
   ...process.env,
+  // Wrangler skips the migration "continue? (Y/n)" prompt in CI/non-interactive mode; the
+  // harness uses stdio: 'inherit' (often a TTY under Playwright), so force non-interactive.
+  CI: '1',
   npm_config_cache: join(cache, 'npm'),
   WRANGLER_LOG_PATH: join(cache, 'wrangler'),
   XDG_CONFIG_HOME: join(cache, 'xdg'),

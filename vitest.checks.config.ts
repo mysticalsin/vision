@@ -9,6 +9,7 @@ export default defineConfig({
       'scripts/deploy-migrations.test.ts',
       'scripts/facts-debate-signoff.test.ts',
       'scripts/migration-prefix.test.ts',
+      'scripts/e2e-server.test.ts',
       'e2e/helpers/**/*.test.ts',
     ],
   },
