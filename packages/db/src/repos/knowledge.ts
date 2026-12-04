@@ -145,17 +145,22 @@ export async function knowledgeChunkText(
   return rows[0]?.text ?? null;
 }
 
-/** The extracted text, chunks in order, capped so a detail response stays small. */
-export async function knowledgePreview(
-  db: Db,
-  itemId: string,
-): Promise<{ text: string; truncated: boolean }> {
+/** Every chunk of an item, in order. A replacement compares this whole string. */
+export async function knowledgeStoredText(db: Db, itemId: string): Promise<string> {
   const chunks = await db
     .select({ text: knowledgeChunks.text })
     .from(knowledgeChunks)
     .where(eq(knowledgeChunks.itemId, itemId))
     .orderBy(asc(knowledgeChunks.ordinal));
-  return clipKnowledgePreview(chunks.map((chunk) => chunk.text).join('\n\n'));
+  return chunks.map((chunk) => chunk.text).join('\n\n');
+}
+
+/** The extracted text, chunks in order, capped so a detail response stays small. */
+export async function knowledgePreview(
+  db: Db,
+  itemId: string,
+): Promise<{ text: string; truncated: boolean }> {
+  return clipKnowledgePreview(await knowledgeStoredText(db, itemId));
 }
 
 export interface NewKnowledgeItem {
@@ -367,12 +372,7 @@ export async function replaceKnowledgeText(
   input: NewKnowledgeItem,
   audit: AuditEntry,
 ): Promise<'same' | 'updated'> {
-  const current = await db
-    .select({ text: knowledgeChunks.text })
-    .from(knowledgeChunks)
-    .where(eq(knowledgeChunks.itemId, existing.id))
-    .orderBy(asc(knowledgeChunks.ordinal));
-  const stored = current.map((chunk) => chunk.text).join('\n\n');
+  const stored = await knowledgeStoredText(db, existing.id);
   if (stored === input.item.text) return 'same';
   const version = await db
     .select({ id: itemVersions.id })

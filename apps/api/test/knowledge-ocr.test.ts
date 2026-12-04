@@ -2,6 +2,7 @@
  * These four route tests post the reviewed text themselves. They do not open
  * /assets/tesseract and they do not download language files. CI stays offline.
  */
+import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { pdfFixture } from '../../../packages/cf/src/knowledge/fixtures.js';
 import { call, clearKnowledge, count, knowledgeApp, knowledgeForm } from './knowledge-helpers.js';
@@ -284,6 +285,46 @@ describe('knowledge image and scanned pdf uploads', () => {
     expect(((await detail.json()) as { preview: string }).preview).toContain('corrected');
     expect(await count('SELECT COUNT(*) AS n FROM source_items')).toBe(1);
     expect(await count('SELECT COUNT(*) AS n FROM item_versions')).toBe(1);
+  });
+
+  it('shows the replaced reading with its line breaks and its ending', async () => {
+    const { app, admin } = await knowledgeApp();
+    const head = 'First line of the reading.';
+    const body = 'word '.repeat(900).trim();
+    const tail = 'TAIL-MARKER-SHOULD-SHOW';
+    const corrected = `${head}\n${body}\n${tail}`;
+    const fields = {
+      title: 'Harbour scan',
+      confidentiality: 'internal',
+      ocrText: 'Harbour original',
+      ocrConfidence: '90',
+      ocrPages: JSON.stringify([{ page: 1, confidence: 90 }]),
+      ocrCorrected: '0',
+    };
+    const first = await call(app, 'POST', '/api/admin/knowledge/items', {
+      cookie: admin.cookie,
+      body: knowledgeForm(PNG, 'harbour-scan.png', fields, 'image/png'),
+    });
+    expect(first.status).toBe(201);
+    const created = (await first.json()) as { item: { id: string } };
+    const again = await call(app, 'POST', '/api/admin/knowledge/items', {
+      cookie: admin.cookie,
+      body: knowledgeForm(
+        PNG,
+        'harbour-scan.png',
+        { ...fields, ocrText: corrected, ocrCorrected: '1' },
+        'image/png',
+      ),
+    });
+    expect(again.status).toBe(200);
+    const detail = await call(app, 'GET', `/api/admin/knowledge/items/${created.item.id}`, {
+      cookie: admin.cookie,
+    });
+    const detailBody = (await detail.json()) as { preview: string; previewTruncated: boolean };
+    const object = await env.BUCKET.get(`knowledge/local/${created.item.id}/text.md`);
+    expect(await object?.text()).toBe(corrected);
+    expect(detailBody.preview).toBe(corrected.slice(0, 4000));
+    expect(detailBody.previewTruncated).toBe(true);
   });
 
   it('stores the detected language and flags a reading whose language was not detected', async () => {
