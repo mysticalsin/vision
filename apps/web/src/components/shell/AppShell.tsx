@@ -80,13 +80,13 @@ export function AppShell() {
               reelCount > 0 && 'pb-28 lg:pb-32',
             )}
           >
-            <Toaster />
             <Suspense fallback={<PageSkeleton />}>
               <Outlet />
             </Suspense>
           </main>
         </div>
       </Sheet>
+      <Toaster />
       <ReelTray />
     </div>
   );

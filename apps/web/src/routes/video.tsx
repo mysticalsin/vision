@@ -123,7 +123,7 @@ function VideoView({ video, startMs }: { video: VideoDetail; startMs: number | u
 
         {video.summary || video.description ? (
           <section aria-labelledby="summary-title" className="grid max-w-3xl gap-3">
-            <h2 id="summary-title" className="text-xl">
+            <h2 id="summary-title" className="scroll-mb-32 text-xl">
               Summary
             </h2>
             {video.summary ? (

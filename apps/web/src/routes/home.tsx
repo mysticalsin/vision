@@ -10,6 +10,41 @@ import { useLibraryRails, useVideoList } from '@/lib/library';
 
 const RAIL_SIZE = 12;
 
+function emptyLibraryCue(sections: readonly string[]): {
+  description: string;
+  action?: { href: string; label: string };
+} {
+  if (sections.includes('platform.admin')) {
+    return {
+      description:
+        'Upload a finished video, review what was found, then publish it to the library.',
+      action: { href: '/admin/upload', label: 'Upload a video' },
+    };
+  }
+  if (sections.includes('shares')) {
+    return {
+      description:
+        'Nothing is published yet. You can open your screenings, and videos show up here after an admin publishes them.',
+      action: { href: '/screenings', label: 'Go to my screenings' },
+    };
+  }
+  if (sections.includes('knowledge')) {
+    return {
+      description:
+        'Nothing is published yet. You can open Knowledge, and videos show up here after an admin publishes them.',
+      action: { href: '/knowledge', label: 'Open Knowledge' },
+    };
+  }
+  if (sections.includes('bid')) {
+    return {
+      description:
+        'Nothing is published yet. You can open the bid pipeline, and videos show up here after an admin publishes them.',
+      action: { href: '/bids', label: 'Open the bid pipeline' },
+    };
+  }
+  return { description: 'Nothing is published yet. Ask an admin to publish a video.' };
+}
+
 /** The rails under the hero, from one payload. The featured video is not repeated in Latest. */
 function HomeRails({ featuredId }: { featuredId: string }) {
   const rails = useLibraryRails();
@@ -83,19 +118,16 @@ export default function HomePage() {
       />
     );
   } else if (!featured) {
+    const cue = emptyLibraryCue(me.data?.sections ?? []);
     top = (
       <EmptyState
         icon={Clapperboard}
         title="No videos yet"
-        description={
-          me.data?.sections?.includes('platform.admin')
-            ? 'Upload a final-cut video, review what Vision detected, then publish it to the library.'
-            : 'Videos appear here once an admin has published them.'
-        }
+        description={cue.description}
         action={
-          me.data?.sections?.includes('platform.admin') ? (
+          cue.action ? (
             <Button asChild>
-              <Link to="/admin/upload">Upload a video</Link>
+              <Link to={cue.action.href}>{cue.action.label}</Link>
             </Button>
           ) : undefined
         }

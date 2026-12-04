@@ -60,16 +60,6 @@ export function Uploader({ kind, videoId, onDone }: UploaderProps) {
 
   return (
     <div className="grid gap-5">
-      {showSynthetic ? (
-        <label className="flex w-fit items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={synthetic}
-            onChange={(event) => setSynthetic(event.target.checked)}
-          />
-          Synthetic
-        </label>
-      ) : null}
       <div
         {...getRootProps({
           className: cn(
@@ -94,6 +84,29 @@ export function Uploader({ kind, videoId, onDone }: UploaderProps) {
           {kind === 'final' ? 'Choose videos' : 'Choose files'}
         </Button>
       </div>
+
+      {showSynthetic ? (
+        <div className="max-w-xl">
+          <label
+            className="flex items-start gap-3 text-sm font-medium text-heading"
+            htmlFor="synthetic-story"
+          >
+            <input
+              id="synthetic-story"
+              className="mt-0.5"
+              type="checkbox"
+              checked={synthetic}
+              onChange={(event) => setSynthetic(event.target.checked)}
+              aria-describedby="synthetic-story-help"
+            />
+            Synthetic test story
+          </label>
+          <p id="synthetic-story-help" className="mt-1 pl-7 text-sm text-muted-foreground">
+            Marks this new video as fictional, so a problem room can use it as proof. Leave it off
+            for a real video.
+          </p>
+        </div>
+      ) : null}
 
       {waiting.length > 0 ? (
         <div className="rounded-2xl border border-border bg-accent/50 p-4 text-sm text-accent-foreground">

@@ -24,8 +24,8 @@ function NavGroup({
             className={({ isActive }) =>
               cn(
                 tone === 'bid'
-                  ? 'group flex min-h-12 items-center gap-3 rounded-full px-4 py-2 text-base font-medium text-white transition-colors duration-150'
-                  : 'group flex h-10 items-center gap-3 rounded-full px-4 text-sm font-medium transition-colors duration-150',
+                  ? 'group flex min-h-12 items-center gap-3 rounded-full px-4 py-2 text-base font-medium text-white transition-colors duration-150 ease-standard'
+                  : 'group flex h-10 items-center gap-3 rounded-full px-4 text-sm font-medium transition-colors duration-150 ease-standard',
                 tone === 'bid'
                   ? isActive
                     ? 'bg-white/20'

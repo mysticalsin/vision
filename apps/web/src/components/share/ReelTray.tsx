@@ -41,9 +41,9 @@ export function ReelTray() {
           toggle.current?.focus();
         }
       }}
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-3 sm:px-6 sm:pb-5 lg:pl-[calc(16rem+1.5rem)]"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-end px-3 pb-3 sm:px-6 sm:pb-5 lg:pl-[calc(16rem+1.5rem)] lg:pr-8"
     >
-      <div className="pointer-events-auto flex w-full max-w-xl flex-col gap-2">
+      <div className="pointer-events-auto ml-auto flex w-[min(36rem,calc(100%-8.5rem))] flex-col gap-2">
         {open ? (
           <div
             id={panelId}
