@@ -163,8 +163,8 @@ describe('MultipartUpload', () => {
             directUpload: true,
             // Only parts 1 and 2 returned initially; part 3 must be fetched via /part-urls.
             partUrls: {
-              '1': 'https://acc.eu.r2.cloudflarestorage.com/b/k?partNumber=1&v=1',
-              '2': 'https://acc.eu.r2.cloudflarestorage.com/b/k?partNumber=2&v=1',
+              '1': 'https://object-store.example/b/k?partNumber=1&v=1',
+              '2': 'https://object-store.example/b/k?partNumber=2&v=1',
             },
           },
           201,
@@ -174,11 +174,11 @@ describe('MultipartUpload', () => {
         const body = JSON.parse(String(init?.body)) as { partNumbers: number[] };
         const partUrls: Record<string, string> = {};
         for (const n of body.partNumbers) {
-          partUrls[String(n)] = `https://acc.eu.r2.cloudflarestorage.com/b/k?partNumber=${n}&v=2`;
+          partUrls[String(n)] = `https://object-store.example/b/k?partNumber=${n}&v=2`;
         }
         return jsonRes({ partUrls });
       }
-      if (method === 'PUT' && url.startsWith('https://acc.eu.r2.cloudflarestorage.com/')) {
+      if (method === 'PUT' && url.startsWith('https://object-store.example/')) {
         r2Puts.push({ url, credentials: init?.credentials });
         const partNum = new URL(url).searchParams.get('partNumber');
         const version = new URL(url).searchParams.get('v');

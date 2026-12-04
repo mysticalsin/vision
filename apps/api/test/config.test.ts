@@ -29,6 +29,7 @@ describe('loadConfig', () => {
       mailer: 'dev-outbox',
       mediaProvider: 'fake',
       auth: { provider: 'otp' },
+      directUpload: null,
       secrets: {
         otpPepper: 'o'.repeat(32),
         sessionPepper: 's'.repeat(32),
@@ -39,6 +40,22 @@ describe('loadConfig', () => {
         mcpCredentialKey: 'k'.repeat(32),
         bootstrapAdminEmail: 'admin@mantu.com',
       },
+    });
+  });
+
+  it('builds directUpload config when all three R2 S3 credentials are provided', () => {
+    const config = loadConfig({
+      ...VALID,
+      R2_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+      R2_ACCESS_KEY_ID: 'access-key-1234567890',
+      R2_SECRET_ACCESS_KEY: 's'.repeat(40),
+    });
+    expect(config.directUpload).toEqual({
+      accountId: '0123456789abcdef0123456789abcdef',
+      bucket: 'vision-media',
+      jurisdiction: 'eu',
+      accessKeyId: 'access-key-1234567890',
+      secretAccessKey: 's'.repeat(40),
     });
   });
 
