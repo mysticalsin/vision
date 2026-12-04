@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router';
 import { FlaggedBadge, StatusBadge } from '@/components/share/StatusBadge';
 import { When } from '@/components/share/When';
 import { Skeleton } from '@/components/ui/skeleton';
+import { canOpenScreenings } from '@/components/shell/nav';
+import { useMe } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
 import type { ListStatus, ShareListItem } from '@/lib/shares';
@@ -57,6 +59,7 @@ export function ShareTable({
   renderAction?: (item: ShareListItem) => ReactNode;
 }) {
   const navigate = useNavigate();
+  const open = canOpenScreenings(useMe().data?.sections);
   return (
     <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-card">
       <table className="w-full border-collapse text-sm">
@@ -99,11 +102,15 @@ export function ShareTable({
             <tr
               key={s.id}
               onClick={(e) => {
+                if (!open) return;
                 // The title link is the real control; the rest of the row is a bigger target for the mouse.
                 if ((e.target as HTMLElement).closest('a,button')) return;
                 void navigate(`/screenings/${s.id}`);
               }}
-              className="cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-accent/50"
+              className={cn(
+                'border-b border-border transition-colors last:border-0',
+                open && 'cursor-pointer hover:bg-accent/50',
+              )}
             >
               {/* max-w-0 lets a long name truncate. Chrome otherwise collapses two short
                   names to one stub. The minimum applies only where the row still fits:
@@ -112,12 +119,18 @@ export function ShareTable({
                 scope="row"
                 className="max-w-0 px-4 py-4 text-left font-normal max-lg:min-w-48 xl:min-w-48"
               >
-                <Link
-                  to={`/screenings/${s.id}`}
-                  className="block truncate text-base font-medium text-heading no-underline hover:underline"
-                >
-                  {s.title}
-                </Link>
+                {open ? (
+                  <Link
+                    to={`/screenings/${s.id}`}
+                    className="block truncate text-base font-medium text-heading no-underline hover:underline"
+                  >
+                    {s.title}
+                  </Link>
+                ) : (
+                  <span className="block truncate text-base font-medium text-heading">
+                    {s.title}
+                  </span>
+                )}
                 <p className="mt-0.5 truncate text-xs text-muted-foreground md:hidden">
                   {s.itemCount} {s.itemCount === 1 ? 'video' : 'videos'} ·{' '}
                   {formatNumber(s.viewerCount)} {s.viewerCount === 1 ? 'viewer' : 'viewers'} ·{' '}

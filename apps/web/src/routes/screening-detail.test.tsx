@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '@/components/shell/AppShell';
+import { formatDate } from '@/lib/format';
 import type { ShareDetail, ShareQuestions } from '@/lib/shares';
 import { json, renderRoutes } from '../../test/helpers';
 import ScreeningDetailPage from './screening-detail';
@@ -303,11 +304,23 @@ describe('screening detail states', () => {
   it('sends a missing screening back to the list, without a retry alert', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input: RequestInfo | URL) =>
-        isQuestions(input)
+      vi.fn(async (input: RequestInfo | URL) => {
+        const path = String(input).split('?')[0] ?? '';
+        if (path.endsWith('/api/me')) {
+          return json({
+            user: {
+              id: 'u1',
+              email: 'mia@mantu.com',
+              name: 'Mia',
+              role: 'member',
+              sections: ['videos', 'shares'],
+            },
+          });
+        }
+        return isQuestions(input)
           ? json(noQuestions)
-          : json({ error: { code: 'not_found', message: 'Screening not found' } }, 404),
-      ),
+          : json({ error: { code: 'not_found', message: 'Screening not found' } }, 404);
+      }),
     );
     renderDetail();
     expect(
@@ -527,5 +540,31 @@ describe('viewer questions', () => {
         body: { answer: 'Overwrite', status: 'open' },
       },
     ]);
+  });
+
+  it('announces the revoke date, not the old expiry, on a revoked screening', async () => {
+    const revokedAt = NOW;
+    const expiresAt = NOW + 86_400_000;
+    const revoked: ShareDetail = {
+      ...detail,
+      share: { ...detail.share, status: 'revoked', revokedAt, expiresAt },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        isQuestions(input) ? json(noQuestions) : json(revoked),
+      ),
+    );
+    renderDetail();
+    await screen.findByRole('heading', { level: 1, name: 'Synthetic screening' });
+    const line = screen.getByText((_, node) => {
+      return node?.tagName === 'P' && (node.textContent?.startsWith('Revoked') ?? false);
+    });
+    expect(line).toHaveTextContent(`on ${formatDate(revokedAt)}`);
+    expect(line).not.toHaveTextContent(formatDate(expiresAt));
+    expect(line.querySelector('time')).toHaveAttribute(
+      'dateTime',
+      new Date(revokedAt).toISOString(),
+    );
   });
 });

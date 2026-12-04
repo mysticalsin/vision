@@ -1,7 +1,9 @@
 import { ChevronUp, Clapperboard } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
+import { canOpenScreenings } from '@/components/shell/nav';
 import { Button } from '@/components/ui/button';
+import { useMe } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { useReel } from '@/lib/reel';
 import { VideoList } from './VideoList';
@@ -16,6 +18,7 @@ const HIDDEN_ON = ['/screenings/new'];
  */
 export function ReelTray() {
   const { ids, count, remove, clear, reorder } = useReel();
+  const me = useMe();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -86,13 +89,15 @@ export function ReelTray() {
               aria-hidden="true"
             />
           </button>
-          <Button
-            asChild
-            size="sm"
-            className="h-10 bg-yellow px-5 text-ink hover:bg-yellow hover:brightness-95 focus-visible:outline-white"
-          >
-            <Link to="/screenings/new">Create screening</Link>
-          </Button>
+          {canOpenScreenings(me.data?.sections) ? (
+            <Button
+              asChild
+              size="sm"
+              className="h-10 bg-yellow px-5 text-ink hover:bg-yellow hover:brightness-95 focus-visible:outline-white"
+            >
+              <Link to="/screenings/new">Create screening</Link>
+            </Button>
+          ) : null}
         </div>
       </div>
     </section>

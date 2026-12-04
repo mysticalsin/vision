@@ -13,10 +13,12 @@ import { Timeline } from '@/components/share/Timeline';
 import { VideoCompletion } from '@/components/share/VideoCompletion';
 import { ViewerTable } from '@/components/share/ViewerTable';
 import { When } from '@/components/share/When';
+import { screeningsHref } from '@/components/shell/nav';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, ApiError } from '@/lib/api';
+import { useMe } from '@/lib/auth';
 import { formatDate } from '@/lib/format';
 import { SHARES_KEY, useShare, type ShareDetail } from '@/lib/shares';
 
@@ -94,6 +96,7 @@ function RefreshError({
 }
 
 function DetailView({ data }: { data: ShareDetail }) {
+  const listHref = screeningsHref(useMe().data?.sections, '/screenings');
   const { share, items, viewers, totals, timeline } = data;
   const heading = useRef<HTMLHeadingElement>(null);
   const queryClient = useQueryClient();
@@ -101,16 +104,19 @@ function DetailView({ data }: { data: ShareDetail }) {
   // The count leaves out people who declined tracking. The list does not, so a lone decliner is not "nobody".
   const unseen = viewers.length === 0 && timeline.length === 0;
   const flagged = share.flaggedAt !== null;
+  const announcedAt = share.revokedAt ?? share.expiresAt;
 
   return (
     <>
-      <Link
-        to="/screenings"
-        className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-link no-underline hover:underline"
-      >
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        My screenings
-      </Link>
+      {listHref ? (
+        <Link
+          to={listHref}
+          className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-link no-underline hover:underline"
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          My screenings
+        </Link>
+      ) : null}
 
       <header className="mb-8 flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
@@ -128,8 +134,8 @@ function DetailView({ data }: { data: ShareDetail }) {
             {flagged ? <FlaggedBadge /> : null}
             <p className="text-sm text-muted-foreground">
               <ExpiryLine share={share} />
-              {share.expiresAt !== null ? (
-                <span className="sr-only"> on {formatDate(share.expiresAt)}</span>
+              {announcedAt !== null ? (
+                <span className="sr-only"> on {formatDate(announcedAt)}</span>
               ) : null}
               {' · '}Created <When ms={share.createdAt} /> by{' '}
               {share.createdBy.name ?? 'a colleague'}
@@ -247,6 +253,7 @@ function DetailView({ data }: { data: ShareDetail }) {
 export default function ScreeningDetailPage() {
   const { id = '' } = useParams();
   const query = useShare(id);
+  const listHref = screeningsHref(useMe().data?.sections, '/screenings');
 
   // A failed refresh keeps the screening already loaded. Replacing it would hide figures the user has.
   if (query.data === undefined) {
@@ -263,11 +270,11 @@ export default function ScreeningDetailPage() {
               : errorText(query.error)
           }
           action={
-            missing ? (
+            missing && listHref ? (
               <Button asChild>
-                <Link to="/screenings">Back to my screenings</Link>
+                <Link to={listHref}>Back to my screenings</Link>
               </Button>
-            ) : (
+            ) : missing ? undefined : (
               <Button onClick={() => void query.refetch()}>Try again</Button>
             )
           }

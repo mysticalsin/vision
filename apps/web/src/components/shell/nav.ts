@@ -31,15 +31,78 @@ export interface NavItem {
   section: Section;
   /** Match the path exactly (the Library home and the admin dashboard). */
   end?: boolean;
+  /**
+   * More route patterns this item's section gates. Not links.
+   * Patterns are relative to the shell (`customers/:id`), and they take this item's section.
+   */
+  routes?: readonly string[];
 }
 
 export const STAFF_NAV: readonly NavItem[] = [
-  { to: '/', label: 'Library', icon: Clapperboard, section: 'videos', end: true },
-  { to: '/customers', label: 'Customers', icon: Building2, section: 'videos' },
+  {
+    to: '/',
+    label: 'Library',
+    icon: Clapperboard,
+    section: 'videos',
+    end: true,
+    routes: ['videos/:id'],
+  },
+  {
+    to: '/customers',
+    label: 'Customers',
+    icon: Building2,
+    section: 'videos',
+    routes: ['customers/:id'],
+  },
   { to: '/anonymised', label: 'Anonymised', icon: ShieldCheck, section: 'videos' },
   { to: '/search', label: 'Search', icon: Search, section: 'videos' },
-  { to: '/screenings', label: 'My screenings', icon: MonitorPlay, section: 'shares' },
+  {
+    to: '/screenings',
+    label: 'My screenings',
+    icon: MonitorPlay,
+    section: 'shares',
+    routes: ['screenings/new', 'screenings/:id'],
+  },
 ];
+
+/**
+ * Staff routes whose section comes from the nav, so a new link cannot ship without a gate.
+ * `/` is not here: the library home sends someone without videos to their first section.
+ */
+export function staffRouteGates(): readonly { path: string; section: Section }[] {
+  return STAFF_NAV.flatMap((item) => {
+    const nested = (item.routes ?? []).map((path) => ({ path, section: item.section }));
+    if (item.to === '/') return nested;
+    return [{ path: item.to.slice(1), section: item.section }, ...nested];
+  });
+}
+
+const SCREENINGS_TO = '/screenings';
+
+function screeningsSection(): Section {
+  const item = STAFF_NAV.find((entry) => entry.to === SCREENINGS_TO);
+  if (!item) throw new Error('Staff nav has no screenings item');
+  return item.section;
+}
+
+/** The same `hasSection` check the nav uses for My screenings. */
+export function canOpenScreenings(sections: readonly string[] | null | undefined): boolean {
+  return hasSection(sections, screeningsSection());
+}
+
+/**
+ * A link into the staff screening pages, or null when this person cannot open them.
+ * Any other href is returned unchanged. `/admin/screenings` is not one of these paths.
+ */
+export function screeningsHref(
+  sections: readonly string[] | null | undefined,
+  href: string | null,
+): string | null {
+  if (href === null) return null;
+  const path = href.split(/[?#]/)[0] ?? href;
+  if (path !== SCREENINGS_TO && !path.startsWith(`${SCREENINGS_TO}/`)) return href;
+  return canOpenScreenings(sections) ? href : null;
+}
 
 export const BID_NAV: readonly NavItem[] = [
   { to: '/bids', label: sectionLabel('bid'), icon: Briefcase, section: 'bid', end: true },
