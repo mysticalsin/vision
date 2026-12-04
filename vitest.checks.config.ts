@@ -8,6 +8,7 @@ export default defineConfig({
       'scripts/fetch-tessdata.test.ts',
       'scripts/deploy-migrations.test.ts',
       'scripts/facts-debate-signoff.test.ts',
+      'scripts/migration-prefix.test.ts',
       'e2e/helpers/**/*.test.ts',
     ],
   },
