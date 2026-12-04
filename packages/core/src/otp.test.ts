@@ -9,19 +9,59 @@ import {
   type OtpDeps,
 } from './otp.js';
 import type { OtpChallenge, OtpScope, OtpStore } from './ports.js';
+import { newId } from './ids.js';
 
 const PEPPER = 'test-pepper-0123456789abcdef0123456789abcdef';
 
+/** Resolves once `size` callers are waiting, so those calls overlap instead of running one by one. */
+function releaseTogether(size: number): () => Promise<void> {
+  let queued: Array<() => void> = [];
+  return () =>
+    new Promise((resolve) => {
+      queued.push(resolve);
+      if (queued.length === size) {
+        const ready = queued;
+        queued = [];
+        for (const go of ready) go();
+      }
+    });
+}
+
+/**
+ * `split` holds invalidate and insert apart until every caller in the burst has arrived, the way two
+ * separate D1 statements overlap. Sequential tests leave it unset, and those writes stay synchronous.
+ */
 class MemoryOtpStore implements OtpStore {
   readonly rows: OtpChallenge[] = [];
+  constructor(
+    private readonly split?: {
+      invalidate: () => Promise<void>;
+      create: () => Promise<void>;
+    },
+  ) {}
   create(c: OtpChallenge) {
-    this.rows.push({ ...c });
-    return Promise.resolve();
+    const write = () => {
+      this.rows.push({ ...c });
+      return Promise.resolve();
+    };
+    const wait = this.split?.create();
+    return wait ? wait.then(write) : write();
   }
   invalidateActive(scope: OtpScope, at: number) {
-    for (const r of this.rows.filter((r) => inScope(r, scope) && r.consumedAt === null)) {
-      r.consumedAt = at;
+    const write = () => {
+      for (const r of this.rows.filter((r) => inScope(r, scope) && r.consumedAt === null)) {
+        r.consumedAt = at;
+      }
+      return Promise.resolve();
+    };
+    const wait = this.split?.invalidate();
+    return wait ? wait.then(write) : write();
+  }
+  replaceActive(challenge: OtpChallenge) {
+    for (const row of this.rows) {
+      if (inScope(row, challenge) && row.consumedAt === null) row.consumedAt = challenge.createdAt;
     }
+    this.rows.push({ ...challenge });
     return Promise.resolve();
   }
   findLatestActive(scope: OtpScope) {
@@ -29,11 +69,29 @@ class MemoryOtpStore implements OtpStore {
     const latest = open.sort((a, b) => b.createdAt - a.createdAt).at(0);
     return Promise.resolve(latest ? { ...latest } : null);
   }
+  findActive(scope: OtpScope) {
+    return Promise.resolve(
+      this.rows
+        .filter((row) => inScope(row, scope) && row.consumedAt === null)
+        .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
+        .map((row) => ({ ...row })),
+    );
+  }
   incrementAttempts(id: string) {
     const row = this.rows.find((r) => r.id === id);
     if (!row) throw new Error('no such challenge');
     row.attempts += 1;
     return Promise.resolve(row.attempts);
+  }
+  incrementOpenAttempts(scope: OtpScope, now: number) {
+    const bumped: { id: string; attempts: number; codeHash: string }[] = [];
+    for (const row of this.rows) {
+      if (inScope(row, scope) && row.consumedAt === null && row.expiresAt > now) {
+        row.attempts += 1;
+        bumped.push({ id: row.id, attempts: row.attempts, codeHash: row.codeHash });
+      }
+    }
+    return Promise.resolve(bumped);
   }
   consume(id: string, at: number) {
     const row = this.rows.find((r) => r.id === id);
@@ -41,10 +99,53 @@ class MemoryOtpStore implements OtpStore {
     row.consumedAt = at;
     return Promise.resolve(true);
   }
+  consumeOpen(scope: OtpScope, matchedIds: readonly string[], at: number) {
+    const matched = new Set(matchedIds);
+    const still = this.rows.some(
+      (row) => matched.has(row.id) && inScope(row, scope) && row.consumedAt === null,
+    );
+    if (!still) return Promise.resolve([]);
+    const consumed: string[] = [];
+    for (const row of this.rows) {
+      if (inScope(row, scope) && row.consumedAt === null) {
+        row.consumedAt = at;
+        consumed.push(row.id);
+      }
+    }
+    return Promise.resolve(consumed);
+  }
 }
 
 function inScope(r: OtpScope, s: OtpScope): boolean {
   return r.purpose === s.purpose && r.email === s.email && r.shareId === s.shareId;
+}
+
+const slotEmail = 'ada@example.invalid';
+const slot = { purpose: 'staff' as const, email: slotEmail };
+
+function digest(code: string, email = slotEmail): string {
+  return createHmac('sha256', PEPPER).update(`staff:${email}::${code}`).digest('hex');
+}
+
+/** Inserts an open staff challenge for `code`. `createdAt` rises with each row so the newest is obvious. */
+function plant(
+  store: MemoryOtpStore,
+  code: string,
+  overrides: Partial<OtpChallenge> = {},
+): Promise<void> {
+  const createdAt = 1_700_000_000_000 + store.rows.length;
+  return store.create({
+    id: newId(createdAt),
+    purpose: 'staff',
+    email: slotEmail,
+    shareId: null,
+    codeHash: digest(code),
+    attempts: 0,
+    expiresAt: createdAt + OTP_TTL_MS,
+    consumedAt: null,
+    createdAt,
+    ...overrides,
+  });
 }
 
 function setup(start = 1_700_000_000_000) {
@@ -268,5 +369,76 @@ describe('verifyOtp', () => {
     time.now += 1000;
     const second = await issueOtp(deps, staff);
     expect(await verifyOtp(deps, { ...staff, code: second.code })).toBe('ok');
+  });
+});
+
+describe('one open code per slot', () => {
+  it('lets exactly one code from a parallel issue verify, then none of them', async () => {
+    const burst = 6;
+    const store = new MemoryOtpStore({
+      invalidate: releaseTogether(burst),
+      create: releaseTogether(burst),
+    });
+    const { deps } = setup();
+    const raced: OtpDeps = { ...deps, otpStore: store };
+    const issued = await Promise.all(Array.from({ length: burst }, () => issueOtp(raced, slot)));
+    const open = store.rows.filter((row) => row.consumedAt === null);
+    const scope = { ...slot, shareId: null };
+    const signedIn: string[] = [];
+    while (signedIn.length < issued.length) {
+      const latest = await store.findLatestActive(scope);
+      if (!latest) break;
+      const code = issued.find((item) => digest(item.code) === latest.codeHash)?.code;
+      if (!code) break;
+      const result = await verifyOtp(raced, { ...slot, code });
+      if (result !== 'ok') break;
+      signedIn.push(code);
+    }
+    expect({ open: open.length, signedIn: signedIn.length }).toEqual({ open: 1, signedIn: 1 });
+    const again: string[] = [];
+    for (const item of issued) again.push(await verifyOtp(raced, { ...slot, code: item.code }));
+    expect(again.every((result) => result !== 'ok')).toBe(true);
+  });
+
+  it('does not give a fresh budget to a newer row when an older open row is already locked', async () => {
+    const { deps, store } = setup();
+    await plant(store, '111111', { attempts: OTP_MAX_ATTEMPTS });
+    await plant(store, '222222');
+    expect(await verifyOtp(deps, { ...slot, code: '222222' })).toBe('locked');
+    expect(await verifyOtp(deps, { ...slot, code: '111111' })).toBe('locked');
+  });
+
+  it('spends one slot budget when a wrong code hits several open rows', async () => {
+    const { deps, store } = setup();
+    await plant(store, '333333', { attempts: OTP_MAX_ATTEMPTS - 1 });
+    await plant(store, '444444');
+    expect(await verifyOtp(deps, { ...slot, code: '000000' })).toBe('locked');
+    expect(await verifyOtp(deps, { ...slot, code: '333333' })).toBe('locked');
+    expect(await verifyOtp(deps, { ...slot, code: '444444' })).toBe('locked');
+  });
+
+  it('accepts an older open code on the last attempt and retires the newer row', async () => {
+    const { deps, store } = setup();
+    await plant(store, '555555');
+    await plant(store, '666666');
+    for (let i = 0; i < OTP_MAX_ATTEMPTS - 1; i++) {
+      expect(await verifyOtp(deps, { ...slot, code: '000000' })).toBe('invalid');
+    }
+    expect(await verifyOtp(deps, { ...slot, code: '555555' })).toBe('ok');
+    expect(await verifyOtp(deps, { ...slot, code: '666666' })).not.toBe('ok');
+    expect(await verifyOtp(deps, { ...slot, code: '555555' })).not.toBe('ok');
+  });
+
+  it('locks every open code after 5 wrong attempts', async () => {
+    const { deps, store } = setup();
+    await plant(store, '777777');
+    await plant(store, '888888');
+    const results: string[] = [];
+    for (let i = 0; i < OTP_MAX_ATTEMPTS; i++) {
+      results.push(await verifyOtp(deps, { ...slot, code: '000000' }));
+    }
+    expect(results).toEqual(['invalid', 'invalid', 'invalid', 'invalid', 'locked']);
+    expect(await verifyOtp(deps, { ...slot, code: '777777' })).toBe('locked');
+    expect(await verifyOtp(deps, { ...slot, code: '888888' })).toBe('locked');
   });
 });

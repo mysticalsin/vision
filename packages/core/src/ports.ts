@@ -144,12 +144,32 @@ export interface OtpStore {
   create(challenge: OtpChallenge): Promise<void>;
   /** Marks every open (unconsumed) challenge in the scope as consumed at `at`. */
   invalidateActive(scope: OtpScope, at: number): Promise<void>;
+  /**
+   * Invalidates every open challenge in the slot and inserts `challenge` as one atomic write.
+   * When this resolves, that slot has one open code: `challenge`.
+   */
+  replaceActive(challenge: OtpChallenge): Promise<void>;
   /** Newest unconsumed challenge in the scope, expired or not (the caller judges expiry). */
   findLatestActive(scope: OtpScope): Promise<OtpChallenge | null>;
+  /** Every unconsumed challenge in the scope, newest first, expired or not. */
+  findActive(scope: OtpScope): Promise<OtpChallenge[]>;
   /** Atomically adds one attempt and resolves to the new total. */
   incrementAttempts(id: string): Promise<number>;
+  /**
+   * Adds one attempt to every open, unexpired challenge in the scope, in one write.
+   * Resolves to those rows with their new totals. Empty when none were open and unexpired.
+   */
+  incrementOpenAttempts(
+    scope: OtpScope,
+    now: number,
+  ): Promise<{ id: string; attempts: number; codeHash: string }[]>;
   /** Atomically consumes an open challenge; resolves false when it was already consumed. */
   consume(id: string, at: number): Promise<boolean>;
+  /**
+   * When one of `matchedIds` is still open in the scope, consumes every open challenge there
+   * and resolves to the ids this call consumed. Otherwise resolves to an empty list.
+   */
+  consumeOpen(scope: OtpScope, matchedIds: readonly string[], at: number): Promise<string[]>;
 }
 
 /** A stored staff session. `idHash` is the HMAC of the cookie value; the cookie value itself is never stored. */

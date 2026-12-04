@@ -30,7 +30,7 @@ beforeEach(async () => {
     ),
   );
   await env.DB.prepare(
-    `DELETE FROM allowed_domains WHERE domain IN ('extra.test', 'vision.invalid')`,
+    `DELETE FROM allowed_domains WHERE domain IN ('extra.test', 'vision.invalid', 'example.invalid')`,
   ).run();
 });
 
@@ -409,6 +409,83 @@ describe('POST /api/auth/otp/request rate limits', () => {
     expect(res.status).toBe(500);
     expect(await count('otp_challenges')).toBe(0);
     expect(await outbox()).toEqual([]);
+  });
+});
+
+describe('parallel OTP request then verify (workerd pool)', () => {
+  // Four requests stay inside the production five-per-address limit. The limiter is unchanged.
+  it('accepts exactly one code from a burst and rejects every code after that', async () => {
+    await env.DB.prepare(
+      `INSERT INTO allowed_domains (domain, created_at) VALUES ('example.invalid', 1)`,
+    ).run();
+    const email = 'ada@example.invalid';
+    const app = testApp({ clock });
+    const burst = 4;
+    const asked = await Promise.all(
+      Array.from({ length: burst }, async () => {
+        const res = await requestCode(app, email);
+        await res.text();
+        return res.status;
+      }),
+    );
+    expect(asked).toEqual([202, 202, 202, 202]);
+
+    const messages = (await outbox()).filter((message) => message.to_email === email);
+    expect(messages).toHaveLength(burst);
+    const codes = messages.map((message) => {
+      const match = /\b(\d{6})\b/.exec(message.text);
+      if (!match?.[1]) throw new Error('missing code');
+      return match[1];
+    });
+    expect(new Set(codes).size).toBe(codes.length);
+
+    const pepper = testConfig().secrets.otpPepper;
+    const digests = await Promise.all(
+      codes.map(async (code) => ({
+        code,
+        hash: await hmacHex(pepper, `staff:${email}::${code}`),
+      })),
+    );
+    // This pool finishes each request's invalidate and insert before the next request starts, so the
+    // burst above leaves one open row. A yielding D1 overlaps those two statements (the db test leaves
+    // six open). Put every mailed challenge back to open, which is that overlapped state, then verify.
+    await env.DB.prepare(
+      `UPDATE otp_challenges SET consumed_at = NULL, attempts = 0 WHERE email = ?`,
+    )
+      .bind(email)
+      .run();
+    const openRows = async () => {
+      const rows = await env.DB.prepare(
+        `SELECT code_hash FROM otp_challenges WHERE consumed_at IS NULL ORDER BY created_at DESC, id DESC`,
+      ).all<{ code_hash: string }>();
+      return rows.results.map((row) => row.code_hash);
+    };
+    const openBefore = await openRows();
+    expect(openBefore).toHaveLength(burst);
+    const signedIn: number[] = [];
+    while (signedIn.length < codes.length) {
+      const [latest] = await openRows();
+      if (!latest) break;
+      const code = digests.find((item) => item.hash === latest)?.code;
+      if (!code) break;
+      const res = await verify(app, email, code);
+      await res.text();
+      if (res.status !== 200) break;
+      signedIn.push(res.status);
+    }
+    expect({ signedIn: signedIn.length, sessions: await count('sessions') }).toEqual({
+      signedIn: 1,
+      sessions: 1,
+    });
+
+    const again: number[] = [];
+    for (const code of codes) {
+      const res = await verify(app, email, code);
+      await res.text();
+      again.push(res.status);
+    }
+    expect(again.every((status) => status === 400)).toBe(true);
+    expect(await count('sessions')).toBe(1);
   });
 });
 
