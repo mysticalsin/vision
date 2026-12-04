@@ -21,6 +21,7 @@ const TITLES = {
   anonymised: `A11y anonymised story ${tag}`,
   review: `A11y in review ${tag}`,
   screening: `A11y screening ${tag}`,
+  knowledge: `A11y knowledge ${tag}`,
 };
 
 interface Ctx {
@@ -31,6 +32,7 @@ interface Ctx {
   screeningId: string;
   token: string;
   invited: string;
+  knowledgeId: string;
 }
 const ctx = {} as Ctx;
 
@@ -90,6 +92,25 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   const share = (await created.json()) as { id: string; url: string };
   ctx.screeningId = share.id;
   ctx.token = share.url.split('/s/')[1] ?? '';
+
+  const knowledge = await admin.post('/api/admin/knowledge/items', {
+    multipart: {
+      file: {
+        name: 'a11y-knowledge.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from(`Northwind keeps the regional proposal ${tag}\n`),
+      },
+      title: TITLES.knowledge,
+      kind: 'proposal',
+      label: 'sales_knowledge',
+      confidentiality: 'internal',
+      region: 'EU',
+      year: '2026',
+    },
+  });
+  expect(knowledge.status(), await knowledge.text()).toBe(201);
+  const item = (await knowledge.json()) as { item: { id: string } };
+  ctx.knowledgeId = item.item.id;
 });
 test.afterAll(async () => {
   await owner.dispose();
@@ -139,6 +160,13 @@ const staffRoutes: Route[] = [
     name: 'screening detail',
     path: () => `/screenings/${ctx.screeningId}`,
     ready: heading(TITLES.screening),
+  },
+  { name: 'bids', path: () => '/bids', ready: heading('Bid Pipeline') },
+  { name: 'knowledge', path: () => '/knowledge', ready: heading('Knowledge') },
+  {
+    name: 'knowledge item',
+    path: () => `/knowledge/${ctx.knowledgeId}`,
+    ready: heading(TITLES.knowledge),
   },
 ];
 
@@ -212,6 +240,12 @@ const adminRoutes: Route[] = [
   },
   { name: 'audit', path: () => '/admin/audit', ready: heading('Audit log') },
   { name: 'privacy', path: () => '/admin/privacy', ready: (p) => p.getByLabel('Email address') },
+  { name: 'access', path: () => '/admin/access', ready: heading('Access') },
+  {
+    name: 'settings: screening rooms',
+    path: () => '/admin/settings?tab=rooms',
+    ready: (p) => p.getByRole('heading', { name: 'Screening rooms' }),
+  },
 ];
 
 /** Not an error page, not the sign-in page: what a failed load or a lost session would show instead of the route. */
