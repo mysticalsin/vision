@@ -453,6 +453,7 @@ function UploadJob({
           ref={statusRef}
           tabIndex={-1}
           role={view.error ? 'alert' : 'status'}
+          aria-live={view.error ? undefined : 'polite'}
           className={
             view.error
               ? 'shrink-0 text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
@@ -467,6 +468,7 @@ function UploadJob({
         max={100}
         value={view.progress}
         aria-label={view.name}
+        aria-live="polite"
       />
       {view.guidance ? <p className="mt-2">{view.guidance}</p> : null}
       {view.review ? (

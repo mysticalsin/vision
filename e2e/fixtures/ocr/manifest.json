@@ -1,0 +1,72 @@
+{
+  "generator": "scripts/ocr-bench/generate.mjs",
+  "font": "Liberation Sans Regular",
+  "skewDegrees": 5,
+  "runs": 5,
+  "fixtures": [
+    {
+      "name": "clean",
+      "file": "clean.png",
+      "mime": "image/png",
+      "kind": "clean",
+      "expect": "hold",
+      "reference": "The quick brown fox jumps over the log"
+    },
+    {
+      "name": "skewed",
+      "file": "skewed.png",
+      "mime": "image/png",
+      "kind": "degraded",
+      "expect": "improve",
+      "reference": "The quick brown fox jumps over the log"
+    },
+    {
+      "name": "low-contrast",
+      "file": "low-contrast.png",
+      "mime": "image/png",
+      "kind": "degraded",
+      "expect": "hold",
+      "reference": "The quick brown fox jumps over the log"
+    },
+    {
+      "name": "noisy",
+      "file": "noisy.png",
+      "mime": "image/png",
+      "kind": "degraded",
+      "expect": "improve",
+      "reference": "The quick brown fox jumps over the log"
+    },
+    {
+      "name": "columns",
+      "file": "columns.png",
+      "mime": "image/png",
+      "kind": "degraded",
+      "expect": "improve",
+      "reference": "Alpha keeps the note proposal stays Bravo keeps the note second column stays"
+    },
+    {
+      "name": "table",
+      "file": "table.png",
+      "mime": "image/png",
+      "kind": "degraded",
+      "expect": "improve",
+      "reference": "Item | Qty Bolt | 12 Nut | 4"
+    },
+    {
+      "name": "small",
+      "file": "small.png",
+      "mime": "image/png",
+      "kind": "degraded",
+      "expect": "improve",
+      "reference": "The quick brown fox jumps"
+    },
+    {
+      "name": "pages",
+      "file": "pages.pdf",
+      "mime": "application/pdf",
+      "kind": "clean",
+      "expect": "hold",
+      "reference": "Page one keeps the note Page two keeps the note"
+    }
+  ]
+}

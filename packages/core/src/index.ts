@@ -59,6 +59,7 @@ export * from './notice-copy.js';
 export * from './knowledge/filename.js';
 export * from './knowledge/ocr-languages.js';
 export * from './knowledge/ocr.js';
+export * from './knowledge/image-guard.js';
 export * from './knowledge/source.js';
 export * from './knowledge/provenance.js';
 export * from './knowledge/chunk.js';

@@ -6,9 +6,12 @@
 import {
   AppError,
   CONFIDENTIALITY,
+  IMAGE_TOO_LARGE,
+  IMAGE_UNSUPPORTED,
   MAX_KNOWLEDGE_CHUNKS,
   chunkDocument,
   feedKnowledge,
+  guardRasterBytes,
   locatorName,
   ocrFacts,
   sha256HexBytes,
@@ -213,6 +216,15 @@ export async function readUpload(
   stored.set(bytes);
   const contentSha256 = await sha256HexBytes(stored);
   const image = mediaType === PNG || mediaType === JPEG;
+  if (image) {
+    const guard = guardRasterBytes(stored);
+    if (!guard.ok) {
+      throw new AppError(
+        'validation',
+        guard.reason === 'too-large' ? IMAGE_TOO_LARGE : IMAGE_UNSUPPORTED,
+      );
+    }
+  }
   // Images have no text layer. A PDF with too little text is a scan. Everything else is read here.
   const extracted = image ? '' : await extractDocument(stored.slice(), mediaType);
   const needsReviewed = image || (mediaType === 'application/pdf' && !textLayerUsable(extracted));

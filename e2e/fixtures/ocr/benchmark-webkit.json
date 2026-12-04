@@ -1,0 +1,345 @@
+{
+  "browser": "webkit",
+  "headed": true,
+  "retries": 0,
+  "runs": 5,
+  "latency": {
+    "cleanP95Factor": 1.15,
+    "cleanP95SlackMs": 750,
+    "degradedP95Factor": 3,
+    "degradedP95SlackMs": 1000,
+    "note": "Nearest rank. Timed runs start after one warm pass and, for a PDF, after raster."
+  },
+  "fixtures": [
+    {
+      "name": "clean",
+      "kind": "clean",
+      "expect": "hold",
+      "reference": "The quick brown fox jumps over the log",
+      "baseline": {
+        "cer": 0,
+        "wer": 0,
+        "p50Ms": 178,
+        "p95Ms": 185,
+        "pipelineBytes": 0,
+        "heapBytes": null,
+        "steps": [],
+        "text": "The quick brown fox\njumps over the log",
+        "timesMs": [
+          185,
+          182,
+          178,
+          174,
+          176
+        ]
+      },
+      "upgraded": {
+        "cer": 0,
+        "wer": 0,
+        "p50Ms": 201,
+        "p95Ms": 206,
+        "pipelineBytes": 358400,
+        "heapBytes": null,
+        "steps": [],
+        "text": "The quick brown fox\njumps over the log",
+        "timesMs": [
+          206,
+          198,
+          201,
+          204,
+          201
+        ]
+      }
+    },
+    {
+      "name": "skewed",
+      "kind": "degraded",
+      "expect": "improve",
+      "reference": "The quick brown fox jumps over the log",
+      "baseline": {
+        "cer": 0.02631578947368421,
+        "wer": 0.125,
+        "p50Ms": 136,
+        "p95Ms": 141,
+        "pipelineBytes": 0,
+        "heapBytes": null,
+        "steps": [],
+        "text": "The quick brown fox\nJumps over the log",
+        "timesMs": [
+          141,
+          135,
+          133,
+          138,
+          136
+        ]
+      },
+      "upgraded": {
+        "cer": 0,
+        "wer": 0,
+        "p50Ms": 263,
+        "p95Ms": 287,
+        "pipelineBytes": 667660,
+        "heapBytes": null,
+        "steps": [
+          "deskew"
+        ],
+        "text": "The quick brown fox jumps over the log",
+        "timesMs": [
+          255,
+          271,
+          287,
+          263,
+          255
+        ]
+      }
+    },
+    {
+      "name": "low-contrast",
+      "kind": "degraded",
+      "expect": "hold",
+      "reference": "The quick brown fox jumps over the log",
+      "baseline": {
+        "cer": 0,
+        "wer": 0,
+        "p50Ms": 181,
+        "p95Ms": 196,
+        "pipelineBytes": 0,
+        "heapBytes": null,
+        "steps": [],
+        "text": "The quick brown fox\njumps over the log",
+        "timesMs": [
+          181,
+          196,
+          175,
+          181,
+          183
+        ]
+      },
+      "upgraded": {
+        "cer": 0,
+        "wer": 0,
+        "p50Ms": 198,
+        "p95Ms": 209,
+        "pipelineBytes": 358400,
+        "heapBytes": null,
+        "steps": [],
+        "text": "The quick brown fox\njumps over the log",
+        "timesMs": [
+          198,
+          201,
+          209,
+          198,
+          197
+        ]
+      }
+    },
+    {
+      "name": "noisy",
+      "kind": "degraded",
+      "expect": "improve",
+      "reference": "The quick brown fox jumps over the log",
+      "baseline": {
+        "cer": 0.05263157894736842,
+        "wer": 0.125,
+        "p50Ms": 145,
+        "p95Ms": 150,
+        "pipelineBytes": 0,
+        "heapBytes": null,
+        "steps": [],
+        "text": "The quick brown fox\n~ jumps over the log",
+        "timesMs": [
+          150,
+          145,
+          150,
+          145,
+          144
+        ]
+      },
+      "upgraded": {
+        "cer": 0,
+        "wer": 0,
+        "p50Ms": 226,
+        "p95Ms": 236,
+        "pipelineBytes": 358400,
+        "heapBytes": null,
+        "steps": [
+          "denoise"
+        ],
+        "text": "The quick brown fox jumps over the log",
+        "timesMs": [
+          226,
+          222,
+          225,
+          229,
+          236
+        ]
+      }
+    },
+    {
+      "name": "columns",
+      "kind": "degraded",
+      "expect": "improve",
+      "reference": "Alpha keeps the note proposal stays Bravo keeps the note second column stays",
+      "baseline": {
+        "cer": 0.42105263157894735,
+        "wer": 0.38461538461538464,
+        "p50Ms": 349,
+        "p95Ms": 373,
+        "pipelineBytes": 0,
+        "heapBytes": null,
+        "steps": [],
+        "text": "Alpha keeps the note Bravo keeps the note\npro- second column stays\nposal stays",
+        "timesMs": [
+          373,
+          351,
+          349,
+          335,
+          346
+        ]
+      },
+      "upgraded": {
+        "cer": 0,
+        "wer": 0,
+        "p50Ms": 368,
+        "p95Ms": 386,
+        "pipelineBytes": 504000,
+        "heapBytes": null,
+        "steps": [
+          "columns"
+        ],
+        "text": "Alpha keeps the note proposal stays\nBravo keeps the note second column stays",
+        "timesMs": [
+          386,
+          359,
+          370,
+          364,
+          368
+        ]
+      }
+    },
+    {
+      "name": "table",
+      "kind": "degraded",
+      "expect": "improve",
+      "reference": "Item | Qty Bolt | 12 Nut | 4",
+      "baseline": {
+        "cer": 0.21428571428571427,
+        "wer": 0.3333333333333333,
+        "p50Ms": 92,
+        "p95Ms": 108,
+        "pipelineBytes": 0,
+        "heapBytes": null,
+        "steps": [],
+        "text": "Item Qty\nBolt 12\nNut 4",
+        "timesMs": [
+          94,
+          90,
+          108,
+          92,
+          92
+        ]
+      },
+      "upgraded": {
+        "cer": 0,
+        "wer": 0,
+        "p50Ms": 111,
+        "p95Ms": 114,
+        "pipelineBytes": 230400,
+        "heapBytes": null,
+        "steps": [
+          "table"
+        ],
+        "text": "Item | Qty\nBolt | 12\nNut | 4",
+        "timesMs": [
+          113,
+          114,
+          111,
+          110,
+          109
+        ]
+      }
+    },
+    {
+      "name": "small",
+      "kind": "degraded",
+      "expect": "improve",
+      "reference": "The quick brown fox jumps",
+      "baseline": {
+        "cer": 0.04,
+        "wer": 0.2,
+        "p50Ms": 57,
+        "p95Ms": 77,
+        "pipelineBytes": 0,
+        "heapBytes": null,
+        "steps": [],
+        "text": "“The quick brown fox jumps",
+        "timesMs": [
+          54,
+          57,
+          57,
+          55,
+          77
+        ]
+      },
+      "upgraded": {
+        "cer": 0,
+        "wer": 0,
+        "p50Ms": 131,
+        "p95Ms": 156,
+        "pipelineBytes": 230400,
+        "heapBytes": null,
+        "steps": [
+          "upscale"
+        ],
+        "text": "The quick brown fox jumps",
+        "timesMs": [
+          131,
+          129,
+          156,
+          130,
+          131
+        ]
+      }
+    },
+    {
+      "name": "pages",
+      "kind": "clean",
+      "expect": "hold",
+      "reference": "Page one keeps the note Page two keeps the note",
+      "baseline": {
+        "cer": 0,
+        "wer": 0,
+        "p50Ms": 264,
+        "p95Ms": 268,
+        "pipelineBytes": 0,
+        "heapBytes": null,
+        "steps": [],
+        "text": "Page one keeps the note\n\nPage two keeps the note",
+        "timesMs": [
+          264,
+          267,
+          268,
+          257,
+          258
+        ]
+      },
+      "upgraded": {
+        "cer": 0,
+        "wer": 0,
+        "p50Ms": 305,
+        "p95Ms": 323,
+        "pipelineBytes": 347200,
+        "heapBytes": null,
+        "steps": [],
+        "text": "Page one keeps the note\n\nPage two keeps the note",
+        "timesMs": [
+          296,
+          305,
+          303,
+          320,
+          323
+        ]
+      }
+    }
+  ]
+}
