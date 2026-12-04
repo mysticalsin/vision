@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import {
   ADMIN_STATE,
   expect,
@@ -8,6 +9,80 @@ import {
   uniqueEmail,
 } from './fixtures';
 import { expectNoSeriousViolations } from './helpers/a11y';
+
+test('an admin sign-in link asks for confirmation and does not sign in when opened', async ({
+  page,
+}) => {
+  const token = 'A'.repeat(43);
+  await page.goto(`/api/auth/link/${token}?next=https://evil.example`);
+  await expect(page).toHaveURL(new RegExp(`/sign-in/link/${token}$`));
+  await expect(page.getByRole('heading', { name: 'Sign in to Vision' })).toBeVisible();
+  await expect(page.getByText(/Opening the email does not use it/)).toBeVisible();
+  await expectNoSeriousViolations(page);
+  await page.getByRole('button', { name: 'Continue and sign in' }).click();
+  await expect(page).toHaveURL(/\/sign-in\?link=expired$/);
+  await expect(page.getByRole('alert')).toContainText('sign-in link has expired');
+  await expect(page).not.toHaveURL(/evil/);
+});
+
+function watchTokenReferers(page: Page, token: string) {
+  const subresources: { url: string; referer: string }[] = [];
+  page.on('request', (req) => {
+    const url = req.url();
+    if (!url.includes('/theme-init.js') && !url.includes('/assets/')) return;
+    subresources.push({ url, referer: req.headers()['referer'] ?? '' });
+  });
+  return {
+    subresources,
+    expectNoToken() {
+      expect(subresources.some((req) => req.url.includes('/theme-init.js'))).toBe(true);
+      expect(subresources.some((req) => req.url.includes('/assets/'))).toBe(true);
+      for (const req of subresources) expect(req.referer, req.url).not.toContain(token);
+    },
+  };
+}
+
+test('the confirm page does not send the token on theme-init or hashed assets', async ({
+  page,
+}) => {
+  const token = 'C'.repeat(43);
+  const watched = watchTokenReferers(page, token);
+  await page.goto(`/sign-in/link/${token}`);
+  await expect(page.getByRole('button', { name: 'Continue and sign in' })).toBeVisible();
+  watched.expectNoToken();
+});
+
+test('a mixed-case confirm URL is a 404 and does not send the token', async ({ page }) => {
+  const token = 'D'.repeat(43);
+  const watched = watchTokenReferers(page, token);
+  const response = await page.goto(`/Sign-in/link/${token}`);
+  expect(response?.headers()['referrer-policy']).toBe('no-referrer');
+  expect(response?.headers()['cache-control']).toBe('no-store');
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue and sign in' })).toHaveCount(0);
+  watched.expectNoToken();
+  const linkCase = watchTokenReferers(page, token);
+  const again = await page.goto(`/sign-in/Link/${token}`);
+  expect(again?.headers()['referrer-policy']).toBe('no-referrer');
+  expect(again?.headers()['cache-control']).toBe('no-store');
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  linkCase.expectNoToken();
+});
+
+test('the expired-link alert has no rise delay when motion is reduced', async ({ page }) => {
+  await page.goto('/sign-in?link=expired');
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('sign-in link has expired');
+  // The card keeps animation-delay: 80ms inline. Only the .vx-rise rule in globals.css
+  // sets the used delay to 0s. Playwright emulates prefers-reduced-motion.
+  const timing = await alert.evaluate((node) => {
+    const rise = node.closest('.vx-rise');
+    if (!(rise instanceof HTMLElement)) return { inline: '', used: '' };
+    return { inline: rise.style.animationDelay, used: getComputedStyle(rise).animationDelay };
+  });
+  expect(timing.inline).toBe('80ms');
+  expect(timing.used).toBe('0s');
+});
 
 for (const scheme of ['light', 'dark'] as const) {
   test.describe(`sign-in (${scheme} theme)`, () => {

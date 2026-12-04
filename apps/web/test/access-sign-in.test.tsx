@@ -43,9 +43,34 @@ function stubApi(authProvider: 'otp' | 'cloudflare-access' | null) {
   );
 }
 
+const originalMatchMedia = window.matchMedia;
+
+function stubReducedMotion(reduce: boolean) {
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    configurable: true,
+    value: (query: string): MediaQueryList =>
+      ({
+        matches: reduce && query.includes('prefers-reduced-motion'),
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      }) as MediaQueryList,
+  });
+}
+
 beforeEach(() => assign.mockReset());
 afterEach(() => {
   Object.defineProperty(window, 'location', { configurable: true, value: realLocation });
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    configurable: true,
+    value: originalMatchMedia,
+  });
 });
 
 describe('staff sign-in page', () => {
@@ -77,6 +102,28 @@ describe('staff sign-in page', () => {
     stubApi('cloudflare-access');
     renderRoutes(createRoutes, ['/sign-in?error=not_allowed']);
     expect(await screen.findByRole('alert')).toHaveTextContent('cannot use Vision');
+  });
+
+  it('keeps the 80ms rise inline when motion is reduced', async () => {
+    stubLocation();
+    stubApi('otp');
+    stubReducedMotion(true);
+    renderRoutes(createRoutes, ['/sign-in?link=expired']);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('expired or was already used');
+    const rise = alert.closest('.vx-rise');
+    expect(rise).not.toBeNull();
+    // The stylesheet, not this element, clears the used delay. The inline value stays.
+    expect((rise as HTMLElement).style.animationDelay).toBe('80ms');
+  });
+
+  it('keeps the short rise before the sign-in card when motion is allowed', async () => {
+    stubLocation();
+    stubApi('otp');
+    stubReducedMotion(false);
+    renderRoutes(createRoutes, ['/sign-in?link=expired']);
+    const alert = await screen.findByRole('alert');
+    expect((alert.closest('.vx-rise') as HTMLElement).style.animationDelay).toBe('80ms');
   });
 
   it('keeps the email form for otp', async () => {

@@ -259,4 +259,8 @@ html:has(.vx-full-surface) {
   .vx-indeterminate {
     animation: none !important;
   }
+  /* Sign-in and screening cards set an 80ms delay inline. Duration alone leaves them at opacity 0 for that delay. This rule is what clears the used value. */
+  .vx-rise {
+    animation-delay: 0s !important;
+  }
 }

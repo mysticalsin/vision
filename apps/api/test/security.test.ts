@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from '@vision/core';
+import { isSignInLinkPage } from '../src/paths.js';
 import { csrfHeaders, ORIGIN, signedIn, testApp, testDeps } from './helpers.js';
 
 const CSP =
@@ -102,18 +103,29 @@ describe('security headers', () => {
     '/s',
     '/api/public',
     '/assets/index-abc.css',
+    '/sign-in/link',
+    `/sign-in/link/${'A'.repeat(43)}`,
+    `/api/auth/link/${'A'.repeat(43)}`,
   ])('sends Referrer-Policy: no-referrer on %s', async (path) => {
     const res = await testApp().request(`${ORIGIN}${path}`);
     expectSecurityHeaders(res, 'no-referrer');
   });
 
-  it.each(['/', '/library', '/api/ok', '/sample/abc', '/api/publicity', '/assetsx', '/draft'])(
-    'keeps the default Referrer-Policy on %s',
-    async (path) => {
-      const res = await appWithRoutes().request(`${ORIGIN}${path}`);
-      expect(res.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
-    },
-  );
+  it.each([
+    '/',
+    '/library',
+    '/sign-in',
+    '/sign-in/linker',
+    '/api/ok',
+    '/api/auth/linker',
+    '/sample/abc',
+    '/api/publicity',
+    '/assetsx',
+    '/draft',
+  ])('keeps the default Referrer-Policy on %s', async (path) => {
+    const res = await appWithRoutes().request(`${ORIGIN}${path}`);
+    expect(res.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+  });
 });
 
 describe('security headers cannot be overridden downstream', () => {
@@ -570,7 +582,7 @@ describe('cache policy for hashed assets, HTML and API', () => {
     expectSecurityHeaders(res);
   });
 
-  it('keeps no-store on the sign-in link token page', async () => {
+  it('keeps no-store and no-referrer on the sign-in link token page', async () => {
     const token = 'A'.repeat(43);
     const assets = async () =>
       new Response('<!doctype html><title>Confirm</title>', {
@@ -583,8 +595,7 @@ describe('cache policy for hashed assets, HTML and API', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('text/html');
     expect(res.headers.get('cache-control')).toBe('no-store');
-    // #52 (883033f) adds no-referrer for this path. That change is not on this base.
-    expect(res.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+    expect(res.headers.get('referrer-policy')).toBe('no-referrer');
   });
 
   it('keeps a private policy a route already set', async () => {
@@ -643,5 +654,192 @@ describe('cache policy for hashed assets, HTML and API', () => {
     expect(worker.headers.get('cache-control')).not.toContain('immutable');
     expect(worker.headers.get('content-security-policy')).toContain("'wasm-unsafe-eval'");
     expect(worker.headers.get('referrer-policy')).toBe('no-referrer');
+  });
+});
+
+describe('Cache-Control on the admin sign-in link page', () => {
+  const html = '<!doctype html><html><title>Vision</title></html>';
+  const assets = async () =>
+    new Response(html, {
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'Cache-Control': 'public, max-age=0',
+      },
+    });
+
+  it('replaces public max-age=0 with no-store on the confirm page', async () => {
+    const app = testApp({}, { assets });
+    const token = 'A'.repeat(43);
+    for (const path of [`/sign-in/link/${token}`, '/sign-in/link']) {
+      const res = await app.request(`${ORIGIN}${path}`);
+      expect(res.status, path).toBe(200);
+      expect(res.headers.get('content-type'), path).toContain('text/html');
+      expect(res.headers.get('cache-control'), path).toBe('no-store');
+      expect(res.headers.get('referrer-policy'), path).toBe('no-referrer');
+    }
+  });
+
+  it('leaves the ordinary sign-in shell on public max-age=0', async () => {
+    const res = await testApp({}, { assets }).request(`${ORIGIN}/sign-in`);
+    expect(res.headers.get('cache-control')).toBe('public, max-age=0');
+    expect(res.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+  });
+
+  it('sends no-referrer and no-store for mixed case, a trailing slash, and an encoded segment', async () => {
+    const app = testApp({}, { assets });
+    const token = 'A'.repeat(43);
+    const paths = [
+      `/Sign-in/link/${token}`,
+      `/sign-in/Link/${token}`,
+      `/SIGN-IN/LINK/${token}/`,
+      `/sign-in/%6Cink/${token}`,
+      `/sign-in/link/${token}/`,
+    ];
+    for (const path of paths) {
+      const res = await app.request(`${ORIGIN}${path}`);
+      expect(res.status, path).toBe(200);
+      expect(res.headers.get('content-type'), path).toContain('text/html');
+      expect(res.headers.get('cache-control'), path).toBe('no-store');
+      expect(res.headers.get('referrer-policy'), path).toBe('no-referrer');
+    }
+  });
+
+  it('does not treat a lookalike spelling as the confirm page', async () => {
+    const app = testApp({}, { assets });
+    for (const path of ['/sign-in/linker', '/Sign-in/linker', '/sign-in/%6Cinker']) {
+      const res = await app.request(`${ORIGIN}${path}`);
+      expect(res.headers.get('cache-control'), path).toBe('public, max-age=0');
+      expect(res.headers.get('referrer-policy'), path).toBe('strict-origin-when-cross-origin');
+    }
+  });
+});
+
+describe('sensitive routes stay sensitive after the path is canonicalised', () => {
+  const token = 'A'.repeat(43);
+  const html = '<!doctype html><html><title>Vision</title></html>';
+  const assets = async () =>
+    new Response(html, {
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'Cache-Control': 'public, max-age=0',
+      },
+    });
+  const routes = [
+    { name: 'share page', path: `/s/${token}`, confirm: false },
+    { name: 'access share', path: `/auth/s/${token}`, confirm: false },
+    { name: 'public api', path: `/api/public/s/${token}`, confirm: false },
+    { name: 'asset', path: '/assets/app.js', confirm: false },
+    { name: 'confirm page', path: `/sign-in/link/${token}`, confirm: true },
+    { name: 'auth link', path: `/api/auth/link/${token}`, confirm: false },
+  ];
+
+  function hidden(path: string): { kind: string; value: string }[] {
+    const rest = path.slice(1);
+    const slash = rest.indexOf('/');
+    const head = slash === -1 ? rest : rest.slice(0, slash);
+    const tail = slash === -1 ? '' : rest.slice(slash + 1);
+    const atSlash = (encoded: string) => (slash === -1 ? `/${head}` : `/${head}${encoded}${tail}`);
+    return [
+      { kind: '%252F', value: atSlash('%252F') },
+      { kind: '%25252F', value: atSlash('%25252F') },
+      { kind: 'mixed case', value: path.replace(/[a-z]/g, (letter) => letter.toUpperCase()) },
+      { kind: '%2f', value: atSlash('%2f') },
+      { kind: '//', value: `//${rest}` },
+      { kind: 'trailing slash', value: `${path}/` },
+    ];
+  }
+
+  const cases = routes.flatMap((route) =>
+    hidden(route.path).map((variant) => ({ ...route, ...variant })),
+  );
+
+  it.each(cases)('$name sends no-referrer for $kind', async ({ value, confirm }) => {
+    const res = await testApp({}, { assets }).request(`${ORIGIN}${value}`);
+    expect(res.headers.get('referrer-policy'), value).toBe('no-referrer');
+    if (confirm) expect(res.headers.get('cache-control'), value).toBe('no-store');
+  });
+
+  it('pins no-store on a sign-in link, an API error, and an API success', async () => {
+    const app = appWithRoutes();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const token = 'A'.repeat(43);
+    const html = '<!doctype html><html><title>Vision</title></html>';
+    const linked = testApp(
+      {},
+      {
+        assets: async () =>
+          new Response(html, {
+            headers: {
+              'content-type': 'text/html; charset=utf-8',
+              'Cache-Control': 'public, max-age=0',
+            },
+          }),
+      },
+    );
+    const confirm = await linked.request(`${ORIGIN}/sign-in/link/${token}`);
+    const forbidden = await app.request(`${ORIGIN}/api/forbidden`);
+    const ok = await app.request(`${ORIGIN}/api/ok`);
+    expect(confirm.headers.get('cache-control')).toBe('no-store');
+    expect(confirm.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(forbidden.headers.get('cache-control')).toBe('no-store');
+    expect(ok.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('fails closed on a path that cannot be decoded', async () => {
+    const app = testApp({}, { assets });
+    const over = `/sign-in%2525252Flink/${token}`;
+    for (const path of ['/sign-in/%', '/sign-in/%ZZ', '/library/%ZZ', over]) {
+      const res = await app.request(`${ORIGIN}${path}`);
+      expect(res.headers.get('referrer-policy'), path).toBe('no-referrer');
+      expect(res.headers.get('cache-control'), path).toBe('no-store, private');
+    }
+  });
+});
+
+describe('sign-in cache decode mutants', () => {
+  const token = 'A'.repeat(43);
+  const assets = async () =>
+    new Response('<!doctype html><title>Vision</title>', {
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'Cache-Control': 'public, max-age=0',
+      },
+    });
+
+  async function confirmHeaders(path: string) {
+    const res = await testApp({}, { assets }).request(`${ORIGIN}${path}`);
+    return {
+      confirm: isSignInLinkPage(path),
+      referrer: res.headers.get('referrer-policy'),
+      cache: res.headers.get('cache-control'),
+    };
+  }
+
+  it('kills the no-decode mutant: %252F is the confirm page', async () => {
+    const got = await confirmHeaders(`/sign-in%252Flink/${token}`);
+    expect(got.confirm).toBe(true);
+    expect(got.referrer).toBe('no-referrer');
+    expect(got.cache).toBe('no-store');
+  });
+
+  it('kills the decodeURI mutant: %2F is the confirm page', async () => {
+    const got = await confirmHeaders(`/sign-in%2Flink/${token}`);
+    expect(got.confirm).toBe(true);
+    expect(got.referrer).toBe('no-referrer');
+    expect(got.cache).toBe('no-store');
+  });
+
+  it('kills the no-catch mutant: a malformed percent is private and not referred', async () => {
+    const got = await confirmHeaders('/sign-in/%');
+    expect(got.confirm).toBe(false);
+    expect(got.referrer).toBe('no-referrer');
+    expect(got.cache).toBe('no-store, private');
+  });
+
+  it('kills the double-decode mutant: %25252F is the confirm page', async () => {
+    const got = await confirmHeaders(`/sign-in%25252Flink/${token}`);
+    expect(got.confirm).toBe(true);
+    expect(got.referrer).toBe('no-referrer');
+    expect(got.cache).toBe('no-store');
   });
 });

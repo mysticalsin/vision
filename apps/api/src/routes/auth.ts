@@ -163,9 +163,17 @@ export function authRoutes(deps: AppDeps): Hono<AppEnv> {
     });
   });
 
-  // Single-use link minted by an operator (scripts/admin-signin-link.ts). It is a browser
-  // navigation, so every failure is a redirect back to the sign-in page, never a JSON error.
-  app.get('/api/auth/link/:token', async (c) => {
+  // Single-use link minted by an operator (scripts/admin-signin-link.ts). A GET must not spend it:
+  // mail scanners and link prefetchers request the URL. GET only sends the browser to the confirm
+  // page. POST spends the link. The CSRF gate (X-Vision-Request and a same-origin Origin) already
+  // covers this path, the same rule as every other state-changing /api request.
+  app.get('/api/auth/link/:token', (c) => {
+    const token = c.req.param('token');
+    if (!BASE64URL_256BIT.test(token)) return c.redirect(LINK_EXPIRED_URL, 302);
+    return c.redirect(`/sign-in/link/${token}`, 302);
+  });
+
+  app.post('/api/auth/link/:token', async (c) => {
     const token = c.req.param('token');
     const email = BASE64URL_256BIT.test(token)
       ? await adminLinks.consume(deps.db, await hashAdminLinkToken(token), deps.clock.now())
@@ -178,13 +186,14 @@ export function authRoutes(deps: AppDeps): Hono<AppEnv> {
         : isBootstrapAdmin(deps, email)
           ? await findOrCreateUser(deps, email)
           : await users.findByEmail(deps.db, email);
-    if (!user || user.role !== 'admin' || user.disabledAt !== null) {
-      return c.redirect(LINK_EXPIRED_URL, 302);
-    }
+    if (!user || user.role !== 'admin' || user.disabledAt !== null) throw invalidCode();
     await users.markSignedIn(deps.db, user.id, deps.clock.now());
     await recordSignIn(c, deps, user, 'link');
     await startSession(c, deps, user.id);
-    return c.redirect('/', 302);
+    const sections = await access.sectionsForUser(deps.db, user.id);
+    return c.json({
+      user: { id: user.id, email: user.email, name: user.name, role: user.role, sections },
+    });
   });
 
   // Which sign-in the page should offer. Nothing secret: the Access team and audiences stay server-side.

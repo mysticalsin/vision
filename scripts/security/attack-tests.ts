@@ -2596,14 +2596,19 @@ async function xssInBrowser(
 async function redirects(w: World, browser: boolean): Promise<void> {
   console.log('\n== I. open redirect');
   const anon = new Actor(w.base, freshIp());
-  const link = await anon.get('/api/auth/link/' + 'A'.repeat(43) + '?next=https://evil.example');
+  const token = 'A'.repeat(43);
+  const link = await anon.get('/api/auth/link/' + token + '?next=https://evil.example');
+  const location = String(link.headers['location'] ?? '');
   check(
     'I1.a',
     'redirect',
-    'a dead admin link redirects to the fixed sign-in URL and ignores next',
-    link.status === 302 && link.headers['location'] === '/sign-in?link=expired',
+    'opening an admin link shows the confirm step, ignores next, and does not sign in',
+    link.status === 302 &&
+      location === `/sign-in/link/${token}` &&
+      !location.includes('evil') &&
+      !link.setCookie.join(';').includes('vision_session'),
     'high',
-    String(link.headers['location']),
+    `${link.status} ${location}`,
   );
   const bad = await anon.get('/api/auth/link/..%2f..%2fevil?next=//evil.example');
   check(

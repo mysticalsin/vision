@@ -1,5 +1,12 @@
 import type { MiddlewareHandler } from 'hono';
-import { isApiPath, isBidShell, isKnowledgeShell, isNoReferrerPath, isOcrAsset } from '../paths.js';
+import {
+  isApiPath,
+  isBidShell,
+  isKnowledgeShell,
+  isNoReferrerPath,
+  isOcrAsset,
+  prefetchExclusion,
+} from '../paths.js';
 import type { AppEnv } from '../types.js';
 
 const CSP_TAIL = [
@@ -86,6 +93,17 @@ export const securityHeaders: MiddlewareHandler<AppEnv> = async (c, next) => {
   headers.set('Content-Security-Policy', contentSecurityPolicy(c.req.path));
   for (const [name, value] of Object.entries(STATIC_HEADERS)) headers.set(name, value);
   // API answers carry personal data: unless a route chose its own policy (posters, segments), nothing is cached.
+  // The confirm page is excluded from caches and from link prefetchers: its URL holds the single-use token.
+  // Workers assets mark the SPA shell `public, max-age=0`, which a shared cache may still store.
+  // A path that cannot be canonicalised is private as well as unstored, so the unread token is not cached.
+  // applyCachePolicy respects an existing no-store or private value.
+  const exclusion = prefetchExclusion(c.req.path);
+  const contentType = (headers.get('content-type') ?? '').toLowerCase();
+  if (exclusion === 'no-store-private') {
+    headers.set('Cache-Control', 'no-store, private');
+  } else if (exclusion === 'confirm-page' && contentType.includes('text/html')) {
+    headers.set('Cache-Control', 'no-store');
+  }
   applyCachePolicy(c.req.path, c.res.status, headers);
   headers.set(
     'Referrer-Policy',
