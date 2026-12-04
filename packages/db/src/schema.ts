@@ -928,7 +928,10 @@ export const scopeDecisions = sqliteTable(
     reason: text('reason'),
     computedAt: integer('computed_at').notNull(),
   },
-  (t) => [index('idx_scope_decisions_user').on(t.userId, t.computedAt)],
+  (t) => [
+    index('idx_scope_decisions_user').on(t.userId, t.computedAt),
+    index('idx_scope_decisions_computed_at').on(t.computedAt),
+  ],
 );
 
 export const scopeReviews = sqliteTable(

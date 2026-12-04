@@ -7,6 +7,7 @@ import {
   OTP_RETENTION_MS,
   RATE_LIMIT_RETENTION_MS,
   READ_NOTIFICATION_RETENTION_MS,
+  SCOPE_DECISION_RETENTION_MS,
   resolveRetentionMonths,
   retentionCutoff,
   runRetention,
@@ -55,6 +56,7 @@ const TABLES = [
   'shares',
   'videos',
   'sessions',
+  'scope_decisions',
   'users',
 ];
 
@@ -369,6 +371,35 @@ describe('retention cutoff boundary', () => {
         await all<{ share_id: string }>('SELECT share_id FROM share_recipients ORDER BY share_id')
       ).map((row) => row.share_id),
     ).toEqual(['S-EXACT', 'S-NEWER']);
+  });
+
+  it('keeps a scope decision at 902 days and at 901 days 23 hours, and purges one a second older', async () => {
+    expect(SCOPE_DECISION_RETENTION_MS).toBe(902 * DAY);
+    const user = await signedIn(deps, 'admin');
+    const young = NOW - (901 * DAY + 23 * HOUR);
+    const exact = NOW - 902 * DAY;
+    const older = NOW - (902 * DAY + 1000);
+    const ins = (id: string, at: number) =>
+      run(
+        `INSERT INTO scope_decisions (id, user_id, inputs, mapping_version, result, reason, computed_at) VALUES (?, ?, '{}', 1, '{}', NULL, ?)`,
+        id,
+        user.user.id,
+        at,
+      );
+    await ins('young', young);
+    await ins('exact', exact);
+    await ins('older', older);
+    await runRetention({ store: createRetentionStore(db) }, NOW);
+    expect(await ids('SELECT id FROM scope_decisions')).toEqual(['exact', 'young']);
+  });
+
+  it('indexes scope_decisions by the decision time the purge filters on', async () => {
+    const names = (
+      await all<{ name: string }>(
+        `SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'scope_decisions'`,
+      )
+    ).map((row) => row.name);
+    expect(names).toContain('idx_scope_decisions_computed_at');
   });
 });
 

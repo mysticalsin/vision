@@ -24,6 +24,7 @@ import {
   type ReviewRow,
 } from '@/lib/access';
 import { ApiError } from '@/lib/api';
+import { formatUtcDateTime } from '@/lib/format';
 import { errorMessage } from '@/lib/portal';
 import { onScrollRegionKeyDown } from '@/lib/scroll-region';
 
@@ -359,7 +360,11 @@ function DecisionsTab() {
           <tbody>
             {(decisions.data ?? []).map((row) => (
               <tr key={row.id} className="border-b border-border last:border-0">
-                <td className="px-4 py-3 tabular-nums">{row.computedAt}</td>
+                <td className="px-4 py-3 tabular-nums">
+                  <time dateTime={new Date(row.computedAt).toISOString()}>
+                    {formatUtcDateTime(row.computedAt)}
+                  </time>
+                </td>
                 <td className="px-4 py-3 tabular-nums">{row.mappingVersion}</td>
                 <td className="px-4 py-3">{row.reason ?? ''}</td>
               </tr>

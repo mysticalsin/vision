@@ -132,7 +132,7 @@ describe('privacy and security', () => {
       startedAt: AT,
       endedAt: AT + 1000,
       outcome: 'ok',
-      counts,
+      counts: { ...counts, scopeDecisions: 0 },
     });
     expect(JSON.stringify(again)).not.toContain('buyer@example.test');
   });

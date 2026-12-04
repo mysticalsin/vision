@@ -1,4 +1,9 @@
-import { BUYER_ROOM_PURGE_NOTICE, noticeCookies, refusalErasesStoredEvents } from '@vision/core';
+import {
+  BUYER_ROOM_PURGE_NOTICE,
+  noticeCookies,
+  refusalErasesStoredEvents,
+  SCOPE_DECISION_RETENTION_DAYS,
+} from '@vision/core';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -57,6 +62,7 @@ const COUNT_LABELS: Record<string, string> = {
   briefs: 'Champion-brief text',
   clocks: 'Buyer clocks',
   buyerRoom: 'Buyer room',
+  scopeDecisions: 'Scope decisions',
 };
 
 function tableName(key: string): string {
@@ -193,6 +199,7 @@ const FACTS: PrivacySecurity = {
       { data: 'buyer questions', period: BUYER_ROOM_PURGE_NOTICE },
       { data: 'calculator entries', period: BUYER_ROOM_PURGE_NOTICE },
       { data: 'champion-brief text', period: BUYER_ROOM_PURGE_NOTICE },
+      { data: 'scope decisions', period: `${SCOPE_DECISION_RETENTION_DAYS} days` },
     ],
     lastRun: null,
   },

@@ -4,10 +4,14 @@ import {
   BID_RETENTION,
   FACT_RETENTION,
   KNOWLEDGE_RETENTION,
+  MAX_BATCHES_PER_TABLE,
   RETENTION_BATCH,
+  SCOPE_DECISION_RETENTION_DAYS,
+  SCOPE_DECISION_RETENTION_MS,
   STATEMENT_HARD_STOP,
   purgeBuyerRoomRecords,
   retentionPurgeMode,
+  retentionRunFromMetadata,
   retentionSkipReason,
   resolveRetentionMonths,
   retentionCutoff,
@@ -54,6 +58,7 @@ function fakeStore(
     deleteViewerSessions: (n, l) => take('deleteViewerSessions', l, n),
     deleteRateLimits: (b, l) => take('deleteRateLimits', l, b),
     deleteDevOutbox: (b, l) => take('deleteDevOutbox', l, b),
+    deleteScopeDecisions: (b, l) => take('deleteScopeDecisions', l, b),
     deleteViewEvents: (b, l) => take('deleteViewEvents', l, b),
     deleteAuditLog: (b, l) => take('deleteAuditLog', l, b),
     deleteReadNotifications: (b, l) => take('deleteReadNotifications', l, b),
@@ -174,6 +179,7 @@ describe('runRetention', () => {
       shareRecipients: 0,
       endedShareSessions: 0,
       abandonedUploads: 0,
+      scopeDecisions: 0,
     });
     const by = Object.fromEntries(calls.map((c) => [c.method, c.args]));
     expect(by['deleteOtpChallenges']).toEqual([NOW - 24 * HOUR, RETENTION_BATCH]);
@@ -184,6 +190,10 @@ describe('runRetention', () => {
     expect(by['deleteViewEvents']).toEqual([retentionCutoff(NOW, 24), RETENTION_BATCH]);
     expect(by['deleteAuditLog']).toEqual([retentionCutoff(NOW, 24), RETENTION_BATCH]);
     expect(by['deleteReadNotifications']).toEqual([NOW - 90 * DAY, RETENTION_BATCH]);
+    expect(by['deleteScopeDecisions']).toEqual([
+      NOW - SCOPE_DECISION_RETENTION_MS,
+      RETENTION_BATCH,
+    ]);
   });
 
   it('purges viewers, invite lists and sessions of ended screenings on the retention clock', async () => {
@@ -292,6 +302,67 @@ describe('runRetention', () => {
     expect(calls.some((c) => c.method === 'deleteReadNotifications')).toBe(true);
   });
 
+  it('purges scope decisions in at most 80 batches and logs a failure by class', async () => {
+    expect(SCOPE_DECISION_RETENTION_DAYS).toBe(STATEMENT_HARD_STOP + 3);
+    expect(SCOPE_DECISION_RETENTION_MS).toBe(SCOPE_DECISION_RETENTION_DAYS * DAY);
+    const { store, calls } = fakeStore({ deleteScopeDecisions: Number.MAX_SAFE_INTEGER });
+    const batches = () => calls.filter((call) => call.method === 'deleteScopeDecisions');
+    await runRetention({ store }, NOW);
+    expect(batches()).toHaveLength(MAX_BATCHES_PER_TABLE);
+    expect(batches()[0]?.args).toEqual([NOW - SCOPE_DECISION_RETENTION_MS, RETENTION_BATCH]);
+
+    const failing = fakeStore({ deleteScopeDecisions: RETENTION_BATCH });
+    let attempts = 0;
+    failing.store.deleteScopeDecisions = () => {
+      attempts += 1;
+      if (attempts === 1) return Promise.resolve(RETENTION_BATCH);
+      return Promise.reject(new Error('location jane@client.com'));
+    };
+    const logs: [string, unknown][] = [];
+    let audit: RetentionRunAudit | undefined;
+    failing.store.recordRetentionRun = (row) => {
+      audit = row;
+      return Promise.resolve();
+    };
+    await expect(
+      runRetention({ store: failing.store, log: (event, data) => logs.push([event, data]) }, NOW),
+    ).rejects.toThrow(/scopeDecisions/);
+    expect(audit?.counts.scopeDecisions).toBe(RETENTION_BATCH);
+    expect(audit?.failed).toContain('scopeDecisions');
+    expect(logs).toContainEqual(['retention.failed', { table: 'scopeDecisions', error: 'Error' }]);
+    expect(JSON.stringify(logs)).not.toContain('jane@client.com');
+    expect(JSON.stringify(audit)).not.toContain('jane@client.com');
+  });
+
+  it('reads a retention run recorded before scope decisions were counted', () => {
+    const parsed = retentionRunFromMetadata({
+      startedAt: NOW,
+      endedAt: NOW + 1,
+      outcome: 'ok',
+      counts: {
+        otpChallenges: 0,
+        sessions: 0,
+        viewerSessions: 0,
+        rateLimits: 0,
+        devOutbox: 0,
+        viewEvents: 1,
+        auditLog: 0,
+        readNotifications: 0,
+        viewersAnonymised: 0,
+        shareRecipients: 0,
+        endedShareSessions: 0,
+        abandonedUploads: 0,
+        questions: 0,
+        entries: 0,
+        opens: 0,
+        briefs: 0,
+        clocks: 0,
+      },
+    });
+    expect(parsed?.counts.scopeDecisions).toBe(0);
+    expect(parsed?.counts.viewEvents).toBe(1);
+  });
+
   it('uses at most 900 delete statements in one run, however large the backlog', async () => {
     const big = Number.MAX_SAFE_INTEGER;
     const { calls, store } = fakeStore({
@@ -306,10 +377,11 @@ describe('runRetention', () => {
       anonymiseEndedViewers: big,
       deleteEndedShareRecipients: big,
       deleteEndedShareViewerSessions: big,
+      deleteScopeDecisions: big,
       listAbandonedUploads: big,
     });
     await runRetention({ store }, NOW);
-    expect(calls.length).toBeLessThanOrEqual(902);
+    expect(calls.length).toBeLessThanOrEqual(STATEMENT_HARD_STOP + 3 + MAX_BATCHES_PER_TABLE);
   });
 
   it('purges uploads unfinished after 7 days: aborts their parts, then deletes them; a failed abort does not keep the row', async () => {
@@ -640,6 +712,7 @@ describe('buyer room purge', () => {
       anonymiseEndedViewers: big,
       deleteEndedShareRecipients: big,
       deleteEndedShareViewerSessions: big,
+      deleteScopeDecisions: big,
       listAbandonedUploads: big,
     });
     const clocks: number[] = [];
@@ -658,8 +731,8 @@ describe('buyer room purge', () => {
     // `calls` omits the settings read. Each concern call is two statements.
     // The run opens one audit row, checkpoints the counts, then writes the outcome.
     const statements = 1 + calls.length + concerns.length;
-    expect(statements).toBe(902);
-    expect(statements).toBeLessThanOrEqual(902);
+    expect(statements).toBe(STATEMENT_HARD_STOP + 3 + MAX_BATCHES_PER_TABLE);
+    expect(statements).toBeLessThanOrEqual(982);
   });
 
   it('never starts a buyer statement that would pass 899', async () => {
@@ -676,6 +749,7 @@ describe('buyer room purge', () => {
       anonymiseEndedViewers: big,
       deleteEndedShareRecipients: big,
       deleteEndedShareViewerSessions: big,
+      deleteScopeDecisions: big,
       listAbandonedUploads: big,
     });
     await runRetention({ store }, NOW);
@@ -685,11 +759,11 @@ describe('buyer room purge', () => {
     expect(calls.filter((call) => call.method === 'purgeUnsavedClocks')).toHaveLength(1);
     expect(observes).toHaveLength(1);
     const statements = 1 + calls.length + concerns.length;
-    expect(statements).toBe(902);
-    expect(statements).toBeLessThanOrEqual(902);
+    expect(statements).toBe(STATEMENT_HARD_STOP + 3 + MAX_BATCHES_PER_TABLE);
+    expect(statements).toBeLessThanOrEqual(982);
   });
 
-  it('counts 902 statements on the worst-case path and pins the hard stop at 899', async () => {
+  it('counts 982 statements on the worst-case path and pins the hard stop at 899', async () => {
     expect(STATEMENT_HARD_STOP).toBe(899);
     const big = Number.MAX_SAFE_INTEGER;
     const { calls, store } = fakeStore({
@@ -704,6 +778,7 @@ describe('buyer room purge', () => {
       anonymiseEndedViewers: big,
       deleteEndedShareRecipients: big,
       deleteEndedShareViewerSessions: big,
+      deleteScopeDecisions: big,
       listAbandonedUploads: big,
     });
     await runRetention({ store }, NOW);
@@ -711,9 +786,9 @@ describe('buyer room purge', () => {
     // Settings read, plus one extra statement for the second delete inside each concern,
     // plus the opening insert, the count checkpoint, and the outcome update.
     const statements = 1 + calls.length + concerns.length;
-    expect(statements).toBe(902);
-    expect(statements).toBe(STATEMENT_HARD_STOP + 3);
-    expect(statements).toBeLessThanOrEqual(902);
+    expect(statements).toBe(982);
+    expect(statements).toBe(STATEMENT_HARD_STOP + 3 + MAX_BATCHES_PER_TABLE);
+    expect(statements).toBeLessThanOrEqual(982);
   });
 });
 
@@ -725,6 +800,9 @@ describe('buyer retention notes', () => {
     expect(page).toContain('champion-brief text');
     expect(page).toContain('90 × 24 hours');
     expect(page).toContain('deleted fully');
+    expect(page).toContain('scope_decisions');
+    expect(page).toContain('computed_at');
+    expect(page).toContain('902 days');
     const notice = readFileSync(
       new URL('../../../docs/gdpr/privacy-notice.md', import.meta.url),
       'utf8',
