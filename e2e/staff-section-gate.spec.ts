@@ -147,7 +147,7 @@ test('a videos-only member has no share entry points, and /bids keeps the nav', 
     await expect(page.getByRole('link', { name: 'Create screening' })).toHaveCount(0);
 
     await page.goto('/bids');
-    const denied = page.getByRole('heading', { level: 1, name: 'Page not found' });
+    const denied = page.getByRole('heading', { level: 1, name: 'This section exists' });
     await expect(denied).toBeVisible();
     await expect(denied).toBeFocused();
     await expectFocusRing(page, denied);
@@ -171,15 +171,13 @@ test('a videos-only member has no share entry points, and /bids keeps the nav', 
     });
     await goInApp(page, '/screenings');
     await expect(page).toHaveURL(/\/screenings$/);
-    const again = page.getByRole('heading', { level: 1, name: 'Page not found' });
+    const again = page.getByRole('heading', { level: 1, name: 'This section exists' });
     await expect(again).toBeVisible();
     await expect(again).toBeFocused();
     await expectFocusRing(page, again);
     await page.evaluate(() => document.documentElement.classList.add('dark'));
     await expectFocusRing(page, again);
-    await expect(
-      page.getByText('This page does not exist, or you do not have access to it.'),
-    ).toBeVisible();
+    await expect(page.getByText('An admin can grant access.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'My screenings' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'New screening' })).toHaveCount(0);
     await expect(page.getByRole('tab', { name: 'Active' })).toHaveCount(0);

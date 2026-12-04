@@ -1,9 +1,8 @@
-import { mkdirSync } from 'node:fs';
 import { ADMIN_STATE, expect, test } from './fixtures';
 
 test.use({ storageState: ADMIN_STATE });
 
-test('the retention tab states the daily purge and an empty run', async ({ page }) => {
+test('the retention tab states the daily purge and an empty run', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/admin/privacy-security?part=retention');
   await expect(
@@ -26,9 +25,8 @@ test('the retention tab states the daily purge and an empty run', async ({ page 
     await expect(recorded).toBeVisible();
     await recorded.scrollIntoViewIfNeeded();
     if (process.env['QA_SHOTS'] === '1') {
-      mkdirSync('/opt/cursor/artifacts', { recursive: true });
       await page.screenshot({
-        path: `/opt/cursor/artifacts/retention-empty-${mode}-${width}.png`,
+        path: testInfo.outputPath(`retention-empty-${mode}-${width}.png`),
       });
     }
     if (width === 375) {
@@ -43,7 +41,7 @@ test('the retention tab states the daily purge and an empty run', async ({ page 
   await shoot('light', 375);
 });
 
-test('the retention tab shows a recorded run', async ({ page }) => {
+test('the retention tab shows a recorded run', async ({ page }, testInfo) => {
   const started = Date.UTC(2026, 10, 19, 3, 0, 0);
   await page.route('**/api/admin/privacy-security', async (route) => {
     const response = await route.fetch();
@@ -93,9 +91,8 @@ test('the retention tab shows a recorded run', async ({ page }) => {
     await run.scrollIntoViewIfNeeded();
     await expect(run).toBeVisible();
     if (process.env['QA_SHOTS'] === '1') {
-      mkdirSync('/opt/cursor/artifacts', { recursive: true });
       await page.screenshot({
-        path: `/opt/cursor/artifacts/retention-recorded-light-${width}.png`,
+        path: testInfo.outputPath(`retention-recorded-light-${width}.png`),
       });
     }
     if (width === 375) {

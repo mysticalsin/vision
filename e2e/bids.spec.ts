@@ -7,16 +7,18 @@ const context = 'Context: The buyer wants the plan in writing.';
 
 test.use({ storageState: ADMIN_STATE });
 
+const capturePrShots = process.env['SCREENSHOTS'] === '1';
+
 test('a file and a paste prefill the draft and leave the open fields yellow', async ({
   page,
 }, testInfo) => {
   test.setTimeout(240_000);
+  const createdIds: string[] = [];
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/bids');
   await expect(page.getByRole('heading', { name: 'Bid Pipeline', exact: true })).toBeVisible();
-  await expect(page.getByText('No bids')).toBeVisible();
   await expect(page.getByRole('link', { name: 'New bid' })).toHaveCount(1);
-  if (testInfo.project.name === 'chromium') {
+  if (capturePrShots && testInfo.project.name === 'chromium') {
     await page.screenshot({
       path: '.github/pr-assets/pr-bids/bids-empty-1440-light.png',
       fullPage: true,
@@ -38,7 +40,7 @@ test('a file and a paste prefill the draft and leave the open fields yellow', as
         );
         await expect(text).toHaveValue(/Buyer: TEST Harbour/);
       }
-      if (testInfo.project.name === 'chromium') {
+      if (capturePrShots && testInfo.project.name === 'chromium') {
         await page.screenshot({
           path: '.github/pr-assets/pr-bids/bids-scan-review-1440-light.png',
           fullPage: true,
@@ -48,6 +50,8 @@ test('a file and a paste prefill the draft and leave the open fields yellow', as
     await page.getByLabel('Context').fill(context);
     await page.getByRole('button', { name: 'Create bid' }).click();
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+    const bidId = /\/bids\/([^/?#]+)/.exec(page.url())?.[1];
+    if (bidId) createdIds.push(bidId);
     await expect(page.getByTestId('field-buyer')).toContainText('TEST Harbour');
     await expect(page.getByTestId('field-context_note')).toContainText(
       'The buyer wants the plan in writing.',
@@ -59,35 +63,46 @@ test('a file and a paste prefill the draft and leave the open fields yellow', as
     await expectNoSeriousViolations(page);
   }
 
-  await draftFrom('rfp.pdf', 'TEST pdf bid');
-  if (testInfo.project.name === 'chromium') {
-    await page.screenshot({
-      path: '.github/pr-assets/pr-bids/bids-pdf-1440-light.png',
-      fullPage: true,
-    });
-    await page.evaluate((value) => localStorage.setItem('vision-theme', value), 'dark');
-    await page.setViewportSize({ width: 375, height: 800 });
-    await page.reload();
-    await expect(page.getByTestId('field-price')).toBeVisible();
-    await page.screenshot({
-      path: '.github/pr-assets/pr-bids/bids-pdf-375-dark.png',
-      fullPage: true,
-    });
-    await page.evaluate((value) => localStorage.setItem('vision-theme', value), 'light');
-    await page.setViewportSize({ width: 1440, height: 900 });
-  }
-  await draftFrom('rfp.docx', 'TEST docx bid');
-  if (testInfo.project.name === 'chromium') {
-    await page.screenshot({
-      path: '.github/pr-assets/pr-bids/bids-docx-1440-light.png',
-      fullPage: true,
-    });
-  }
-  await draftFrom('scan.pdf', 'TEST scan bid');
-  if (testInfo.project.name === 'chromium') {
-    await page.screenshot({
-      path: '.github/pr-assets/pr-bids/bids-scan-1440-light.png',
-      fullPage: true,
-    });
+  try {
+    await draftFrom('rfp.pdf', 'TEST pdf bid');
+    if (capturePrShots && testInfo.project.name === 'chromium') {
+      await page.screenshot({
+        path: '.github/pr-assets/pr-bids/bids-pdf-1440-light.png',
+        fullPage: true,
+      });
+      await page.evaluate((value) => localStorage.setItem('vision-theme', value), 'dark');
+      await page.setViewportSize({ width: 375, height: 800 });
+      await page.reload();
+      await expect(page.getByTestId('field-price')).toBeVisible();
+      await page.screenshot({
+        path: '.github/pr-assets/pr-bids/bids-pdf-375-dark.png',
+        fullPage: true,
+      });
+      await page.evaluate((value) => localStorage.setItem('vision-theme', value), 'light');
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
+    await draftFrom('rfp.docx', 'TEST docx bid');
+    if (capturePrShots && testInfo.project.name === 'chromium') {
+      await page.screenshot({
+        path: '.github/pr-assets/pr-bids/bids-docx-1440-light.png',
+        fullPage: true,
+      });
+    }
+    await draftFrom('scan.pdf', 'TEST scan bid');
+    if (capturePrShots && testInfo.project.name === 'chromium') {
+      await page.screenshot({
+        path: '.github/pr-assets/pr-bids/bids-scan-1440-light.png',
+        fullPage: true,
+      });
+    }
+  } finally {
+    const origin = new URL(page.url()).origin;
+    for (const id of createdIds) {
+      await page.request
+        .delete(`/api/bids/${id}`, {
+          headers: { 'X-Vision-Request': '1', Origin: origin },
+        })
+        .catch(() => undefined);
+    }
   }
 });

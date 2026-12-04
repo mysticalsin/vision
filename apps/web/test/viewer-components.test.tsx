@@ -172,12 +172,18 @@ describe('privacy notice', () => {
     expect(container.textContent).toMatch(/what you watch is kept only after you allow it/);
   });
 
+  it('preserves the @ separator in standard mailto links', () => {
+    render(<PrivacyNoticeFull contact="privacy@mantu.com" />);
+    const href = screen.getByRole('link', { name: 'privacy@mantu.com' }).getAttribute('href');
+    expect(href).toBe('mailto:privacy@mantu.com');
+  });
+
   it('does not turn a contact address into extra mail headers', () => {
     render(<PrivacyNoticeFull contact="privacy@mantu.com?bcc=evil@example.test" />);
     const href = screen
       .getByRole('link', { name: 'privacy@mantu.com?bcc=evil@example.test' })
       .getAttribute('href');
-    expect(href).toBe(`mailto:${encodeURIComponent('privacy@mantu.com?bcc=evil@example.test')}`);
+    expect(href).toBe(`mailto:privacy@${encodeURIComponent('mantu.com?bcc=evil@example.test')}`);
     expect(href).not.toMatch(/[?&]bcc=/);
   });
 });

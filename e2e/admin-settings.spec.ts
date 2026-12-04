@@ -312,9 +312,20 @@ test.describe('settings', () => {
         json: { retentionMonths: 24, aiProvider: 'workers-ai' },
       }),
     );
-    for (const path of ['/admin/upload', '/admin/review', '/admin/settings?tab=ai']) {
+    const pages = [
+      {
+        path: '/admin/upload',
+        ready: () => page.getByRole('heading', { level: 1, name: 'Upload' }),
+      },
+      {
+        path: '/admin/review',
+        ready: () => page.getByRole('heading', { level: 1, name: 'Review queue' }),
+      },
+      { path: '/admin/settings?tab=ai', ready: () => page.getByText('In use') },
+    ] as const;
+    for (const { path, ready } of pages) {
       await page.goto(path);
-      if (path.endsWith('tab=ai')) await expect(page.getByText('In use')).toBeVisible();
+      await expect(ready()).toBeVisible();
       await expect(page.getByText('Demo AI: use non-confidential videos only.')).toHaveCount(0);
       await expect(page.getByText('Workers AI (demo)')).toHaveCount(0);
     }
@@ -397,17 +408,17 @@ test.describe('screenings, analytics, notifications', () => {
     await page.goto('/admin/analytics');
     await expect(page.getByRole('heading', { level: 1, name: 'Analytics' })).toBeVisible();
     const note = page.getByTestId('analytics-note');
-    await expect(note).toContainText('viewing events');
+    await expect(note).toContainText('viewing activity');
     await expect(note).toContainText('24 months');
     await expect(note).toContainText('erased');
-    await expect(note).toContainText('first verified');
+    await expect(note).toContainText('confirmed their email for the first time');
     const snapshot = page.getByRole('region', { name: 'Snapshot at request time' });
     await expect(snapshot).toContainText('Published videos');
     await expect(snapshot).toContainText('Active screenings');
     const totals = page.getByRole('region', { name: 'Rolling window' });
     await expect(totals).toContainText('Screenings created');
-    await expect(totals.getByText('Plays')).toBeVisible();
-    await expect(totals.getByText('New viewers')).toBeVisible();
+    await expect(totals.getByText('Plays', { exact: true })).toBeVisible();
+    await expect(totals.getByText('New viewers', { exact: true })).toBeVisible();
     await expect(page.getByTestId('analytics-range')).toContainText('UTC');
     await expect(page.getByRole('region', { name: 'Most played videos' })).toContainText(
       TITLES.video,
@@ -478,8 +489,8 @@ test.describe('audit', () => {
     await expect(entries.locator('pre').first()).toBeVisible();
 
     // A date range in the past leaves nothing.
-    await page.getByLabel('From').fill('2001-01-01');
-    await page.getByLabel('To').fill('2001-01-02');
+    await page.getByLabel('From', { exact: true }).fill('2001-01-01');
+    await page.getByLabel('To', { exact: true }).fill('2001-01-02');
     await expect(page.getByText('No entries match these filters')).toBeVisible();
     await page.getByRole('button', { name: 'Clear filters' }).last().click();
     await expect(entries).toContainText('created a screening');

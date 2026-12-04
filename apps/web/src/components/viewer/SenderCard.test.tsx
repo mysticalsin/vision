@@ -4,6 +4,19 @@ import { renderWithProviders } from '../../../test/helpers';
 import { SenderCard } from './SenderCard';
 
 describe('reply by email', () => {
+  it('keeps the @ delimiter intact for normal addresses', () => {
+    renderWithProviders(
+      <SenderCard
+        sender={{ name: 'Ada', email: 'ada@example.com' }}
+        title="Harbour & walk"
+        message={null}
+        expiresAt={null}
+      />,
+    );
+    const href = screen.getByRole('link', { name: 'Reply by email' }).getAttribute('href');
+    expect(href).toBe(`mailto:ada@example.com?subject=${encodeURIComponent('Re: Harbour & walk')}`);
+  });
+
   it('keeps extra mail headers out of the address', () => {
     renderWithProviders(
       <SenderCard
@@ -15,7 +28,7 @@ describe('reply by email', () => {
     );
     const href = screen.getByRole('link', { name: 'Reply by email' }).getAttribute('href');
     expect(href).toBe(
-      `mailto:${encodeURIComponent('ada@example.com?bcc=evil@example.test')}?subject=${encodeURIComponent('Re: Harbour & walk')}`,
+      `mailto:ada@${encodeURIComponent('example.com?bcc=evil@example.test')}?subject=${encodeURIComponent('Re: Harbour & walk')}`,
     );
     expect(href).not.toMatch(/[?&]bcc=/);
   });

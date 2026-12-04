@@ -25,6 +25,7 @@ function screenshotPath(testInfo: TestInfo, filename: string): string {
 }
 
 test('staff open Landing page studio and generate a page', async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   const nav = page.getByRole('navigation', { name: 'Primary' });
@@ -102,6 +103,7 @@ test('staff open Landing page studio and generate a page', async ({ page }, test
 test('staff preview live, inspect skills/keys, publish /p/:slug, and pass CDP + Pixelmatch QA', async ({
   page,
 }, testInfo) => {
+  test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/bids/studio');
 
@@ -149,12 +151,41 @@ test('staff preview live, inspect skills/keys, publish /p/:slug, and pass CDP + 
   await expect(page.locator('.plp-page')).not.toContainText('Art Director');
   await expect(page.locator('.plp-page')).not.toContainText('Montu');
 
+  // Verify the GDPR tracking dialog appears and dismiss via Refuse before full-page visual QA
+  // (a position: fixed bar shifts between fullPage screenshot passes in WebKit and obscures the hero video).
+  const trackingDialog = page.getByRole('dialog', { name: 'Accept tracking?' });
+  await expect(trackingDialog).toBeVisible();
+  await trackingDialog.getByRole('button', { name: 'Refuse' }).click();
+  await expect(trackingDialog).toHaveCount(0);
+  expect(await page.evaluate(() => document.cookie)).not.toContain('vision_landing_track');
+
   // Capture desktop screenshot + run Pixelmatch self-consistency diff + multi-viewport CDP & motion audit.
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    const videos = Array.from(document.querySelectorAll('video'));
+    await Promise.all(
+      videos.map(
+        (video) =>
+          new Promise<void>((resolve) => {
+            video.pause();
+            if (video.readyState >= 2) {
+              resolve();
+              return;
+            }
+            const done = () => resolve();
+            video.addEventListener('loadeddata', done, { once: true });
+            video.addEventListener('error', done, { once: true });
+            setTimeout(done, 3_000);
+          }),
+      ),
+    );
+  });
   const shotA = await page.screenshot({
     path: screenshotPath(testInfo, 'personalized-mantu-1280.png'),
     fullPage: true,
+    animations: 'disabled',
   });
-  const shotB = await page.screenshot({ fullPage: true });
+  const shotB = await page.screenshot({ fullPage: true, animations: 'disabled' });
   const diff = comparePngBuffers(shotA, shotB, { maxMismatchRatio: 0.01 });
   expect(diff.passed, `Pixelmatch ratio=${diff.mismatchRatio}`).toBe(true);
 

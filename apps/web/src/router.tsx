@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import type { ComponentType } from 'react';
+import { Suspense, lazy as reactLazy, type ComponentType } from 'react';
 import { Navigate, createBrowserRouter, useSearchParams, type RouteObject } from 'react-router';
 import { hasSection } from '@vision/core';
 import { fetchMe } from '@/lib/auth';
@@ -16,6 +16,26 @@ const lazyPage = (path: string, load: () => Promise<{ default: ComponentType }>)
   path,
   lazy: () => loadDefault(load),
 });
+
+/**
+ * Defers importing a loader-gated route module until the route actually mounts (after `loader`
+ * and parent auth guards succeed). Unlike a React Router `lazy()` that returns `() => null` on
+ * 403/404 — which React Router caches permanently for the lifetime of the SPA — this stays unloaded
+ * while denied and still loads normally after the user signs in or gains access.
+ */
+function lazyGatedComponent(load: () => Promise<{ default: ComponentType }>): ComponentType {
+  let Lazy: ComponentType | null = null;
+  return function GatedLazyRoute() {
+    if (!Lazy) {
+      Lazy = reactLazy(() => loadDefault(load).then((mod) => ({ default: mod.Component })));
+    }
+    return (
+      <Suspense fallback={null}>
+        <Lazy />
+      </Suspense>
+    );
+  };
+}
 
 /** Pages for `staffRouteGates()`. The section is not stored here; the nav owns it. */
 const STAFF_PAGE: Record<string, () => Promise<{ default: ComponentType }>> = {
@@ -47,21 +67,11 @@ const staffPages = (client: QueryClient): RouteObject[] => {
     ...gates.map(({ path, section }) => {
       const load = STAFF_PAGE[path];
       if (!load) throw new Error(`No page for staff route /${path}`);
-      // The loader renders page-not-found. lazy must not throw on this same route: a rejection
-      // there replaces the shell with nothing. It still waits, so the page module stays unloaded.
       return {
         path,
         loader: () => assertSection(client, section),
         errorElement: <RouteError />,
-        lazy: async () => {
-          try {
-            await assertSection(client, section);
-          } catch (error) {
-            if (error instanceof Response) return { Component: () => null };
-            throw error;
-          }
-          return loadDefault(load);
-        },
+        Component: lazyGatedComponent(load),
       };
     }),
   ];
@@ -204,15 +214,7 @@ export const createRoutes = (client: QueryClient): RouteObject[] => [
               ] as const
             ).map((entry) => ({
               ...('index' in entry ? { index: true as const } : { path: entry.path }),
-              lazy: async () => {
-                try {
-                  await assertSection(client, 'bid');
-                } catch (error) {
-                  if (error instanceof Response) return { Component: () => null };
-                  throw error;
-                }
-                return loadDefault(entry.load);
-              },
+              Component: lazyGatedComponent(entry.load),
             })),
           },
           {

@@ -1,5 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { api, ApiError, isClientError } from './api';
+import { api, ApiError, isClientError, isTimedOutError } from './api';
 import type { LibraryFilters } from './filters';
 
 export type Section = 'customers' | 'anonymised';
@@ -161,7 +161,8 @@ export const useCustomers = () =>
   });
 
 /** Never retries a 4xx: an unknown or unpublished video is a plain "not found". */
-const retryServerErrors = (count: number, error: unknown) => !isClientError(error) && count < 2;
+const retryServerErrors = (count: number, error: unknown) =>
+  !isClientError(error) && !isTimedOutError(error) && count < 2;
 
 export const useVideo = (id: string) =>
   useQuery({

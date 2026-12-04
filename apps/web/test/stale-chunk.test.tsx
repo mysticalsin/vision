@@ -110,6 +110,16 @@ describe('stale chunk reload', () => {
     expect(replace).toHaveBeenCalledTimes(1);
   });
 
+  it('cancels a pending reload when the document starts navigating away', async () => {
+    const replace = installLocation('http://localhost/admin/upload');
+    createAppRouter(createQueryClient());
+    window.dispatchEvent(new Event('vite:preloadError'));
+    window.dispatchEvent(new Event('beforeunload'));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(replace).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event('pageshow'));
+  });
+
   it('drops the marker after the page loads and still stores nothing', async () => {
     const local = window.localStorage;
     const session = window.sessionStorage;

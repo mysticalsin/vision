@@ -1,4 +1,4 @@
-import { openCredential, sealCredential } from '@vision/cf';
+import { openCredential, sealCredential } from '@vision/cf/seal';
 import { AppError, llmProvider, type LlmProviderId } from '@vision/core';
 import { settingsRepo } from '@vision/db';
 import type { Hono } from 'hono';

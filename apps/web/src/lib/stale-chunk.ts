@@ -19,22 +19,35 @@ export function isStaleChunkError(error: unknown): boolean {
  * Returns true when a reload is already underway or this call started one.
  */
 let reloading = false;
+let unloading = false;
+let reloadTimer: number | null = null;
 let seenLocation: Location | null = null;
+
+function cancelPendingReload(): void {
+  if (reloadTimer !== null) {
+    window.clearTimeout(reloadTimer);
+    reloadTimer = null;
+  }
+  reloading = false;
+}
 
 export function beginReload(): boolean {
   if (seenLocation !== window.location) {
     seenLocation = window.location;
-    reloading = false;
+    cancelPendingReload();
+    unloading = false;
   }
+  if (unloading) return false;
   if (reloading) return true;
   const url = new URL(window.location.href);
   if (url.searchParams.get(MARKER) === '1') return false;
   const path = window.location.pathname;
   reloading = true;
   // A navigation that cancels an in-flight module also reports a preload failure. Wait a turn
-  // and reload only if we are still on the page whose script failed.
-  window.setTimeout(() => {
-    if (window.location.pathname !== path) {
+  // and reload only if we are still on the page whose script failed and not unloading.
+  reloadTimer = window.setTimeout(() => {
+    reloadTimer = null;
+    if (unloading || window.location.pathname !== path) {
       reloading = false;
       return;
     }
@@ -76,6 +89,15 @@ let installed = false;
 export function installStaleChunkReload(): void {
   if (installed || typeof window === 'undefined') return;
   installed = true;
+  const markUnloading = () => {
+    unloading = true;
+    cancelPendingReload();
+  };
+  window.addEventListener('beforeunload', markUnloading);
+  window.addEventListener('pagehide', markUnloading);
+  window.addEventListener('pageshow', () => {
+    unloading = false;
+  });
   window.addEventListener('vite:preloadError', (event) => {
     if (beginReload()) event.preventDefault();
   });

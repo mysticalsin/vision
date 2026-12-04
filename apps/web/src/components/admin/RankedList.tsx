@@ -42,16 +42,16 @@ export function RankedList({
   return (
     <section
       aria-label={title}
-      className="grid content-start gap-4 rounded-3xl border border-border bg-card p-6 shadow-card"
+      className="grid min-w-0 content-start gap-4 rounded-3xl border border-border bg-card p-6 shadow-card"
     >
       <Heading className="text-lg">{title}</Heading>
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">{empty}</p>
       ) : (
-        <ol className="grid gap-4">
+        <ol className="grid min-w-0 gap-4">
           {rows.map((r, i) => (
-            <li key={r.key} className="grid gap-1.5">
-              <div className="flex items-baseline justify-between gap-3">
+            <li key={r.key} className="grid min-w-0 gap-1.5">
+              <div className="flex min-w-0 items-baseline justify-between gap-3">
                 <span
                   className={
                     wrapLabel

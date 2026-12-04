@@ -159,3 +159,14 @@ const LONG_DATE = new Intl.DateTimeFormat('en-GB', {
 
 /** `4 December 2026` from epoch milliseconds. */
 export const formatLongDate = (ms: number): string => LONG_DATE.format(new Date(ms));
+
+/**
+ * Encodes a single email address for a `mailto:` URI (RFC 6068): keeps the first `@`
+ * literal so mail clients recognize `local@domain`, while percent-encoding `?`, `&`, `,`,
+ * `#`, and control characters so extra headers or recipients cannot be injected.
+ */
+export function mailtoAddress(email: string): string {
+  const at = email.indexOf('@');
+  if (at === -1) return encodeURIComponent(email);
+  return `${encodeURIComponent(email.slice(0, at))}@${encodeURIComponent(email.slice(at + 1))}`;
+}

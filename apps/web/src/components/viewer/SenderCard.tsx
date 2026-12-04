@@ -1,6 +1,6 @@
 import { Clock, Mail } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { formatLongDate, initialsOf, plainText } from '@/lib/format';
+import { formatLongDate, initialsOf, mailtoAddress, plainText } from '@/lib/format';
 
 export interface SenderCardProps {
   sender: { name: string; email: string };
@@ -13,7 +13,7 @@ export interface SenderCardProps {
 
 /** Who shared the screening, a way to answer them, and when the link stops working. */
 export function SenderCard({ sender, title, message, expiresAt }: SenderCardProps) {
-  const address = encodeURIComponent(sender.email);
+  const address = mailtoAddress(sender.email);
   const subject = encodeURIComponent(title ? `Re: ${title}` : 'Re: your screening');
   const note = message ? plainText(message) : '';
   return (

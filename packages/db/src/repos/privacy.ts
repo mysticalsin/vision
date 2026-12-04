@@ -565,7 +565,9 @@ function redactionStatements(
  */
 export async function exportFor(db: Db, email: string, tenantId = UPLOAD_TENANT_ID) {
   email = foldIdentity(email);
-  const viewersIn = idSet(await matchingViewerIds(db, email));
+  const viewerIds = await matchingViewerIds(db, email);
+  const viewersIn = idSet(viewerIds);
+  const hasViewers = viewerIds.length > 0;
   const [
     viewers,
     viewEvents,
@@ -590,42 +592,48 @@ export async function exportFor(db: Db, email: string, tenantId = UPLOAD_TENANT_
     customerNames,
     versionSourceNames,
   ] = await Promise.all([
-    db.all<{
-      id: string;
-      shareId: string;
-      shareTitle: string | null;
-      origin: string;
-      firstVerifiedAt: number;
-      lastSeenAt: number;
-    }>(sql`SELECT v.id AS id, v.share_id AS shareId, s.title AS shareTitle, v.origin AS origin,
+    hasViewers
+      ? db.all<{
+          id: string;
+          shareId: string;
+          shareTitle: string | null;
+          origin: string;
+          firstVerifiedAt: number;
+          lastSeenAt: number;
+        }>(sql`SELECT v.id AS id, v.share_id AS shareId, s.title AS shareTitle, v.origin AS origin,
                     v.first_verified_at AS firstVerifiedAt, v.last_seen_at AS lastSeenAt
              FROM viewers v JOIN shares s ON s.id = v.share_id
-             WHERE v.id IN ${viewersIn} ORDER BY v.first_verified_at, v.id`),
-    db.all<{
-      id: string;
-      shareId: string;
-      viewerId: string;
-      videoId: string;
-      type: string;
-      positionMs: number;
-      watchedMs: number;
-      createdAt: number;
-    }>(sql`SELECT id, share_id AS shareId, viewer_id AS viewerId, video_id AS videoId, type,
+             WHERE v.id IN ${viewersIn} ORDER BY v.first_verified_at, v.id`)
+      : Promise.resolve([]),
+    hasViewers
+      ? db.all<{
+          id: string;
+          shareId: string;
+          viewerId: string;
+          videoId: string;
+          type: string;
+          positionMs: number;
+          watchedMs: number;
+          createdAt: number;
+        }>(sql`SELECT id, share_id AS shareId, viewer_id AS viewerId, video_id AS videoId, type,
                     position_ms AS positionMs, watched_ms AS watchedMs, created_at AS createdAt
-             FROM view_events WHERE viewer_id IN ${viewersIn} ORDER BY created_at, id`),
-    db.all<{
-      shareId: string;
-      viewerId: string;
-      videoId: string;
-      opens: number;
-      plays: number;
-      watchedMs: number;
-      maxPositionMs: number;
-      completed: number;
-      lastAt: number;
-    }>(sql`SELECT share_id AS shareId, viewer_id AS viewerId, video_id AS videoId, opens, plays,
+             FROM view_events WHERE viewer_id IN ${viewersIn} ORDER BY created_at, id`)
+      : Promise.resolve([]),
+    hasViewers
+      ? db.all<{
+          shareId: string;
+          viewerId: string;
+          videoId: string;
+          opens: number;
+          plays: number;
+          watchedMs: number;
+          maxPositionMs: number;
+          completed: number;
+          lastAt: number;
+        }>(sql`SELECT share_id AS shareId, viewer_id AS viewerId, video_id AS videoId, opens, plays,
                     watched_ms AS watchedMs, max_position_ms AS maxPositionMs, completed, last_at AS lastAt
-             FROM view_stats WHERE viewer_id IN ${viewersIn} ORDER BY share_id, video_id`),
+             FROM view_stats WHERE viewer_id IN ${viewersIn} ORDER BY share_id, video_id`)
+      : Promise.resolve([]),
     (async () => {
       const rows = await db.all<{
         email: string;
@@ -669,51 +677,61 @@ export async function exportFor(db: Db, email: string, tenantId = UPLOAD_TENANT_
     })(),
     collect(notificationHits(db, email)),
     collect(auditHits(db, email)),
-    db.all<{
-      id: string;
-      shareId: string;
-      body: string;
-      status: string;
-      answer: string | null;
-      createdAt: number;
-      answeredAt: number | null;
-      resolvedAt: number | null;
-    }>(sql`SELECT id, share_id AS shareId, body, status, answer, created_at AS createdAt,
+    hasViewers
+      ? db.all<{
+          id: string;
+          shareId: string;
+          body: string;
+          status: string;
+          answer: string | null;
+          createdAt: number;
+          answeredAt: number | null;
+          resolvedAt: number | null;
+        }>(sql`SELECT id, share_id AS shareId, body, status, answer, created_at AS createdAt,
                     answered_at AS answeredAt, resolved_at AS resolvedAt
-             FROM share_questions WHERE viewer_id IN ${viewersIn} ORDER BY created_at, id`),
-    db.all<{ viewerId: string; analytics: number; policyVersion: string; decidedAt: number }>(
-      sql`SELECT viewer_id AS viewerId, analytics, policy_version AS policyVersion, decided_at AS decidedAt
+             FROM share_questions WHERE viewer_id IN ${viewersIn} ORDER BY created_at, id`)
+      : Promise.resolve([]),
+    hasViewers
+      ? db.all<{ viewerId: string; analytics: number; policyVersion: string; decidedAt: number }>(
+          sql`SELECT viewer_id AS viewerId, analytics, policy_version AS policyVersion, decided_at AS decidedAt
             FROM viewer_consents WHERE viewer_id IN ${viewersIn} ORDER BY decided_at, id`,
-    ),
-    db.all<{
-      id: string;
-      shareId: string;
-      viewerId: string;
-      assumptionId: string;
-      value: number;
-      unit: string;
-      firstStoredAt: number;
-    }>(sql`SELECT id, share_id AS shareId, viewer_id AS viewerId, assumption_id AS assumptionId,
+        )
+      : Promise.resolve([]),
+    hasViewers
+      ? db.all<{
+          id: string;
+          shareId: string;
+          viewerId: string;
+          assumptionId: string;
+          value: number;
+          unit: string;
+          firstStoredAt: number;
+        }>(sql`SELECT id, share_id AS shareId, viewer_id AS viewerId, assumption_id AS assumptionId,
                   value, unit, first_stored_at AS firstStoredAt
            FROM assumption_entries WHERE viewer_id IN ${viewersIn}
-           ORDER BY first_stored_at, id`),
-    db.all<{
-      id: string;
-      shareId: string;
-      viewerId: string;
-      status: string;
-      body: string;
-      firstStoredAt: number;
-      releasedAt: number | null;
-    }>(sql`SELECT id, share_id AS shareId, viewer_id AS viewerId, status, body,
+           ORDER BY first_stored_at, id`)
+      : Promise.resolve([]),
+    hasViewers
+      ? db.all<{
+          id: string;
+          shareId: string;
+          viewerId: string;
+          status: string;
+          body: string;
+          firstStoredAt: number;
+          releasedAt: number | null;
+        }>(sql`SELECT id, share_id AS shareId, viewer_id AS viewerId, status, body,
                   first_stored_at AS firstStoredAt, released_at AS releasedAt
            FROM champion_briefs WHERE viewer_id IN ${viewersIn}
-           ORDER BY first_stored_at, id`),
-    db.all<{ shareId: string; viewerId: string; firstStoredAt: number }>(
-      sql`SELECT share_id AS shareId, viewer_id AS viewerId, first_stored_at AS firstStoredAt
+           ORDER BY first_stored_at, id`)
+      : Promise.resolve([]),
+    hasViewers
+      ? db.all<{ shareId: string; viewerId: string; firstStoredAt: number }>(
+          sql`SELECT share_id AS shareId, viewer_id AS viewerId, first_stored_at AS firstStoredAt
           FROM calculator_opens WHERE viewer_id IN ${viewersIn}
           ORDER BY first_stored_at, share_id, viewer_id`,
-    ),
+        )
+      : Promise.resolve([]),
     shareTexts(db, email),
     chunkTexts(db, email, tenantId),
     sourceFields(db, email, tenantId),

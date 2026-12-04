@@ -3,6 +3,8 @@ import { expectNoSeriousViolations } from './helpers/a11y';
 
 test.use({ storageState: ADMIN_STATE });
 
+const capturePrShots = process.env['SCREENSHOTS'] === '1';
+
 test('a fact can be added, listed when overdue, and edited without losing the previous value', async ({
   page,
 }, testInfo) => {
@@ -11,7 +13,7 @@ test('a fact can be added, listed when overdue, and edited without losing the pr
   await expect(page.getByRole('heading', { name: 'Company facts', exact: true })).toBeVisible();
   await expect(page.getByText('No company facts')).toBeVisible();
   await expect(page.getByRole('link', { name: 'New fact' })).toHaveCount(1);
-  if (testInfo.project.name === 'chromium') {
+  if (capturePrShots && testInfo.project.name === 'chromium') {
     await page.screenshot({
       path: '.github/pr-assets/pr-facts/facts-empty-1440-light.png',
       fullPage: true,
@@ -24,7 +26,7 @@ test('a fact can be added, listed when overdue, and edited without losing the pr
   await page.getByLabel('Value').fill('TEST Mantu Group');
   await page.getByLabel('Source').fill('The legal name is TEST Mantu Group.');
   await page.getByLabel('Review due').fill('2020-01-01');
-  if (testInfo.project.name === 'chromium') {
+  if (capturePrShots && testInfo.project.name === 'chromium') {
     await page.screenshot({
       path: '.github/pr-assets/pr-facts/facts-new-1440-light.png',
       fullPage: true,
@@ -43,7 +45,7 @@ test('a fact can be added, listed when overdue, and edited without losing the pr
   await expect(page.getByRole('heading', { name: 'Previous' })).toBeVisible();
   await expect(page.getByText('Previous value TEST Mantu Group')).toBeVisible();
   await expect(page.getByText('admin@mantu.com')).toBeVisible();
-  if (testInfo.project.name === 'chromium') {
+  if (capturePrShots && testInfo.project.name === 'chromium') {
     await page.screenshot({
       path: '.github/pr-assets/pr-facts/facts-previous-1440-light.png',
       fullPage: true,
@@ -54,7 +56,7 @@ test('a fact can be added, listed when overdue, and edited without losing the pr
   await expect(page.getByRole('heading', { name: 'Overdue' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'TEST legal name' }).first()).toBeVisible();
   await expectNoSeriousViolations(page);
-  if (testInfo.project.name === 'chromium') {
+  if (capturePrShots && testInfo.project.name === 'chromium') {
     await page.screenshot({
       path: '.github/pr-assets/pr-facts/facts-overdue-1440-light.png',
       fullPage: true,
@@ -112,7 +114,7 @@ test('delete does not request the removed fact', async ({ page }, testInfo) => {
 
 test('delete asks, cancel keeps the fact, and confirm returns to an empty register', async ({
   page,
-}) => {
+}, testInfo) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto('/bids/facts/new');
   await page.getByLabel('Subject').fill('TEST delete me');
@@ -129,7 +131,7 @@ test('delete asks, cancel keeps the fact, and confirm returns to an empty regist
   await expect(dialog).toContainText("This can't be undone.");
   await expectNoSeriousViolations(page);
   await page.screenshot({
-    path: '/opt/cursor/artifacts/facts-delete-confirm-390-light.png',
+    path: testInfo.outputPath('facts-delete-confirm-390-light.png'),
     fullPage: true,
   });
   await page.keyboard.press('Escape');
@@ -141,7 +143,7 @@ test('delete asks, cancel keeps the fact, and confirm returns to an empty regist
   await expect(page.getByRole('heading', { name: 'Company facts', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'TEST delete me' })).toHaveCount(0);
   await page.screenshot({
-    path: '/opt/cursor/artifacts/facts-delete-after-390-light.png',
+    path: testInfo.outputPath('facts-delete-after-390-light.png'),
     fullPage: true,
   });
 });

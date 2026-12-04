@@ -228,6 +228,36 @@ describe('staff route gates', () => {
     ).toBeInTheDocument();
     none.view.unmount();
   });
+
+  it('loads a gated staff route normally after a signed-out deep link completes sign-in', async () => {
+    let authed = false;
+    stubApi({
+      '/api/me': () =>
+        authed
+          ? json({
+              user: {
+                id: '01A',
+                email: 'mia@mantu.com',
+                name: 'Mia',
+                role: 'member',
+                sections: ['videos', 'shares'],
+              },
+            })
+          : json({ error: { code: 'unauthenticated' } }, 401),
+      '/api/public/meta': () => json({ privacyContactEmail: 'privacy@mantu.com' }),
+      '/api/notifications': () => json({ items: [], nextCursor: null }),
+      '/api/library/customers': () => json({ items: [], nextCursor: null, total: 0 }),
+    });
+    const view = renderRoutes(createRoutes, ['/customers']);
+    // Signed-out visit redirects to sign-in without poisoning the /customers route component.
+    expect(await screen.findByRole('heading', { name: 'Sign in to Vision' })).toBeInTheDocument();
+    // Simulate completing sign-in and navigating back to /customers in the same SPA router.
+    authed = true;
+    await view.client.invalidateQueries({ queryKey: ['me'] });
+    await view.router.navigate('/customers');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Customers' })).toBeInTheDocument();
+    view.unmount();
+  });
 });
 
 const NAV_GATED = [...STAFF_NAV, ...BID_NAV, ...KNOWLEDGE_NAV, ...ADMIN_NAV].filter(

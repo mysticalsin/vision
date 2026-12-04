@@ -30,8 +30,8 @@ const NETWORK_MESSAGE = 'Could not reach Vision. Check your connection and try a
  */
 export const API_REQUEST_DEADLINE_MS = 15_000;
 
-function networkError(): ApiError {
-  return new ApiError(0, 'network', NETWORK_MESSAGE);
+function networkError(timedOut = false): ApiError {
+  return new ApiError(0, 'network', NETWORK_MESSAGE, timedOut ? { timedOut: true } : undefined);
 }
 
 /**
@@ -40,6 +40,17 @@ function networkError(): ApiError {
  */
 export function isClientError(error: unknown): boolean {
   return error instanceof ApiError && error.status >= 400 && error.status < 500;
+}
+
+/** True when a request already exhausted {@link API_REQUEST_DEADLINE_MS} and should surface its alert instead of auto-retrying. */
+export function isTimedOutError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.code === 'network' &&
+    typeof error.details === 'object' &&
+    error.details !== null &&
+    (error.details as { timedOut?: unknown }).timedOut === true
+  );
 }
 
 /**
@@ -128,7 +139,7 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
     // A caller abort, or an abort fetch raised on its own, stays an AbortError. The deadline is the
     // network error the pages already show.
     if (err instanceof DOMException && err.name === 'AbortError' && !deadline.expired()) throw err;
-    throw networkError();
+    throw networkError(deadline.expired());
   } finally {
     deadline.clear();
   }

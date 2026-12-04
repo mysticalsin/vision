@@ -1,5 +1,5 @@
 import { proposalDocx, proposalPptx, type OfficeMedia } from '@vision/cf/bids/office';
-import { openCredential, sealCredential } from '@vision/cf';
+import { openCredential, sealCredential } from '@vision/cf/seal';
 import {
   AppError,
   EmailSchema,

@@ -102,7 +102,7 @@ test('public pages keep the local film and record an open only after Accept', as
 
 test('Bid Pipeline is in the navigator and a dropped RFP stays on the local sample', async ({
   page,
-}, testInfo) => {
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/bids');
   const nav = page.getByRole('navigation', { name: 'Primary' });
@@ -114,25 +114,33 @@ test('Bid Pipeline is in the navigator and a dropped RFP stays on the local samp
   await page.keyboard.press('Escape');
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  const secret = `x${testInfo.project.name}`.replace(/[^a-z0-9]/gi, 'x').padEnd(24, 'x');
-  await page.getByLabel('Provider').selectOption('gemini');
-  await page.getByLabel('Key').fill(secret);
-  await page.getByRole('button', { name: 'Save key' }).click();
-  await expect(page.getByText('A Gemini key is saved.')).toBeVisible();
-  await page.locator('#rfp-file').setInputFiles({
-    name: 'harbour-chrome.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from(RFP),
-  });
-  await expect(page.getByTestId('field-buyer')).toContainText('TEST Harbour');
-  const past = page.getByTestId('past-work');
-  await expect(past).toHaveAttribute('data-origin', 'local-sample');
-  await expect(past).toContainText('Spotlight Rev is not connected');
-  await expect(past).not.toContainText('Stories on this page were pulled from Spotlight');
-  await expect(past).not.toContainText('These citations were pulled from Spotlight Ref.');
-  await expect(past).toContainText('Mantu');
-  await expect(past).not.toContainText('Montu');
-  await expect(page.locator('video')).toHaveCount(0);
+  let bidId: string | null = null;
+  try {
+    await page.locator('#rfp-file').setInputFiles({
+      name: 'harbour-chrome.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from(RFP),
+    });
+    await expect(page.getByTestId('field-buyer')).toContainText('TEST Harbour');
+    bidId = /\/bids\/([^/?#]+)/.exec(page.url())?.[1] ?? null;
+    const past = page.getByTestId('past-work');
+    await expect(past).toHaveAttribute('data-origin', 'local-sample');
+    await expect(past).toContainText('Spotlight Rev is not connected');
+    await expect(past).not.toContainText('Stories on this page were pulled from Spotlight');
+    await expect(past).not.toContainText('These citations were pulled from Spotlight Ref.');
+    await expect(past).toContainText('Mantu');
+    await expect(past).not.toContainText('Montu');
+    await expect(page.locator('video')).toHaveCount(0);
+  } finally {
+    if (bidId) {
+      const origin = new URL(page.url()).origin;
+      await page.request
+        .delete(`/api/bids/${bidId}`, {
+          headers: { 'X-Vision-Request': '1', Origin: origin },
+        })
+        .catch(() => undefined);
+    }
+  }
 });
 
 test('a saved Spotlight Ref row cites the fake reference and does not play the document', async ({

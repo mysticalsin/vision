@@ -102,7 +102,9 @@ test.beforeAll(async ({ browser, playwright }) => {
   const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
   const page = await context.newPage();
   await page.goto(`/s/${token}`);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('shared 2 videos with you');
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Verify your email to open this screening' }),
+  ).toBeVisible();
   const email = uniqueEmail('buyer');
   await page.getByLabel('Email address').fill(email);
   const since = Date.now();

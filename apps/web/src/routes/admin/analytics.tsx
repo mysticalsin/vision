@@ -278,7 +278,10 @@ export default function AnalyticsPage() {
       ) : (
         <div
           aria-busy={query.isFetching || undefined}
-          className={cn('grid gap-8', query.isFetching && data && 'opacity-70 transition-opacity')}
+          className={cn(
+            'grid min-w-0 gap-8',
+            query.isFetching && data && 'opacity-70 transition-opacity',
+          )}
         >
           <section
             aria-label="Snapshot at request time"
@@ -340,7 +343,7 @@ export default function AnalyticsPage() {
 
                 <section
                   aria-label="Recent forwards"
-                  className="grid content-start gap-4 rounded-3xl border border-border bg-card p-6 shadow-card"
+                  className="grid min-w-0 content-start gap-4 rounded-3xl border border-border bg-card p-6 shadow-card"
                 >
                   <h2 className="text-lg">Recent forwards</h2>
                   <p className="-mt-2 text-sm text-muted-foreground">
@@ -352,13 +355,13 @@ export default function AnalyticsPage() {
                       No one confirmed a forwarded link for the first time in this period.
                     </p>
                   ) : (
-                    <ul className="divide-y divide-border">
+                    <ul className="min-w-0 divide-y divide-border">
                       {data.recentForwards.map((f) => (
                         <li
                           key={f.viewerId}
-                          className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0"
+                          className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0"
                         >
-                          <span className="min-w-0 text-sm">
+                          <span className="min-w-0 break-words text-sm">
                             <span className="font-medium text-heading">{f.domain}</span>{' '}
                             <span className="text-muted-foreground">opened</span>{' '}
                             <ScreeningLink

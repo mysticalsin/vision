@@ -43,7 +43,7 @@ test.beforeAll(async ({ playwright, baseURL: base }) => {
       audience: 'external',
       channels: ['link'],
       evidenceSource: 'Synthetic permission record',
-      evidenceDate: Date.now(),
+      evidenceDate: new Date().toISOString().slice(0, 10),
       caveats: 'Synthetic figures',
       approvedVersionId: null,
       reviewDueAt: null,

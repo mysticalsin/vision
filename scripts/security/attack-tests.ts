@@ -2483,13 +2483,20 @@ async function injection(w: World, browser: boolean): Promise<void> {
     await xssInBrowser(w, { vid, shareToken: messageShare.token, shareId: messageShare.id });
 }
 
+async function launchAttackBrowser() {
+  process.env['PLAYWRIGHT_BROWSERS_PATH'] ??= join(ROOT, '.cache/ms-playwright');
+  const pw = await import('@playwright/test');
+  if (process.env['PLAYWRIGHT_BROWSER'] === 'webkit') return pw.webkit.launch();
+  return pw.chromium.launch(
+    process.env['PLAYWRIGHT_CHANNEL'] ? { channel: process.env['PLAYWRIGHT_CHANNEL'] } : undefined,
+  );
+}
+
 async function xssInBrowser(
   w: World,
   ctx: { vid: { videoId: string }; shareToken: string; shareId: string },
 ): Promise<void> {
-  process.env['PLAYWRIGHT_BROWSERS_PATH'] ??= join(ROOT, '.cache/ms-playwright');
-  const { chromium } = await import('@playwright/test');
-  const b = await chromium.launch();
+  const b = await launchAttackBrowser();
   try {
     const dialogs: string[] = [];
     const cspViolations: string[] = [];
@@ -2539,7 +2546,8 @@ async function xssInBrowser(
     const T = '<img src=x';
     const anonymous = new Actor(w.base, freshIp());
     const pages: [string, Actor, string, string | undefined][] = [
-      ['viewer landing (title, sender, message)', anonymous, `/s/${ctx.shareToken}`, T],
+      // Unverified /s/:token returns { state: 'verify' } and intentionally withholds title, sender, and message (H1.b).
+      ['viewer landing (unverified)', anonymous, `/s/${ctx.shareToken}`, undefined],
       ['staff home (latest rail)', w.memberA, '/', undefined],
       ['staff anonymised library', w.memberA, '/anonymised', T],
       ['staff customers', w.memberA, '/customers', undefined],
@@ -2574,7 +2582,7 @@ async function xssInBrowser(
       'H3.b',
       'xss',
       'on every page that lists the payload, it is shown as literal text (escaped, not dropped, not parsed): the pages really rendered the data',
-      detail.every((d) => !/shown-as-text=false/.test(d)) && pages.filter((p) => p[3]).length >= 7,
+      detail.every((d) => !/shown-as-text=false/.test(d)) && pages.filter((p) => p[3]).length >= 6,
       'high',
       detail.join(' | '),
     );
@@ -2630,9 +2638,7 @@ async function redirects(w: World, browser: boolean): Promise<void> {
     String(noAccessRoute.status),
   );
   if (!browser) return;
-  process.env['PLAYWRIGHT_BROWSERS_PATH'] ??= join(ROOT, '.cache/ms-playwright');
-  const { chromium } = await import('@playwright/test');
-  const b = await chromium.launch();
+  const b = await launchAttackBrowser();
   try {
     const nexts = [
       '//evil.example',

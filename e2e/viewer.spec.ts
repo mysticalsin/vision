@@ -442,7 +442,7 @@ test.describe('the room', () => {
     await expect(playlist.getByRole('button', { name: new RegExp(TITLES.one) })).toContainText(
       'Watched',
     );
-    await expect(page.getByText('Video 3 of 3')).toBeVisible();
+    await expect(page.getByText('Video 2 of 2')).toBeVisible();
     // One open for the first video, one for the one it moved on to.
     expect(opened.filter((e) => e.type === 'open').map((e) => e.videoId)).toEqual([
       ids.one,

@@ -8,6 +8,7 @@ import {
 } from '@vision/core';
 import { Lock } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { mailtoAddress } from '@/lib/format';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -185,7 +186,7 @@ export function PrivacyNoticeFull({
             <>
               Write to{' '}
               <a
-                href={`mailto:${encodeURIComponent(contact)}`}
+                href={`mailto:${mailtoAddress(contact)}`}
                 className="text-white underline underline-offset-4 hover:text-yellow"
               >
                 {contact}

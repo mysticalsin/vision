@@ -104,3 +104,69 @@ test('admin analytics does not widen the page at 320px', async ({ page }) => {
   const overflow = await pageOverflow(page);
   expect(overflow).toBeLessThanOrEqual(1);
 });
+
+test('admin analytics with populated long-titled ranked lists does not widen the page at 320px', async ({
+  page,
+}) => {
+  const now = Date.now();
+  await page.route(/\/api\/admin\/analytics(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        days: 30,
+        since: now - 30 * 86_400_000,
+        now,
+        totals: {
+          publishedVideos: 2,
+          screeningsCreated: 1,
+          activeScreenings: 1,
+          viewers: 1,
+          opens: 2,
+          plays: 1,
+          watchedMs: 12_000,
+          forwards: 1,
+        },
+        topByPlays: [
+          {
+            videoId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+            title: 'A11y anonymised customer transformation story with a very long title',
+            plays: 12,
+            watchedMs: 420_000,
+          },
+        ],
+        topByShares: [
+          {
+            videoId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+            title: 'A11y anonymised customer transformation story with a very long title',
+            shares: 4,
+          },
+        ],
+        topSharers: [
+          {
+            userId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+            name: 'Unnamed member 01ARZ3NDEKTSV4RRFFQ69G5FAV',
+            screenings: 4,
+          },
+        ],
+        recentForwards: [
+          {
+            viewerId: '01ARZ3NDEKTSV4RRFFQ69G5FAW',
+            domain: 'enterprise-partner-procurement.example.test',
+            shareId: '01ARZ3NDEKTSV4RRFFQ69G5FAX',
+            shareTitle: 'Quarterly supply-chain control tower briefing for procurement leadership',
+            at: now - 3600_000,
+          },
+        ],
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/admin/analytics');
+  await expect(page.getByRole('heading', { level: 1, name: 'Analytics' })).toBeVisible();
+  await expect(
+    page
+      .getByRole('region', { name: 'Most shared videos' })
+      .getByText('A11y anonymised customer transformation story'),
+  ).toBeVisible();
+  const overflow = await pageOverflow(page);
+  expect(overflow).toBeLessThanOrEqual(1);
+});

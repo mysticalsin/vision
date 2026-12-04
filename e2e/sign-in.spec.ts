@@ -240,7 +240,9 @@ test.describe('sign-in flow', () => {
 test.describe('routes', () => {
   test('/s/:token is case-sensitive: /S/... is not a screening', async ({ page }) => {
     await page.goto('/s/some-token');
-    await expect(page.getByRole('heading', { name: 'Screening' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Verify your email to open this screening' }),
+    ).toBeVisible();
     await page.goto('/S/some-token');
     await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
   });

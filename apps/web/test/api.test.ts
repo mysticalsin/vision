@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError, isClientError } from '@/lib/api';
+import { api, ApiError, isClientError, isTimedOutError } from '@/lib/api';
+import { createQueryClient } from '@/lib/query';
 import { json } from './helpers';
 
 function stubFetch(response: Response | Error | DOMException) {
@@ -217,5 +218,26 @@ describe('JSON request deadline', () => {
     expect(vi.getTimerCount()).toBe(1);
     await expect(pending).resolves.toEqual({ ok: true });
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('marks deadline expirations as timed-out so QueryClient does not auto-retry them', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_input: RequestInfo | URL, init?: RequestInit) => hang(init?.signal)),
+    );
+    const pending = api('/api/admin/analytics?days=30').catch((err: unknown) => err);
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS);
+    const error = await pending;
+    expect(isTimedOutError(error)).toBe(true);
+    expect(isTimedOutError(new ApiError(0, 'network', 'dropped'))).toBe(false);
+
+    const retry = createQueryClient().getDefaultOptions().queries?.retry;
+    expect(typeof retry).toBe('function');
+    if (typeof retry === 'function') {
+      expect(retry(0, error as Error)).toBe(false);
+      expect(retry(0, new ApiError(0, 'network', 'dropped'))).toBe(true);
+      expect(retry(0, new ApiError(503, 'unavailable', 'down'))).toBe(true);
+    }
   });
 });

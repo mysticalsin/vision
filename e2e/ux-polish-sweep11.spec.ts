@@ -42,11 +42,11 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.setViewportSize(size);
         await page.goto('/sign-in');
         await expect(page.getByRole('heading', { name: 'Sign in to Vision' })).toBeVisible();
-        await expect(page.locator('html')).toHaveClass(/vx-stand/);
-        const image = await page.evaluate(
-          () => getComputedStyle(document.documentElement).backgroundImage,
+        await expect(page.locator('.vx-full-surface')).toBeVisible();
+        const gutter = await page.evaluate(
+          () => getComputedStyle(document.documentElement).scrollbarGutter,
         );
-        expect(image, `${scheme} ${size.width}`).toContain('gradient');
+        expect(gutter, `${scheme} ${size.width}`).toBe('auto');
         // WebKit reports the root background-color as the light page token even when
         // the gutter pixel is the dark gradient. The pixel is the gutter the user sees.
         const pixel = await gutterPixel(page);

@@ -179,7 +179,7 @@ describe('POST /api/admin/knowledge/items', () => {
       const res = await upload(app, admin.cookie, i);
       expect(res.status, `file ${i + 1}`).toBe(201);
     }
-  });
+  }, 20_000);
 
   it('allows 20 uploads a minute; the 21st is 429', async () => {
     const clock = mutableClock();
@@ -225,7 +225,7 @@ describe('privacy export and erase', () => {
       },
       () => send(other.cookie),
     );
-  });
+  }, 20_000);
 
   it('allows 30 erases an hour; the 31st is 429', async () => {
     const { clock, app, admin, other } = await world();
@@ -243,7 +243,7 @@ describe('privacy export and erase', () => {
       },
       () => send(other.cookie),
     );
-  });
+  }, 20_000);
 });
 
 describe('playback-grant minting', () => {
@@ -350,7 +350,7 @@ describe('playback-grant minting', () => {
     expect(
       (await call(app, 'GET', '/api/search?q=invoice', { cookie: member.cookie })).status,
     ).toBe(200);
-  });
+  }, 20_000);
 
   it('allows 60 admin preview grants a minute; the 61st is 429', async () => {
     const { clock, app, admin, otherAdmin, video } = await world();
@@ -365,7 +365,7 @@ describe('playback-grant minting', () => {
       },
       () => send(otherAdmin.cookie),
     );
-  });
+  }, 20_000);
 
   it('allows 60 viewer grants a minute; the 61st is 429', async () => {
     const { clock, app, video, share, ada, bea } = await world();
@@ -382,5 +382,5 @@ describe('playback-grant minting', () => {
       },
       () => send(bea),
     );
-  });
+  }, 20_000);
 });

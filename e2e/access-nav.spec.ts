@@ -28,7 +28,7 @@ test('an admin sees library, the bid pipeline and Access', async ({
   page,
   playwright,
   baseURL,
-}) => {
+}, testInfo) => {
   // One mapping row. This run publishes its own entries and then reads them
   // back before another repeat can publish the next version.
   const tag = randomBytes(3).toString('hex');
@@ -43,7 +43,7 @@ test('an admin sees library, the bid pipeline and Access', async ({
           entries: [
             { kind: 'location', value: `paris-${tag}`, region: 'emea' },
             { kind: 'team', value: team, region: 'emea' },
-            { kind: 'team', value: 'directors', region: 'all' },
+            { kind: 'team', value: `global-${tag}`, region: 'all' },
             { kind: 'powerbi', value: `report-${tag}`, region: 'emea' },
           ],
         },
@@ -55,13 +55,16 @@ test('an admin sees library, the bid pipeline and Access', async ({
       await expect(page.getByRole('heading', { name: 'Access' })).toBeVisible();
       await expect(page.getByText(`Version ${body.version}`, { exact: true })).toBeVisible();
       await expect(page.locator(`input[value="${team}"]`)).toBeVisible();
-      await page.screenshot({ path: '/tmp/vision-access-1440.png', fullPage: true });
+      await page.screenshot({
+        path: testInfo.outputPath('vision-access-1440.png'),
+        fullPage: true,
+      });
     } finally {
       await api.dispose();
     }
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: '/tmp/vision-access-390.png', fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath('vision-access-390.png'), fullPage: true });
   const navBar = page.getByRole('navigation', { name: 'Primary' });
   await page.getByRole('button', { name: 'Open navigation' }).click();
   await expect(navBar.getByRole('link', { name: 'Library' })).toBeVisible();

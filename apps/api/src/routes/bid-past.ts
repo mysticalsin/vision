@@ -1,4 +1,4 @@
-import { openCredential } from '@vision/cf';
+import { openCredential } from '@vision/cf/seal';
 import {
   bidPastWork,
   citedPastWork,

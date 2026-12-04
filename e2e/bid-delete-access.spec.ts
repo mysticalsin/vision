@@ -71,7 +71,7 @@ test('a bid holder without the owner sections cannot delete, and the owner can',
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
     await page.getByRole('button', { name: 'Delete this bid' }).click();
     await expect(page.getByRole('heading', { name: 'Bid Pipeline', exact: true })).toBeVisible();
-    await expect(page.getByText('No bids')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'TEST owner delete' })).toHaveCount(0);
     expect((await admin.get(`/api/bids/${id}`)).status()).toBe(404);
   } finally {
     await reviewer.close();

@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { ADMIN_STATE, expect, readCode, signInNewMember, test } from './fixtures';
 import { expectNoSeriousViolations } from './helpers/a11y';
@@ -282,7 +281,7 @@ test.describe('the locked room', () => {
 
   test('the only viewer, having declined tracking, is labelled Declined tracking', async ({
     browser,
-  }) => {
+  }, testInfo) => {
     const created = await owner.post('/api/shares', {
       data: {
         videoIds: [ids.illustration],
@@ -330,9 +329,8 @@ test.describe('the locked room', () => {
       await expect(label).toBeVisible();
       await label.scrollIntoViewIfNeeded();
       if (process.env['QA_SHOTS'] === '1') {
-        mkdirSync('/opt/cursor/artifacts', { recursive: true });
         await staff.page.screenshot({
-          path: `/opt/cursor/artifacts/declined-${mode}-${width}.png`,
+          path: testInfo.outputPath(`declined-${mode}-${width}.png`),
         });
       }
     };

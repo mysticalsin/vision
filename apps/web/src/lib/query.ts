@@ -1,5 +1,5 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
-import { ApiError, isClientError } from './api';
+import { ApiError, isClientError, isTimedOutError } from './api';
 
 export const ME_KEY = ['me'] as const;
 
@@ -27,7 +27,7 @@ export function createQueryClient(): QueryClient {
       queries: {
         staleTime: 30_000,
         refetchOnWindowFocus: false,
-        retry: (count, error) => !isClientError(error) && count < 2,
+        retry: (count, error) => !isClientError(error) && !isTimedOutError(error) && count < 2,
       },
     },
   });

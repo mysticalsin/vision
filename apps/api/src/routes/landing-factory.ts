@@ -1,4 +1,4 @@
-import { openCredential, sealCredential } from '@vision/cf';
+import { openCredential, sealCredential } from '@vision/cf/seal';
 import { proposalDocx, proposalPptx, type OfficeMedia } from '@vision/cf/bids/office';
 import { readUpload } from '@vision/cf/knowledge/upload';
 import {

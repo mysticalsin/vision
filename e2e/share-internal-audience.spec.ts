@@ -80,7 +80,9 @@ test.beforeAll(async ({ browser, playwright }) => {
   const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
   const page = await context.newPage();
   await page.goto(`/s/${token}`);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('shared 2 videos with you');
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Verify your email to open this screening' }),
+  ).toBeVisible();
   await page.getByLabel('Email address').fill(viewerEmail);
   const since = Date.now();
   await page.getByRole('button', { name: 'Send code' }).click();
@@ -113,9 +115,12 @@ test('the share page hides an internal-only video and shows it again when it is 
   const landing = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
   const landingPage = await landing.newPage();
   await landingPage.goto(`/s/${token}`);
-  await expect(landingPage.getByRole('heading', { level: 1 })).toContainText(
-    'shared 2 videos with you',
-  );
+  await expect(
+    landingPage.getByRole('heading', {
+      level: 1,
+      name: 'Verify your email to open this screening',
+    }),
+  ).toBeVisible();
   await expect(landingPage.getByText(HIDDEN)).toHaveCount(0);
 
   await setAudience('internal');
@@ -123,9 +128,12 @@ test('the share page hides an internal-only video and shows it again when it is 
   await expect(page.getByRole('heading', { level: 1, name: KEPT })).toBeVisible();
   await expect(page.getByText(HIDDEN)).toHaveCount(0);
   await landingPage.goto(`/s/${token}`);
-  await expect(landingPage.getByRole('heading', { level: 1 })).toContainText(
-    'shared 1 video with you',
-  );
+  await expect(
+    landingPage.getByRole('heading', {
+      level: 1,
+      name: 'Verify your email to open this screening',
+    }),
+  ).toBeVisible();
   await expect(landingPage.getByText(HIDDEN)).toHaveCount(0);
   await expect(landingPage.getByText(KEPT)).toHaveCount(0);
 
@@ -134,19 +142,44 @@ test('the share page hides an internal-only video and shows it again when it is 
   await expect(page.getByRole('heading', { level: 1, name: HIDDEN })).toBeVisible();
   await expect(page.getByText(KEPT)).toBeVisible();
   await landingPage.goto(`/s/${token}`);
-  await expect(landingPage.getByRole('heading', { level: 1 })).toContainText(
-    'shared 2 videos with you',
-  );
+  await expect(
+    landingPage.getByRole('heading', {
+      level: 1,
+      name: 'Verify your email to open this screening',
+    }),
+  ).toBeVisible();
 
   await context.close();
   await landing.close();
 });
 
-test('an all-internal link shows the room empty state and no email form', async ({ browser }) => {
+test('an all-internal link keeps unverified visitors on verify and shows verified viewers the empty room', async ({
+  browser,
+}) => {
   await setVideoAudience(hiddenId, 'internal');
   await setVideoAudience(keptId, 'internal');
   try {
-    const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
+    // Before verification, an all-internal link is indistinguishable from any unknown token.
+    const anon = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
+    const anonPage = await anon.newPage();
+    await anonPage.goto(`/s/${token}`);
+    await expect(
+      anonPage.getByRole('heading', { level: 1, name: 'Verify your email to open this screening' }),
+    ).toBeVisible();
+    await expect(anonPage.getByText(HIDDEN)).toHaveCount(0);
+    await expect(anonPage.getByText(KEPT)).toHaveCount(0);
+    await anonPage.goto('/s/not-a-real-token');
+    await expect(
+      anonPage.getByRole('heading', { level: 1, name: 'Verify your email to open this screening' }),
+    ).toBeVisible();
+    await anon.close();
+
+    // After verification, the room shows the empty state and never reveals internal titles.
+    const context = await browser.newContext({
+      baseURL,
+      ignoreHTTPSErrors: true,
+      storageState: viewerState,
+    });
     const page = await context.newPage();
     await page.goto(`/s/${token}`);
     await expect(
@@ -157,15 +190,6 @@ test('an all-internal link shows the room empty state and no email form', async 
     await expect(page.getByText(KEPT)).toHaveCount(0);
     await expect(page.getByLabel('Email address')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Send code' })).toHaveCount(0);
-
-    // A token that was never a link stays on the ended page. That page and the room already differ.
-    await page.goto('/s/not-a-real-token');
-    await expect(
-      page.getByRole('heading', { level: 1, name: 'This screening has ended' }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('heading', { name: 'These videos are no longer available' }),
-    ).toHaveCount(0);
     await context.close();
   } finally {
     await setVideoAudience(hiddenId, 'external');
