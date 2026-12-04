@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { isUniqueViolation } from '../errors.js';
 import {
@@ -114,6 +114,77 @@ export async function listOpens(db: Db, shareId: string): Promise<{ email: strin
     .from(landingDocOpens)
     .where(eq(landingDocOpens.shareId, shareId))
     .orderBy(asc(landingDocOpens.createdAt), asc(landingDocOpens.email));
+}
+
+/** D1 allows 100 bound parameters per statement: id-list reads stay well below that. */
+const IN_SLICE = 50;
+
+export interface LandingShareOpensSummary {
+  opens: number;
+  forwarded: number;
+  opened: { email: string; at: number }[];
+}
+
+/** Batched recipient lookup for multiple document shares, grouped by share id. */
+export async function recipientsForShares(
+  db: Db,
+  shareIds: readonly string[],
+): Promise<Map<string, string[]>> {
+  const grouped = new Map<string, string[]>();
+  const unique = [...new Set(shareIds)];
+  for (let i = 0; i < unique.length; i += IN_SLICE) {
+    const part = unique.slice(i, i + IN_SLICE);
+    const rows = await db
+      .select({ shareId: landingDocRecipients.shareId, email: landingDocRecipients.email })
+      .from(landingDocRecipients)
+      .where(inArray(landingDocRecipients.shareId, part));
+    for (const row of rows) {
+      const list = grouped.get(row.shareId);
+      if (list) list.push(row.email);
+      else grouped.set(row.shareId, [row.email]);
+    }
+  }
+  return grouped;
+}
+
+/**
+ * Batched opens, forwarded count, and ordered opener list for multiple shares in one pass.
+ * Ordered by `(share_id, created_at, email)` to hit `idx_landing_doc_opens_share_created`.
+ */
+export async function opensForShares(
+  db: Db,
+  shareIds: readonly string[],
+): Promise<Map<string, LandingShareOpensSummary>> {
+  const grouped = new Map<string, LandingShareOpensSummary>();
+  const unique = [...new Set(shareIds)];
+  for (let i = 0; i < unique.length; i += IN_SLICE) {
+    const part = unique.slice(i, i + IN_SLICE);
+    const rows = await db
+      .select({
+        shareId: landingDocOpens.shareId,
+        email: landingDocOpens.email,
+        forwarded: landingDocOpens.forwarded,
+        at: landingDocOpens.createdAt,
+      })
+      .from(landingDocOpens)
+      .where(inArray(landingDocOpens.shareId, part))
+      .orderBy(
+        asc(landingDocOpens.shareId),
+        asc(landingDocOpens.createdAt),
+        asc(landingDocOpens.email),
+      );
+    for (const row of rows) {
+      let summary = grouped.get(row.shareId);
+      if (!summary) {
+        summary = { opens: 0, forwarded: 0, opened: [] };
+        grouped.set(row.shareId, summary);
+      }
+      summary.opens += 1;
+      if (row.forwarded) summary.forwarded += 1;
+      summary.opened.push({ email: row.email, at: row.at });
+    }
+  }
+  return grouped;
 }
 
 export async function revoke(db: Db, id: string, at: number): Promise<boolean> {

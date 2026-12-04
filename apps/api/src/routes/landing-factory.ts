@@ -103,8 +103,6 @@ const MAX_MEETING_NOTES_CHARS = 12000;
 const MAX_RECIPIENT_CHARS = 120;
 const MAX_MODEL_KEY_CHARS = 500;
 const SOURCES_VIDEO_LIMIT = 60;
-const DB_BATCH_CONCURRENCY = 6;
-const RIGHTS_SLICE = 40;
 
 export type LandingModelProvider = LlmProviderId;
 
@@ -147,28 +145,6 @@ function fileResponse(bytes: Uint8Array, type: string, filename: string): Respon
       'Cache-Control': 'private, no-store',
     },
   });
-}
-
-async function mapInBatches<T, R>(
-  items: readonly T[],
-  batchSize: number,
-  fn: (item: T, index: number) => Promise<R>,
-): Promise<R[]> {
-  const out: R[] = [];
-  for (let i = 0; i < items.length; i += batchSize) {
-    const slice = items.slice(i, i + batchSize);
-    out.push(...(await Promise.all(slice.map((item, offset) => fn(item, i + offset)))));
-  }
-  return out;
-}
-
-async function rightsMapFor(db: AppDeps['db'], videoIds: readonly string[]) {
-  const merged = new Map<string, rooms.VideoRightsRow>();
-  for (let i = 0; i < videoIds.length; i += RIGHTS_SLICE) {
-    const part = await rooms.rightsFor(db, videoIds.slice(i, i + RIGHTS_SLICE));
-    for (const [key, value] of part) merged.set(key, value);
-  }
-  return merged;
 }
 
 /**
@@ -380,12 +356,10 @@ async function loadStudioVideos(deps: AppDeps): Promise<StudioVideoRecord[]> {
   });
   if (page.items.length === 0) return [];
 
-  const [cards, details, rightsMap, gateValue] = await Promise.all([
+  const [cards, summaries, rightsMap, gateValue] = await Promise.all([
     library.cardsFor(deps.db, page.items),
-    mapInBatches(page.items, DB_BATCH_CONCURRENCY, (video) =>
-      library.publishedDetail(deps.db, video),
-    ),
-    rightsMapFor(
+    library.publishedSummariesFor(deps.db, page.items),
+    rooms.rightsFor(
       deps.db,
       page.items.map((v) => v.id),
     ),
@@ -396,7 +370,7 @@ async function loadStudioVideos(deps: AppDeps): Promise<StudioVideoRecord[]> {
 
   return page.items.map((row, index) => {
     const card = cards[index];
-    const detail = details[index];
+    const summaryRow = summaries.get(row.id);
     const rightsRow = rightsMap.get(row.id) ?? null;
     const verdict = rightsVerdict(rightsRow ? rooms.factsOf(rightsRow) : null, gate, now);
     return {
@@ -408,10 +382,10 @@ async function loadStudioVideos(deps: AppDeps): Promise<StudioVideoRecord[]> {
       durationMs: card?.durationMs ?? null,
       serviceLine: card?.serviceLine?.name ?? null,
       offer: card?.offer?.name ?? null,
-      useCases: detail?.useCases.map((u) => u.name) ?? [],
+      useCases: summaryRow?.useCases.map((u) => u.name) ?? [],
       customers: card?.customers.map((c) => c.name) ?? [],
-      summary: detail?.analysis?.summary ?? null,
-      chapters: (detail?.analysis?.chapters ?? []).map((ch) => ({
+      summary: summaryRow?.summary ?? null,
+      chapters: (summaryRow?.chapters ?? []).map((ch) => ({
         title: ch.title,
         startMs: ch.startMs,
       })),
@@ -444,13 +418,16 @@ async function resolveLibraryVideos(
   options: { anonymized: boolean; now: number },
 ): Promise<LandingVideoAttachment[]> {
   if (videoIds.length === 0) return [];
-  const gateValue = await settingsRepo.get(deps.db, ROOM_SETTING_KEYS.rightsGate);
+  const [gateValue, rightsMap, publishedMap] = await Promise.all([
+    settingsRepo.get(deps.db, ROOM_SETTING_KEYS.rightsGate),
+    rooms.rightsFor(deps.db, videoIds),
+    library.findPublishedMany(deps.db, videoIds),
+  ]);
   const gate = resolveRightsGate(gateValue);
-  const rightsMap = await rightsMapFor(deps.db, videoIds);
-  const attachments: LandingVideoAttachment[] = [];
 
+  const ordered: NonNullable<ReturnType<typeof publishedMap.get>>[] = [];
   for (const videoId of videoIds) {
-    const found = await library.findPublished(deps.db, videoId);
+    const found = publishedMap.get(videoId);
     if (!found || !found.version.hlsPrefix) {
       throw new AppError('validation', 'Only published Vision videos can be attached.');
     }
@@ -469,16 +446,24 @@ async function resolveLibraryVideos(
         'An anonymized landing page may only attach anonymised Vision videos.',
       );
     }
-    const [[card], detail] = await Promise.all([
-      library.cardsFor(deps.db, [found.video]),
-      library.publishedDetail(deps.db, found.video),
-    ]);
-    const chapters = (detail.analysis?.chapters ?? []).map((ch) => ({
+    ordered.push(found);
+  }
+
+  const orderedVideos = ordered.map((entry) => entry.video);
+  const [cards, summaries] = await Promise.all([
+    library.cardsFor(deps.db, orderedVideos),
+    library.publishedSummariesFor(deps.db, orderedVideos),
+  ]);
+
+  return ordered.map((found, index) => {
+    const card = cards[index];
+    const summaryRow = summaries.get(found.video.id);
+    const chapters = (summaryRow?.chapters ?? []).map((ch) => ({
       title: ch.title,
       startMs: ch.startMs,
     }));
-    const summary = detail.analysis?.summary ?? found.video.description ?? undefined;
-    attachments.push({
+    const summary = summaryRow?.summary ?? found.video.description ?? undefined;
+    return {
       id: found.video.id,
       kind: 'library',
       title: found.video.title,
@@ -495,10 +480,8 @@ async function resolveLibraryVideos(
         ? { customers: card.customers.map((cu) => cu.name) }
         : {}),
       anonymized: options.anonymized || found.video.section === 'anonymised',
-    });
-  }
-
-  return attachments;
+    };
+  });
 }
 
 function normalizeFileForUpload(file: File): Promise<File> {
@@ -1183,16 +1166,18 @@ export function landingFactoryRoutes(
       studioModelStatus(deps),
     ]);
 
-    const bidList = await mapInBatches(bidRows.slice(0, 50), DB_BATCH_CONCURRENCY, async (row) => {
-      const fields = await bidsRepo.fieldsFor(deps.db, row.id);
-      return {
-        id: row.id,
-        title: row.title,
-        company: row.company,
-        updatedAt: row.updatedAt,
-        coverage: bidsRepo.meter(fields),
-      };
-    });
+    const topBids = bidRows.slice(0, 50);
+    const fieldsByBid = await bidsRepo.fieldsForBids(
+      deps.db,
+      topBids.map((row) => row.id),
+    );
+    const bidList = topBids.map((row) => ({
+      id: row.id,
+      title: row.title,
+      company: row.company,
+      updatedAt: row.updatedAt,
+      coverage: bidsRepo.meter(fieldsByBid.get(row.id) ?? []),
+    }));
 
     let knowledgeList: {
       id: string;
@@ -1232,15 +1217,16 @@ export function landingFactoryRoutes(
         now: deps.clock.now(),
         ...(can(user, 'share.read_all') ? {} : { createdBy: user.id }),
       });
-      screeningList = await mapInBatches(page.items, DB_BATCH_CONCURRENCY, async (item) => {
-        const questions = await rooms.questionsOfShare(deps.db, item.id, 100);
-        return {
-          id: item.id,
-          title: item.title,
-          createdAt: item.createdAt,
-          questionCount: questions.length,
-        };
-      });
+      const questionCounts = await rooms.questionCountsForShares(
+        deps.db,
+        page.items.map((item) => item.id),
+      );
+      screeningList = page.items.map((item) => ({
+        id: item.id,
+        title: item.title,
+        createdAt: item.createdAt,
+        questionCount: questionCounts.get(item.id) ?? 0,
+      }));
     }
 
     const companyFacts = factRows
@@ -1390,11 +1376,18 @@ export function landingFactoryRoutes(
 
     if (input.knowledgeIds.length > 0 && hasSection(user.sections, 'knowledge')) {
       const scope = await knowledgeScope(deps, user);
-      for (const kid of input.knowledgeIds) {
-        const item = await knowledge.findKnowledgeById(deps.db, UPLOAD_TENANT_ID, kid, scope);
-        if (!item) continue;
-        const preview = await knowledge.knowledgePreview(deps.db, item.id);
-        if (preview.text.trim() === '') continue;
+      const itemsById = await knowledge.findKnowledgeByIds(
+        deps.db,
+        UPLOAD_TENANT_ID,
+        input.knowledgeIds,
+        scope,
+      );
+      const visibleIds = input.knowledgeIds.filter((kid) => itemsById.has(kid));
+      const previewsById = await knowledge.knowledgePreviewsFor(deps.db, visibleIds);
+      for (const kid of visibleIds) {
+        const item = itemsById.get(kid);
+        const preview = previewsById.get(kid);
+        if (!item || !preview || preview.text.trim() === '') continue;
         documents.push({
           id: item.id,
           title: item.title,
@@ -1661,8 +1654,11 @@ export function landingFactoryRoutes(
       limit,
     });
 
-    const items = await mapInBatches(rows, DB_BATCH_CONCURRENCY, async (row) => {
-      const attached = await personalizedLandingsRepo.listVideosForLanding(deps.db, row.id);
+    const videoCounts = await personalizedLandingsRepo.videoCountsForLandings(
+      deps.db,
+      rows.map((row) => row.id),
+    );
+    const items = rows.map((row) => {
       const score = (row.qualityJson as { score?: unknown }).score;
       return {
         id: row.id,
@@ -1674,7 +1670,7 @@ export function landingFactoryRoutes(
         archetype: row.archetype,
         anonymized: row.anonymized,
         engine: row.engine,
-        videoCount: attached.length,
+        videoCount: videoCounts.get(row.id) ?? 0,
         qualityScore: typeof score === 'number' ? score : null,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
@@ -1963,14 +1959,22 @@ export function landingFactoryRoutes(
     const gate = resolveRightsGate(gateValue);
     const now = deps.clock.now();
 
+    const libraryVideoIds = rawSpec.videos
+      .filter((video) => video.kind === 'library' && attachedSet.has(video.id))
+      .map((video) => video.id);
+    const [publishedMap, rightsMap] = await Promise.all([
+      library.findPublishedMany(deps.db, libraryVideoIds),
+      rooms.rightsFor(deps.db, libraryVideoIds),
+    ]);
+
     const playableVideos: LandingVideoAttachment[] = [];
     for (const video of rawSpec.videos) {
       if (video.kind === 'library') {
         if (!attachedSet.has(video.id)) continue;
-        const found = await library.findPublished(deps.db, video.id);
+        const found = publishedMap.get(video.id);
         if (!found?.version.hlsPrefix) continue;
         if (landing.anonymized && found.video.section !== 'anonymised') continue;
-        const rightsRow = await rooms.rightsOf(deps.db, video.id);
+        const rightsRow = rightsMap.get(video.id) ?? null;
         const verdict = rightsVerdict(rightsRow ? rooms.factsOf(rightsRow) : null, gate, now);
         if (verdict.block !== null) continue;
         const { poster: _oldPoster, ...restVideo } = video;

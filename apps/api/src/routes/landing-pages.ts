@@ -343,23 +343,28 @@ export function landingPageRoutes(deps: AppDeps): Hono<AppEnv> {
   app.get('/api/landing-pages/:customer/shares', async (c) => {
     const story = localPage(c.req.param('customer') ?? '');
     const rows = await landingSharesRepo.listByPage(deps.db, story.slug);
-    const shares = [];
-    for (const share of rows) {
-      shares.push({
+    const shareIds = rows.map((row) => row.id);
+    const [recipientsByShare, opensByShare] = await Promise.all([
+      landingSharesRepo.recipientsForShares(deps.db, shareIds),
+      landingSharesRepo.opensForShares(deps.db, shareIds),
+    ]);
+    const shares = rows.map((share) => {
+      const openSummary = opensByShare.get(share.id);
+      return {
         id: share.id,
         expiresAt: share.expiresAt,
         revokedAt: share.revokedAt,
         downloadAllowed: share.downloadAllowed,
         watermarkEnabled: share.watermarkEnabled,
         anonymized: share.anonymized,
-        recipients: await landingSharesRepo.recipientsOf(deps.db, share.id),
-        opens: await landingSharesRepo.countOpens(deps.db, share.id),
-        forwarded: await landingSharesRepo.countForwarded(deps.db, share.id),
-        opened: await landingSharesRepo.listOpens(deps.db, share.id),
+        recipients: recipientsByShare.get(share.id) ?? [],
+        opens: openSummary?.opens ?? 0,
+        forwarded: openSummary?.forwarded ?? 0,
+        opened: openSummary?.opened ?? [],
         film: share.film,
         password: share.passwordHash !== null,
-      });
-    }
+      };
+    });
     c.header('Cache-Control', 'no-store');
     return c.json({ shares });
   });

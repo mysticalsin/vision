@@ -9,7 +9,7 @@ import {
   UPLOAD_SOURCE_ID,
   UPLOAD_TENANT_ID,
 } from '@vision/core';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { isUniqueViolation } from '../errors.js';
 import { itemVersions, knowledgeChunks, knowledgeSources, sourceItems } from '../schema.js';
@@ -90,6 +90,8 @@ export async function findVisibleKnowledgeBySha(
   return visible.find((row) => row.ownerUserId === scope.userId) ?? visible[0] ?? null;
 }
 
+const IN_SLICE = 50;
+
 export async function findKnowledgeById(
   db: Db,
   tenantId: string,
@@ -110,6 +112,34 @@ export async function findKnowledgeById(
     )
     .limit(1);
   return rows[0] ?? null;
+}
+
+/** Visible knowledge items among `ids`, keyed by item id. */
+export async function findKnowledgeByIds(
+  db: Db,
+  tenantId: string,
+  ids: readonly string[],
+  scope: KnowledgeScope | null = null,
+): Promise<Map<string, KnowledgeRow>> {
+  const result = new Map<string, KnowledgeRow>();
+  const unique = [...new Set(ids)];
+  for (let i = 0; i < unique.length; i += IN_SLICE) {
+    const part = unique.slice(i, i + IN_SLICE);
+    const rows = await db
+      .select()
+      .from(sourceItems)
+      .where(
+        and(
+          eq(sourceItems.tenantId, tenantId),
+          inArray(sourceItems.id, part),
+          scope && !scope.admin
+            ? sql`(${sourceItems.confidentiality} <> 'internal' OR ${sourceItems.ownerUserId} = ${scope.userId})`
+            : undefined,
+        ),
+      );
+    for (const row of rows) result.set(row.id, row);
+  }
+  return result;
 }
 
 export async function listKnowledge(
@@ -161,6 +191,34 @@ export async function knowledgePreview(
   itemId: string,
 ): Promise<{ text: string; truncated: boolean }> {
   return clipKnowledgePreview(await knowledgeStoredText(db, itemId));
+}
+
+/** Batched capped previews for multiple knowledge items, keyed by item id. */
+export async function knowledgePreviewsFor(
+  db: Db,
+  itemIds: readonly string[],
+): Promise<Map<string, { text: string; truncated: boolean }>> {
+  const chunksByItem = new Map<string, string[]>();
+  const unique = [...new Set(itemIds)];
+  for (let i = 0; i < unique.length; i += IN_SLICE) {
+    const part = unique.slice(i, i + IN_SLICE);
+    const rows = await db
+      .select({ itemId: knowledgeChunks.itemId, text: knowledgeChunks.text })
+      .from(knowledgeChunks)
+      .where(inArray(knowledgeChunks.itemId, part))
+      .orderBy(asc(knowledgeChunks.itemId), asc(knowledgeChunks.ordinal));
+    for (const row of rows) {
+      const list = chunksByItem.get(row.itemId);
+      if (list) list.push(row.text);
+      else chunksByItem.set(row.itemId, [row.text]);
+    }
+  }
+  const previews = new Map<string, { text: string; truncated: boolean }>();
+  for (const id of unique) {
+    const joined = (chunksByItem.get(id) ?? []).join('\n\n');
+    previews.set(id, clipKnowledgePreview(joined));
+  }
+  return previews;
 }
 
 export interface NewKnowledgeItem {

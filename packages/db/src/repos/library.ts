@@ -387,6 +387,22 @@ export async function findPublished(db: Db, videoId: string) {
   return row ?? null;
 }
 
+/** Published videos and their published versions for `videoIds`, keyed by video id. */
+export async function findPublishedMany(db: Db, videoIds: readonly string[]) {
+  const unique = [...new Set(videoIds)];
+  const rows = await inSlices(unique, (part) =>
+    db
+      .select({ video: videos, version: videoVersions })
+      .from(videos)
+      .innerJoin(
+        videoVersions,
+        and(eq(videoVersions.id, videos.publishedVersionId), eq(videoVersions.videoId, videos.id)),
+      )
+      .where(and(inArray(videos.id, part), eq(videos.status, 'published'))),
+  );
+  return new Map(rows.map((row) => [row.video.id, row]));
+}
+
 /** The published version's analysis (summary, chapters, transcript) and the video's use cases. */
 export async function publishedDetail(db: Db, video: Video) {
   const versionId = video.publishedVersionId;
@@ -411,6 +427,73 @@ export async function publishedDetail(db: Db, video: Video) {
       .orderBy(asc(taxonomyTerms.position), asc(taxonomyTerms.name)),
   ]);
   return { analysis, useCases };
+}
+
+export interface PublishedVideoSummary {
+  summary: string | null;
+  chapters: NonNullable<typeof videoAnalysis.$inferSelect.chapters>;
+  useCases: { id: string; name: string }[];
+}
+
+/**
+ * Batched summary, chapters and use cases for published `rows` (omitting full transcripts).
+ * Two batched queries total regardless of how many videos are requested.
+ */
+export async function publishedSummariesFor(
+  db: Db,
+  rows: readonly Video[],
+): Promise<Map<string, PublishedVideoSummary>> {
+  const result = new Map<string, PublishedVideoSummary>();
+  if (rows.length === 0) return result;
+
+  const versionIds = present(rows.map((row) => row.publishedVersionId));
+  const videoIds = [...new Set(rows.map((row) => row.id))];
+
+  const [analysisRows, useCaseRows] = await Promise.all([
+    inSlices(versionIds, (part) =>
+      db
+        .select({
+          versionId: videoAnalysis.versionId,
+          summary: videoAnalysis.summary,
+          chapters: videoAnalysis.chapters,
+        })
+        .from(videoAnalysis)
+        .where(inArray(videoAnalysis.versionId, part)),
+    ),
+    inSlices(videoIds, (part) =>
+      db
+        .select({
+          videoId: videoUseCases.videoId,
+          id: taxonomyTerms.id,
+          name: taxonomyTerms.name,
+        })
+        .from(videoUseCases)
+        .innerJoin(taxonomyTerms, eq(taxonomyTerms.id, videoUseCases.termId))
+        .where(inArray(videoUseCases.videoId, part))
+        .orderBy(asc(taxonomyTerms.position), asc(taxonomyTerms.name)),
+    ),
+  ]);
+
+  const analysisByVersion = new Map(analysisRows.map((row) => [row.versionId, row]));
+  const useCasesByVideo = new Map<string, { id: string; name: string }[]>();
+  for (const row of useCaseRows) {
+    const list = useCasesByVideo.get(row.videoId);
+    const entry = { id: row.id, name: row.name };
+    if (list) list.push(entry);
+    else useCasesByVideo.set(row.videoId, [entry]);
+  }
+
+  for (const video of rows) {
+    const analysis = video.publishedVersionId
+      ? analysisByVersion.get(video.publishedVersionId)
+      : undefined;
+    result.set(video.id, {
+      summary: analysis?.summary ?? null,
+      chapters: analysis?.chapters ?? [],
+      useCases: useCasesByVideo.get(video.id) ?? [],
+    });
+  }
+  return result;
 }
 
 /** Published videos among `ids` (any order). */

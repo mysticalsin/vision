@@ -64,14 +64,19 @@ export async function rightsOf(db: Db, videoId: string): Promise<VideoRightsRow 
   return row ?? null;
 }
 
-/** Rights records of the videos among `videoIds` that have one (at most 20 ids: a screening's limit). */
+/** D1 allows 100 bound parameters per statement: id-list reads stay well below that. */
+const IN_SLICE = 50;
+
+/** Rights records of the videos among `videoIds` that have one. */
 export async function rightsFor(db: Db, videoIds: readonly string[]) {
-  if (videoIds.length === 0) return new Map<string, VideoRightsRow>();
-  const rows = await db
-    .select()
-    .from(videoRights)
-    .where(inArray(videoRights.videoId, [...videoIds]));
-  return new Map(rows.map((r) => [r.videoId, r]));
+  const result = new Map<string, VideoRightsRow>();
+  const unique = [...new Set(videoIds)];
+  for (let i = 0; i < unique.length; i += IN_SLICE) {
+    const part = unique.slice(i, i + IN_SLICE);
+    const rows = await db.select().from(videoRights).where(inArray(videoRights.videoId, part));
+    for (const row of rows) result.set(row.videoId, row);
+  }
+  return result;
 }
 
 export interface RightsInput {
@@ -165,6 +170,25 @@ export async function questionsOfShare(db: Db, shareId: string, limit: number) {
     .where(eq(shareQuestions.shareId, shareId))
     .orderBy(shareQuestions.createdAt, shareQuestions.id)
     .limit(limit);
+}
+
+/** Batched question counts per share id (uses the covering share_id index). */
+export async function questionCountsForShares(
+  db: Db,
+  shareIds: readonly string[],
+): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  const unique = [...new Set(shareIds)];
+  for (let i = 0; i < unique.length; i += IN_SLICE) {
+    const part = unique.slice(i, i + IN_SLICE);
+    const rows = await db
+      .select({ shareId: shareQuestions.shareId, n: sql<number>`count(*)` })
+      .from(shareQuestions)
+      .where(inArray(shareQuestions.shareId, part))
+      .groupBy(shareQuestions.shareId);
+    for (const row of rows) counts.set(row.shareId, Number(row.n ?? 0));
+  }
+  return counts;
 }
 
 interface AnswerQuestionInput {

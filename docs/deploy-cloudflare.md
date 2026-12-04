@@ -134,7 +134,7 @@ npx wrangler d1 migrations list vision --remote
 npx wrangler d1 migrations apply vision --remote
 ```
 
-Wrangler lists the unapplied files, asks you to confirm, and captures a backup first. The files live in `packages/db/migrations` (`0001_init`, `0002_fts`, `0003_seed_defaults`, `0004_share_link`, `0005_screening_rooms`, `0006_mcp_connections`, `0007_problem_room`, `0008_synthetic_origin`, `0010_access`, `0011_knowledge`, `0015_company_facts`, `0016_bids`, `0017_bid_answers`, `0018_landing_opens`, `0019_landing_doc_shares`, `0020_mantu_page`, `0021_personalized_landings`, `0022_query_indexes`, `0023_scope_decisions_computed_at`, `0024_privacy_erase_jobs`, `0025_upload_claim`, `0026_pending_upload_abort`, `0027_user_job_title`). There is no `0009`. `0003` seeds the allowed sign-in domains (`mantu.com`, `amaris.com`) and the `Data & AI` service line.
+Wrangler lists the unapplied files, asks you to confirm, and captures a backup first. The files live in `packages/db/migrations` (`0001_init`, `0002_fts`, `0003_seed_defaults`, `0004_share_link`, `0005_screening_rooms`, `0006_mcp_connections`, `0007_problem_room`, `0008_synthetic_origin`, `0010_access`, `0011_knowledge`, `0015_company_facts`, `0016_bids`, `0017_bid_answers`, `0018_landing_opens`, `0019_landing_doc_shares`, `0020_mantu_page`, `0021_personalized_landings`, `0022_query_indexes`, `0023_scope_decisions_computed_at`, `0024_privacy_erase_jobs`, `0025_upload_claim`, `0026_pending_upload_abort`, `0027_user_job_title`, `0028_api_query_indexes`). There is no `0009`. `0003` seeds the allowed sign-in domains (`mantu.com`, `amaris.com`) and the `Data & AI` service line.
 
 Run migrations **before** deploying code that needs them.
 

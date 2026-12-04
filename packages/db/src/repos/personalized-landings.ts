@@ -1,5 +1,5 @@
 import type { FactCompany } from '@vision/core';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { personalizedLandings, personalizedLandingVideos } from '../schema.js';
 
@@ -242,6 +242,9 @@ export async function listLandings(
   return query;
 }
 
+/** D1 allows 100 bound parameters per statement: id-list reads stay well below that. */
+const IN_SLICE = 50;
+
 export async function listVideosForLanding(
   db: Db,
   landingId: string,
@@ -251,6 +254,25 @@ export async function listVideosForLanding(
     .from(personalizedLandingVideos)
     .where(eq(personalizedLandingVideos.landingId, landingId))
     .orderBy(asc(personalizedLandingVideos.position), asc(personalizedLandingVideos.videoId));
+}
+
+/** Batched attached-video counts per landing id (uses the covering primary key). */
+export async function videoCountsForLandings(
+  db: Db,
+  landingIds: readonly string[],
+): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  const unique = [...new Set(landingIds)];
+  for (let i = 0; i < unique.length; i += IN_SLICE) {
+    const part = unique.slice(i, i + IN_SLICE);
+    const rows = await db
+      .select({ landingId: personalizedLandingVideos.landingId, n: sql<number>`count(*)` })
+      .from(personalizedLandingVideos)
+      .where(inArray(personalizedLandingVideos.landingId, part))
+      .groupBy(personalizedLandingVideos.landingId);
+    for (const row of rows) counts.set(row.landingId, Number(row.n ?? 0));
+  }
+  return counts;
 }
 
 /**

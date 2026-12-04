@@ -192,17 +192,17 @@ async function storeRfp(
 export function mountBidDraftRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
   app.get('/api/bids', async (c) => {
     const rows = await bidsRepo.listBids(deps.db);
-    const bids = [];
-    for (const row of rows) {
-      const fields = await bidsRepo.fieldsFor(deps.db, row.id);
-      bids.push({
-        id: row.id,
-        title: row.title,
-        company: row.company,
-        updatedAt: row.updatedAt,
-        coverage: bidsRepo.meter(fields),
-      });
-    }
+    const fieldsByBid = await bidsRepo.fieldsForBids(
+      deps.db,
+      rows.map((row) => row.id),
+    );
+    const bids = rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      company: row.company,
+      updatedAt: row.updatedAt,
+      coverage: bidsRepo.meter(fieldsByBid.get(row.id) ?? []),
+    }));
     return c.json({ bids });
   });
 

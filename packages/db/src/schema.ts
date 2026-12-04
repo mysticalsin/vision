@@ -65,16 +65,25 @@ const jsonDefault = (literal: string) => sql.raw(`'${literal}'`);
 
 // ---------------------------------------------------------------- identity
 
-export const users = sqliteTable('users', {
-  id: id(),
-  email: text('email').notNull().unique(),
-  name: text('name'),
-  jobTitle: text('job_title'),
-  role: text('role').$type<Role>().notNull().default('member'),
-  createdAt: integer('created_at').notNull(),
-  lastLoginAt: integer('last_login_at'),
-  disabledAt: integer('disabled_at'),
-});
+export const users = sqliteTable(
+  'users',
+  {
+    id: id(),
+    email: text('email').notNull().unique(),
+    name: text('name'),
+    jobTitle: text('job_title'),
+    role: text('role').$type<Role>().notNull().default('member'),
+    createdAt: integer('created_at').notNull(),
+    lastLoginAt: integer('last_login_at'),
+    disabledAt: integer('disabled_at'),
+  },
+  (t) => [
+    index('idx_users_created_at_id').on(t.createdAt, t.id),
+    index('idx_users_active_admins')
+      .on(t.id)
+      .where(sql`${t.role} = 'admin' AND ${t.disabledAt} IS NULL`),
+  ],
+);
 
 export const allowedDomains = sqliteTable('allowed_domains', {
   domain: text('domain').primaryKey(),
@@ -98,6 +107,7 @@ export const sessions = sqliteTable(
   (t) => [
     index('idx_sessions_user_id').on(t.userId),
     index('idx_sessions_expires_at').on(t.expiresAt),
+    index('idx_sessions_last_seen_at').on(t.lastSeenAt),
   ],
 );
 
@@ -118,6 +128,10 @@ export const otpChallenges = sqliteTable(
     index('idx_otp_challenges_email_purpose').on(t.email, t.purpose, t.createdAt),
     index('idx_otp_challenges_share_id').on(t.shareId),
     index('idx_otp_challenges_expires_at').on(t.expiresAt),
+    index('idx_otp_challenges_created_at').on(t.createdAt),
+    index('idx_otp_challenges_admin_link_hash')
+      .on(t.codeHash)
+      .where(sql`${t.purpose} = 'admin_link' AND ${t.consumedAt} IS NULL`),
   ],
 );
 
@@ -311,6 +325,7 @@ export const detections = sqliteTable(
   },
   (t) => [
     index('idx_detections_version_id').on(t.versionId),
+    index('idx_detections_version_start').on(t.versionId, t.startMs, t.id),
     index('idx_detections_video_id_status').on(t.videoId, t.status),
     index('idx_detections_matched_customer_id').on(t.matchedCustomerId),
   ],
@@ -404,7 +419,10 @@ export const shares = sqliteTable(
     domainLock: text('domain_lock', { mode: 'json' }).$type<string[]>(),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [index('idx_shares_created_by_created_at').on(t.createdBy, t.createdAt)],
+  (t) => [
+    index('idx_shares_created_by_created_at').on(t.createdBy, t.createdAt),
+    index('idx_shares_created_at_id').on(t.createdAt, t.id),
+  ],
 );
 
 export const shareItems = sqliteTable(
@@ -476,7 +494,11 @@ export const viewers = sqliteTable(
     lastSeenAt: integer('last_seen_at').notNull(),
   },
   // The unique (share_id, email) index also serves "viewers by share_id".
-  (t) => [uniqueIndex('uq_viewers_share_email').on(t.shareId, t.email)],
+  (t) => [
+    uniqueIndex('uq_viewers_share_email').on(t.shareId, t.email),
+    index('idx_viewers_first_verified_at').on(t.firstVerifiedAt),
+    index('idx_viewers_share_last_seen').on(t.shareId, t.lastSeenAt, t.id),
+  ],
 );
 
 export const viewerSessions = sqliteTable(
@@ -548,6 +570,7 @@ export const shareQuestions = sqliteTable(
   (t) => [
     index('idx_share_questions_share_id_created_at').on(t.shareId, t.createdAt),
     index('idx_share_questions_viewer_id').on(t.viewerId),
+    index('idx_share_questions_created_at_id').on(t.createdAt, t.id),
   ],
 );
 
@@ -563,7 +586,17 @@ export const viewerConsents = sqliteTable(
     policyVersion: text('policy_version').notNull(),
     decidedAt: integer('decided_at').notNull(),
   },
-  (t) => [index('idx_viewer_consents_viewer_id_decided_at').on(t.viewerId, t.decidedAt)],
+  (t) => [
+    index('idx_viewer_consents_viewer_id_decided_at').on(t.viewerId, t.decidedAt),
+    index('idx_viewer_consents_decided').on(t.decidedAt, t.id),
+    index('idx_viewer_consents_viewer_policy_decided').on(
+      t.viewerId,
+      t.policyVersion,
+      t.decidedAt,
+      t.id,
+      t.analytics,
+    ),
+  ],
 );
 
 export const viewStats = sqliteTable(
@@ -606,7 +639,13 @@ export const notifications = sqliteTable(
     createdAt: integer('created_at').notNull(),
     readAt: integer('read_at'),
   },
-  (t) => [index('idx_notifications_user_id_read_at').on(t.userId, t.readAt, t.createdAt)],
+  (t) => [
+    index('idx_notifications_user_id_read_at').on(t.userId, t.readAt, t.createdAt),
+    index('idx_notifications_user_created').on(t.userId, t.createdAt, t.id),
+    index('idx_notifications_read_at')
+      .on(t.readAt)
+      .where(sql`${t.readAt} IS NOT NULL`),
+  ],
 );
 
 /**
@@ -656,6 +695,7 @@ export const auditLog = sqliteTable(
     index('idx_audit_log_created_at').on(t.createdAt),
     index('idx_audit_log_target').on(t.targetType, t.targetId),
     index('idx_audit_log_actor').on(t.actorType, t.actorId),
+    index('idx_audit_log_action_created').on(t.action, t.createdAt, t.id),
   ],
 );
 
@@ -784,7 +824,10 @@ export const devOutbox = sqliteTable(
     text: text('text').notNull(),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [index('idx_dev_outbox_created_at').on(t.createdAt)],
+  (t) => [
+    index('idx_dev_outbox_created_at').on(t.createdAt),
+    index('idx_dev_outbox_to_created').on(t.toEmail, t.createdAt, t.id),
+  ],
 );
 
 /** One problem template per screening. `synthetic` is set by the server, never by a client field. */
@@ -848,6 +891,7 @@ export const assumptionEntries = sqliteTable(
   (t) => [
     uniqueIndex('assumption_entries_buyer_assumption').on(t.shareId, t.viewerId, t.assumptionId),
     index('idx_assumption_entries_viewer_id').on(t.viewerId),
+    index('idx_assumption_entries_first_stored').on(t.firstStoredAt, t.id),
   ],
 );
 
@@ -865,6 +909,7 @@ export const calculatorOpens = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.shareId, t.viewerId] }),
     index('idx_calculator_opens_viewer_id').on(t.viewerId),
+    index('idx_calculator_opens_first_stored').on(t.firstStoredAt, t.shareId, t.viewerId),
   ],
 );
 
@@ -889,6 +934,7 @@ export const championBriefs = sqliteTable(
   (t) => [
     uniqueIndex('champion_briefs_buyer').on(t.shareId, t.viewerId),
     index('idx_champion_briefs_viewer_id').on(t.viewerId),
+    index('idx_champion_briefs_first_stored').on(t.firstStoredAt, t.id),
     check('champion_briefs_status_check', sql`${t.status} IN ('draft', 'released')`),
   ],
 );
@@ -1006,6 +1052,7 @@ export const scopeReviews = sqliteTable(
   },
   (t) => [
     index('idx_scope_reviews_user').on(t.userId, t.status),
+    index('idx_scope_reviews_status_created').on(t.status, t.createdAt),
     uniqueIndex('scope_reviews_one_open')
       .on(t.userId, t.reason)
       .where(sql`${t.status} = 'open'`),
@@ -1023,6 +1070,7 @@ export const buyerContentClock = sqliteTable(
   },
   (t) => [
     primaryKey({ columns: [t.kind, t.key] }),
+    index('idx_buyer_content_clock_first_stored').on(t.firstStoredAt, t.kind, t.key),
     check(
       'buyer_content_clock_kind_check',
       sql`${t.kind} IN ('entry', 'open', 'brief', 'question')`,
@@ -1090,6 +1138,8 @@ export const sourceItems = sqliteTable(
     index('idx_source_items_source').on(t.sourceId),
     index('idx_source_items_owner').on(t.ownerUserId),
     index('idx_source_items_filters').on(t.tenantId, t.kind, t.label, t.region, t.year),
+    index('idx_source_items_tenant_sha').on(t.tenantId, t.contentSha256),
+    index('idx_source_items_tenant_retrieved').on(t.tenantId, t.retrievedAt, t.id),
     check('source_items_adapter_check', sql`${t.adapter} IN ('upload', 'mcp', 'graph')`),
     check(
       'source_items_kind_check',
@@ -1154,6 +1204,7 @@ export const knowledgeChunks = sqliteTable(
   (t) => [
     uniqueIndex('uq_knowledge_chunks_version_ordinal').on(t.versionId, t.ordinal),
     index('idx_knowledge_chunks_item').on(t.itemId),
+    index('idx_knowledge_chunks_item_ordinal').on(t.itemId, t.ordinal),
     index('idx_knowledge_chunks_tenant').on(t.tenantId),
   ],
 );
@@ -1193,6 +1244,7 @@ export const companyFacts = sqliteTable(
     ),
     index('idx_company_facts_owner_due').on(t.ownerSection, t.reviewDueAt),
     index('idx_company_facts_tenant').on(t.tenantId),
+    index('idx_company_facts_tenant_due').on(t.tenantId, t.reviewDueAt, t.subject),
     check('company_facts_company_check', sql`${t.company} IN ('mantu', 'amaris')`),
     check('company_facts_kind_check', sql`${t.kind} IN ('fact', 'rate_card', 'skill')`),
     check(
@@ -1334,6 +1386,7 @@ export const landingOpens = sqliteTable(
   },
   (t) => [
     index('idx_landing_opens_page').on(t.pageId, t.openedAt),
+    index('idx_landing_opens_opened_at_id').on(t.openedAt, t.id),
     check('landing_opens_page_id_check', sql`length(${t.pageId}) BETWEEN 1 AND 64`),
     check('landing_opens_label_check', sql`length(${t.visitorLabel}) BETWEEN 1 AND 80`),
     check('landing_opens_opened_at_check', sql`${t.openedAt} > 0`),
@@ -1391,7 +1444,10 @@ export const landingDocOpens = sqliteTable(
     forwarded: integer('forwarded', { mode: 'boolean' }).notNull().default(false),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [uniqueIndex('landing_doc_opens_share_email').on(t.shareId, t.email)],
+  (t) => [
+    uniqueIndex('landing_doc_opens_share_email').on(t.shareId, t.email),
+    index('idx_landing_doc_opens_share_created').on(t.shareId, t.createdAt, t.email),
+  ],
 );
 
 export const landingDocCodes = sqliteTable(
@@ -1425,7 +1481,10 @@ export const landingDocSessions = sqliteTable(
     expiresAt: integer('expires_at').notNull(),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [uniqueIndex('landing_doc_sessions_token_hash').on(t.tokenHash)],
+  (t) => [
+    uniqueIndex('landing_doc_sessions_token_hash').on(t.tokenHash),
+    index('idx_landing_doc_sessions_share').on(t.shareId),
+  ],
 );
 
 /**
@@ -1463,6 +1522,14 @@ export const personalizedLandings = sqliteTable(
     uniqueIndex('uq_personalized_landings_slug').on(t.slug),
     index('idx_personalized_landings_updated').on(t.updatedAt),
     index('idx_personalized_landings_status_slug').on(t.status, t.slug),
+    index('idx_personalized_landings_customer_status_updated').on(
+      t.customer,
+      t.status,
+      t.updatedAt,
+      t.id,
+    ),
+    index('idx_personalized_landings_status_updated').on(t.status, t.updatedAt, t.id),
+    index('idx_personalized_landings_customer_updated').on(t.customer, t.updatedAt, t.id),
     check('personalized_landings_customer_check', sql`${t.customer} IN ('amaris', 'mantu')`),
     check(
       'personalized_landings_status_check',

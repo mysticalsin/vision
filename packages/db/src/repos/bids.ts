@@ -8,12 +8,14 @@ import {
   type FactCompany,
   type FilledField,
 } from '@vision/core';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { bidAssets, bidFields, bidReviews, bids, bidShares } from '../schema.js';
 import { auditInsert, auditInsertIf, type AuditEntry } from './audit.js';
 
 const TENANT = UPLOAD_TENANT_ID;
+/** D1 allows 100 bound parameters per statement: id-list reads stay well below that. */
+const IN_SLICE = 50;
 
 export type BidRow = typeof bids.$inferSelect;
 export type BidFieldRow = typeof bidFields.$inferSelect;
@@ -38,6 +40,25 @@ export async function findBid(db: Db, id: string): Promise<BidRow | null> {
 
 export async function fieldsFor(db: Db, bidId: string): Promise<BidFieldRow[]> {
   return db.select().from(bidFields).where(eq(bidFields.bidId, bidId));
+}
+
+/** Batched field lookup for multiple bids, grouped by bid id. */
+export async function fieldsForBids(
+  db: Db,
+  bidIds: readonly string[],
+): Promise<Map<string, BidFieldRow[]>> {
+  const grouped = new Map<string, BidFieldRow[]>();
+  const unique = [...new Set(bidIds)];
+  for (let i = 0; i < unique.length; i += IN_SLICE) {
+    const part = unique.slice(i, i + IN_SLICE);
+    const rows = await db.select().from(bidFields).where(inArray(bidFields.bidId, part));
+    for (const row of rows) {
+      const list = grouped.get(row.bidId);
+      if (list) list.push(row);
+      else grouped.set(row.bidId, [row]);
+    }
+  }
+  return grouped;
 }
 
 export async function assetsFor(db: Db, bidId: string): Promise<BidAssetRow[]> {
