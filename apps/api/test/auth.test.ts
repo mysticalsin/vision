@@ -130,6 +130,7 @@ const member: StaffUser = {
   name: null,
   role: 'member',
   sections: ['videos', 'shares'],
+  roles: [{ id: 'role_manager', name: 'Manager' }],
 };
 const admin: StaffUser = {
   id: 'u2',
@@ -137,6 +138,7 @@ const admin: StaffUser = {
   name: null,
   role: 'admin',
   sections: ['platform.admin'],
+  roles: [{ id: 'role_admin', name: 'Admin' }],
 };
 
 describe('auth guards (deny by default)', () => {
@@ -562,6 +564,7 @@ describe('POST /api/auth/otp/verify', () => {
         name: 'Owner Person',
         role: 'member',
         sections: ['videos', 'shares'],
+        roles: [{ id: ROLE_IDS.manager, name: 'Manager' }],
       },
     });
     const row = await users.findByEmail(db, 'owner.person@vision.invalid');
@@ -768,9 +771,32 @@ describe('sessions: GET /api/me, expiry, sign-out', () => {
         name: 'Owner Person',
         role: 'member',
         sections: ['videos', 'shares'],
+        roles: [{ id: ROLE_IDS.manager, name: 'Manager' }],
       },
     });
     expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('returns the assigned role names for a new member on sign-in and on /api/me', async () => {
+    await env.DB.prepare(`DELETE FROM allowed_domains WHERE domain = 'example.invalid'`).run();
+    await env.DB.prepare(
+      `INSERT INTO allowed_domains (domain, created_at) VALUES ('example.invalid', 1)`,
+    ).run();
+    const app = testApp({ clock });
+    const email = 'ada.member@example.invalid';
+    const signed = await signIn(app, email);
+    const verifyBody = (await signed.res.json()) as {
+      user: { role: string; roles?: { id: string; name: string }[] };
+    };
+    expect(verifyBody.user.role).toBe('member');
+    expect(verifyBody.user.roles).toEqual([{ id: ROLE_IDS.manager, name: 'Manager' }]);
+
+    const me = await get(app, '/api/me', signed.cookie);
+    expect(me.status).toBe(200);
+    expect(
+      ((await me.json()) as { user: { roles?: { id: string; name: string }[] } }).user.roles,
+    ).toEqual([{ id: ROLE_IDS.manager, name: 'Manager' }]);
+    await env.DB.prepare(`DELETE FROM allowed_domains WHERE domain = 'example.invalid'`).run();
   });
 
   it('expires after 8 hours idle (401) and removes the row', async () => {

@@ -49,7 +49,7 @@ export default function SettingsPage() {
         }}
       >
         <div className="max-w-full">
-          <TabsList aria-label="Settings" className="flex h-auto w-full max-w-full flex-wrap">
+          <TabsList aria-label="Settings" className="flex h-auto w-fit max-w-full flex-wrap">
             {TABS.map((t) => (
               <TabsTrigger key={t.value} value={t.value}>
                 {t.label}

@@ -299,11 +299,11 @@ for (const scheme of ['light', 'dark'] as const) {
     test.describe('signed out and viewer', () => {
       test.use({ storageState: { cookies: [], origins: [] } });
 
-      test('a member opening an admin page sees the not-found page', async ({ page }) => {
+      test('a member opening an admin page is told the section exists', async ({ page }) => {
         await signInThroughUi(page, uniqueEmail('member'));
         await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeAttached();
         await page.goto('/admin/upload');
-        await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'This section exists' })).toBeVisible();
         await expectTheme(page, scheme);
         await page.waitForLoadState('networkidle');
         await expectNoSeriousViolations(page);

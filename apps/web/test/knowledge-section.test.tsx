@@ -47,7 +47,7 @@ describe('knowledge route guard', () => {
       '/api/admin/knowledge/items': () => json({ items: [] }),
     });
     renderRoutes(createRoutes, ['/knowledge']);
-    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'This section exists' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Knowledge' })).not.toBeInTheDocument();
   });
 

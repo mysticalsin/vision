@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDeferredValue, useId, useRef, useState, type RefObject } from 'react';
+import { Link } from 'react-router';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { When } from '@/components/share/When';
 import { PageHeader } from '@/components/shell/PageHeader';
@@ -28,6 +29,7 @@ import { toast } from '@/components/ui/toast';
 import { useSetUserRoles, useAccessRoles } from '@/lib/access';
 import { useMe } from '@/lib/auth';
 import { ME_KEY } from '@/lib/query';
+import { assignedRoleLabel } from '@/lib/roles';
 import { errorMessage, usePatchUser, useStaff, type StaffRow } from '@/lib/portal';
 import { includesText } from '@/lib/text';
 
@@ -148,6 +150,21 @@ export function copyFor({ user, change }: Pending) {
 
 const th = 'px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground';
 
+const STAFF_ACCESS = '/admin/settings?tab=privacy&part=staff-access';
+
+/** How a second person gets in. One sentence, shown when nobody else is here yet. */
+function TeammateAccessNote() {
+  return (
+    <p className="max-w-2xl text-sm text-muted-foreground">
+      A teammate signs in with an email code once their email domain is allowed in{' '}
+      <Link to={STAFF_ACCESS} className="text-link underline">
+        Settings, Privacy and security, Staff access
+      </Link>
+      .
+    </p>
+  );
+}
+
 /** Staff accounts: who they are, their role, and whether they can sign in. */
 export default function UsersPage() {
   const me = useMe().data;
@@ -167,6 +184,8 @@ export default function UsersPage() {
     pending !== null &&
     pending.user.id === me?.id &&
     (pending.change.kind === 'disabled' ? pending.change.to : pending.change.to === 'member');
+  const onlyCaller = staff.items.length === 1 && staff.items[0]?.id === me?.id;
+  const showJoin = !staff.loading && !staff.isError && (staff.items.length === 0 || onlyCaller);
 
   const open = (user: StaffRow, change: Change) => {
     setError(null);
@@ -196,6 +215,12 @@ export default function UsersPage() {
         />
       </div>
 
+      {showJoin && staff.items.length > 0 ? (
+        <div className="mb-6">
+          <TeammateAccessNote />
+        </div>
+      ) : null}
+
       {staff.loading && staff.items.length === 0 ? (
         <div role="status" className="grid gap-3">
           <span className="sr-only">Loading users</span>
@@ -214,11 +239,9 @@ export default function UsersPage() {
         <EmptyState
           icon={UsersIcon}
           title={staff.items.length === 0 ? 'No users yet' : 'No user matches'}
-          description={
-            staff.items.length === 0
-              ? 'People appear here after their first sign-in.'
-              : 'Try another name or email address.'
-          }
+          {...(staff.items.length === 0
+            ? { action: <TeammateAccessNote /> }
+            : { description: 'Try another name or email address.' })}
         />
       ) : (
         <>
@@ -260,11 +283,7 @@ export default function UsersPage() {
                         <p className="mt-0.5 text-muted-foreground">{u.email}</p>
                         {u.jobTitle ? <p className="mt-0.5 text-sm">{u.jobTitle}</p> : null}
                       </th>
-                      <td className="px-4 py-4">
-                        {(u.roles ?? []).length > 0
-                          ? (u.roles ?? []).map((role) => role.name).join(', ')
-                          : 'No role'}
-                      </td>
+                      <td className="px-4 py-4">{assignedRoleLabel(u.roles)}</td>
                       <td className="px-4 py-4">
                         <Badge tone={disabled ? 'danger' : 'success'}>
                           {disabled ? 'Disabled' : 'Active'}
@@ -305,11 +324,7 @@ export default function UsersPage() {
                     </p>
                     <p className="mt-0.5 text-muted-foreground">{u.email}</p>
                     {u.jobTitle ? <p className="mt-0.5 text-sm">{u.jobTitle}</p> : null}
-                    <p className="mt-2 text-sm">
-                      {(u.roles ?? []).length > 0
-                        ? (u.roles ?? []).map((role) => role.name).join(', ')
-                        : 'No role'}
-                    </p>
+                    <p className="mt-2 text-sm">{assignedRoleLabel(u.roles)}</p>
                     <p className="mt-1 text-sm text-muted-foreground">
                       {disabled ? 'Disabled' : 'Active'}
                       {' · '}

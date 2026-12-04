@@ -100,7 +100,7 @@ describe('privacy and security page', () => {
 
     const fetchMock = stubApi(signedInAs(MEMBER));
     renderRoutes(createRoutes, ['/admin/privacy-security']);
-    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'This section exists' })).toBeInTheDocument();
     expect(
       fetchMock.mock.calls
         .map(([input]) => String(input))
@@ -108,15 +108,37 @@ describe('privacy and security page', () => {
     ).toEqual([]);
   });
 
-  it('keeps the privacy parts inside their own strip at a phone width', async () => {
+  it('wraps the settings tabs and the privacy parts inside the page width', async () => {
     stubPrivacy();
-    renderRoutes(createRoutes, ['/admin/settings?tab=privacy']);
-    const list = await screen.findByRole('tablist', { name: 'Privacy and security' });
-    const scroller = list.parentElement;
-    expect(scroller).not.toBeNull();
-    expect(scroller?.className).toContain('overflow-x-auto');
-    expect(scroller?.className).toContain('max-w-full');
-    expect(list.className).toContain('w-max');
+    renderRoutes(createRoutes, ['/admin/settings?tab=privacy&part=staff-access']);
+    const parts = await screen.findByRole('tablist', { name: 'Privacy and security' });
+    const sections = screen.getByRole('tablist', { name: 'Settings' });
+    for (const list of [parts, sections]) {
+      expect(list.className).toContain('flex-wrap');
+      expect(list.className).toContain('max-w-full');
+      expect(list.className).not.toContain('w-max');
+      expect(list.parentElement?.className ?? '').not.toContain('overflow-x-auto');
+    }
+    for (const label of [
+      'Service lines',
+      'Offers',
+      'Use cases',
+      'Customers',
+      'Not a customer',
+      'Screening rooms',
+      'Integrations',
+      'Privacy and security',
+      'AI provider',
+      'Cookies',
+      'Video access',
+      'Staff access',
+      'Email checks',
+      'Retention',
+      'Consent records',
+      'Audit log',
+    ]) {
+      expect(screen.getByRole('tab', { name: label })).toBeVisible();
+    }
   });
 
   it('opens the old retention and domain tabs on the new parts', async () => {

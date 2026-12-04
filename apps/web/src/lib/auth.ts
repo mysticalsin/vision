@@ -9,6 +9,8 @@ export interface StaffUser {
   name: string;
   role: Role;
   sections?: readonly string[];
+  /** Assigned role names. Absent only on a payload that has not caught up. */
+  roles?: readonly { id: string; name: string }[];
 }
 
 /** Sections from the API, or the legacy role when a payload has not caught up. */

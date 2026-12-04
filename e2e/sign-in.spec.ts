@@ -102,13 +102,13 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(nav.getByRole('link', { name: 'Upload' })).toHaveCount(0);
     });
 
-    test('a member opening /admin sees the not-found page', async ({ page }) => {
+    test('a member opening /admin is told the section exists', async ({ page }) => {
       await signInThroughUi(page, uniqueEmail());
       await expect(page).toHaveURL('/');
       await page.goto('/admin');
-      await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'This section exists' })).toBeVisible();
       await page.goto('/admin/users');
-      await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'This section exists' })).toBeVisible();
     });
 
     test('sign-in has no serious accessibility violations on either step', async ({ page }) => {

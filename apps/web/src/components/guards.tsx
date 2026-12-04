@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { NotFoundPage } from '@/routes/not-found';
+import { SectionDeniedPage } from '@/routes/section-denied';
 import { useMe } from '@/lib/auth';
 
 export function Splash() {
@@ -45,12 +45,12 @@ export function RequireUser({ children }: { children?: ReactNode }) {
 }
 
 /**
- * Admin-only routes. Anyone without platform.admin gets the not-found page, so the area does not reveal itself.
- * The API enforces the section again on every /api/admin route; this guard is only the interface.
+ * A route that needs a section. Anyone signed in without it is told the section exists and that an admin
+ * can grant access. The API enforces the section again; this guard is only the interface.
  */
 export function RequireSection({ section, children }: { section: string; children?: ReactNode }) {
   const me = useMe();
-  if (!me.data?.sections?.includes(section)) return <NotFoundPage embedded />;
+  if (!me.data?.sections?.includes(section)) return <SectionDeniedPage />;
   return children ?? <Outlet />;
 }
 

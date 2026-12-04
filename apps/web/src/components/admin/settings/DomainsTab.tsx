@@ -50,6 +50,11 @@ export function domainCreateError(error: unknown): string {
 export const accountsOn = (domain: string, staff: readonly Pick<StaffRow, 'email'>[]) =>
   staff.filter((s) => s.email.toLowerCase().endsWith(`@${domain.toLowerCase()}`)).length;
 
+/** The count on a domain row. One is singular; zero and every other count stay plural. */
+export function accountCountPhrase(count: number): string {
+  return `${formatNumber(count)} ${count === 1 ? 'account' : 'accounts'}`;
+}
+
 /** Email domains whose staff may sign in. Removing one stops new sign-ins; accounts already created stay. */
 export function DomainsTab() {
   const domains = useDomains();
@@ -153,7 +158,7 @@ export function DomainsTab() {
                   Added {formatDate(d.createdAt)}
                   {staff.loading
                     ? ''
-                    : ` · ${formatNumber(accountsOn(d.domain, staff.items))} accounts`}
+                    : ` · ${accountCountPhrase(accountsOn(d.domain, staff.items))}`}
                 </p>
               </div>
               <Button

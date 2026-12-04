@@ -19,8 +19,9 @@ globalThis.ResizeObserver ??= class {
 
 const VIDEO = '01ARYZ6S41TSV4RRFFQ69G5FAV';
 
-/** The not-found copy inside the shell. The catch-all page outside it uses a different sentence. */
-const EMBEDDED_NOT_FOUND = 'This page does not exist, or you do not have access to it.';
+/** Copy shown when a signed-in user opens a real section they lack access to (PR #90). */
+const SECTION_DENIED_TITLE = 'This section exists';
+const SECTION_DENIED_COPY = 'An admin can grant access.';
 
 const SHELL_API = new Set(['/api/me', '/api/notifications']);
 
@@ -34,7 +35,7 @@ function signIn(sections: readonly string[]) {
       sections,
     }),
     // An empty customer list lets /customers/:id settle on its own not-found, not a spinner.
-    '/api/library/customers': () => json({ items: [] }),
+    '/api/library/customers': () => json({ items: [], nextCursor: null, total: 0 }),
   });
 }
 
@@ -57,9 +58,9 @@ function open(sections: readonly string[], path: string) {
 async function expectNotFound(sections: readonly string[], path: string) {
   const { fetchMock, view } = open(sections, path);
   expect(
-    await screen.findByRole('heading', { level: 1, name: 'Page not found' }),
+    await screen.findByRole('heading', { level: 1, name: SECTION_DENIED_TITLE }),
   ).toBeInTheDocument();
-  expect(screen.getByText(EMBEDDED_NOT_FOUND)).toBeInTheDocument();
+  expect(screen.getByText(SECTION_DENIED_COPY)).toBeInTheDocument();
   expect(pageCalls(fetchMock)).toEqual([]);
   view.unmount();
 }
@@ -149,12 +150,12 @@ describe('staff route gates', () => {
     }
   });
 
-  it('keeps the nav and moves focus to the not-found heading when /bids is denied', async () => {
+  it('keeps the nav and moves focus to the denied-section heading when /bids is denied', async () => {
     const manager = SEEDED_ROLES.find((role) => role.name === 'Manager');
     const { view } = open(manager?.sections ?? [], '/');
     expect(await screen.findByRole('heading', { level: 1, name: 'Library' })).toBeInTheDocument();
     await view.router.navigate('/bids');
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Page not found' });
+    const heading = await screen.findByRole('heading', { level: 1, name: SECTION_DENIED_TITLE });
     expect(screen.getByRole('navigation', { name: 'Primary' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Library' })).toBeInTheDocument();
     await waitFor(() => expect(heading).toHaveFocus());
@@ -166,7 +167,7 @@ describe('staff route gates', () => {
     view.unmount();
   });
 
-  it('moves focus to the not-found heading again on a later denied route', async () => {
+  it('moves focus to the denied-section heading again on a later denied route', async () => {
     const calls: { el: Element; focusVisible: boolean | undefined }[] = [];
     const orig = HTMLElement.prototype.focus;
     HTMLElement.prototype.focus = function (this: HTMLElement, options?: FocusOptions) {
@@ -177,11 +178,11 @@ describe('staff route gates', () => {
       const { view } = open(['videos'], '/');
       expect(await screen.findByRole('heading', { level: 1, name: 'Library' })).toBeInTheDocument();
       await view.router.navigate('/bids');
-      const first = await screen.findByRole('heading', { level: 1, name: 'Page not found' });
+      const first = await screen.findByRole('heading', { level: 1, name: SECTION_DENIED_TITLE });
       await waitFor(() => expect(first).toHaveFocus());
       expect(calls).toContainEqual({ el: first, focusVisible: true });
       await view.router.navigate('/screenings');
-      const second = await screen.findByRole('heading', { level: 1, name: 'Page not found' });
+      const second = await screen.findByRole('heading', { level: 1, name: SECTION_DENIED_TITLE });
       expect(screen.getByRole('navigation', { name: 'Primary' })).toBeInTheDocument();
       await waitFor(() => expect(second).toHaveFocus());
       expect(calls).toContainEqual({ el: second, focusVisible: true });

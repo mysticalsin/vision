@@ -105,8 +105,11 @@ export async function assertSection(client: QueryClient, section: string): Promi
     queryFn: fetchMe,
     staleTime: 5 * 60_000,
   });
-  if (!hasSection(me?.sections, section))
+  if (!hasSection(me?.sections, section)) {
+    // A signed-out caller still gets a plain 404. A signed-in caller lacks a real section.
+    if (me) throw new Response(null, { status: 403, statusText: 'Forbidden' });
     throw new Response(null, { status: 404, statusText: 'Not Found' });
+  }
   return null;
 }
 

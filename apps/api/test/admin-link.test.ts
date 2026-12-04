@@ -298,6 +298,7 @@ describe('POST /api/auth/link/:token', () => {
         name: 'Sam Staff',
         role: 'admin',
         sections: expect.any(Array),
+        roles: [{ id: 'role_admin', name: 'Admin' }],
       },
     });
 

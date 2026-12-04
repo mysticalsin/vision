@@ -21,7 +21,9 @@ describe('access screens', () => {
 
   it('says No role when a person has none, and stacks users on a narrow screen', () => {
     const users = readFileSync(join(src, 'routes/admin/users.tsx'), 'utf8');
-    expect(users).toContain('No role');
+    const roles = readFileSync(join(src, 'lib/roles.ts'), 'utf8');
+    expect(users).toContain('assignedRoleLabel');
+    expect(roles).toContain('No role');
     expect(users).not.toContain("u.role === 'admin' ? 'Admin' : 'Manager'");
     expect(users).toContain('lg:hidden');
   });

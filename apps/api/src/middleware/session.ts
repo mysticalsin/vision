@@ -3,6 +3,7 @@ import {
   createSession,
   resolveSession,
   revokeSession,
+  type Role,
   type SessionDeps,
 } from '@vision/core';
 import { access } from '@vision/db';
@@ -10,7 +11,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 import { ensureScope } from '../access-scope.js';
 import type { AppDeps } from '../deps.js';
-import type { AppEnv } from '../types.js';
+import type { AppEnv, StaffUser } from '../types.js';
 
 export const SESSION_COOKIE = '__Host-vision_session';
 
@@ -25,16 +26,32 @@ function sessionDeps(deps: AppDeps): SessionDeps {
   };
 }
 
+/** The signed-in person, including the sections and role names the interface shows. */
+export async function presentStaff(
+  deps: AppDeps,
+  user: { id: string; email: string; name: string | null; role: Role },
+): Promise<StaffUser> {
+  const [sections, grouped] = await Promise.all([
+    access.sectionsForUser(deps.db, user.id),
+    access.rolesForUsers(deps.db, [user.id]),
+  ]);
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    sections,
+    roles: grouped.get(user.id) ?? [],
+  };
+}
+
 /** Resolves the staff session cookie, if any, and exposes the user as `c.var.user`. */
 export function loadSession(deps: AppDeps): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const cookie = getCookie(c, SESSION_COOKIE);
     if (cookie) {
       const principal = await resolveSession(sessionDeps(deps), cookie);
-      if (principal) {
-        const sections = await access.sectionsForUser(deps.db, principal.user.id);
-        c.set('user', { ...principal.user, sections });
-      }
+      if (principal) c.set('user', await presentStaff(deps, principal.user));
     }
     await next();
   };

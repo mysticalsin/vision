@@ -1,10 +1,12 @@
-import { Clapperboard, TriangleAlert } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Clapperboard, ListChecks, TriangleAlert } from 'lucide-react';
 import { Link, Navigate } from 'react-router';
 import { Hero, HeroSkeleton } from '@/components/library/Hero';
 import { RailSkeleton, VideoRail } from '@/components/library/Rail';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { firstPlace } from '@/components/shell/nav';
+import { api } from '@/lib/api';
 import { useMe } from '@/lib/auth';
 import { useLibraryRails, useVideoList } from '@/lib/library';
 
@@ -43,6 +45,22 @@ function emptyLibraryCue(sections: readonly string[]): {
     };
   }
   return { description: 'Nothing is published yet. Ask an admin to publish a video.' };
+}
+
+/** True when the caller can see a video that is not in the published library yet. */
+function useUnpublished(enabled: boolean) {
+  return useQuery({
+    queryKey: ['library', 'unpublished'],
+    enabled,
+    queryFn: async ({ signal }) => {
+      const [queue, processing, needsReview] = await Promise.all([
+        api<{ items: unknown[] }>('/api/admin/review-queue', { signal }),
+        api<{ items: unknown[] }>('/api/admin/videos?versionStatus=processing&limit=1', { signal }),
+        api<{ items: unknown[] }>('/api/admin/videos?status=needs_review&limit=1', { signal }),
+      ]);
+      return queue.items.length > 0 || processing.items.length > 0 || needsReview.items.length > 0;
+    },
+  });
 }
 
 /** The rails under the hero, from one payload. The featured video is not repeated in Latest. */
@@ -102,6 +120,9 @@ export default function HomePage() {
   const place = me.data && !library.enabled ? firstPlace(sections) : null;
   const latest = useVideoList({ limit: 1 }, library.enabled);
   const featured = latest.data?.items[0];
+  const canReview = me.data?.sections?.includes('platform.admin') === true;
+  const libraryEmpty = library.enabled && latest.isSuccess && !featured;
+  const unpublished = useUnpublished(libraryEmpty && canReview);
 
   let top;
   if (me.isPending || (library.enabled && latest.isPending)) {
@@ -115,6 +136,21 @@ export default function HomePage() {
         title="The library could not be loaded"
         description="Check your connection, then try again."
         action={<Button onClick={() => void latest.refetch()}>Try again</Button>}
+      />
+    );
+  } else if (!featured && canReview && unpublished.isPending) {
+    top = <HeroSkeleton />;
+  } else if (!featured && unpublished.data) {
+    top = (
+      <EmptyState
+        icon={ListChecks}
+        title="Waiting for review"
+        description="A video is waiting for review. It appears in the library once it is published."
+        action={
+          <Button asChild>
+            <Link to="/admin/review">Review queue</Link>
+          </Button>
+        }
       />
     );
   } else if (!featured) {

@@ -118,7 +118,7 @@ describe('route table', () => {
       signedInAs({ id: '1', email: 'm@mantu.com', name: 'M', role: 'member' }),
     );
     renderRoutes(createRoutes, ['/admin/users']);
-    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'This section exists' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 1, name: 'Users' })).not.toBeInTheDocument();
     const paths = fetchMock.mock.calls.map(([input]) => String(input));
     expect(paths.filter((p) => p.startsWith('/api/admin'))).toEqual([]);
