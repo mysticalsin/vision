@@ -25,10 +25,13 @@ export default defineConfig({
   // A page that is loading its lazy chunks on a busy machine needs more than the 5 s default to show its heading.
   timeout: 60_000,
   expect: { timeout: 15_000 },
-  forbidOnly: !!process.env['CI'],
+  // A focused test fails the run here and in CI. Skips fail too, except the SCREENSHOTS specs.
+  forbidOnly: true,
   // Never: a retry would hide exactly the flakiness the suite is gated on.
   retries: 0,
-  reporter: process.env['CI'] ? [['list'], ['html', { open: 'never' }]] : 'list',
+  reporter: process.env['CI']
+    ? [['list'], ['./e2e/skip-gate-reporter.ts'], ['html', { open: 'never' }]]
+    : [['list'], ['./e2e/skip-gate-reporter.ts']],
   use: {
     // wrangler serves a self-signed certificate locally.
     ignoreHTTPSErrors: true,
@@ -40,8 +43,13 @@ export default defineConfig({
     { name: 'setup', testMatch: /auth\.setup\.ts/, use: { baseURL: origin(SERVERS.chromium) } },
     {
       name: 'chromium',
-      // helpers/*.test.ts are vitest checks, not browser specs.
-      testIgnore: [/auth\.setup\.ts/, /helpers\/.*\.test\.ts/, /full-app\//],
+      // helpers/*.test.ts are vitest checks. The fullscreen spec has its own WebKit project.
+      testIgnore: [
+        /auth\.setup\.ts/,
+        /helpers\/.*\.test\.ts/,
+        /full-app\//,
+        /element-fullscreen\.spec\.ts/,
+      ],
       dependencies: ['setup'],
       use: {
         ...devices['Desktop Chrome'],
@@ -51,9 +59,20 @@ export default defineConfig({
     },
     {
       name: 'webkit',
-      testIgnore: [/auth\.setup\.ts/, /helpers\/.*\.test\.ts/, /full-app\//],
+      testIgnore: [
+        /auth\.setup\.ts/,
+        /helpers\/.*\.test\.ts/,
+        /full-app\//,
+        /element-fullscreen\.spec\.ts/,
+      ],
       dependencies: ['setup'],
       use: { ...devices['Desktop Safari'], baseURL: origin(SERVERS.webkit) },
+    },
+    {
+      // Data URL only. Kept out of the app projects so it does not wait on sign-in setup.
+      name: 'webkit-fullscreen',
+      testMatch: /element-fullscreen\.spec\.ts/,
+      use: { ...devices['Desktop Safari'] },
     },
   ],
   // Started one after the other: the first builds the SPA, the second reuses that build.

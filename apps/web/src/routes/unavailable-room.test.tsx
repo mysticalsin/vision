@@ -1,7 +1,10 @@
-import { screen } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Reel } from '@/lib/viewer';
-import { json, renderWithProviders, stubApi } from '../../test/helpers';
+import { createQueryClient } from '@/lib/query';
+import { ThemeProvider } from '@/lib/theme';
+import { json, stubApi } from '../../test/helpers';
 import { ScreeningRoom } from './viewer/ScreeningRoom';
 
 vi.mock('@/components/player/use-player-engine', () => ({
@@ -46,22 +49,28 @@ const reel: Reel = {
 
 describe('unavailable room', () => {
   it('does not show the videos-gone headline while a video plays', async () => {
-    stubApi({
+    const fetchMock = stubApi({
       '/api/public/s/tok/room': () => json({ available: false }),
     });
-    renderWithProviders(
-      <ScreeningRoom
-        token="tok"
-        reel={reel}
-        onGone={() => undefined}
-        onSessionLost={() => undefined}
-      />,
+    const client = createQueryClient();
+    render(
+      <ThemeProvider>
+        <QueryClientProvider client={client}>
+          <ScreeningRoom
+            token="tok"
+            reel={reel}
+            onGone={() => undefined}
+            onSessionLost={() => undefined}
+          />
+        </QueryClientProvider>
+      </ThemeProvider>,
     );
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(document.querySelector('video')).toBeTruthy();
-    const headline = await screen
-      .findByRole('heading', { name: 'These videos are no longer available' }, { timeout: 500 })
-      .catch(() => null);
-    expect(headline).toBeNull();
+    expect(
+      screen.queryByRole('heading', { name: 'These videos are no longer available' }),
+    ).not.toBeInTheDocument();
   });
 
   it('numbers a film among the ones that can be played', async () => {

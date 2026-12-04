@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CONSENT_POLICY_VERSION, newId } from '@vision/core';
 import { createDb, createRetentionStore, schema, users, type Db } from '../index.js';
-import { roomMetric, saveAssumption } from './problem-room.js';
+import { approveTemplate, bindProof, roomFor, roomMetric, saveAssumption } from './problem-room.js';
 
 const db: Db = createDb(env.DB);
 let clock = 1_700_000_000_000;
@@ -61,7 +61,7 @@ async function seed() {
     firstVerifiedAt: now,
     lastSeenAt: now,
   });
-  return { shareId, viewerId };
+  return { shareId, viewerId, userId: user.id };
 }
 
 describe('assumption entries', () => {
@@ -199,6 +199,89 @@ describe('unsaved buyer clocks', () => {
     expect(clocks.map((row) => row.key).sort()).toEqual(
       [`${shareId}:${viewerId}`, 'never-saved'].sort(),
     );
+  });
+});
+
+describe('proof bound to a deleted video', () => {
+  it('does not return that story as evidence, and a later proof can replace it', async () => {
+    const { shareId, viewerId, userId } = await seed();
+    const now = 1_700_000_000_000;
+    const videoId = newId(now);
+    await db.insert(schema.videos).values({
+      id: videoId,
+      title: 'Synthetic story',
+      status: 'published',
+      synthetic: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.insert(schema.shareItems).values({ shareId, videoId, position: 0 });
+    await db.insert(schema.videoRights).values({
+      videoId,
+      status: 'cleared',
+      audience: 'external',
+      channels: ['link'],
+      caveats: 'Figures are illustrative',
+      updatedAt: now,
+    });
+    await approveTemplate(db, {
+      shareId,
+      name: 'Invoice delay',
+      statement: 'Invoices wait on a missing match.',
+      assumptions: [{ id: 'days', name: 'Days', unit: 'days', min: 0, max: 90 }],
+      by: userId,
+      at: now,
+    });
+    await bindProof(db, { shareId, videoId, by: userId, at: now, gate: 'off' });
+
+    const open = await roomFor(db, { shareId, viewerId, at: now, gate: 'off' });
+    expect(open).toMatchObject({
+      available: true,
+      evidence: true,
+      statement: 'Invoices wait on a missing match.',
+      caveats: 'Figures are illustrative',
+    });
+
+    await db.update(schema.videos).set({ status: 'deleted' }).where(eq(schema.videos.id, videoId));
+    const stillBound = await db.select().from(schema.proofBindings);
+    expect(stillBound.map((row) => row.videoId)).toEqual([videoId]);
+
+    const closed = await roomFor(db, { shareId, viewerId, at: now + 1, gate: 'off' });
+    expect(closed).toEqual({ available: false, evidence: false });
+
+    const replacementId = newId(now + 2);
+    await db.insert(schema.videos).values({
+      id: replacementId,
+      title: 'Replacement story',
+      status: 'published',
+      synthetic: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.insert(schema.shareItems).values({ shareId, videoId: replacementId, position: 1 });
+    await db.insert(schema.videoRights).values({
+      videoId: replacementId,
+      status: 'cleared',
+      audience: 'external',
+      channels: ['link'],
+      caveats: 'Replacement figures',
+      updatedAt: now,
+    });
+    await bindProof(db, {
+      shareId,
+      videoId: replacementId,
+      by: userId,
+      at: now + 2,
+      gate: 'off',
+    });
+    const replaced = await roomFor(db, { shareId, viewerId, at: now + 3, gate: 'off' });
+    expect(replaced).toMatchObject({
+      available: true,
+      evidence: true,
+      caveats: 'Replacement figures',
+    });
+    const bindings = await db.select().from(schema.proofBindings);
+    expect(bindings.map((row) => row.videoId)).toEqual([replacementId]);
   });
 });
 
