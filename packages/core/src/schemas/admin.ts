@@ -2,7 +2,8 @@ import '../zod-jitless.js';
 import { z } from 'zod';
 import { ANALYSIS_CHAPTER_MAX, CHAPTER_TITLE_MAX } from '../ai/analysis-schema.js';
 import { MAX_RETENTION_MONTHS, MIN_RETENTION_MONTHS } from '../audit.js';
-import { EmailSchema, IdSchema } from './common.js';
+import { foldIdentity } from '../ids.js';
+import { IdSchema } from './common.js';
 
 export const MAX_ALIASES = 20;
 
@@ -92,11 +93,22 @@ export type AuditListQuery = z.infer<typeof AuditListQuery>;
 
 export const ReviewQuery = z.object({ versionId: IdSchema.optional() });
 
-export const PrivacyExportBody = z.object({ email: EmailSchema });
+/**
+ * An identity Cloudflare Access can store. The entered string is at most 1024 characters.
+ * The privacy fold (trim, NFC, full case fold) runs after that limit and can grow: U+00DF
+ * becomes `ss`. The folded result only has to be non-empty. Sign-in still uses the email schema.
+ */
+export const PrivacyIdentitySchema = z
+  .string()
+  .max(1024)
+  .transform((value) => foldIdentity(value))
+  .pipe(z.string().min(1));
 
-/** `confirm` must repeat the address, so an erase cannot be sent by accident. */
+export const PrivacyExportBody = z.object({ email: PrivacyIdentitySchema });
+
+/** `confirm` must repeat the identity, so an erase cannot be sent by accident. */
 export const PrivacyEraseBody = z
-  .object({ email: EmailSchema, confirm: EmailSchema })
+  .object({ email: PrivacyIdentitySchema, confirm: PrivacyIdentitySchema })
   .refine((b) => b.email === b.confirm, { message: 'confirm must match email', path: ['confirm'] });
 export type PrivacyEraseBody = z.infer<typeof PrivacyEraseBody>;
 

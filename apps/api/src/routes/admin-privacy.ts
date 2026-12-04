@@ -5,7 +5,7 @@ import {
   enforcePrivacyExportLimit,
   PrivacyEraseBody,
   PrivacyExportBody,
-  sha256Hex,
+  UPLOAD_TENANT_ID,
 } from '@vision/core';
 import { privacy, recordAudit, users } from '@vision/db';
 import { Hono } from 'hono';
@@ -27,14 +27,19 @@ export function adminPrivacyRoutes(deps: AppDeps): Hono<AppEnv> {
     await enforcePrivacyExportLimit(deps.rateLimiter, user.id);
     const { email } = await parseJson(c, PrivacyExportBody);
     const data = await privacy.exportFor(db, email);
-    // The audit row names the request by a hash, never the address; no record, no export.
+    // The audit row names the request by the same keyed hash as an erase job, never the address.
+    const emailSha256 = await privacy.eraseJobKey(
+      deps.config.secrets.otpPepper,
+      email,
+      UPLOAD_TENANT_ID,
+    );
     await recordAudit(
       db,
       auditFor(deps, c, {
         action: 'privacy.export',
         targetType: 'privacy',
         targetId: 'export',
-        metadata: { emailSha256: await sha256Hex(email) },
+        metadata: { emailSha256 },
         at: clock.now(),
       }),
     );
@@ -48,9 +53,14 @@ export function adminPrivacyRoutes(deps: AppDeps): Hono<AppEnv> {
     assertCan(user, 'privacy.manage');
     await enforcePrivacyEraseLimit(deps.rateLimiter, user.id);
     const { email } = await parseJson(c, PrivacyEraseBody);
-    if (await users.findByEmail(db, email)) {
+    if (await users.findByFoldedEmail(db, email)) {
       throw new AppError('conflict', 'Staff accounts are managed in Users');
     }
+    const emailSha256 = await privacy.eraseJobKey(
+      deps.config.secrets.otpPepper,
+      email,
+      UPLOAD_TENANT_ID,
+    );
     const viewers = await privacy.erase(
       db,
       email,
@@ -58,9 +68,16 @@ export function adminPrivacyRoutes(deps: AppDeps): Hono<AppEnv> {
         action: 'privacy.erase',
         targetType: 'privacy',
         targetId: 'erase',
-        metadata: { emailSha256: await sha256Hex(email) },
+        metadata: { emailSha256 },
         at: clock.now(),
       }),
+      {
+        tenantId: UPLOAD_TENANT_ID,
+        actorId: currentUser(c).id,
+        pepper: deps.config.secrets.otpPepper,
+        objects: deps.storage,
+        search: deps.search,
+      },
     );
     return c.json({ erased: true, viewers });
   });

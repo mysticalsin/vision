@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { newId, normalizeEmail, ROLE_IDS, type Role } from '@vision/core';
+import { foldIdentity, newId, normalizeEmail, ROLE_IDS, type Role } from '@vision/core';
 import type { Db } from '../client.js';
 import { userRoles, users } from '../schema.js';
 
@@ -30,6 +30,13 @@ export async function create(db: Db, input: NewUser): Promise<User> {
     }),
   ]);
   return findByIdOrThrow(db, row.id);
+}
+
+/** A staff user whose address folds to the same identity. Compared in JavaScript. */
+export async function findByFoldedEmail(db: Db, email: string): Promise<User | null> {
+  const folded = foldIdentity(email);
+  const rows = await db.select().from(users);
+  return rows.find((row) => foldIdentity(row.email) === folded) ?? null;
 }
 
 export async function findByEmail(db: Db, email: string): Promise<User | null> {

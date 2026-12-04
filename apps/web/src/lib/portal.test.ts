@@ -123,13 +123,23 @@ describe('barWidths', () => {
 describe('privacy email', () => {
   it('normalises case and spaces, rejects non-addresses', () => {
     expect(normalisedEmail('  Pat@Client.COM ')).toBe('pat@client.com');
-    expect(normalisedEmail('pat')).toBeNull();
+    expect(normalisedEmail('pat')).toBe('pat');
+    expect(normalisedEmail('İ@example.test')).toBe('i\u0307@example.test');
+    expect(normalisedEmail('')).toBeNull();
   });
 
   it('confirms only the same address', () => {
     expect(confirmsEmail('pat@client.com', 'PAT@client.com ')).toBe(true);
     expect(confirmsEmail('pat@client.com', 'pat@client.co')).toBe(false);
     expect(confirmsEmail('pat@client.com', '')).toBe(false);
+  });
+
+  it('accepts 1024 sharp S, which folds longer than 1024', () => {
+    expect(normalisedEmail('ß'.repeat(1024))).toBe('ss'.repeat(1024));
+    expect(normalisedEmail('İ'.repeat(513))).toBe('i\u0307'.repeat(513));
+    expect(normalisedEmail('a'.repeat(1025))).toBeNull();
+    expect(confirmsEmail('ß'.repeat(1024), 'ß'.repeat(1024))).toBe(true);
+    expect(confirmsEmail('ss'.repeat(1024), 'ß'.repeat(1024))).toBe(true);
   });
 });
 

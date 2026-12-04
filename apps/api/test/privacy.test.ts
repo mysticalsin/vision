@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { runRetention, sha256Hex } from '@vision/core';
+import { runRetention, UPLOAD_TENANT_ID } from '@vision/core';
 import { createDb, createRetentionStore, privacy, problemRoom } from '@vision/db';
 import { call, signedIn, testApp, testDeps } from './helpers.js';
 
@@ -17,6 +17,10 @@ const MONTH = 30.44 * DAY;
 const clock = { now: () => NOW };
 const deps = testDeps({ clock });
 const app = testApp({ ...deps });
+
+function jobKey(email: string) {
+  return privacy.eraseJobKey(deps.config.secrets.otpPepper, email, UPLOAD_TENANT_ID);
+}
 const db = createDb(env.DB);
 
 const VICTIM = 'jane.doe@client.com';
@@ -39,6 +43,7 @@ let admin: { cookie: string; user: { id: string } };
 let member: { cookie: string; user: { email: string } };
 
 const TABLES = [
+  'privacy_erase_jobs',
   'assumption_entries',
   'calculator_opens',
   'champion_briefs',
@@ -580,7 +585,8 @@ describe('POST /api/admin/privacy/export', () => {
       `SELECT metadata, actor_id FROM audit_log WHERE action = 'privacy.export'`,
     );
     expect(row?.actor_id).toBe(admin.user.id);
-    expect(JSON.parse(row!.metadata)).toEqual({ emailSha256: await sha256Hex(VICTIM) });
+    expect(JSON.parse(row!.metadata)).toEqual({ emailSha256: await jobKey(VICTIM) });
+    expect(JSON.parse(row!.metadata).emailSha256).not.toBe(VICTIM);
     expect(row!.metadata).not.toContain('jane');
   });
 
@@ -588,7 +594,9 @@ describe('POST /api/admin/privacy/export', () => {
     const empty = (await (await exportFor('nobody@client.com')).json()) as Export;
     expect(empty.viewers).toEqual([]);
     expect(empty.rateLimitKeys).toBe(0);
-    expect((await exportFor('not-an-email')).status).toBe(400);
+    expect((await exportFor('not-an-email')).status).toBe(200);
+    expect((await exportFor('')).status).toBe(400);
+    expect((await exportFor('x'.repeat(1025))).status).toBe(400);
   });
 
   it('does not serve the address in a URL: GET is not an export', async () => {
@@ -661,7 +669,7 @@ describe('POST /api/admin/privacy/erase', () => {
       `SELECT metadata FROM audit_log WHERE action = 'privacy.erase'`,
     );
     expect(rows).toHaveLength(1);
-    expect(JSON.parse(rows[0]!.metadata)).toEqual({ emailSha256: await sha256Hex(VICTIM) });
+    expect(JSON.parse(rows[0]!.metadata)).toEqual({ emailSha256: await jobKey(VICTIM) });
   });
 
   it('is idempotent', async () => {
@@ -901,7 +909,7 @@ describe('forms an address can take in stored text', () => {
     ).toHaveLength(1);
   });
 
-  it('keeps every batch small when 2,000 notifications name the address', async () => {
+  it('erases 2,000 notifications in the same batch as the viewer update', async () => {
     const insert = env.DB.prepare(
       `INSERT INTO notifications (id, user_id, kind, payload, created_at) VALUES (?, ?, 'share_forwarded', ?, 1)`,
     );
@@ -921,8 +929,10 @@ describe('forms an address can take in stored text', () => {
     expect(res.status).toBe(200);
     expect(await count('notifications')).toBe(4); // the seeded rows name other people
     const sizes = batch.mock.calls.map(([items]) => items.length);
-    expect(Math.max(...sizes)).toBeLessThanOrEqual(15);
-    expect(sizes.length).toBeGreaterThan(5); // the deletes were split into pages
+    // One personal-data batch holds the viewer update and every notification delete.
+    // A later small batch only marks the job complete, after that commit.
+    expect(sizes.filter((n) => n > 15)).toHaveLength(1);
+    expect(Math.max(...sizes)).toBeGreaterThan(15);
     batch.mockRestore();
   });
 });
@@ -1036,7 +1046,11 @@ describe('buyer content purge and erasure', () => {
     await run(`UPDATE calculator_opens SET first_stored_at = ?`, NOW - DAY);
     await run(`UPDATE share_questions SET created_at = ?`, NOW - DAY);
     await run(`UPDATE buyer_content_clock SET first_stored_at = ?`, NOW - DAY);
-    await privacy.erase(db, BUYER, audit);
+    await privacy.erase(db, BUYER, audit, {
+      tenantId: UPLOAD_TENANT_ID,
+      actorId: 'staff',
+      pepper: deps.config.secrets.otpPepper,
+    });
     expect(await count('assumption_entries')).toBe(0);
     expect(await count('calculator_opens')).toBe(0);
     expect(await count('champion_briefs')).toBe(0);
@@ -1071,7 +1085,11 @@ describe('buyer content purge and erasure', () => {
     });
     expect(saved.firstStoredAt).toBe(NOW);
 
-    await privacy.erase(db, BUYER, audit);
+    await privacy.erase(db, BUYER, audit, {
+      tenantId: UPLOAD_TENANT_ID,
+      actorId: 'staff',
+      pepper: deps.config.secrets.otpPepper,
+    });
     await expect(
       problemRoom.saveAssumption(db, {
         shareId: 'S1',
