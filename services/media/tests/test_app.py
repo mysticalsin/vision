@@ -556,3 +556,17 @@ def test_storage_constructor_failure_fails_the_job_and_removes_the_work_dir(
     assert "secret-ctor" not in str(snap)
     assert "token-file" not in str(snap)
     assert list((tmp_path / "work").iterdir()) == []
+
+
+def test_media_warm_ocr_triggers_background_engine_load(monkeypatch):
+    called = threading.Event()
+
+    def fake_get_engine():
+        called.set()
+        return object()
+
+    monkeypatch.setenv("MEDIA_WARM_OCR", "1")
+    monkeypatch.setattr("vision_media.ocr.get_engine", fake_get_engine)
+    client = TestClient(create_app(secret=MEDIA_SECRET))
+    assert client.get("/healthz").json() == {"ok": True}
+    assert called.wait(timeout=2.0)

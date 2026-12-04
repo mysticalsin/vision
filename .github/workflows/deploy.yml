@@ -45,6 +45,23 @@ jobs:
         working-directory: apps/api
         run: npx wrangler d1 migrations apply vision --remote
 
+      - name: Configure R2 EU bucket CORS for direct browser uploads
+        working-directory: apps/api
+        run: npx wrangler r2 bucket cors set vision-media --jurisdiction eu --file r2-cors.json --force
+
+      - name: Sync optional R2 direct-upload secrets
+        working-directory: apps/api
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -n "$R2_ACCESS_KEY_ID" ] && [ -n "$R2_SECRET_ACCESS_KEY" ]; then
+            printf '%s' "$R2_ACCESS_KEY_ID" | npx wrangler secret put R2_ACCESS_KEY_ID
+            printf '%s' "$R2_SECRET_ACCESS_KEY" | npx wrangler secret put R2_SECRET_ACCESS_KEY
+          else
+            echo "Optional R2 direct-upload secrets not set in GitHub Actions; skipping secret sync."
+          fi
+
       - name: Build web app and deploy Worker + Media container
         run: npm run deploy
 

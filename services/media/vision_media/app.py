@@ -122,6 +122,19 @@ def create_app(secret: str | None = None, manager: JobManager | None = None) -> 
         logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
     logging.getLogger("httpx").setLevel(logging.WARNING)  # request lines would carry storage URLs
 
+    if os.environ.get("MEDIA_WARM_OCR") == "1":
+        import threading
+
+        from .ocr import get_engine
+
+        def _warm() -> None:
+            try:
+                get_engine()
+            except Exception:
+                logging.getLogger("vision_media").warning("OCR background pre-warm failed", exc_info=True)
+
+        threading.Thread(target=_warm, name="warm-ocr", daemon=True).start()
+
     def require_secret(x_media_secret: Annotated[str | None, Header()] = None) -> None:
         if x_media_secret is None or not hmac.compare_digest(x_media_secret.encode(), expected):
             raise HTTPException(status_code=401, detail="unauthorized")

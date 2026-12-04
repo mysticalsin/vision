@@ -55,6 +55,11 @@ def get_engine() -> Any:
         "Global.use_cls": False,  # ffmpeg already auto-rotates frames upright
         "Global.log_level": "error",  # "no text found" is routine for video frames
         "Global.text_score": MIN_CONFIDENCE,
+        # RapidOCR defaults to limit_type="min" (736), which upscales 960x540 frames to 1308x736.
+        # Capping the longest side at 736 for box detection halves Det time while Rec still crops
+        # from the full-resolution frame.
+        "Det.limit_type": "max",
+        "Det.limit_side_len": 736,
         "EngineConfig.onnxruntime.intra_op_num_threads": threads,
         "EngineConfig.onnxruntime.inter_op_num_threads": 1,
     }

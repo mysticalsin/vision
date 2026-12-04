@@ -12,7 +12,8 @@ ENV PYTHONUNBUFFERED=1 \
     PATH=/app/.venv/bin:$PATH \
     HOME=/tmp \
     MEDIA_WORK_DIR=/tmp/vision-media \
-    MEDIA_OCR_MODEL_DIR=/opt/ocr-models
+    MEDIA_OCR_MODEL_DIR=/opt/ocr-models \
+    MEDIA_WARM_OCR=1
 
 # ffmpeg/ffprobe (libx264, aac, libmp3lame) + the shared libraries OpenCV needs on a slim image.
 RUN apt-get update \

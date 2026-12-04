@@ -80,6 +80,11 @@
     "ACCESS_TEAM_DOMAIN": "tony-walteur.cloudflareaccess.com",
     "ACCESS_AUD_STAFF": "5522c857b940d651e48ad84ce15d7ccff50cfba0f8585a208fc8cdfb85612fb9",
     "ACCESS_AUD_VIEWER": "6ee590178aad6ba39370b6ddde1079c6f401763ba7c1dbac85a6f730b472431f",
+    // Non-secret R2 bucket metadata; direct browser-to-R2 uploads activate automatically once
+    // R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY secrets are set on the Worker.
+    "R2_ACCOUNT_ID": "294885a27b3cc0a1cbe5d0ccbe38de4f",
+    "R2_BUCKET_NAME": "vision-media",
+    "R2_JURISDICTION": "eu",
   },
 
   // Wrangler environments do not inherit bindings or vars, so each is complete.

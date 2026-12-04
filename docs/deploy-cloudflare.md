@@ -57,25 +57,10 @@ npx wrangler r2 bucket create vision-media --jurisdiction eu
 
 The binding in `wrangler.jsonc` already says `"jurisdiction": "eu"`.
 
-To enable **direct browser-to-R2 multipart uploads** (8 MiB parts × 6 parallel straight to R2 EU with zero Worker byte-proxying), apply a CORS rule scoped to your `APP_ORIGIN` and set the three optional R2 S3 secrets below. Without those secrets, uploads automatically fall back to streaming 8 MiB parts through the Worker.
+To enable **direct browser-to-R2 multipart uploads** (8 MiB parts × 6 parallel straight to R2 EU with zero Worker byte-proxying), apply the tracked CORS policy (`apps/api/r2-cors.json`) — done automatically by `scripts/provision.sh` and `.github/workflows/deploy.yml` — and set the two optional R2 S3 key secrets below (`R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, and `R2_JURISDICTION` are already configured in `apps/api/wrangler.jsonc`). Without those secrets, uploads automatically fall back to streaming 8 MiB parts through the Worker.
 
 ```bash
-cat <<'JSON' > /tmp/vision-r2-cors.json
-{
-  "rules": [
-    {
-      "allowed": {
-        "origins": ["https://vision.tony-walteur.workers.dev"],
-        "methods": ["PUT"],
-        "headers": ["Content-Type"]
-      },
-      "exposeHeaders": ["ETag"],
-      "maxAgeSeconds": 3600
-    }
-  ]
-}
-JSON
-npx wrangler r2 bucket cors set vision-media --jurisdiction eu --file /tmp/vision-r2-cors.json
+npx wrangler r2 bucket cors set vision-media --jurisdiction eu --file r2-cors.json --force
 ```
 
 ### 3. Vectorize, 1024 dimensions, cosine
@@ -89,7 +74,7 @@ npx wrangler vectorize create-metadata-index vision-chunks --propertyName videoI
 
 ### 4. Secrets
 
-Seven Worker secrets are required at boot, each at least 32 characters. Four more are optional. `apps/api/src/config.ts` enforces this.
+Seven Worker secrets are required at boot, each at least 32 characters. Three more are optional. `apps/api/src/config.ts` enforces this.
 
 | Secret | Required | Effect when missing or invalid |
 |---|---|---|
@@ -100,8 +85,7 @@ Seven Worker secrets are required at boot, each at least 32 characters. Four mor
 | `MEDIA_TOKEN_SECRET` | Yes | The Worker refuses to start (storage tokens for the container cannot be signed). |
 | `SHARE_LINK_KEY` | Yes | The Worker refuses to start (share tokens cannot be sealed; old links become unrecoverable if you rotate and lose it). |
 | `MCP_CREDENTIAL_KEY` | No | The Worker still starts. MCP connection routes fail closed until a valid key is set. Losing it after tokens were stored means each token must be replaced. |
-| `R2_ACCOUNT_ID` | No | Optional (paired with `R2_ACCESS_KEY_ID` + `R2_SECRET_ACCESS_KEY`). Enables direct browser-to-R2 presigned multipart uploads; when unset, uploads stream through the Worker. |
-| `R2_ACCESS_KEY_ID` | No | R2 S3 API token access key (scoped to `vision-media` Object Read & Write). |
+| `R2_ACCESS_KEY_ID` | No | R2 S3 API token access key (scoped to `vision-media` Object Read & Write). Paired with `R2_SECRET_ACCESS_KEY` to enable direct browser-to-R2 multipart uploads. |
 | `R2_SECRET_ACCESS_KEY` | No | R2 S3 API token secret key (never sent to browsers; used only to sign short-lived UploadPart URLs). |
 | `BOOTSTRAP_ADMIN_EMAIL` | Yes | The Worker refuses to start (no first admin; not random: your work address). |
 
@@ -114,7 +98,6 @@ done
 openssl rand -base64 48 | npx wrangler secret put MCP_CREDENTIAL_KEY   # optional for MCP
 echo "you@mantu.com" | npx wrangler secret put BOOTSTRAP_ADMIN_EMAIL
 # Optional: enable direct browser-to-R2 uploads (create an R2 API token scoped to vision-media)
-npx wrangler secret put R2_ACCOUNT_ID
 npx wrangler secret put R2_ACCESS_KEY_ID
 npx wrangler secret put R2_SECRET_ACCESS_KEY
 ```

@@ -15,6 +15,7 @@ echo "== R2 (EU jurisdiction)"
 if exists 'vision-media' "$($W r2 bucket list --jurisdiction eu 2>&1)"; then echo "R2 vision-media exists"; else
   $W r2 bucket create vision-media --jurisdiction eu
 fi
+$W r2 bucket cors set vision-media --jurisdiction eu --file r2-cors.json --force
 
 echo "== Vectorize (1024 dimensions, cosine) + videoId metadata index"
 if exists 'vision-chunks' "$($W vectorize list 2>&1)"; then echo "index vision-chunks exists"; else
