@@ -1,5 +1,6 @@
 import { Check, Plus, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { CustomerLine } from '@/components/library/CustomerLine';
 import { Poster } from '@/components/library/Poster';
 import { SectionCapsule } from '@/components/library/SectionCapsule';
 import { Button } from '@/components/ui/button';
@@ -76,13 +77,9 @@ export function VideoPicker({
                   />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-foreground">{video.title}</p>
-                    <div className="mt-1 flex items-center gap-2">
+                    <div className="mt-1 flex min-w-0 items-center gap-2">
                       <SectionCapsule section={video.section} />
-                      {video.customers.length > 0 ? (
-                        <span className="truncate text-xs text-muted-foreground">
-                          {video.customers.map((c) => c.name).join(', ')}
-                        </span>
-                      ) : null}
+                      <CustomerLine video={video} className="text-xs text-muted-foreground" />
                     </div>
                   </div>
                   <Button

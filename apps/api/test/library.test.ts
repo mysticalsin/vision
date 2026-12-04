@@ -269,6 +269,7 @@ describe('GET /api/library', () => {
       offer: { id: offer, name: 'Audit' },
       language: 'en',
       customers: [{ id: acme, name: 'ACME Logistics' }],
+      customerOverflow: 0,
       ownerName: ctx.admin.user.email,
       publishedAt: START + 5000,
     });
@@ -467,6 +468,69 @@ describe('GET /api/library', () => {
     expect(res.status).toBe(200);
     expect(ids((await json(res)).items)).toContain(video.videoId);
   });
+
+  it('orders card names case-insensitively and breaks a tie with the id', async () => {
+    const ctx = await setup();
+    const lower = newId(START);
+    const upper = newId(START + 1);
+    await db.insert(schema.customers).values([
+      { id: lower, name: 'beta', aliases: [], createdAt: START },
+      { id: upper, name: 'Beta', aliases: [], createdAt: START + 1 },
+    ]);
+    const video = await seedVideo(ctx, { customerIds: [upper, lower] });
+    const body = await json(await get(ctx, `/api/videos/${video.videoId}`));
+    expect(body.customers.map((c: { id: string }) => c.id)).toEqual([lower, upper]);
+  });
+
+  it('reports how many customer names did not fit, without a synthetic customer', async () => {
+    const ctx = await setup();
+    const names = ['Alpha', 'Beta', 'Delta', 'Epsilon', 'Gamma'];
+    const ids = new Map<string, string>();
+    for (const name of names) ids.set(name, await seedCustomer(name));
+    await seedVideo(ctx, {
+      title: 'Long',
+      customerIds: names.map((name) => ids.get(name) ?? ''),
+    });
+    const body = await json(await get(ctx, '/api/library'));
+    const card = body.items.find((item: { title: string }) => item.title === 'Long');
+    expect(card.customers.map((c: { name: string }) => c.name)).toEqual(['Alpha', 'Beta', 'Delta']);
+    expect(card.customers.map((c: { id: string }) => c.id)).not.toContain('more');
+    expect(card.customerOverflow).toBe(2);
+  });
+
+  it('caps customer names on a card at three, then +N more', async () => {
+    const ctx = await setup();
+    const few = ['Ada', 'Bea', 'Cara'];
+    const many = ['Alpha', 'Beta', 'Delta', 'Epsilon', 'Gamma'];
+    const fewIds = [];
+    for (const name of few) fewIds.push(await seedCustomer(name));
+    const manyIds = new Map<string, string>();
+    for (const name of many) manyIds.set(name, await seedCustomer(name));
+    const short = await seedVideo(ctx, { title: 'Short', customerIds: fewIds, publishedAt: START });
+    const long = await seedVideo(ctx, {
+      title: 'Long',
+      customerIds: many.map((name) => manyIds.get(name) ?? ''),
+      publishedAt: START + 1,
+    });
+
+    const body = await json(await get(ctx, '/api/library'));
+    const card = (title: string) =>
+      body.items.find((item: { title: string }) => item.title === title);
+    expect(card('Short').customers.map((c: { name: string }) => c.name)).toEqual(few);
+    expect(card('Long').customers.map((c: { name: string }) => c.name)).toEqual([
+      'Alpha',
+      'Beta',
+      'Delta',
+    ]);
+    expect(card('Long').customerOverflow).toBe(2);
+    expect(
+      card('Long')
+        .customers.slice(0, 3)
+        .map((c: { id: string }) => c.id),
+    ).toEqual([manyIds.get('Alpha'), manyIds.get('Beta'), manyIds.get('Delta')]);
+    expect(card('Long').id).toBe(long.videoId);
+    expect(card('Short').id).toBe(short.videoId);
+  });
 });
 
 describe('GET /api/library/customers', () => {
@@ -488,6 +552,208 @@ describe('GET /api/library/customers', () => {
       { id: globex, name: 'Globex', videoCount: 2 },
     ]);
   });
+
+  it('rejects a cursor that was minted for a different search', async () => {
+    const ctx = await setup();
+    const alpha = await seedCustomer('Alpha');
+    const beta = await seedCustomer('Beta');
+    await seedVideo(ctx, { customerIds: [alpha, beta] });
+    const first = await json(await get(ctx, '/api/library/customers?limit=1'));
+    expect(typeof first.nextCursor).toBe('string');
+    const crossed = await get(
+      ctx,
+      `/api/library/customers?limit=1&q=beta&cursor=${encodeURIComponent(first.nextCursor)}`,
+    );
+    expect(crossed.status).toBe(400);
+    const same = await get(
+      ctx,
+      `/api/library/customers?limit=1&cursor=${encodeURIComponent(first.nextCursor)}`,
+    );
+    expect(same.status).toBe(200);
+  });
+
+  it('marks the customer directory private and uncached', async () => {
+    const ctx = await setup();
+    const ok = await get(ctx, '/api/library/customers');
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('cache-control')).toBe('private, no-store');
+    const bad = await get(ctx, '/api/library/customers?limit=101');
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get('cache-control')).toBe('private, no-store');
+  });
+
+  it('pages names of 120 and 121 characters', async () => {
+    const ctx = await setup();
+    const names = ['A'.repeat(120), 'B'.repeat(121), 'C'];
+    const ids = names.map((_, i) => newId(START + i));
+    await db
+      .insert(schema.customers)
+      .values(
+        names.map((name, i) => ({
+          id: ids[i] ?? '',
+          name,
+          aliases: [] as string[],
+          createdAt: START,
+        })),
+      );
+    await seedVideo(ctx, { customerIds: ids });
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < 4; page++) {
+      const res = await get(
+        ctx,
+        `/api/library/customers?limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+      );
+      expect(res.status, `page ${page} cursor ${cursor ?? 'start'}`).toBe(200);
+      const body = await json(res);
+      seen.push(`${body.items[0].name.length}:${body.items[0].name[0]}`);
+      cursor = body.nextCursor;
+      if (!cursor) break;
+    }
+    expect(seen).toEqual(['120:A', '121:B', '1:C']);
+    expect(cursor).toBeNull();
+  });
+
+  it('rejects a limit past the hard maximum and a cursor that is not a page mark', async () => {
+    const ctx = await setup();
+    expect((await get(ctx, '/api/library/customers?limit=0')).status).toBe(400);
+    expect((await get(ctx, '/api/library/customers?limit=101')).status).toBe(400);
+    expect((await get(ctx, '/api/library/customers?limit=50.5')).status).toBe(400);
+    expect((await get(ctx, '/api/library/customers?cursor=not-a-cursor')).status).toBe(400);
+    expect((await get(ctx, `/api/library/customers?q=${'a'.repeat(121)}`)).status).toBe(400);
+  });
+
+  it('pages with a stable cursor, and search finds a customer past the first page', async () => {
+    const ctx = await setup();
+    const percent = await seedCustomer('100% Done');
+    const lower = await seedCustomer('acme');
+    const upper = await seedCustomer('Acme');
+    const beta = await seedCustomer('Beta');
+    await seedVideo(ctx, { customerIds: [percent, lower, upper, beta] });
+
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < 6; page++) {
+      const res = await get(
+        ctx,
+        `/api/library/customers?limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+      );
+      expect(res.status, page === 0 ? 'first page' : `page after ${cursor}`).toBe(200);
+      const body = await json(res);
+      expect(body.total).toBe(4);
+      expect(body.items).toHaveLength(1);
+      seen.push(body.items[0].name);
+      cursor = body.nextCursor;
+      if (!cursor) break;
+    }
+    // Case-insensitive name, then id. `100% Done` sorts before the letters. The two Acmes
+    // share a timestamp, so the tie-break follows whichever id `newId` minted first.
+    const tie = [
+      { id: lower, name: 'acme' },
+      { id: upper, name: 'Acme' },
+    ].sort((a, b) => (a.id < b.id ? -1 : 1));
+    expect(seen).toEqual(['100% Done', tie[0]?.name, tie[1]?.name, 'Beta']);
+    expect(cursor).toBeNull();
+
+    const found = await json(await get(ctx, '/api/library/customers?q=beta&limit=1'));
+    expect(found.total).toBe(1);
+    expect(found.items).toEqual([{ id: beta, name: 'Beta', videoCount: 1 }]);
+    expect(found.nextCursor).toBeNull();
+
+    const wild = await json(
+      await get(ctx, `/api/library/customers?q=${encodeURIComponent('%')}&limit=50`),
+    );
+    expect(wild.total).toBe(1);
+    expect(wild.items.map((item: { name: string }) => item.name)).toEqual(['100% Done']);
+
+    const jose = await seedCustomer('QA José');
+    const scored = await seedCustomer('a_b');
+    const slashed = await seedCustomer('a\\b');
+    await seedVideo(ctx, { customerIds: [jose, scored, slashed], publishedAt: START + 1 });
+    for (const q of ['jose', 'JOSE', 'José']) {
+      const foundJose = await json(
+        await get(ctx, `/api/library/customers?q=${encodeURIComponent(q)}`),
+      );
+      expect(
+        foundJose.items.map((item: { name: string }) => item.name),
+        q,
+      ).toEqual(['QA José']);
+    }
+    const underscore = await json(
+      await get(ctx, `/api/library/customers?q=${encodeURIComponent('_')}`),
+    );
+    expect(underscore.items.map((item: { name: string }) => item.name)).toEqual(['a_b']);
+    const slash = await json(
+      await get(ctx, `/api/library/customers?q=${encodeURIComponent('\\')}`),
+    );
+    expect(slash.items.map((item: { name: string }) => item.name)).toEqual(['a\\b']);
+
+    const both = await json(await get(ctx, '/api/library/customers?q=acme&limit=1'));
+    expect(both.total).toBe(2);
+    expect(both.items).toHaveLength(1);
+    expect(both.nextCursor).toEqual(expect.any(String));
+  });
+
+  it('returns a bounded page of 1,500 customers and a cursor that walks every name once', async () => {
+    const ctx = await setup();
+    const video = await seedVideo(ctx, { title: 'Directory' });
+    const names: string[] = [];
+    const customerInserts = [];
+    const linkInserts = [];
+    for (let i = 0; i < 1500; i++) {
+      const id = newId(START + i);
+      const name = `Cust ${String(i).padStart(4, '0')}`;
+      names.push(name);
+      customerInserts.push(
+        env.DB.prepare(
+          'INSERT INTO customers (id, name, aliases, created_at) VALUES (?, ?, ?, ?)',
+        ).bind(id, name, '[]', START),
+      );
+      linkInserts.push(
+        env.DB.prepare('INSERT INTO video_customers (video_id, customer_id) VALUES (?, ?)').bind(
+          video.videoId,
+          id,
+        ),
+      );
+    }
+    for (let i = 0; i < customerInserts.length; i += 80) {
+      await env.DB.batch(customerInserts.slice(i, i + 80));
+    }
+    for (let i = 0; i < linkInserts.length; i += 80) {
+      await env.DB.batch(linkInserts.slice(i, i + 80));
+    }
+
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    let pages = 0;
+    do {
+      const res = await get(
+        ctx,
+        `/api/library/customers${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
+      );
+      expect(res.status).toBe(200);
+      const body = await json(res);
+      expect(body.total).toBe(1500);
+      expect(body.items.length).toBeGreaterThan(0);
+      expect(body.items.length).toBeLessThanOrEqual(50);
+      expect(JSON.stringify(body).length).toBeLessThan(20_000);
+      if (pages === 0) {
+        expect(body.items).toHaveLength(50);
+        expect(body.items[0].name).toBe('Cust 0000');
+        expect(body.items.map((item: { name: string }) => item.name)).not.toContain('Cust 1499');
+      }
+      seen.push(...body.items.map((item: { name: string }) => item.name));
+      cursor = body.nextCursor;
+      pages += 1;
+    } while (cursor);
+    expect(pages).toBe(30);
+    expect(seen).toEqual(names);
+
+    const found = await json(await get(ctx, '/api/library/customers?q=Cust%201499'));
+    expect(found.total).toBe(1);
+    expect(found.items.map((item: { name: string }) => item.name)).toEqual(['Cust 1499']);
+    expect(found.nextCursor).toBeNull();
+  }, 60_000);
 });
 
 describe('GET /api/taxonomy', () => {

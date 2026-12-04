@@ -65,7 +65,7 @@ A new staff user who is not the bootstrap admin gets the Manager role. `apps/api
 
 A video whose audience is internal is visible in the Library to every signed-in member. On a video, internal is the field `video_rights.audience` with value `internal`. The Library listing has no audience filter.
 
-A published read requires the `video.read_published` gate. `apps/api/src/routes/library.ts` line 30 checks that permission and refuses the request without it.
+A published read requires the `video.read_published` gate. `apps/api/src/routes/library.ts` line 51 checks that permission and refuses the request without it.
 
 An internal video is never shown externally. `packages/core/src/rooms.ts` line 131 blocks audience `internal` with `internal_only`, so that story does not go on a screening link.
 

@@ -11,14 +11,21 @@ export function MetaList({ video }: { video: VideoDetail }) {
   if (video.customers.length > 0) {
     rows.push({
       label: video.customers.length === 1 ? 'Customer' : 'Customers',
-      value: video.customers.map((c, i) => (
-        <span key={c.id}>
-          {i > 0 ? ', ' : ''}
-          <Link to={`/customers/${c.id}`} className="font-medium hover:underline">
-            {c.name}
-          </Link>
-        </span>
-      )),
+      value: (
+        <>
+          {video.customers.map((c, i) => (
+            <span key={c.id}>
+              {i > 0 ? ', ' : ''}
+              <Link to={`/customers/${c.id}`} className="font-medium hover:underline">
+                {c.name}
+              </Link>
+            </span>
+          ))}
+          {(video.customerOverflow ?? 0) > 0 ? (
+            <span>{`, +${video.customerOverflow} more`}</span>
+          ) : null}
+        </>
+      ),
     });
   }
   if (video.section) rows.push({ label: 'Section', value: SECTION_LABEL[video.section] });

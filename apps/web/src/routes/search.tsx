@@ -10,7 +10,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatDuration } from '@/lib/format';
 import { highlightSegments } from '@/lib/highlight';
-import { useSearch, videoPath, type SearchHit } from '@/lib/library';
+import { customerLine, useSearch, videoPath, type SearchHit } from '@/lib/library';
 
 /** Wait this long after the last keystroke before searching. */
 export const SEARCH_DEBOUNCE_MS = 300;
@@ -40,7 +40,7 @@ function Highlighted({ text, query }: { text: string; query: string }) {
 
 function ResultCard({ hit, query }: { hit: SearchHit; query: string }) {
   const { video } = hit;
-  const customers = video.customers.map((c) => c.name).join(', ');
+  const customers = customerLine(video);
   const jump = hit.ms !== null && hit.kind !== 'summary';
   return (
     <article className="grid gap-4 rounded-3xl border border-border bg-card p-4 shadow-card sm:grid-cols-[14rem_minmax(0,1fr)] sm:p-5">
