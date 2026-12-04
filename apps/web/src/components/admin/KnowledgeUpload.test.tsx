@@ -549,3 +549,44 @@ describe('KnowledgeUpload low pages', () => {
     expect(screen.queryByText(/^Low/)).not.toBeInTheDocument();
   });
 });
+
+describe('KnowledgeUpload upload limit', () => {
+  beforeEach(() => {
+    prepare.mockReset();
+    create.mockReset();
+    prepare.mockResolvedValue({ kind: 'direct' });
+  });
+
+  it('drops the bar when the server says too many requests', async () => {
+    const user = userEvent.setup();
+    create.mockRejectedValueOnce(new ApiError(429, 'rate_limited', 'Too many requests'));
+    renderWithProviders(<KnowledgeUpload fields={fields} />);
+    const input = document.querySelector('#knowledge-file');
+    if (!(input instanceof HTMLInputElement)) throw new Error('missing file input');
+    const file = new File(['Northwind keeps the regional proposal\n'], 'note-21.txt', {
+      type: 'text/plain',
+    });
+    await user.upload(input, file);
+    expect(await screen.findByText('Too many requests')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'note-21.txt' })).toHaveAttribute('value', '0');
+  });
+
+  it('fills the bar when the upload is stored', async () => {
+    const user = userEvent.setup();
+    create.mockResolvedValueOnce({ created: true, data: { id: '01ITEM' } });
+    renderWithProviders(<KnowledgeUpload fields={fields} />);
+    const input = document.querySelector('#knowledge-file');
+    if (!(input instanceof HTMLInputElement)) throw new Error('missing file input');
+    await user.upload(
+      input,
+      new File(['Northwind keeps the regional proposal\n'], 'note-01.txt', {
+        type: 'text/plain',
+      }),
+    );
+    expect(await screen.findByText('Uploaded')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'note-01.txt' })).toHaveAttribute(
+      'value',
+      '100',
+    );
+  });
+});

@@ -1,6 +1,6 @@
 /**
- * Facts about text that came from OCR. The store records them next to the item.
- * Nothing here calls a model: a confidence is a number the engine already returned.
+ * Facts about text the user supplied from the browser's OCR.
+ * The server does not run recognition and does not treat the confidence as its own measurement.
  */
 
 import { franc } from 'franc';
@@ -8,8 +8,21 @@ import { OCR_LANGUAGE_SET } from './ocr-languages.js';
 
 export { OCR_LANGUAGES } from './ocr-languages.js';
 
-/** A page under this, out of 100, is flagged. One setting for the store and the page. */
+/** The review screen flags a page under this, out of 100. The stored item does not. */
 export const LOW_OCR_CONFIDENCE = 80;
+
+/**
+ * Stored OCR confidence is a fraction from 0 to 1. A number above 1 is the
+ * 0-100 score the browser already posts: divide by 100, then clamp. A
+ * negative number becomes 0. The result does not accept, reject, or flag the item.
+ */
+export function clampOcrConfidence(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const unit = value > 1 ? value / 100 : value;
+  if (unit < 0) return 0;
+  if (unit > 1) return 1;
+  return unit;
+}
 
 /** A text layer shorter than this is treated as a scan. */
 const MIN_TEXT_LAYER_CHARS = 20;
@@ -25,9 +38,11 @@ export interface OcrPageFact {
 
 export interface OcrFacts {
   derived: true;
+  /** The person supplied the text and the confidence. The server did not measure them. */
+  source: 'user';
   confidence: number;
   corrected: boolean;
-  /** True when the item or any page is under {@link LOW_OCR_CONFIDENCE}, or the language was not detected. */
+  /** True only when language detection did not produce a language. Confidence does not set this. */
   low: boolean;
   /** Hosted language code. Null means detection did not produce one. */
   language: string | null;
@@ -130,7 +145,7 @@ export function chooseOcrLanguage(input: { script?: string | undefined; text: st
   return ocrBootstrap(input.script) ?? 'eng';
 }
 
-/** Builds the facts the store keeps. `low` is computed here and is not taken from the caller. */
+/** Builds the facts the store keeps. Confidence is clamped and does not set `low`. */
 export function ocrFacts(
   confidence: number,
   pages: readonly OcrPageFact[],
@@ -138,21 +153,18 @@ export function ocrFacts(
   recognition?: { language: string | null; script: string | null; undetected?: boolean },
 ): OcrFacts {
   const undetected = recognition?.undetected === true;
-  const low =
-    undetected ||
-    confidence < LOW_OCR_CONFIDENCE ||
-    pages.some((page) => page.confidence < LOW_OCR_CONFIDENCE);
   return {
     derived: true,
-    confidence,
+    source: 'user',
+    confidence: clampOcrConfidence(confidence),
     corrected,
-    low,
+    low: undetected,
     language: recognition?.language ?? null,
     script: recognition?.script ?? null,
     ...(undetected ? { detected: false as const } : {}),
     pages: pages.map((page) => ({
       page: page.page,
-      confidence: page.confidence,
+      confidence: clampOcrConfidence(page.confidence),
       ...(page.script !== undefined ? { script: page.script } : {}),
       ...(page.language !== undefined ? { language: page.language } : {}),
     })),

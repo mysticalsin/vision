@@ -11,35 +11,38 @@ import {
 } from './ocr.js';
 
 describe('ocr cutoff', () => {
-  it('flags a page below 80 and accepts 80', () => {
+  it('stores a user-supplied fraction and does not flag from that number', () => {
     expect(LOW_OCR_CONFIDENCE).toBe(80);
-    expect(ocrFacts(79, [{ page: 1, confidence: 79 }], false).low).toBe(true);
-    expect(ocrFacts(80, [{ page: 1, confidence: 80 }], false).low).toBe(false);
-    expect(ocrFacts(70, [], false).low).toBe(true);
-    expect(ocrFacts(70, [{ page: 1, confidence: 90 }], false).low).toBe(true);
-    expect(ocrFacts(80, [], false).low).toBe(false);
-    expect(ocrFacts(80, [{ page: 1, confidence: 90 }], false).low).toBe(false);
-    // The average of 60 and 100 is 80. Flagging follows the low page, not that average.
+    const lowScore = ocrFacts(79, [{ page: 1, confidence: 79 }], false);
+    const highScore = ocrFacts(80, [{ page: 1, confidence: 80 }], false);
+    expect(lowScore).toMatchObject({
+      source: 'user',
+      confidence: 0.79,
+      low: false,
+      pages: [{ page: 1, confidence: 0.79 }],
+    });
+    expect(highScore.low).toBe(lowScore.low);
+    expect(ocrFacts(0, [{ page: 1, confidence: 0 }], false).low).toBe(false);
+    expect(ocrFacts(100, [{ page: 1, confidence: 100 }], false)).toMatchObject({
+      confidence: 1,
+      low: false,
+      pages: [{ page: 1, confidence: 1 }],
+    });
+    expect(ocrFacts(-4, [{ page: 1, confidence: 250 }], false)).toMatchObject({
+      confidence: 0,
+      pages: [{ page: 1, confidence: 1 }],
+    });
+    expect(ocrFacts(0.25, [{ page: 1, confidence: 0.5 }], false)).toMatchObject({
+      confidence: 0.25,
+      pages: [{ page: 1, confidence: 0.5 }],
+    });
     expect(
-      ocrFacts(
-        80,
-        [
-          { page: 1, confidence: 60 },
-          { page: 2, confidence: 100 },
-        ],
-        false,
-      ).low,
+      ocrFacts(90, [{ page: 1, confidence: 40 }], false, {
+        language: null,
+        script: null,
+        undetected: true,
+      }).low,
     ).toBe(true);
-    expect(
-      ocrFacts(
-        90,
-        [
-          { page: 1, confidence: 80 },
-          { page: 2, confidence: 100 },
-        ],
-        false,
-      ).low,
-    ).toBe(false);
   });
 
   it('does not call a failed script detection English', () => {

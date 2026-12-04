@@ -106,10 +106,15 @@ function magicMatches(mediaType: string, bytes: Uint8Array): boolean {
   return false;
 }
 
+/** Client-supplied OCR text. Longer than this is refused. About twenty-five thousand tokens, under the chunk cap. */
+export const OCR_TEXT_MAX_CHARS = 100_000;
+
 function confidenceOf(value: string | undefined): number | null {
-  if (value === undefined || !/^\d{1,3}$/.test(value.trim())) return null;
-  const confidence = Number(value.trim());
-  return confidence <= 100 ? confidence : null;
+  if (value === undefined) return null;
+  const trimmed = value.trim();
+  if (!/^-?\d+(\.\d+)?$/.test(trimmed)) return null;
+  const confidence = Number(trimmed);
+  return Number.isFinite(confidence) ? confidence : null;
 }
 
 function pagesOf(value: string | undefined): OcrPageFact[] | null {
@@ -127,14 +132,7 @@ function pagesOf(value: string | undefined): OcrPageFact[] | null {
     const page = (entry as { page?: unknown }).page;
     const confidence = (entry as { confidence?: unknown }).confidence;
     if (typeof page !== 'number' || !Number.isInteger(page) || page < 1 || page > 200) return null;
-    if (
-      typeof confidence !== 'number' ||
-      !Number.isInteger(confidence) ||
-      confidence < 0 ||
-      confidence > 100
-    ) {
-      return null;
-    }
+    if (typeof confidence !== 'number' || !Number.isFinite(confidence)) return null;
     const pageFact: OcrPageFact = { page, confidence };
     const record = entry as { script?: unknown; language?: unknown };
     if (typeof record.script === 'string' && record.script.trim() !== '') {
@@ -223,6 +221,8 @@ export async function readUpload(
     const confidence = confidenceOf(meta.ocrConfidence);
     if (provided === null || confidence === null)
       throw new AppError('validation', 'That file needs text');
+    if (provided.length > OCR_TEXT_MAX_CHARS)
+      throw new AppError('validation', 'That file is too large');
     const pages = pagesOf(meta.ocrPages);
     if (pages === null) throw new AppError('validation', 'That file could not be read');
     text = provided;

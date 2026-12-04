@@ -65,7 +65,7 @@ function readAdapter(value: unknown): KnowledgeAdapter {
 }
 
 function isConfidence(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100;
+  return typeof value === 'number' && Number.isFinite(value);
 }
 
 /** Absent OCR is fine. A present but unusable OCR block rejects the whole locator. */

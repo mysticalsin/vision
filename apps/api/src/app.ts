@@ -41,10 +41,10 @@ import type { AppEnv } from './types.js';
  * Every JSON body this API reads is a few KB (the largest, a screening with 50 recipients and a long message, is
  * under 20 KB). Anything bigger is refused before it is parsed, whoever sends it: the public routes would otherwise
  * parse whatever an anonymous client posts. Upload parts stream up to 50 MiB and carry their own exact limit.
+ * A knowledge upload carries its own size cap inside the route, after the per-user budget, so a denied
+ * upload does not buffer the body.
  */
 export const MAX_JSON_BODY_BYTES = 64 * 1024;
-/** 25 MiB file plus a small multipart envelope. The handler still refuses a file over 25 MiB. */
-const KNOWLEDGE_BODY_BYTES = 25 * 1024 * 1024 + 64 * 1024;
 const UPLOAD_PART_PATH = /^\/api\/admin\/uploads\/[^/]+\/parts\/[^/]+$/;
 const KNOWLEDGE_UPLOAD_PATH = '/api/admin/knowledge/items';
 const LANDING_GENERATE_PATH = '/api/landing-pages/studio/generate';
@@ -55,6 +55,7 @@ const jsonBodyLimit = bodyLimit({
   onError: (c) =>
     c.json({ error: { code: 'payload_too_large', message: 'Request body is too large' } }, 413),
 });
+<<<<<<< ours
 const knowledgeBodyLimit = bodyLimit({
   maxSize: KNOWLEDGE_BODY_BYTES,
   onError: (c) => c.json({ error: { code: 'validation', message: 'That file is too large' } }, 400),
@@ -63,6 +64,8 @@ const assetBodyLimit = bodyLimit({
   maxSize: ASSET_BODY_BYTES,
   onError: (c) => c.json({ error: { code: 'validation', message: 'That file is too large' } }, 400),
 });
+=======
+>>>>>>> theirs
 
 /** A missing hashed file comes back as the page (status 200, HTML) or as a 404 page. Neither may be cached or executed. */
 function isPageFallback(asset: Response): boolean {
@@ -84,11 +87,11 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): Hono<AppEnv>
   app.use('*', csrf);
   app.use('/api/*', (c, next) => {
     if (c.req.method === 'PUT' && UPLOAD_PART_PATH.test(c.req.path)) return next();
+    // The knowledge upload route applies its size cap after the per-user upload budget.
+    if (c.req.method === 'POST' && c.req.path === KNOWLEDGE_UPLOAD_PATH) return next();
     if (
       c.req.method === 'POST' &&
-      (c.req.path === KNOWLEDGE_UPLOAD_PATH ||
-        c.req.path === '/api/bids' ||
-        c.req.path === LANDING_GENERATE_PATH)
+      (c.req.path === '/api/bids' || c.req.path === LANDING_GENERATE_PATH)
     ) {
       return knowledgeBodyLimit(c, next);
     }

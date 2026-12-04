@@ -92,12 +92,13 @@ describe('knowledge image and scanned pdf uploads', () => {
     };
     expect(body.item.provenance.locator.ocr).toEqual({
       derived: true,
-      confidence: 40,
+      source: 'user',
+      confidence: 0.4,
       corrected: true,
-      low: true,
+      low: false,
       language: null,
       script: null,
-      pages: [{ page: 1, confidence: 40 }],
+      pages: [{ page: 1, confidence: 0.4 }],
     });
     const detail = await call(app, 'GET', `/api/admin/knowledge/items/${body.item.id}`, {
       cookie: admin.cookie,
@@ -126,7 +127,11 @@ describe('knowledge image and scanned pdf uploads', () => {
     const lowBody = (await low.json()) as {
       item: { provenance: { locator: { ocr?: { low: boolean; confidence: number } } } };
     };
-    expect(lowBody.item.provenance.locator.ocr).toMatchObject({ confidence: 79, low: true });
+    expect(lowBody.item.provenance.locator.ocr).toMatchObject({
+      source: 'user',
+      confidence: 0.79,
+      low: false,
+    });
 
     const line = await call(app, 'POST', '/api/admin/knowledge/items', {
       cookie: admin.cookie,
@@ -147,7 +152,11 @@ describe('knowledge image and scanned pdf uploads', () => {
     const lineBody = (await line.json()) as {
       item: { provenance: { locator: { ocr?: { low: boolean; confidence: number } } } };
     };
-    expect(lineBody.item.provenance.locator.ocr).toMatchObject({ confidence: 80, low: false });
+    expect(lineBody.item.provenance.locator.ocr).toMatchObject({
+      source: 'user',
+      confidence: 0.8,
+      low: false,
+    });
   });
 
   it('stores a jpeg the same way when confidence is high', async () => {
@@ -211,9 +220,8 @@ describe('knowledge image and scanned pdf uploads', () => {
         };
       };
     };
-    // Page 1 is under the line even though the average sent as confidence is not.
-    expect(body.item.provenance.locator.ocr?.low).toBe(true);
-    expect(body.item.provenance.locator.ocr?.pages).toEqual([{ page: 1, confidence: 55 }]);
+    expect(body.item.provenance.locator.ocr?.low).toBe(false);
+    expect(body.item.provenance.locator.ocr?.pages).toEqual([{ page: 1, confidence: 0.55 }]);
     const detail = await call(app, 'GET', `/api/admin/knowledge/items/${body.item.id}`, {
       cookie: admin.cookie,
     });

@@ -18,9 +18,11 @@ import {
   UPLOAD_TENANT_ID,
   type DataSource,
   type KnowledgeKind,
+  type RateLimiter,
 } from '@vision/core';
 import { access, knowledge, recordAudit, type KnowledgeRow } from '@vision/db';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { auditFor } from '../admin-audit.js';
 import { attachmentDisposition } from '../content-disposition.js';
 import type { AppDeps } from '../deps.js';
@@ -99,32 +101,52 @@ function filterLabel(value: string | undefined): DataSource | undefined {
 }
 
 /** A failed store must not hide the cleanup error. The log is the error name only. */
-function logRollback(step: 'row' | 'objects', err: unknown): void {
+function logRollback(err: unknown): void {
   console.error(
     JSON.stringify({
       event: 'knowledge.storage_rollback',
-      step,
+      step: 'objects',
       error: err instanceof Error ? err.name : 'unknown',
     }),
   );
 }
 
-async function rollbackAfterFailedStore(deps: AppDeps, id: string, at: number): Promise<void> {
-  try {
-    await knowledge.deleteKnowledgeItem(deps.db, UPLOAD_TENANT_ID, id, {
-      actorType: 'system',
-      action: 'knowledge.delete',
-      targetType: 'knowledge_item',
-      targetId: id,
-      at,
-    });
-  } catch (err) {
-    logRollback('row', err);
-  }
+/** Removes objects stored under an id that never became a visible row. */
+async function deleteStoredObjects(deps: AppDeps, id: string): Promise<void> {
   try {
     await deps.storage.deletePrefix(knowledgeItemPrefix(id));
   } catch (err) {
-    logRollback('objects', err);
+    logRollback(err);
+  }
+}
+
+/**
+ * Knowledge uploads one staff user may start per minute in one tenant.
+ * A local stress run stored all 50 concurrent uploads from one user. Each
+ * request can parse a 25 MiB file and write two objects. Twenty is enough
+ * for a person to add a small batch, including the knowledge end-to-end
+ * file, and the next request waits out the minute rather than an hour.
+ */
+export const KNOWLEDGE_UPLOADS_PER_MINUTE = 20;
+/** Fixed window for `KNOWLEDGE_UPLOADS_PER_MINUTE`, in milliseconds. */
+export const KNOWLEDGE_UPLOAD_WINDOW_MS = 60 * 1000;
+
+/** 25 MiB file plus a small multipart envelope. The handler still refuses a file over 25 MiB. */
+const KNOWLEDGE_BODY_BYTES = 25 * 1024 * 1024 + 64 * 1024;
+const limitKnowledgeBody = bodyLimit({
+  maxSize: KNOWLEDGE_BODY_BYTES,
+  onError: (c) => c.json({ error: { code: 'validation', message: 'That file is too large' } }, 400),
+});
+
+/** Counts one knowledge upload through `RateLimiter.hit`, the limiter's public API. */
+async function enforceKnowledgeUploadLimit(limiter: RateLimiter, userId: string): Promise<void> {
+  const result = await limiter.hit(
+    `knowledge:upload:${UPLOAD_TENANT_ID}:${userId}`,
+    KNOWLEDGE_UPLOADS_PER_MINUTE,
+    KNOWLEDGE_UPLOAD_WINDOW_MS,
+  );
+  if (!result.allowed) {
+    throw new AppError('rate_limited', 'Too many requests', { retryAfterMs: result.retryAfterMs });
   }
 }
 
@@ -146,138 +168,108 @@ function filterYear(value: string | undefined): number | undefined {
 export function adminKnowledgeRoutes(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
-  app.post('/api/admin/knowledge/items', async (c) => {
-    const user = currentUser(c);
-    await enforceKnowledgeUploadLimit(deps.rateLimiter, user.id);
-    let form: FormData;
-    try {
-      form = await c.req.formData();
-    } catch (err) {
-      const error = new AppError('validation', 'A file is required');
-      error.cause = err;
-      throw error;
-    }
-    const file = form.get('file');
-    if (!(file instanceof File)) throw new AppError('validation', 'A file is required');
-    const at = deps.clock.now();
-    const draft = await readUpload(
-      file,
-      {
-        title: textField(form, 'title'),
-        kind: textField(form, 'kind'),
-        label: textField(form, 'label'),
-        confidentiality: textField(form, 'confidentiality'),
-        region: textField(form, 'region'),
-        client: textField(form, 'client'),
-        sector: textField(form, 'sector'),
-        year: textField(form, 'year'),
-        author: textField(form, 'author'),
-        webUrl: textField(form, 'webUrl'),
-        ocrText: textField(form, 'ocrText'),
-        ocrConfidence: textField(form, 'ocrConfidence'),
-        ocrPages: textField(form, 'ocrPages'),
-        ocrCorrected: textField(form, 'ocrCorrected'),
-        ocrLanguage: textField(form, 'ocrLanguage'),
-        ocrScript: textField(form, 'ocrScript'),
-      },
-      user.id,
-      at,
-    );
-
-    const scope = await knowledgeViewer(deps, user);
-    // Hidden bytes are a new item for this caller. A visible item is returned, and only its
-    // owner or an actual Admin may replace the stored text.
-    const existing = await knowledge.findVisibleKnowledgeBySha(
-      deps.db,
-      draft.item.provenance.tenantId,
-      draft.item.provenance.contentSha256,
-      scope,
-    );
-    if (existing && (scope.admin || existing.ownerUserId === user.id)) {
-      const previous = await knowledge.knowledgeStoredText(deps.db, existing.id);
-      const nextText = draft.item.text;
-      // The object is written first. A failed write leaves the old reading in the database and in storage.
-      if (previous !== nextText) {
-        await deps.storage.put(knowledgeTextKey(existing.id), nextText, {
-          contentType: 'text/plain; charset=utf-8',
-        });
-      }
+  app.post(
+    '/api/admin/knowledge/items',
+    async (c, next) => {
+      await enforceKnowledgeUploadLimit(deps.rateLimiter, currentUser(c).id);
+      await next();
+    },
+    limitKnowledgeBody,
+    async (c) => {
+      const user = currentUser(c);
+      let form: FormData;
       try {
-        await knowledge.replaceKnowledgeText(
-          deps.db,
-          existing,
-          {
-            id: existing.id,
-            versionId: existing.id,
-            item: draft.item,
-            byteSize: draft.bytes.byteLength,
-            mediaType: draft.mediaType,
-            actorId: user.id,
-            at,
-          },
-          auditFor(deps, c, {
-            action: 'knowledge.update',
-            targetType: 'knowledge_item',
-            targetId: existing.id,
-            at,
-          }),
-        );
+        form = await c.req.formData();
       } catch (err) {
-        if (previous !== nextText) {
-          try {
-            await deps.storage.put(knowledgeTextKey(existing.id), previous, {
-              contentType: 'text/plain; charset=utf-8',
-            });
-          } catch (restoreErr) {
-            logRollback('objects', restoreErr);
-          }
-        }
-        throw err instanceof Error ? err : new Error('replace failed');
+        const error = new AppError('validation', 'A file is required');
+        error.cause = err;
+        throw error;
       }
-      const row = await knowledge.findKnowledgeById(deps.db, UPLOAD_TENANT_ID, existing.id, null);
-      if (!row) throw new AppError('not_found', 'Knowledge item not found');
-      return c.json({ created: false, item: present(row) }, 200);
-    }
-    if (existing) return c.json({ created: false, item: present(existing) }, 200);
-
-    const id = newId(at);
-    const versionId = newId(at + 1);
-    const outcome = await knowledge.insertKnowledgeItem(
-      deps.db,
-      {
-        id,
-        versionId,
-        item: draft.item,
-        byteSize: draft.bytes.byteLength,
-        mediaType: draft.mediaType,
-        actorId: user.id,
-        at,
-      },
-      auditFor(deps, c, {
-        action: 'knowledge.create',
-        targetType: 'knowledge_item',
-        targetId: id,
-        metadata: {
-          kind: draft.item.kind,
-          label: draft.item.label,
-          bytes: draft.bytes.byteLength,
-          mediaType: draft.mediaType,
-          sha256: draft.item.provenance.contentSha256,
+      const file = form.get('file');
+      if (!(file instanceof File)) throw new AppError('validation', 'A file is required');
+      const at = deps.clock.now();
+      const draft = await readUpload(
+        file,
+        {
+          title: textField(form, 'title'),
+          kind: textField(form, 'kind'),
+          label: textField(form, 'label'),
+          confidentiality: textField(form, 'confidentiality'),
+          region: textField(form, 'region'),
+          client: textField(form, 'client'),
+          sector: textField(form, 'sector'),
+          year: textField(form, 'year'),
+          author: textField(form, 'author'),
+          webUrl: textField(form, 'webUrl'),
+          ocrText: textField(form, 'ocrText'),
+          ocrConfidence: textField(form, 'ocrConfidence'),
+          ocrPages: textField(form, 'ocrPages'),
+          ocrCorrected: textField(form, 'ocrCorrected'),
+          ocrLanguage: textField(form, 'ocrLanguage'),
+          ocrScript: textField(form, 'ocrScript'),
         },
+        user.id,
         at,
-      }),
-    );
-    const row =
-      outcome === 'created'
-        ? await knowledge.findKnowledgeById(deps.db, UPLOAD_TENANT_ID, id)
-        : await knowledge.findVisibleKnowledgeBySha(
+      );
+
+      const scope = await knowledgeViewer(deps, user);
+      // Hidden bytes are a new item for this caller. A visible item is returned, and only its
+      // owner or an actual Admin may replace the stored text.
+      const existing = await knowledge.findVisibleKnowledgeBySha(
+        deps.db,
+        draft.item.provenance.tenantId,
+        draft.item.provenance.contentSha256,
+        scope,
+      );
+      if (existing && (scope.admin || existing.ownerUserId === user.id)) {
+        const previous = await knowledge.knowledgeStoredText(deps.db, existing.id);
+        const nextText = draft.item.text;
+        // The object is written first. A failed write leaves the old reading in the database and in storage.
+        if (previous !== nextText) {
+          await deps.storage.put(knowledgeTextKey(existing.id), nextText, {
+            contentType: 'text/plain; charset=utf-8',
+          });
+        }
+        try {
+          await knowledge.replaceKnowledgeText(
             deps.db,
-            UPLOAD_TENANT_ID,
-            draft.item.provenance.contentSha256,
-            scope,
+            existing,
+            {
+              id: existing.id,
+              versionId: existing.id,
+              item: draft.item,
+              byteSize: draft.bytes.byteLength,
+              mediaType: draft.mediaType,
+              actorId: user.id,
+              at,
+            },
+            auditFor(deps, c, {
+              action: 'knowledge.update',
+              targetType: 'knowledge_item',
+              targetId: existing.id,
+              at,
+            }),
           );
-    if (!row) throw new AppError('not_found', 'Knowledge item not found');
-    if (outcome === 'created') {
+        } catch (err) {
+          if (previous !== nextText) {
+            try {
+              await deps.storage.put(knowledgeTextKey(existing.id), previous, {
+                contentType: 'text/plain; charset=utf-8',
+              });
+            } catch (restoreErr) {
+              logRollback('objects', restoreErr);
+            }
+          }
+          throw err instanceof Error ? err : new Error('replace failed');
+        }
+        const row = await knowledge.findKnowledgeById(deps.db, UPLOAD_TENANT_ID, existing.id, null);
+        if (!row) throw new AppError('not_found', 'Knowledge item not found');
+        return c.json({ created: false, item: present(row) }, 200);
+      }
+      if (existing) return c.json({ created: false, item: present(existing) }, 200);
+
+      const id = newId(at);
+      const versionId = newId(at + 1);
       try {
         await deps.storage.put(knowledgeOriginalKey(id), draft.bytes, {
           contentType: draft.mediaType,
@@ -286,15 +278,57 @@ export function adminKnowledgeRoutes(deps: AppDeps): Hono<AppEnv> {
           contentType: 'text/plain; charset=utf-8',
         });
       } catch (err) {
-        await rollbackAfterFailedStore(deps, id, at);
+        await deleteStoredObjects(deps, id);
         throw err instanceof Error ? err : new Error('storage failed');
       }
-    }
-    return c.json(
-      { created: outcome === 'created', item: present(row) },
-      outcome === 'created' ? 201 : 200,
-    );
-  });
+      let outcome: 'created' | 'exists';
+      try {
+        outcome = await knowledge.insertKnowledgeItem(
+          deps.db,
+          {
+            id,
+            versionId,
+            item: draft.item,
+            byteSize: draft.bytes.byteLength,
+            mediaType: draft.mediaType,
+            actorId: user.id,
+            at,
+          },
+          auditFor(deps, c, {
+            action: 'knowledge.create',
+            targetType: 'knowledge_item',
+            targetId: id,
+            metadata: {
+              kind: draft.item.kind,
+              label: draft.item.label,
+              bytes: draft.bytes.byteLength,
+              mediaType: draft.mediaType,
+              sha256: draft.item.provenance.contentSha256,
+            },
+            at,
+          }),
+        );
+      } catch (err) {
+        await deleteStoredObjects(deps, id);
+        throw err instanceof Error ? err : new Error('storage failed');
+      }
+      if (outcome !== 'created') await deleteStoredObjects(deps, id);
+      const row =
+        outcome === 'created'
+          ? await knowledge.findKnowledgeById(deps.db, UPLOAD_TENANT_ID, id)
+          : await knowledge.findVisibleKnowledgeBySha(
+              deps.db,
+              UPLOAD_TENANT_ID,
+              draft.item.provenance.contentSha256,
+              scope,
+            );
+      if (!row) throw new AppError('not_found', 'Knowledge item not found');
+      return c.json(
+        { created: outcome === 'created', item: present(row) },
+        outcome === 'created' ? 201 : 200,
+      );
+    },
+  );
 
   app.get('/api/admin/knowledge/items', async (c) => {
     currentUser(c);
