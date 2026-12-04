@@ -1,4 +1,4 @@
-import { analyticsAllowed, newId } from '@vision/core';
+import { analyticsAllowed, buyerShareVisible, newId, type RightsAudience } from '@vision/core';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import {
@@ -7,6 +7,7 @@ import {
   shares,
   users,
   videoAnalysis,
+  videoRights,
   videos,
   videoVersions,
   viewEvents,
@@ -33,13 +34,35 @@ export async function findShareByTokenHash(db: Db, tokenHash: string) {
       createdBy: shares.createdBy,
       senderName: sql<string>`COALESCE(${users.name}, ${users.email})`,
       senderEmail: users.email,
-      itemCount: sql<number>`(SELECT count(*) FROM share_items WHERE share_items.share_id = ${shares.id})`,
     })
     .from(shares)
     .innerJoin(users, eq(users.id, shares.createdBy))
     .where(eq(shares.tokenHash, tokenHash))
     .limit(1);
-  return row ? { ...row, itemCount: Number(row.itemCount) } : null;
+  return row ?? null;
+}
+
+/**
+ * How many of the share's stories a buyer may see. Audience is read with the rows and judged by
+ * `buyerShareVisible`, so an internal story is left out of the count without a second rule.
+ */
+export async function countBuyerVisibleItems(db: Db, shareId: string): Promise<number> {
+  const rows = await db
+    .select({ audience: videoRights.audience })
+    .from(shareItems)
+    .leftJoin(videoRights, eq(videoRights.videoId, shareItems.videoId))
+    .where(eq(shareItems.shareId, shareId));
+  return rows.filter((row) => buyerShareVisible(row.audience)).length;
+}
+
+/** The recorded audience, or null when the story has no rights row. */
+export async function audienceOf(db: Db, videoId: string): Promise<RightsAudience | null> {
+  const [row] = await db
+    .select({ audience: videoRights.audience })
+    .from(videoRights)
+    .where(eq(videoRights.videoId, videoId))
+    .limit(1);
+  return row?.audience ?? null;
 }
 
 export interface EnsuredViewer {
@@ -219,10 +242,12 @@ export async function itemOf(db: Db, shareId: string, videoId: string) {
       durationMs: videoVersions.durationMs,
       hlsPrefix: videoVersions.hlsPrefix,
       posterKey: videoVersions.posterKey,
+      audience: videoRights.audience,
     })
     .from(shareItems)
     .innerJoin(videos, eq(videos.id, shareItems.videoId))
     .leftJoin(videoVersions, eq(videoVersions.id, videos.publishedVersionId))
+    .leftJoin(videoRights, eq(videoRights.videoId, shareItems.videoId))
     .where(and(eq(shareItems.shareId, shareId), eq(shareItems.videoId, videoId)))
     .limit(1);
   return row ?? null;

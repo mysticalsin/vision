@@ -93,10 +93,25 @@ export interface RightsVerdict {
 }
 
 /**
- * Whether a story may be put on a NEW screening link at `now`. A missing record is `unreviewed`. Revoked, expired,
+ * Whether a buyer share may show a story with this audience.
+ *
+ * Tony, 19 Nov 2026, 22:24 BRT: "Yes, existing share links should stop showing a video once it's internal-only".
+ * This is the one check. It is used when a link is created and again every time a buyer views it. `internal` is
+ * not shown. `named_client`, `external`, and a missing audience are checked by `rightsVerdict`. The share's rows
+ * are not deleted, so setting the audience back shows the same link. Library access for a signed-in member is a
+ * different rule.
+ */
+export function buyerShareVisible(audience: RightsAudience | null | undefined): boolean {
+  return audience !== 'internal';
+}
+
+/**
+ * Whether a story may be put on a screening link at `now`. A missing record is `unreviewed`. Revoked, expired,
  * stale, internal-only, named-client-only and link-excluded stories are blocked whatever the gate: those are facts
- * an owner recorded. `unreviewed` is blocked only when the gate is `enforce`. An existing link uses this same
- * verdict; there is no second rule for it.
+ * an owner recorded. `unreviewed` is blocked only when the gate is `enforce`.
+ * Revoked, expired, stale, internal-only, named-client-only, and link-excluded stories are applied again when a
+ * buyer opens a link that already exists. `buyerShareStillOpen` uses this same verdict and the same stored gate,
+ * so a missing or unreviewed record is hidden when the gate is `enforce` and stays visible when it is `off`.
  */
 export function rightsVerdict(
   facts: RightsFacts | null,
@@ -113,7 +128,7 @@ export function rightsVerdict(
   if (facts) {
     if (facts.expiresAt !== null && facts.expiresAt <= now) return verdict('expired');
     if (facts.reviewDueAt !== null && facts.reviewDueAt <= now) return verdict('stale');
-    if (facts.audience === 'internal') return verdict('internal_only');
+    if (!buyerShareVisible(facts.audience)) return verdict('internal_only');
     if (facts.audience === 'named_client') return verdict('named_client_only');
     if (facts.channels.length > 0 && !facts.channels.includes('link')) {
       return verdict('channel_not_permitted');
@@ -121,6 +136,21 @@ export function rightsVerdict(
   }
   if (status === 'unreviewed' && gate === 'enforce') return verdict('unreviewed');
   return verdict(null);
+}
+
+/**
+ * Whether a story may still be shown on a screening link that already exists, at `now`.
+ * This is `rightsVerdict` with the same gate used when the link was created. A missing
+ * record, an unreviewed status, and a null audience on an unreviewed record are hidden
+ * when the gate is `enforce`, and stay visible when it is `off`. The share rows stay, so
+ * clearing the block shows the same link.
+ */
+export function buyerShareStillOpen(
+  facts: RightsFacts | null,
+  gate: RightsGate,
+  now: number,
+): boolean {
+  return rightsVerdict(facts, gate, now).block === null;
 }
 
 /** A gate as typed or stored: case and surrounding space do not matter. Anything that is not text stays as it is. */

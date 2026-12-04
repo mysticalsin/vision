@@ -19,6 +19,7 @@ import type { Db } from '../client.js';
 import {
   assumptionEntries,
   buyerContentClock,
+  calculatorOpens,
   championBriefs,
   problemTemplates,
   proofBindings,
@@ -176,6 +177,16 @@ export async function saveRoomAssumption(
   if (!item || input.unit !== item.unit)
     throw new AppError('validation', 'assumption out of range');
   return saveAssumption(db, { ...input, min: item.min, max: item.max });
+}
+
+/** True when this buyer already has a calculator open on this link. A repeat post must not write another. */
+export async function hasOpen(db: Db, shareId: string, viewerId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ shareId: calculatorOpens.shareId })
+    .from(calculatorOpens)
+    .where(and(eq(calculatorOpens.shareId, shareId), eq(calculatorOpens.viewerId, viewerId)))
+    .limit(1);
+  return row !== undefined;
 }
 
 export async function markOpen(

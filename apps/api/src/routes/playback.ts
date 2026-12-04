@@ -1,5 +1,6 @@
 import {
   AppError,
+  buyerShareStillOpen,
   decideAccess,
   deriveLifecycle,
   readObjectBytes,
@@ -10,6 +11,7 @@ import {
   verifyGrant,
   type AccessRequest,
   type GrantClaims,
+  type RightsGate,
 } from '@vision/core';
 import {
   adminVideos,
@@ -44,8 +46,10 @@ type PlaybackFacts = Omit<AccessRequest, 'action' | 'inputValid'>;
 
 /**
  * HLS playback through the Worker. Authentication is the grant in the URL alone (no cookie).
- * Master, rendition, and segment each load the live row and ask `decideAccess`, and segments also
- * re-check story rights. A bad signature stays on `verifyGrant` and keeps its own 403.
+ * Master, rendition, and segment each load the live row and ask `decideAccess`. Buyer manifests
+ * and buyer segments also re-check `buyerShareStillOpen` (the same verdict as the screening page,
+ * caching only the rights gate for one grant lifetime). Non-viewer segments also re-check story rights.
+ * A bad signature stays on `verifyGrant` and keeps its own 403.
  */
 export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -59,6 +63,32 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
     );
     if (!claims) throw new AppError('forbidden', GRANT_DENIED);
     return claims;
+  }
+
+  /**
+   * The stored gate, remembered for one grant lifetime. A segment burst then costs no extra settings read.
+   * The rights row itself is not cached, so a revoke is seen on the next segment.
+   */
+  let gateCache: { at: number; gate: RightsGate } | undefined;
+  async function cachedRightsGate(): Promise<RightsGate> {
+    const now = clock.now();
+    const ttlMs = config.playbackGrantTtlSeconds * 1000;
+    if (gateCache && now >= gateCache.at && now - gateCache.at < ttlMs) return gateCache.gate;
+    const gate = resolveRightsGate(await settingsRepo.get(db, ROOM_SETTING_KEYS.rightsGate));
+    gateCache = { at: now, gate };
+    return gate;
+  }
+
+  /**
+   * Buyer grants re-check the same rights verdict as the screening page. One rights-row read, the read that
+   * used to load only the audience. A signed-in member's grant has no viewer subject, so the Library is unchanged.
+   */
+  async function assertBuyerShareStillOpen(claims: GrantClaims): Promise<void> {
+    if (!claims.sub.startsWith('viewer:')) return;
+    const [row, gate] = await Promise.all([rooms.rightsOf(db, claims.videoId), cachedRightsGate()]);
+    if (!buyerShareStillOpen(row ? rooms.factsOf(row) : null, gate, clock.now())) {
+      throw new AppError('not_found', 'Not found');
+    }
   }
 
   async function loadPlayback(claims: GrantClaims): Promise<PlaybackFacts> {
@@ -201,19 +231,12 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
   }
 
   /**
-   * Story rights, after `authorizeManifest` and before any object read. `rightsVerdict` is the only rule.
+   * Story rights for non-viewer segments, after `authorizePlayback` and before any object read.
    * Revoked and expired refuse the segment. Any other outcome is unchanged.
    */
   async function authorizeStoryRights(claims: GrantClaims): Promise<void> {
-    const [row, gateValue] = await Promise.all([
-      rooms.rightsOf(db, claims.videoId),
-      settingsRepo.get(db, ROOM_SETTING_KEYS.rightsGate),
-    ]);
-    const verdict = rightsVerdict(
-      row ? rooms.factsOf(row) : null,
-      resolveRightsGate(gateValue),
-      clock.now(),
-    );
+    const [row, gate] = await Promise.all([rooms.rightsOf(db, claims.videoId), cachedRightsGate()]);
+    const verdict = rightsVerdict(row ? rooms.factsOf(row) : null, gate, clock.now());
     if (verdict.block === 'revoked' || verdict.block === 'expired') {
       throw new AppError('forbidden', 'Playback is no longer available');
     }
@@ -237,6 +260,7 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
   app.get('/api/play/:grant/master.m3u8', async (c) => {
     const claims = await grantOf(c);
     await authorizePlayback(claims, 'play.manifest', true, 'Invalid rendition');
+    await assertBuyerShareStillOpen(claims);
     const grant = c.req.param('grant');
     return serveManifest(c, claims, 'master.m3u8', (uri) => {
       // Only the ladder's own playlists may appear; anything else (an absolute URL, a path out of the video) is a
@@ -255,6 +279,7 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
       RENDITION.test(rendition),
       'Invalid rendition',
     );
+    await assertBuyerShareStillOpen(claims);
     const grant = c.req.param('grant');
     return serveManifest(c, claims, `${rendition}/index.m3u8`, (uri) => {
       if (!SEGMENT.test(uri)) refuseUnexpectedPlaylistUri();
@@ -273,7 +298,11 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
       RENDITION.test(rendition) && SEGMENT.test(segment),
       'Invalid segment path',
     );
-    await authorizeStoryRights(claims);
+    if (claims.sub.startsWith('viewer:')) {
+      await assertBuyerShareStillOpen(claims);
+    } else {
+      await authorizeStoryRights(claims);
+    }
     const key = `${hlsBase(claims)}${rendition}/${segment}`;
     // Revoked or expired story rights were re-checked above, including a byte range, so a cache must not
     // keep the bytes. `authorizeManifest` is the subject and publication check, not that verdict.

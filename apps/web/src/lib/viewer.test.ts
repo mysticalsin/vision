@@ -5,6 +5,7 @@ import {
   firstAvailable,
   formatWait,
   nextAvailable,
+  resumeId,
   retryAfterSeconds,
   type ReelItem,
 } from '@/lib/viewer';
@@ -31,6 +32,17 @@ describe('playlist order', () => {
     expect(nextAvailable(items, 'a')?.videoId).toBe('c');
     expect(nextAvailable(items, 'c')).toBeUndefined();
     expect(nextAvailable(items, 'unknown')?.videoId).toBe('a');
+  });
+
+  it('keeps the story that is playing, or the next one, or the first one left', () => {
+    const prior = [item('a'), item('b'), item('c')];
+    expect(resumeId(prior, prior, 'b')).toBe('b');
+    expect(resumeId(prior, [item('b'), item('c')], 'a')).toBe('b');
+    expect(resumeId(prior, [item('a'), item('c')], 'b')).toBe('c');
+    expect(resumeId(prior, [item('a'), item('b')], 'c')).toBe('a');
+    expect(resumeId(prior, [item('a', false), item('c')], 'a')).toBe('c');
+    expect(resumeId(prior, [item('a', false)], 'a')).toBeNull();
+    expect(resumeId(prior, [], 'a')).toBeNull();
   });
 });
 
