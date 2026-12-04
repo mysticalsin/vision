@@ -2,9 +2,11 @@ import { and, desc, eq, isNotNull, isNull, lte, notExists, sql, type SQL } from 
 import {
   AppError,
   MAX_EXCEPTION_DAYS,
+  GRANTABLE_SECTION_COUNT,
   ROLE_IDS,
   SECTIONS,
   legacyRoleFor,
+  normaliseRoleSections,
   newId,
   type MappingEntry,
   type RegionMapping,
@@ -187,7 +189,7 @@ export async function createRole(
     bootstrapEmail: string;
   },
 ): Promise<'ok' | 'conflict' | 'forbidden'> {
-  const sections = input.sections ?? [];
+  const sections = normaliseRoleSections(input.sections ?? []);
   const asksForAdmin = sections.some(
     (section) => section === 'platform.admin' || section === 'access.admin',
   );
@@ -263,16 +265,17 @@ export async function renameRole(
   return 'conflict';
 }
 
-/** Replaces the sections of a role. The Admin role keeps every section. The guard is decided once, before any section row changes. */
+/** Replaces the sections of a role. The Admin role keeps every section that has a page. The guard is decided once, before any section row changes. */
 export async function setRoleSections(
   db: Db,
   id: string,
-  sections: readonly Section[],
+  requested: readonly Section[],
   actorId: string,
   at: number,
   bootstrapEmail: string,
   audit: AuditEntry,
 ): Promise<'ok' | 'locked' | 'forbidden' | 'missing'> {
+  const sections = normaliseRoleSections(requested);
   const values = sections.length
     ? sql.join(
         sections.map((section) => sql`(${section})`),
@@ -284,7 +287,7 @@ export async function setRoleSections(
     : sql`(SELECT NULL AS section WHERE 0)`;
   const guard = sql`
     EXISTS (SELECT 1 FROM roles WHERE id = ${id})
-    AND (${id} <> ${ROLE_IDS.admin} OR ${sections.length} = ${SECTIONS.length})
+    AND (${id} <> ${ROLE_IDS.admin} OR ${sections.length} = ${GRANTABLE_SECTION_COUNT})
     AND (
       NOT EXISTS (SELECT 1 FROM user_roles WHERE user_id = ${actorId} AND role_id = ${id})
       OR NOT EXISTS (
@@ -357,7 +360,8 @@ export async function setRoleSections(
   if (wrote.length > 0) return 'ok';
   const existing = await findRole(db, id);
   if (!existing) return 'missing';
-  if (existing.id === ROLE_IDS.admin && sections.length !== SECTIONS.length) return 'locked';
+  if (existing.id === ROLE_IDS.admin && sections.length !== GRANTABLE_SECTION_COUNT)
+    return 'locked';
   return 'forbidden';
 }
 

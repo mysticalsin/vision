@@ -26,6 +26,18 @@ describe('access screens', () => {
     expect(users).toContain('lg:hidden');
   });
 
+  it('hides Win and loss until a /winloss route exists', () => {
+    const router = readFileSync(join(src, 'router.tsx'), 'utf8');
+    const access = readFileSync(join(src, 'routes/admin/access.tsx'), 'utf8');
+    const routed = /path:\s*['"]winloss['"]/.test(router);
+    if (routed) {
+      expect(access).toContain('winloss');
+    } else {
+      expect(access).toContain("section !== 'winloss'");
+      expect(access).not.toMatch(/SECTIONS\.map/);
+    }
+  });
+
   it('gives Roles empty, loading, error, offline and forbidden states, and confirms a delete', () => {
     const access = readFileSync(join(src, 'routes/admin/access.tsx'), 'utf8');
     expect(access).not.toContain('window.prompt');

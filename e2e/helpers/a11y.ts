@@ -55,7 +55,6 @@ export async function expectNoSeriousViolations(page: Page): Promise<void> {
 export async function expectTheme(page: Page, scheme: 'light' | 'dark'): Promise<void> {
   const dark = scheme === 'dark';
   await expect(page.locator('html')).toHaveClass(dark ? /(^|\s)dark(\s|$)/ : /^(?!.*\bdark\b).*$/);
-  // color-scheme can lag the class on a busy machine. Read it again until it matches.
   await expect
     .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), {
       timeout: 5_000,

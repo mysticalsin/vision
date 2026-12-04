@@ -23,7 +23,7 @@ Read [architecture.md](architecture.md) first.
 | Scheduling | Cron trigger | Container Apps Job on a cron schedule, or a timer-triggered function |
 | Logs | `wrangler tail` | Log Analytics, Application Insights |
 
-Azure OpenAI in an EU Data Zone is what removes the "demo content only" limit. The Workers AI banner in admin settings is driven by `AI_PROVIDER=workers-ai` (`demoAiBanner` in `admin-settings.ts`). With the Azure adapter that value changes and the banner goes away.
+Azure OpenAI in an EU Data Zone is the provider for confidential content. `AI_PROVIDER=workers-ai` selects Workers AI. With the Azure adapter that value changes to the Azure provider.
 
 ## Adapters to implement
 

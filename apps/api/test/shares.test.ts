@@ -1394,3 +1394,12 @@ describe('GET /api/shares/:id/link', () => {
     }
   });
 });
+
+describe('GET /api/shares/delivery', () => {
+  it('reports the mailer the invitation form should describe', async () => {
+    const ctx = await setup({ config: testConfig({ MAILER: 'disabled' }) });
+    const res = await call(ctx.app, 'GET', '/api/shares/delivery', { cookie: ctx.member.cookie });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ mailer: 'disabled' });
+  });
+});

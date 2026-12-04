@@ -16,6 +16,7 @@ import { SheetTrigger } from '@/components/ui/sheet';
 import { toast } from '@/components/ui/toast';
 import { useMe, useSignOut } from '@/lib/auth';
 import { cn } from '@/lib/cn';
+import { SEARCH_SCOPE } from '@/lib/search-scope';
 import { initialsOf } from '@/lib/format';
 import { NotificationsBell } from './NotificationsBell';
 import { ThemeToggle } from './ThemeToggle';
@@ -47,8 +48,8 @@ function SearchBox() {
         type="search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search videos, people, topics"
-        aria-label="Search the library"
+        placeholder={SEARCH_SCOPE}
+        aria-label={SEARCH_SCOPE}
         className="h-11 w-full rounded-full border border-input bg-card pl-11 pr-4 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color] focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
       />
     </form>

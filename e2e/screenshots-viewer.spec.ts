@@ -164,7 +164,7 @@ test('up next countdown, ended page and privacy notice', async ({ browser, baseU
 
   await page.goto('/s/not-a-real-screening-link');
   await expect(
-    page.getByRole('heading', { level: 1, name: 'This screening has ended' }),
+    page.getByRole('heading', { level: 1, name: 'Verify your email to open this screening' }),
   ).toBeVisible();
   await shot(page, 'ended');
   await context.close();

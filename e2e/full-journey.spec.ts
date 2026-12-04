@@ -189,7 +189,7 @@ test('upload, review, publish, share, watch, analyse, revoke', async ({
 
     // Search answers from what is said and shown in the videos (the fake AI gives every video the same words),
     // not from titles: it finds something, and the Anonymised section leads to the other video.
-    const box = staff.getByRole('searchbox', { name: 'Search the library' });
+    const box = staff.getByRole('searchbox', { name: 'Search videos and topics' });
     await box.fill('invoice');
     await box.press('Enter');
     await expect(staff.getByRole('article').first()).toBeVisible();

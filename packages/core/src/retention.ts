@@ -98,9 +98,9 @@ function normalisedPurgeValue(value: string | undefined): string {
 export const BUYER_CONCERNS = ['questions', 'entries', 'opens', 'briefs'] as const;
 export type BuyerConcern = (typeof BUYER_CONCERNS)[number];
 
-/** What Privacy and security says. The same clock as `BUYER_RETENTION_MS`, and the daily job at 03:00 UTC. */
+/** What Privacy and security says. The same clock as `BUYER_RETENTION_MS`. Production schedules the job at 03:00 UTC. */
 export const BUYER_ROOM_PURGE_NOTICE =
-  'Buyer room data older than 90 days is purged by a daily scheduled job at 00:00 BRT (03:00 UTC).';
+  'Buyer room data older than 90 days is purged at 00:00 BRT (03:00 UTC) on the production schedule. Development and end-to-end environments do not schedule that purge.';
 
 /** One audit row per retention run. Counts only: no row body, address, or id. */
 export const RETENTION_RUN_ACTION = 'retention.run';

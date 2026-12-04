@@ -6,22 +6,51 @@ import type { Landing } from '@/lib/viewer';
 import { VerifyEmail } from './VerifyEmail';
 
 type Active = Extract<Landing, { state: 'active' }>;
+type Verify = Extract<Landing, { state: 'verify' }>;
 
 export interface ScreeningLandingProps {
   token: string;
-  landing: Active;
+  landing: Active | Verify;
   /** The viewer had a session and lost it: say so before asking for a new code. */
   sessionLost: boolean;
   onVerified: () => Promise<void>;
 }
 
-/** What a customer sees first: who shared what, how long it lasts, and the way in. The note waits until they are verified. */
+/** What a customer sees first. Before a session the page does not name the sender or the title. */
 export function ScreeningLanding({
   token,
   landing,
   sessionLost,
   onVerified,
 }: ScreeningLandingProps) {
+  if (landing.state === 'verify') {
+    return (
+      <ViewerShell privacyHref={`/s/${token}/privacy`}>
+        <div className="mx-auto grid w-full max-w-md flex-1 content-center gap-8 px-4 pb-12 sm:px-8">
+          <div className="vx-rise grid gap-4">
+            <p className="inline-flex w-fit items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-sm font-medium text-white">
+              <Film className="size-4 text-yellow" aria-hidden="true" /> Private screening
+            </p>
+            <h1 className="text-balance text-4xl font-bold leading-[1.08] tracking-tight text-white">
+              Verify your email to open this screening
+            </h1>
+          </div>
+          <div className="vx-rise">
+            {sessionLost ? (
+              <div
+                role="status"
+                className="mb-4 flex items-start gap-3 rounded-2xl border border-warning-text/40 bg-warning-soft px-4 py-3 text-sm text-warning-text"
+              >
+                <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <p>Your session ended. Verify your email again to keep watching.</p>
+              </div>
+            ) : null}
+            <VerifyEmail token={token} sender="the sender" onVerified={onVerified} />
+          </div>
+        </div>
+      </ViewerShell>
+    );
+  }
   const count = landing.itemCount;
   // Same card the room shows when the playlist is empty. A link with no videos gets this too.
   if (count === 0) {

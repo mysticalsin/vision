@@ -270,8 +270,8 @@ async function headers(w: World): Promise<void> {
       `A4.${name}`,
       'headers',
       `${name}: 4xx JSON error, no stack or file paths`,
-      // A bare "%" is a legal token that names nothing: the uniform "ended" answer is as good as a 4xx.
-      ((r.status >= 400 && r.status < 500) || r.text === '{"state":"ended"}') &&
+      // A bare "%" is a legal token that names nothing: the uniform "verify" answer is as good as a 4xx.
+      ((r.status >= 400 && r.status < 500) || r.text === '{"state":"verify"}') &&
         !/at .*\.(ts|js):\d+|node_modules|\/Users\//.test(r.text),
       'medium',
       `${r.status} ${r.text.slice(0, 120)}`,
@@ -409,8 +409,8 @@ async function tokenEnumeration(w: World): Promise<void> {
   check(
     'B1.a',
     'tokens',
-    '1,000 random tokens, a revoked and an expired link all answer the identical {"state":"ended"}',
-    bodies.size === 1 && bodies.has('200|{"state":"ended"}') && non200 === 0,
+    '1,000 random tokens, a revoked and an expired link all answer the identical {"state":"verify"}',
+    bodies.size === 1 && bodies.has('200|{"state":"verify"}') && non200 === 0,
     'high',
     JSON.stringify([...bodies].slice(0, 3)),
   );
@@ -431,8 +431,8 @@ async function tokenEnumeration(w: World): Promise<void> {
   check(
     'B1.b',
     'tokens',
-    'odd tokens (short, long, encoded, SQL, NUL, unicode, slashes) are the same "ended" answer, never an error',
-    oddRes.every((r) => (r.status === 200 && r.text === '{"state":"ended"}') || r.status === 404),
+    'odd tokens (short, long, encoded, SQL, NUL, unicode, slashes) are the same "verify" answer, never an error',
+    oddRes.every((r) => (r.status === 200 && r.text === '{"state":"verify"}') || r.status === 404),
     'medium',
     oddRes.map((r) => `${r.status}`).join(','),
   );
@@ -1439,11 +1439,11 @@ async function replay(w: World): Promise<void> {
   check(
     'D3.a',
     'replay',
-    'after revoke: reel, landing, new grants, events and manifests are all refused',
+    'after revoke: a session loses the reel, grants and events; an anonymous landing stays on verify',
     before === 200 &&
       revoke.status === 200 &&
       reel.status === 410 &&
-      (landing.json as { state: string }).state === 'ended' &&
+      (landing.json as { state: string }).state === 'verify' &&
       newGrant.status === 410 &&
       events.status === 410 &&
       manifest.status === 403 &&

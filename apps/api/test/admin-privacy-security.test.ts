@@ -66,7 +66,7 @@ describe('privacy and security', () => {
   it('states the daily buyer purge and the last run, without a buyer address', async () => {
     const notice = BUYER_ROOM_PURGE_NOTICE;
     expect(notice).toBe(
-      'Buyer room data older than 90 days is purged by a daily scheduled job at 00:00 BRT (03:00 UTC).',
+      'Buyer room data older than 90 days is purged at 00:00 BRT (03:00 UTC) on the production schedule. Development and end-to-end environments do not schedule that purge.',
     );
     const deps = testDeps();
     const app = testApp(deps);

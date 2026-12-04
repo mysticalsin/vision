@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
   BID_RETENTION,
+  BUYER_ROOM_PURGE_NOTICE,
   FACT_RETENTION,
   KNOWLEDGE_RETENTION,
   MAX_BATCHES_PER_TABLE,
@@ -967,6 +968,27 @@ describe('buyer room purge', () => {
     const statements = 1 + calls.length + concerns.length;
     expect(statements).toBe(982);
     expect(statements).toBeLessThanOrEqual(STATEMENT_HARD_STOP + 3 + MAX_BATCHES_PER_TABLE);
+  });
+});
+
+describe('buyer room purge notice', () => {
+  it('does not claim a daily job in every environment', () => {
+    expect(BUYER_ROOM_PURGE_NOTICE).toMatch(/do not schedule/i);
+    expect(BUYER_ROOM_PURGE_NOTICE).not.toMatch(/daily scheduled job/);
+    expect(BUYER_ROOM_PURGE_NOTICE).not.toMatch(/\bautomated\b/i);
+  });
+
+  it('keeps the production cron and leaves dev and e2e unscheduled', () => {
+    const wrangler = readFileSync(
+      new URL('../../../apps/api/wrangler.jsonc', import.meta.url),
+      'utf8',
+    );
+    expect(wrangler).toContain('"crons": ["0 3 * * *"]');
+    const dev = wrangler.slice(wrangler.indexOf('"dev"'));
+    const e2eAt = dev.indexOf('"e2e"');
+    expect(dev.slice(0, e2eAt)).toContain('"crons": []');
+    expect(dev.slice(e2eAt)).toContain('"crons": []');
+    expect(dev.slice(e2eAt)).not.toContain('0 3 * * *');
   });
 });
 

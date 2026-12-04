@@ -134,17 +134,17 @@ async function staffDetail(browser: Browser, shareId: string) {
 }
 
 test.describe('landing and verification', () => {
-  test('the landing shows who shared what and the expiry, and keeps the message off', async ({
+  test('the landing asks for email and keeps the sender, title and message off', async ({
     page,
   }) => {
     await page.goto(`/s/${main.token}`);
     await expect(page).toHaveTitle('Vision · Mantu');
     await expect(
-      page.getByRole('heading', { level: 1, name: /shared 2 videos with you$/ }),
+      page.getByRole('heading', { level: 1, name: 'Verify your email to open this screening' }),
     ).toBeVisible();
-    await expect(page.getByText(SHARE_TITLE)).toBeVisible();
+    await expect(page.getByText(SHARE_TITLE)).toHaveCount(0);
     await expect(page.getByText(MESSAGE)).toHaveCount(0);
-    await expect(page.getByText(/^Available until \d{1,2} [A-Z][a-z]+ \d{4}$/)).toBeVisible();
+    await expect(page.getByText(/^Available until /)).toHaveCount(0);
     await expect(page.getByText(/6-digit code/)).toBeVisible();
     await expect(page.getByLabel('Email address')).toBeVisible();
     // The short privacy notice sits on the email step, and links to the full one.
@@ -627,42 +627,42 @@ test.describe('the room', () => {
 });
 
 test.describe('ended', () => {
-  test('an unknown link shows the ended page and nothing else', async ({ page }) => {
+  test('an unknown link shows the same email step as a live one', async ({ page }) => {
     await page.goto(`/s/${randomBytes(16).toString('base64url')}`);
     await expect(
-      page.getByRole('heading', { level: 1, name: 'This screening has ended' }),
+      page.getByRole('heading', { level: 1, name: 'Verify your email to open this screening' }),
     ).toBeVisible();
-    await expect(page.getByText('Ask the person who shared it for a new link.')).toBeVisible();
-    await expect(page.getByLabel('Email address')).toHaveCount(0);
+    await expect(page.getByLabel('Email address')).toBeVisible();
+    await expect(page.getByText('This screening has ended')).toHaveCount(0);
     await expect(page.getByRole('navigation')).toHaveCount(0);
   });
 
-  test('an expired link shows the same page', async ({ page }) => {
-    // The e2e server cannot move its clock, so an expired link's answer (the same one every dead link gets, covered
-    // by the API tests) is played back to the page.
+  test('an expired link is played back as the same email step', async ({ page }) => {
+    // The e2e server cannot move its clock. The API tests cover expiry. Here the page is shown the unauthenticated
+    // answer: the same verify body a live link returns, and a reel that asks for email.
     await page.route(`**/api/public/s/${main.token}`, (route) =>
-      route.fulfill({ json: { state: 'ended' } }),
+      route.fulfill({ json: { state: 'verify' } }),
     );
     await page.route(`**/api/public/s/${main.token}/reel`, (route) =>
       route.fulfill({
-        status: 410,
-        json: { error: { code: 'gone', message: 'This screening has ended' } },
+        status: 401,
+        json: { error: { code: 'unauthenticated', message: 'Verify your email to continue' } },
       }),
     );
     await page.goto(`/s/${main.token}`);
     await expect(
-      page.getByRole('heading', { level: 1, name: 'This screening has ended' }),
+      page.getByRole('heading', { level: 1, name: 'Verify your email to open this screening' }),
     ).toBeVisible();
     await expect(page.getByText(SHARE_TITLE)).toHaveCount(0);
   });
 
-  test('a revoked link shows the same page on a fresh visit', async ({ page }) => {
+  test('a revoked link shows the same email step on a fresh visit', async ({ page }) => {
     const gone = await createShare([ids.one], `Withdrawn ${tag}`);
     const revoked = await owner.post(`/api/shares/${gone.id}/revoke`);
     expect(revoked.ok()).toBe(true);
     await page.goto(`/s/${gone.token}`);
     await expect(
-      page.getByRole('heading', { level: 1, name: 'This screening has ended' }),
+      page.getByRole('heading', { level: 1, name: 'Verify your email to open this screening' }),
     ).toBeVisible();
     await expect(page.getByText(`Withdrawn ${tag}`)).toHaveCount(0);
   });
@@ -734,7 +734,7 @@ test.describe('accessibility', () => {
 
     await page.goto(`/s/${randomBytes(16).toString('base64url')}`);
     await expect(
-      page.getByRole('heading', { level: 1, name: 'This screening has ended' }),
+      page.getByRole('heading', { level: 1, name: 'Verify your email to open this screening' }),
     ).toBeVisible();
     await expectNoSeriousViolations(page);
 

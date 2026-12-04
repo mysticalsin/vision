@@ -292,7 +292,7 @@ test.describe('my screenings and analytics', () => {
 
     // The public link is dead.
     const landing = await page.request.get(`/api/public/s/${created.token}`);
-    expect(await landing.json()).toEqual({ state: 'ended' });
+    expect(await landing.json()).toEqual({ state: 'verify' });
 
     await page.goto('/screenings?status=revoked');
     await expect(page.getByRole('tab', { name: 'Revoked' })).toHaveAttribute(

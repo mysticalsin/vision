@@ -68,7 +68,7 @@ export function EvidenceCard({
           <div className="grid aspect-video w-36 shrink-0 place-items-center self-start rounded-xl bg-muted text-muted-foreground sm:w-44">
             <span className="grid justify-items-center gap-1 text-xs">
               <Icon className="size-5" aria-hidden="true" />
-              No frame: heard in speech
+              {d.source === 'screen' ? 'No frame: shown on screen' : 'No frame: heard in speech'}
             </span>
           </div>
         )}

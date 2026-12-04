@@ -29,6 +29,13 @@ import { formatUtcDateTime } from '@/lib/format';
 import { errorMessage } from '@/lib/portal';
 import { onScrollRegionKeyDown } from '@/lib/scroll-region';
 
+/** Shown in the role editor. Win and loss is not granted: that page does not exist. */
+const offeredSections = SECTIONS.filter((section) => section !== 'winloss');
+
+function visibleSections(sections: readonly Section[]): Section[] {
+  return sections.filter((section) => section !== 'winloss');
+}
+
 const TABS = [
   { value: 'mapping', label: 'Mapping' },
   { value: 'reviews', label: 'Review queue' },
@@ -452,7 +459,7 @@ function RolesTab() {
                 <div>
                   <p className="font-medium">{role.name}</p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    {role.sections.map(sectionLabel).join(', ')}
+                    {visibleSections(role.sections).map(sectionLabel).join(', ')}
                   </p>
                 </div>
                 <div className="flex gap-2">
@@ -462,7 +469,7 @@ function RolesTab() {
                     size="sm"
                     onClick={() => {
                       setEditing(role.id);
-                      setSections([...role.sections]);
+                      setSections(visibleSections(role.sections));
                       setReason('');
                     }}
                   >
@@ -491,7 +498,11 @@ function RolesTab() {
                   onSubmit={(event) => {
                     event.preventDefault();
                     update.mutate(
-                      { id: role.id, sections, reason },
+                      {
+                        id: role.id,
+                        sections: sections.filter((section) => section !== 'winloss'),
+                        reason,
+                      },
                       {
                         onSuccess: () => {
                           setEditing(null);
@@ -510,7 +521,7 @@ function RolesTab() {
                 >
                   <fieldset className="grid gap-2 sm:grid-cols-2">
                     <legend className="sr-only">Sections</legend>
-                    {SECTIONS.map((section) => (
+                    {offeredSections.map((section) => (
                       <label key={section} className="flex items-center gap-2 text-sm">
                         <Checkbox
                           checked={sections.includes(section)}

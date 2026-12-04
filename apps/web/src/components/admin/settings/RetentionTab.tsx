@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -18,12 +18,29 @@ function RetentionForm({ current }: { current: number }) {
   const save = useSaveRetention();
   const [text, setText] = useState(String(current));
   const [error, setError] = useState<string | null>(null);
+  const monthsRef = useRef<HTMLInputElement>(null);
+  const submittedText = useRef<string | null>(null);
+  // The same field stays mounted when the saved months arrive, so focus is not dropped.
+  // A digit typed after Save, while the caret is still in the field, is kept.
+  useEffect(() => {
+    const sent = submittedText.current;
+    const latest = monthsRef.current?.value;
+    const submittedNumber = sent === null ? null : parseMonths(sent);
+    if (sent !== null && latest !== undefined && latest !== sent && submittedNumber === current) {
+      return;
+    }
+    setText(String(current));
+  }, [current]);
   const months = parseMonths(text);
   const invalid = months === null;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (months === null) return;
+    if (months === null || save.isPending) return;
+    // The save button disables while the request is in flight. Chrome then moves focus
+    // to the page, so the caret is gone when the saved months arrive. Put it back first.
+    submittedText.current = text;
+    monthsRef.current?.focus();
     setError(null);
     save.mutate(months, {
       onError: (err) => setError(errorMessage(err)),
@@ -35,6 +52,7 @@ function RetentionForm({ current }: { current: number }) {
       <div>
         <Label htmlFor="retention">Months to keep</Label>
         <Input
+          ref={monthsRef}
           id="retention"
           type="number"
           inputMode="numeric"
@@ -62,7 +80,15 @@ function RetentionForm({ current }: { current: number }) {
         </p>
       ) : null}
       <div>
-        <Button type="submit" loading={save.isPending} disabled={invalid || months === current}>
+        <Button
+          type="submit"
+          loading={save.isPending}
+          disabled={invalid || months === current}
+          onMouseDown={(event) => {
+            // Clicking would focus this button, which then disables and drops the caret.
+            event.preventDefault();
+          }}
+        >
           Save retention
         </Button>
       </div>
@@ -81,7 +107,8 @@ export function RetentionTab() {
         </h2>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
           Viewing events (who opened and watched what, and when) and the audit log are deleted once
-          they are older than this. A clean-up runs every day and removes them in batches.
+          they are older than this. Production runs that clean-up every day and removes them in
+          batches. Development and end-to-end environments do not schedule that purge.
         </p>
       </div>
       <div className="grid max-w-2xl gap-2 rounded-3xl border border-border bg-card p-6 text-sm">
@@ -104,10 +131,7 @@ export function RetentionTab() {
           {settings.error.message}
         </p>
       ) : (
-        <RetentionForm
-          key={settings.data.retentionMonths}
-          current={settings.data.retentionMonths}
-        />
+        <RetentionForm current={settings.data.retentionMonths} />
       )}
     </section>
   );

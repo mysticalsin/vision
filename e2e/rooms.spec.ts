@@ -139,7 +139,11 @@ test.describe('the locked room', () => {
     page,
   }) => {
     await page.goto(`/s/${room.token}`);
-    await expect(page.getByText(/^Limited to invited people and the organisations/)).toBeVisible();
+    // The lock is not advertised here. Naming it, or the sender, would tell a live token from a dead one.
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Verify your email to open this screening' }),
+    ).toBeVisible();
+    await expect(page.getByText(/^Limited to invited people/)).toHaveCount(0);
     await page.getByLabel('Email address').fill(OUTSIDER);
     const since = Date.now();
     await page.getByRole('button', { name: 'Send code' }).click();

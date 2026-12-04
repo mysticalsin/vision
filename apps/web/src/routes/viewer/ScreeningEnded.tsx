@@ -2,13 +2,20 @@ import { CONSENT_POLICY_VERSION } from '@vision/core';
 import { VideoOff } from 'lucide-react';
 import { ViewerShell } from '@/components/viewer/ViewerShell';
 import { Button } from '@/components/ui/button';
+import { ApiError } from '@/lib/api';
 import { clearViewerStorage } from '@/lib/viewer-storage';
 import { useConsentChoice } from '@/lib/viewer';
 
+function withdrawError(error: unknown): string {
+  if (error instanceof ApiError && (error.status === 410 || error.code === 'gone')) {
+    return 'This screening has ended';
+  }
+  return 'Your choice was not saved.';
+}
+
 /**
- * Every dead link lands here: revoked, expired, ended, never existed. It says nothing else, so it cannot be used
- * to find out which of those it was, who shared it or what it held. Withdraw still posts the denial, for a viewer
- * who kept their cookie.
+ * Revoked, expired and unknown links land here and stay indistinguishable. Withdrawing says the screening
+ * has ended, the same words as the page, and does not say whether the token was ever real.
  */
 export function ScreeningEnded({ token }: { token: string }) {
   const choose = useConsentChoice(token);
@@ -42,7 +49,7 @@ export function ScreeningEnded({ token }: { token: string }) {
           {choose.isSuccess ? <p>Tracking is withdrawn.</p> : null}
           {choose.isError ? (
             <p role="alert" className="text-sm text-danger">
-              Your choice was not saved.
+              {withdrawError(choose.error)}
             </p>
           ) : null}
         </div>

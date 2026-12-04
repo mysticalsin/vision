@@ -58,6 +58,12 @@ import { idParam, parseJson, parseOptionalJson } from '../validate.js';
 
 export const VIEWER_COOKIE = '__Host-vision_viewer';
 
+/**
+ * Share id used when the token matches nothing. The withdrawal lookup still runs, so an unknown token does the
+ * same database work as a revoked or expired one.
+ */
+const UNKNOWN_SHARE_ID = '00000000000000000000000000';
+
 /** The one error every failed verification returns: wrong, reused, expired, locked, never issued, or a dead link. */
 const invalidCode = () => new AppError('validation', 'Invalid or expired code');
 
@@ -66,8 +72,8 @@ type PublicShare = NonNullable<Awaited<ReturnType<typeof viewers.findShareByToke
 /**
  * Screenings, viewer side: `/api/public/s/:token/*`. The share token in the path is the only credential for the
  * landing state and code requests; everything else also needs a viewer session for THAT share (cookie
- * `__Host-vision_viewer`, after an email code). Every request hashes the token and does one lookup, whatever the
- * token looks like, and a link that is unknown, revoked, expired or ended answers identically.
+ * `__Host-vision_viewer`, after an email code). Every request hashes the token and looks the share up, whatever
+ * the token looks like. Before a session, a live link answers the same as one that is unknown, revoked or expired.
  */
 export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -96,9 +102,8 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
     share !== null && shareState(share, clock.now()) === 'active';
 
   /**
-   * The live share and the viewer session that belongs to it. A dead link is 410 whatever the reason (an unknown
-   * token is not told apart from a revoked one); a live link without a session of its own is 401, which also
-   * covers a session of another share.
+   * The live share and the viewer session that belongs to it. Without a session, a live link, a dead link and an
+   * unknown token answer the same 401. A session on a link that is no longer active is 410.
    */
   async function viewerHashes(c: Context<AppEnv>) {
     const tokens = parseViewerCookie(getCookie(c, VIEWER_COOKIE));
@@ -107,8 +112,14 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
 
   async function viewerContext(c: Context<AppEnv>) {
     const { share } = await lookup(c);
-    if (!isActive(share)) throw new AppError('gone', 'This screening has ended');
-    const session = await viewers.findSession(db, await viewerHashes(c), share.id, clock.now());
+    const hashes = await viewerHashes(c);
+    const shareId = share?.id ?? UNKNOWN_SHARE_ID;
+    if (!isActive(share)) {
+      const session = await viewers.findSessionForWithdrawal(db, hashes, shareId);
+      if (!session) throw new AppError('unauthenticated', 'Verify your email to continue');
+      throw new AppError('gone', 'This screening has ended');
+    }
+    const session = await viewers.findSession(db, hashes, share.id, clock.now());
     if (!session) throw new AppError('unauthenticated', 'Verify your email to continue');
     if (!(await mayOpen(share, session.email))) throw accessLimited();
     return { share, session };
@@ -288,17 +299,10 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
   });
 
   app.get(base, async (c) => {
-    const { share } = await lookup(c);
-    if (!isActive(share)) return c.json({ state: 'ended' });
-    const facts = await viewers.buyerShareFacts(db, share.id);
-    return c.json({
-      state: 'active',
-      sender: { name: share.senderName },
-      title: buyerFacingShareTitle(share.title, facts),
-      itemCount: await buyerVisibleCount(share.id),
-      expiresAt: share.expiresAt,
-      access: { limited: share.domainLock !== null && share.domainLock.length > 0 },
-    });
+    // The token is still hashed and looked up. The answer does not say whether it matched, and it does not name
+    // the sender. Those facts wait until a viewer session (the reel).
+    await lookup(c);
+    return c.json({ state: 'verify' });
   });
 
   // ------------------------------------------------------------ verification
@@ -471,19 +475,6 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
 
   // ------------------------------------------------------------ the screening room
 
-  /** Stories on this link that rights still allow a buyer to see, including one that is no longer published. */
-  async function buyerVisibleCount(shareId: string): Promise<number> {
-    const items = await viewers.reelOf(db, shareId);
-    const [rights, gate] = await Promise.all([
-      rooms.rightsFor(
-        db,
-        items.map((item) => item.videoId),
-      ),
-      shareGate(),
-    ]);
-    return items.filter((item) => stillOpen(rights.get(item.videoId), gate)).length;
-  }
-
   app.get(`${base}/reel`, async (c) => {
     const { share, session } = await viewerContext(c);
     const token = c.req.param('token');
@@ -630,10 +621,14 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
   app.post(`${base}/consent`, async (c) => {
     const { share } = await lookup(c);
     // Denial after the screening has ended still erases history. Allow, playback and events stay closed.
+    // Unknown and dead tokens both HMAC the cookie and look up a withdrawal, the unknown one under a dummy id.
     if (share === null || shareState(share, clock.now()) !== 'active') {
-      if (share === null) throw new AppError('gone', 'This screening has ended');
-      const session = await viewers.findSessionForWithdrawal(db, await viewerHashes(c), share.id);
-      if (!session) throw new AppError('gone', 'This screening has ended');
+      const session = await viewers.findSessionForWithdrawal(
+        db,
+        await viewerHashes(c),
+        share?.id ?? UNKNOWN_SHARE_ID,
+      );
+      if (!session) throw new AppError('unauthenticated', 'Verify your email to continue');
       const body = await parseJson(c, ViewerConsentBody);
       if (body.analytics) throw new AppError('gone', 'This screening has ended');
       await rooms.recordConsent(db, {

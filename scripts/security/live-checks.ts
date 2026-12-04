@@ -107,8 +107,8 @@ export async function runLiveChecks(): Promise<void> {
   check(
     'L4',
     'live',
-    'an unknown screening token answers {"state":"ended"} exactly',
-    dead.status === 200 && dead.text === '{"state":"ended"}',
+    'an unknown screening token answers {"state":"verify"} exactly',
+    dead.status === 200 && dead.text === '{"state":"verify"}',
     'medium',
     dead.text,
   );

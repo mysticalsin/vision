@@ -343,7 +343,7 @@ for (const scheme of ['light', 'dark'] as const) {
       test('viewer: ended and privacy notice', async ({ page }) => {
         await page.goto(`/s/${randomBytes(16).toString('base64url')}`);
         await expect(
-          page.getByRole('heading', { level: 1, name: 'This screening has ended' }),
+          page.getByRole('heading', { level: 1, name: 'Verify your email to open this screening' }),
         ).toBeVisible();
         await page.waitForLoadState('networkidle');
         await expectNoSeriousViolations(page);
