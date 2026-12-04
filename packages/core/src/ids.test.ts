@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  caseFold,
   displayNameFromEmail,
   emailDomain,
+  foldIdentity,
   newId,
   normalizeEmail,
   processingInstanceId,
@@ -50,6 +52,42 @@ describe('processingInstanceId', () => {
 describe('normalizeEmail', () => {
   it('trims and lowercases', () => {
     expect(normalizeEmail('  Jane@Client.COM ')).toBe('jane@client.com');
+  });
+});
+
+describe('caseFold', () => {
+  it('does not trim, and ASCII letters follow ordinary lowercasing', () => {
+    expect(caseFold('  Jane@Client.COM ')).toBe('  jane@client.com ');
+  });
+
+  it('folds U+0130 and i + combining dot to the same string', () => {
+    expect(caseFold('\u0130')).toBe(caseFold('i\u0307'));
+    expect(caseFold('\u0130@example.test')).toBe('i\u0307@example.test');
+  });
+
+  it('folds sharp S and capital sharp S to ss', () => {
+    expect(caseFold('\u00DF')).toBe('ss');
+    expect(caseFold('\u1E9E')).toBe('ss');
+    expect(caseFold('\u00DF@example.test')).toBe(caseFold('\u1E9E@example.test'));
+  });
+
+  it('folds fullwidth letters to fullwidth lowercase, not to ASCII', () => {
+    expect(caseFold('\uFF21')).toBe('\uFF41');
+    expect(caseFold('\uFF21')).not.toBe('a');
+    expect(caseFold('\uFF21@example.test')).not.toBe(caseFold('A@example.test'));
+  });
+
+  it('expands Latin ligatures from the full CaseFolding table', () => {
+    expect(caseFold('\uFB00\uFB01\uFB02\uFB03\uFB04\uFB05\uFB06')).toBe('fffiflffifflstst');
+  });
+});
+
+describe('foldIdentity', () => {
+  it('trims, then case-folds, so a DSAR key matches the stored identity', () => {
+    expect(foldIdentity('  \u1E9E@Example.TEST ')).toBe('ss@example.test');
+    expect(foldIdentity('\u0130@example.test')).toBe(foldIdentity('i\u0307@example.test'));
+    expect(foldIdentity('\uFF21@example.test')).toBe('\uFF41@example.test');
+    expect(foldIdentity('\uFF21@example.test')).not.toBe('a@example.test');
   });
 });
 
