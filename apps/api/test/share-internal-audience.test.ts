@@ -502,12 +502,12 @@ describe('existing buyer links and an internal audience', () => {
     expect(landingBack.itemCount).toBe(2);
     expect(await count('SELECT COUNT(*) AS n FROM share_items')).toBe(2);
 
-    // named_client stays on the link. Only internal is withheld.
+    // named_client is also withheld on buyer shares (named_client_only).
     expect((await putRights(ctx, hidden.videoId, 'named_client')).status).toBe(200);
     const named = (await (await pub(ctx, 'GET', token, '/reel', { cookie })).json()) as {
       items: { title: string }[];
     };
-    expect(named.items.map((item) => item.title)).toEqual([KEPT, HIDDEN]);
+    expect(named.items.map((item) => item.title)).toEqual([KEPT]);
   }, 20_000);
 
   it('rebuilds a generated title so the landing and the reel do not name an internal video', async () => {

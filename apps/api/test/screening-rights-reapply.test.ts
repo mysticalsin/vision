@@ -11,6 +11,8 @@ import { call, csrfHeaders, ORIGIN, signedIn, testApp, testDeps } from './helper
  */
 
 const START = 1_700_000_000_000;
+/** Calendar date string strictly before START, matching PutVideoRightsBody's YYYY-MM-DD rule. */
+const PAST_DAY = '2023-11-13';
 const db = createDb(env.DB);
 const clock = { t: START, now: () => clock.t };
 const COOKIE = '__Host-vision_viewer';
@@ -114,8 +116,8 @@ type RightsOver = {
   status?: 'unreviewed' | 'cleared' | 'illustrative' | 'revoked';
   audience?: 'internal' | 'named_client' | 'external' | null;
   channels?: readonly ('link' | 'email' | 'meeting')[];
-  expiresAt?: number | null;
-  reviewDueAt?: number | null;
+  expiresAt?: string | null;
+  reviewDueAt?: string | null;
 };
 
 function putFacts(ctx: Ctx, videoId: string, over: RightsOver = {}) {
@@ -126,7 +128,7 @@ function putFacts(ctx: Ctx, videoId: string, over: RightsOver = {}) {
       audience: 'external',
       channels: ['link'],
       evidenceSource: 'Synthetic permission record',
-      evidenceDate: START,
+      evidenceDate: PAST_DAY,
       caveats: null,
       approvedVersionId: null,
       reviewDueAt: null,
@@ -215,8 +217,8 @@ const count = async (sql: string, ...binds: unknown[]) =>
 const blocks = [
   ['internal', { audience: 'internal' as const }],
   ['revoked', { status: 'revoked' as const }],
-  ['expired', { expiresAt: START }],
-  ['stale', { reviewDueAt: START }],
+  ['expired', { expiresAt: PAST_DAY }],
+  ['stale', { reviewDueAt: PAST_DAY }],
   ['not allowed on links', { channels: ['meeting' as const] }],
 ] as const;
 

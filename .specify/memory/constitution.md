@@ -67,7 +67,7 @@ A video whose audience is internal is visible in the Library to every signed-in 
 
 A published read requires the `video.read_published` gate. `apps/api/src/routes/library.ts` line 30 checks that permission and refuses the request without it.
 
-An internal video is never shown externally. `packages/core/src/rooms.ts` line 116 blocks audience `internal` with `internal_only`, so that story does not go on a screening link.
+An internal video is never shown externally. `packages/core/src/rooms.ts` line 131 blocks audience `internal` with `internal_only`, so that story does not go on a screening link.
 
 ## Delivery
 

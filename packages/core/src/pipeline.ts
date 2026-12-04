@@ -58,6 +58,13 @@ export interface PipelineDeps {
 /** A failure the pipeline recognises. Its message is short, non-sensitive and safe to show to admins. */
 export class PipelineError extends Error {
   override readonly name = 'PipelineError';
+  /** Safe error class token from the failing step, when known. Never a raw error message. */
+  readonly errorClass?: string;
+
+  constructor(message: string, errorClass?: string) {
+    super(message);
+    if (errorClass !== undefined) this.errorClass = errorClass;
+  }
 }
 
 /** Thrown inside a step when retrying cannot help (bad input, invalid media output): the runner does not retry it. */
@@ -118,13 +125,14 @@ export async function runPipeline(
     await runSteps(deps, versionId, step);
   } catch (error) {
     if (error instanceof PipelineError) throw error;
+    const errorClass = stepErrorClass(error);
     deps.log?.('pipeline.step_failed', {
       versionId,
       step: current,
-      error: stepErrorClass(error),
+      error: errorClass,
     });
     // The message stays off this error. The workflow rethrows it, and a cause would keep the raw text.
-    throw new PipelineError(`Processing failed in step ${current}`);
+    throw new PipelineError(`Processing failed in step ${current}`, errorClass);
   }
 }
 

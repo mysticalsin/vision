@@ -29,7 +29,7 @@ describe('buyerShareVisible', () => {
     expect(rightsVerdict(facts('internal'), 'off', NOW).block).toBe('internal_only');
     expect(rightsVerdict(facts('internal'), 'enforce', NOW).block).toBe('internal_only');
     expect(rightsVerdict(facts('external'), 'off', NOW).block).toBe(null);
-    expect(rightsVerdict(facts('named_client'), 'enforce', NOW).block).toBe(null);
+    expect(rightsVerdict(facts('named_client'), 'enforce', NOW).block).toBe('named_client_only');
     expect(rightsVerdict({ ...facts(null), status: 'illustrative' }, 'enforce', NOW).block).toBe(
       null,
     );

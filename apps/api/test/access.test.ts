@@ -20,7 +20,6 @@ const mappingBody = {
     { kind: 'location', value: 'chicago', region: 'americas' },
     { kind: 'team', value: 'sales-fr', region: 'emea' },
     { kind: 'team', value: 'sales-us', region: 'americas' },
-    { kind: 'team', value: 'directors', region: 'all' },
     { kind: 'team', value: 'exec', region: 'all' },
     { kind: 'powerbi', value: 'emea-report', region: 'emea' },
     { kind: 'powerbi', value: 'us-report', region: 'americas' },

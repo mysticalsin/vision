@@ -771,30 +771,20 @@ describe('POST /api/admin/uploads/:id/complete (final cut)', () => {
     expect(ctx.workflow.started).toHaveLength(1);
   });
 
-  /** Fails only the write that stores a workflow id. Marking the version failed must still succeed. */
-  async function breakWorkflowIdWrites() {
-    await env.DB.prepare('DROP TRIGGER IF EXISTS broken_workflow_id').run();
-    await env.DB.prepare(
-      `CREATE TRIGGER broken_workflow_id BEFORE UPDATE ON video_versions
-       WHEN NEW.workflow_id IS NOT NULL AND IFNULL(OLD.workflow_id, '') <> NEW.workflow_id
-       BEGIN SELECT RAISE(ABORT, 'workflow id'); END`,
-    ).run();
-    return () => env.DB.prepare('DROP TRIGGER IF EXISTS broken_workflow_id').run();
-  }
-
-  it('is recoverable when the workflow starts but its id cannot be stored', async () => {
+  it('stores the workflow id atomically and marks the version failed for reprocess if workflow.start fails', async () => {
     const ctx = await setup();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { uploadId } = await create(ctx);
     await putPart(ctx, uploadId, 1, 'hello world');
-    const repair = await breakWorkflowIdWrites();
-    try {
-      const res = await complete(ctx, uploadId);
-      expect(res.status).toBe(500);
-      expect(await res.json()).toMatchObject({ error: { code: 'internal' } });
-    } finally {
-      await repair();
-    }
+    const originalStart = ctx.workflow.start.bind(ctx.workflow);
+    ctx.workflow.start = async () => {
+      throw new Error('workflow unavailable');
+    };
+    const res = await complete(ctx, uploadId);
+    expect(res.status).toBe(500);
+    expect(await res.json()).toMatchObject({ error: { code: 'internal' } });
+    ctx.workflow.start = originalStart;
+
     const version = await env.DB.prepare(
       'SELECT id, video_id, status, error, workflow_id FROM video_versions',
     ).first<{
@@ -806,10 +796,10 @@ describe('POST /api/admin/uploads/:id/complete (final cut)', () => {
     }>();
     expect(version).toMatchObject({
       status: 'failed',
-      workflow_id: null,
       error: 'Processing could not be started',
     });
-    expect(ctx.workflow.started).toEqual([version?.id]);
+    expect(version?.workflow_id).toBeTruthy();
+    const firstRunId = version?.workflow_id;
     const again = await call(
       ctx.app,
       'POST',
@@ -817,10 +807,10 @@ describe('POST /api/admin/uploads/:id/complete (final cut)', () => {
       { cookie: ctx.admin.cookie },
     );
     expect(again.status).toBe(202);
-    expect(await versions.findById(db, version!.id)).toMatchObject({
-      status: 'processing',
-      workflowId: `fake-wf-${version?.id}`,
-    });
+    const next = await versions.findById(db, version!.id);
+    expect(next).toMatchObject({ status: 'processing' });
+    expect(next?.workflowId).toBeTruthy();
+    expect(next?.workflowId).not.toBe(firstRunId);
   });
 });
 

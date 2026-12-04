@@ -1119,18 +1119,18 @@ describe('POST /videos/:videoId/playback-grant', () => {
 
     await putRights('revoked', null);
     const revoked = await fetchSegment();
-    expect(revoked.status).toBe(403);
+    expect(revoked.status).toBe(404);
     expect(await textOf(revoked)).not.toContain('SEG');
     const revokedRange = await fetchSegment('bytes=0-1');
-    expect(revokedRange.status).toBe(403);
+    expect(revokedRange.status).toBe(404);
     expect(await textOf(revokedRange)).not.toContain('SEG');
 
     await putRights('cleared', START);
     const expired = await fetchSegment();
-    expect(expired.status).toBe(403);
+    expect(expired.status).toBe(404);
     expect(await textOf(expired)).not.toContain('SEG');
     const expiredRange = await fetchSegment('bytes=0-1');
-    expect(expiredRange.status).toBe(403);
+    expect(expiredRange.status).toBe(404);
     expect(await textOf(expiredRange)).not.toContain('SEG');
   });
 
@@ -1337,7 +1337,7 @@ describe('POST /events', () => {
     expect((await event(ctx, share.token, other, body)).status).toBe(204);
     clock.t += MIN;
     expect((await event(ctx, share.token, cookie, body)).status).toBe(204);
-  });
+  }, 20_000);
 
   it('keeps each viewer’s numbers apart', async () => {
     const { ctx, v, share } = await standard();

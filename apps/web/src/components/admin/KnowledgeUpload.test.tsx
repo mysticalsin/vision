@@ -567,6 +567,7 @@ describe('KnowledgeUpload upload limit', () => {
       type: 'text/plain',
     });
     await user.upload(input, file);
+    await user.click(await screen.findByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Too many requests')).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'note-21.txt' })).toHaveAttribute('value', '0');
   });
@@ -583,6 +584,7 @@ describe('KnowledgeUpload upload limit', () => {
         type: 'text/plain',
       }),
     );
+    await user.click(await screen.findByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Uploaded')).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'note-01.txt' })).toHaveAttribute(
       'value',

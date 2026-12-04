@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ExpiryPicker } from './ExpiryPicker';
 
-const HELPER = 'The link works until the end of that day';
+const HELPER = 'The link works until 23:59:59 UTC on that day';
 
 function describedBy(input: HTMLElement): HTMLElement[] {
   const ids = (input.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);

@@ -128,7 +128,8 @@ export function rightsVerdict(
   if (facts) {
     if (facts.expiresAt !== null && facts.expiresAt <= now) return verdict('expired');
     if (facts.reviewDueAt !== null && facts.reviewDueAt <= now) return verdict('stale');
-    if (!buyerShareVisible(facts.audience)) return verdict('internal_only');
+    if (facts.audience === 'internal' || !buyerShareVisible(facts.audience))
+      return verdict('internal_only');
     if (facts.audience === 'named_client') return verdict('named_client_only');
     if (facts.channels.length > 0 && !facts.channels.includes('link')) {
       return verdict('channel_not_permitted');
