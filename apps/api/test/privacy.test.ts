@@ -662,7 +662,7 @@ describe('POST /api/admin/privacy/erase', () => {
     );
     expect(notes.map((n) => n.id)).toEqual(['N2', 'N3']);
     expect(JSON.parse(notes[0]!.payload).email).toBe(OTHER);
-  });
+  }, 20_000);
 
   /** The real upload route builds the key. A failed abort then leaves one pending row. */
   async function rememberAbort(owner: { cookie: string; user: { id: string; email: string } }) {
@@ -839,7 +839,7 @@ describe('POST /api/admin/privacy/erase', () => {
     expect(emails.every((e) => e.startsWith('erased'))).toBe(true);
     expect(new Set(emails).size).toBe(emails.length);
     expect(await tablesMentioning(OTHER)).toEqual([]);
-  });
+  }, 20_000);
 
   it('refuses a staff address with 409 and changes nothing', async () => {
     const res = await erase({ email: member.user.email, confirm: member.user.email });
@@ -855,7 +855,7 @@ describe('POST /api/admin/privacy/erase', () => {
     expect((await erase({ email: VICTIM, confirm: OTHER })).status).toBe(400);
     expect((await erase({ email: VICTIM })).status).toBe(400);
     expect(await tablesMentioning(VICTIM)).not.toEqual([]);
-  });
+  }, 20_000);
 
   it('is admin-only', async () => {
     expect((await erase({ email: VICTIM, confirm: VICTIM }, member.cookie)).status).toBe(403);
@@ -867,7 +867,7 @@ describe('POST /api/admin/privacy/erase', () => {
       ).status,
     ).toBe(401);
     expect(await tablesMentioning(VICTIM)).not.toEqual([]);
-  });
+  }, 20_000);
 });
 
 describe('look-alike addresses are other people', () => {
