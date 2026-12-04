@@ -9,7 +9,7 @@ import {
 import { api } from './api';
 import type { GrantSource } from '@/components/player/VisionPlayer';
 
-export const POLL_MS = 5_000;
+export const POLL_MS = 2_000;
 
 export type VersionStatus = 'uploading' | 'processing' | 'needs_review' | 'ready' | 'failed';
 export type VideoStatus = 'processing' | 'needs_review' | 'published' | 'archived' | 'deleted';

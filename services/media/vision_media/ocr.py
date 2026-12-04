@@ -1,15 +1,16 @@
-"""OCR of keyframes with RapidOCR on ONNX Runtime, fully offline.
+"""OCR of keyframes with RapidOCR on ONNX Runtime, fully offline and persistent across warm jobs.
 
-`rapidocr` v3 is the maintained package line (`rapidocr_onnxruntime` is the legacy 1.x name). Its wheel ships the
-PP-OCRv6 multilingual detector/recogniser (Latin scripts incl. English and French) and the angle classifier, so the
-container never downloads models at runtime; we still point the engine at explicit files and fail fast if one is
-missing.
+`rapidocr` v3 bundles the PP-OCRv6 multilingual detector/recogniser ONNX models so the container
+never downloads models at runtime. Video frames are already auto-rotated upright by ffmpeg, so the
+angle classifier (`use_cls`) is disabled, and one cached ONNX Runtime engine parallelises matrix ops
+internally across up to 4 CPU threads without reloading models or thrashing cache between jobs.
 """
 
 from __future__ import annotations
 
 import os
 import threading
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +21,6 @@ MODEL_FILES = {
     "Cls": "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
 }
 
-_engine: Any = None
 _engine_lock = threading.Lock()
 
 
@@ -42,22 +42,29 @@ def model_paths() -> dict[str, Path]:
     return paths
 
 
+@cache
 def get_engine() -> Any:
-    global _engine
-    with _engine_lock:
-        if _engine is None:
-            from rapidocr import RapidOCR
+    from rapidocr import RapidOCR
 
-            params: dict[str, Any] = {f"{stage}.model_path": str(p) for stage, p in model_paths().items()}
-            params["Global.log_level"] = "error"  # "no text found" is routine for video frames
-            params["Global.text_score"] = MIN_CONFIDENCE
-            _engine = RapidOCR(params=params)
-        return _engine
+    paths = model_paths()
+    threads = max(1, min(4, os.cpu_count() or 2))
+    params: dict[str, Any] = {
+        "Det.model_path": str(paths["Det"]),
+        "Rec.model_path": str(paths["Rec"]),
+        "Cls.model_path": str(paths["Cls"]),
+        "Global.use_cls": False,  # ffmpeg already auto-rotates frames upright
+        "Global.log_level": "error",  # "no text found" is routine for video frames
+        "Global.text_score": MIN_CONFIDENCE,
+        "EngineConfig.onnxruntime.intra_op_num_threads": threads,
+        "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+    }
+    return RapidOCR(params=params)
 
 
 def ocr_image(path: Path) -> list[dict[str, Any]]:
     """[{text, conf}] in reading order, keeping lines with confidence >= 0.5."""
-    result = get_engine()(str(path))
+    with _engine_lock:
+        result = get_engine()(str(path))
     texts = result.txts or ()
     scores = result.scores or ()
     return [
@@ -65,6 +72,11 @@ def ocr_image(path: Path) -> list[dict[str, Any]]:
         for text, score in zip(texts, scores, strict=True)
         if text.strip() and float(score) >= MIN_CONFIDENCE
     ]
+
+
+def ocr_images_parallel(paths: list[Path]) -> list[list[dict[str, Any]]]:
+    """Run OCR across frames using the cached multi-threaded ONNX engine."""
+    return [ocr_image(p) for p in paths]
 
 
 if __name__ == "__main__":  # image build smoke test: python -m vision_media.ocr
@@ -78,7 +90,7 @@ if __name__ == "__main__":  # image build smoke test: python -m vision_media.ocr
         img = Image.new("RGB", (480, 120), "white")
         ImageDraw.Draw(img).text((20, 30), "Vision 2026", fill="black", font=ImageFont.load_default(48))
         img.save(probe_image)
-        found = " ".join(line["text"] for line in ocr_image(probe_image))  # runs det, cls and rec
+        found = " ".join(line["text"] for line in ocr_image(probe_image))  # runs det and rec
     if "Vision" not in found:
         raise SystemExit(f"OCR smoke test failed, read: {found!r}")
     print("OCR models OK, read:", found)

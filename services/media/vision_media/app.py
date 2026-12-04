@@ -72,6 +72,7 @@ class JobRequest(BaseModel):
     outputPrefix: str
     storageBaseUrl: AnyHttpUrl
     token: str = Field(min_length=1, max_length=4096)
+    runId: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,100}$")
 
     @field_validator("sourceKey")
     @classmethod
@@ -105,6 +106,7 @@ class JobRequest(BaseModel):
             output_prefix=self.outputPrefix,
             storage_base_url=str(self.storageBaseUrl),
             token=self.token,
+            run_id=self.runId,
         )
 
 
@@ -119,7 +121,6 @@ def create_app(secret: str | None = None, manager: JobManager | None = None) -> 
     if not logging.getLogger().handlers:
         logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
     logging.getLogger("httpx").setLevel(logging.WARNING)  # request lines would carry storage URLs
-    logging.getLogger("pyscenedetect").setLevel(logging.WARNING)
 
     def require_secret(x_media_secret: Annotated[str | None, Header()] = None) -> None:
         if x_media_secret is None or not hmac.compare_digest(x_media_secret.encode(), expected):

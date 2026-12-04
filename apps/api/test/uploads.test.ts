@@ -181,7 +181,7 @@ describe('POST /api/admin/uploads', () => {
     const ctx = await setup();
     const { res, uploadId, partSize, partCount } = await create(ctx);
     expect(res.status).toBe(201);
-    expect(partSize).toBe(52_428_800);
+    expect(partSize).toBe(8_388_608);
     expect(partCount).toBe(1);
     const row = await uploadRow(uploadId);
     expect(row).toMatchObject({
@@ -200,11 +200,115 @@ describe('POST /api/admin/uploads', () => {
     expect(row?.['r2_upload_id']).toBeTruthy();
   });
 
-  it('counts parts: 50 MiB per part, the last one may be shorter', async () => {
+  it('counts parts: 8 MiB per part, the last one may be shorter', async () => {
     const ctx = await setup();
     expect((await create(ctx, finalBody({ size: PART }))).partCount).toBe(1);
     expect((await create(ctx, finalBody({ size: PART + 1 }))).partCount).toBe(2);
-    expect((await create(ctx, finalBody({ size: MAX_UPLOAD_BYTES }))).partCount).toBe(205);
+    expect((await create(ctx, finalBody({ size: MAX_UPLOAD_BYTES }))).partCount).toBe(1280);
+  });
+
+  it('returns presigned R2 part URLs, allows batch /part-urls, and completes with client ETags', async () => {
+    const signed: { key: string; partNumber: number; contentLength: number }[] = [];
+    const directUpload = {
+      origin: 'https://acc123.eu.r2.cloudflarestorage.com',
+      async signUploadPart(input: {
+        key: string;
+        uploadId: string;
+        partNumber: number;
+        contentLength: number;
+        expiresInSeconds: number;
+      }) {
+        signed.push({
+          key: input.key,
+          partNumber: input.partNumber,
+          contentLength: input.contentLength,
+        });
+        return `${directUpload.origin}/vision-media/${input.key}?partNumber=${input.partNumber}&uploadId=${encodeURIComponent(input.uploadId)}`;
+      },
+    };
+    const ctx = await setup({ directUpload });
+    const createRes = await call(ctx.app, 'POST', '/api/admin/uploads', {
+      cookie: ctx.admin.cookie,
+      json: finalBody({ size: 11 }),
+    });
+    expect(createRes.status).toBe(201);
+    expect(createRes.headers.get('Content-Security-Policy')).toContain(
+      `connect-src 'self' ${directUpload.origin}`,
+    );
+    const created = (await createRes.json()) as {
+      uploadId: string;
+      directUpload: boolean;
+      partUrls: Record<string, string>;
+    };
+    expect(created.directUpload).toBe(true);
+    expect(created.partUrls['1']).toContain('partNumber=1');
+    expect(signed[0]).toMatchObject({ partNumber: 1, contentLength: 11 });
+
+    // Public routes never widen CSP connect-src even when directUpload is enabled.
+    const pub = await call(ctx.app, 'GET', '/api/public/meta');
+    expect(pub.headers.get('Content-Security-Policy')).toContain("connect-src 'self';");
+
+    // Batch presign endpoint returns signed URLs and enforces admin-only access.
+    const batchRes = await call(
+      ctx.app,
+      'POST',
+      `/api/admin/uploads/${created.uploadId}/part-urls`,
+      {
+        cookie: ctx.admin.cookie,
+        json: { partNumbers: [1] },
+      },
+    );
+    expect(batchRes.status).toBe(200);
+    expect(
+      ((await batchRes.json()) as { partUrls: Record<string, string> }).partUrls['1'],
+    ).toContain('partNumber=1');
+    const memberBatch = await call(
+      ctx.app,
+      'POST',
+      `/api/admin/uploads/${created.uploadId}/part-urls`,
+      { cookie: ctx.member.cookie, json: { partNumbers: [1] } },
+    );
+    expect(memberBatch.status).toBe(403);
+
+    // Simulate direct-to-R2 part upload into the bucket and complete with client-supplied ETag.
+    const row = (await uploads.findById(db, created.uploadId))!;
+    const { etag } = await ctx.deps.storage.uploadPart(
+      row.key,
+      row.r2UploadId!,
+      1,
+      enc.encode('0123456789a'),
+      { size: 11 },
+    );
+    const doneRes = await call(ctx.app, 'POST', `/api/admin/uploads/${created.uploadId}/complete`, {
+      cookie: ctx.admin.cookie,
+      json: { parts: [{ partNumber: 1, etag }] },
+    });
+    expect(doneRes.status).toBe(200);
+    expect(ctx.workflow.started).toHaveLength(1);
+  });
+
+  it('rejects and deletes a direct upload whose assembled size mismatches the declared size', async () => {
+    const directUpload = {
+      origin: 'https://acc123.eu.r2.cloudflarestorage.com',
+      signUploadPart: async () => 'https://acc123.eu.r2.cloudflarestorage.com/signed',
+    };
+    const ctx = await setup({ directUpload });
+    const { uploadId } = await create(ctx, finalBody({ size: 20 }));
+    const row = (await uploads.findById(db, uploadId))!;
+    const { etag } = await ctx.deps.storage.uploadPart(
+      row.key,
+      row.r2UploadId!,
+      1,
+      enc.encode('short'),
+      { size: 5 },
+    );
+    const doneRes = await call(ctx.app, 'POST', `/api/admin/uploads/${uploadId}/complete`, {
+      cookie: ctx.admin.cookie,
+      json: { parts: [{ partNumber: 1, etag }] },
+    });
+    expect(doneRes.status).toBe(400);
+    expect(await ctx.deps.storage.head(row.key)).toBeNull();
+    expect(ctx.workflow.started).toHaveLength(0);
   });
 
   it('rejects a file over 10 GiB, an empty file and a fractional size with 400', async () => {

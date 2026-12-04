@@ -41,6 +41,20 @@ const envSchema = z
      */
     MCP_CREDENTIAL_KEY: z.string().optional(),
     BOOTSTRAP_ADMIN_EMAIL: z.email().transform((v) => v.toLowerCase()),
+    /** Optional R2 S3 credentials enabling direct browser-to-R2 presigned multipart uploads. */
+    R2_ACCOUNT_ID: z
+      .string()
+      .trim()
+      .regex(/^[a-f0-9]{16,64}$/i, 'must be a Cloudflare account id')
+      .optional(),
+    R2_BUCKET_NAME: z
+      .string()
+      .trim()
+      .regex(/^[a-z0-9][a-z0-9-]{1,62}$/, 'must be a valid R2 bucket name')
+      .default('vision-media'),
+    R2_JURISDICTION: z.enum(['eu', 'default']).default('eu'),
+    R2_ACCESS_KEY_ID: z.string().trim().min(16).optional(),
+    R2_SECRET_ACCESS_KEY: z.string().trim().min(32).optional(),
   })
   .superRefine((v, ctx) => {
     if (v.AUTH_PROVIDER === 'cloudflare-access') {
@@ -68,6 +82,14 @@ export type AuthConfig =
   | { provider: 'otp' }
   | { provider: 'cloudflare-access'; teamDomain: string; audStaff: string; audViewer: string };
 
+export interface DirectUploadConfig {
+  accountId: string;
+  bucket: string;
+  jurisdiction: 'eu' | 'default';
+  accessKeyId: string;
+  secretAccessKey: string;
+}
+
 export interface AppConfig {
   environment: 'production' | 'development' | 'e2e';
   appOrigin: string;
@@ -77,6 +99,8 @@ export interface AppConfig {
   mailer: 'dev-outbox' | 'cloudflare' | 'disabled';
   mediaProvider: 'container' | 'fake';
   auth: AuthConfig;
+  /** Present when R2 S3 presign secrets are configured; null falls back to Worker-proxied uploads. */
+  directUpload?: DirectUploadConfig | null;
   secrets: {
     otpPepper: string;
     sessionPepper: string;
@@ -201,6 +225,16 @@ export function loadConfig(source: object): AppConfig {
             audViewer: v.ACCESS_AUD_VIEWER ?? '',
           }
         : { provider: 'otp' },
+    directUpload:
+      v.R2_ACCOUNT_ID && v.R2_ACCESS_KEY_ID && v.R2_SECRET_ACCESS_KEY
+        ? {
+            accountId: v.R2_ACCOUNT_ID,
+            bucket: v.R2_BUCKET_NAME,
+            jurisdiction: v.R2_JURISDICTION,
+            accessKeyId: v.R2_ACCESS_KEY_ID,
+            secretAccessKey: v.R2_SECRET_ACCESS_KEY,
+          }
+        : null,
     secrets: {
       otpPepper: v.OTP_PEPPER,
       sessionPepper: v.SESSION_PEPPER,

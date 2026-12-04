@@ -1,7 +1,9 @@
 import {
   abortOrRemember,
   AppError,
+  CompleteUploadBody,
   CreateUploadBody,
+  PartUrlsBody,
   UPLOAD_PART_SIZE,
   assertCan,
   newId,
@@ -30,6 +32,9 @@ import type { AppDeps } from '../deps.js';
 import { currentUser } from '../middleware/auth.js';
 import type { AppEnv } from '../types.js';
 import { idParam, parseJson } from '../validate.js';
+
+const INITIAL_PRESIGN_BATCH = 32;
+const PRESIGN_EXPIRY_SECONDS = 15 * 60;
 
 type Upload = uploads.Upload;
 
@@ -118,10 +123,14 @@ function boundedBody(
   return { body, state };
 }
 
-/** Admin upload API: resumable multipart uploads through the Worker (50 MiB parts, up to 10 GiB). */
+/**
+ * Admin upload API: resumable multipart uploads (8 MiB parts, up to 10 GiB).
+ * Uses direct browser-to-R2 presigned URLs when `deps.directUpload` is configured, falling back to
+ * streaming parts through the Worker otherwise (local dev, e2e, and environments without S3 keys).
+ */
 export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
-  const { db, storage, workflow, clock } = deps;
+  const { db, storage, directUpload, workflow, clock } = deps;
 
   /** Loads the upload named in the path and checks the actor may act on its kind. */
   async function loadUpload(c: Context<AppEnv>) {
@@ -136,6 +145,37 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
   async function requireLiveVideo(videoId: string): Promise<void> {
     const video = await videos.findById(db, videoId);
     if (!video || video.status === 'deleted') throw new AppError('not_found', 'Video not found');
+  }
+
+  async function signBatch(
+    key: string,
+    r2UploadId: string,
+    size: number,
+    partSize: number,
+    partNumbers: readonly number[],
+  ): Promise<Record<string, string>> {
+    if (!directUpload) throw new AppError('conflict', 'Direct R2 uploads are not configured');
+    const count = partCountOf(size, partSize);
+    const unique = [...new Set(partNumbers)];
+    for (const n of unique) {
+      if (!Number.isSafeInteger(n) || n < 1 || n > count) {
+        throw new AppError('validation', `Part number must be between 1 and ${count}`);
+      }
+    }
+    const entries = await Promise.all(
+      unique.map(async (n) => {
+        const contentLength = n < count ? partSize : size - (count - 1) * partSize;
+        const url = await directUpload.signUploadPart({
+          key,
+          uploadId: r2UploadId,
+          partNumber: n,
+          contentLength,
+          expiresInSeconds: PRESIGN_EXPIRY_SECONDS,
+        });
+        return [String(n), url] as const;
+      }),
+    );
+    return Object.fromEntries(entries);
   }
 
   app.post('/api/admin/uploads', async (c) => {
@@ -153,6 +193,7 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
         : versionSourceKey(videoId, newId(now), body.filename);
     const r2UploadId = await storage.createMultipart(key, body.contentType);
     const uploadId = newId(now);
+    const partCount = partCountOf(body.size, UPLOAD_PART_SIZE);
     try {
       await uploads.create(db, {
         id: uploadId,
@@ -172,14 +213,48 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
       await storage.abortMultipart(key, r2UploadId).catch(() => undefined);
       throw err;
     }
+    if (directUpload) {
+      const initialCount = Math.min(partCount, INITIAL_PRESIGN_BATCH);
+      const partUrls = await signBatch(
+        key,
+        r2UploadId,
+        body.size,
+        UPLOAD_PART_SIZE,
+        Array.from({ length: initialCount }, (_, i) => i + 1),
+      );
+      return c.json(
+        {
+          uploadId,
+          partSize: UPLOAD_PART_SIZE,
+          partCount,
+          directUpload: true,
+          partUrls,
+        },
+        201,
+      );
+    }
     return c.json(
       {
         uploadId,
         partSize: UPLOAD_PART_SIZE,
-        partCount: partCountOf(body.size, UPLOAD_PART_SIZE),
+        partCount,
       },
       201,
     );
+  });
+
+  app.post('/api/admin/uploads/:id/part-urls', async (c) => {
+    const { upload } = await loadUpload(c);
+    if (upload.completedAt !== null) throw new AppError('conflict', 'Upload is already completed');
+    const body = await parseJson(c, PartUrlsBody);
+    const partUrls = await signBatch(
+      upload.key,
+      upload.r2UploadId,
+      upload.size,
+      upload.partSize,
+      body.partNumbers,
+    );
+    return c.json({ partUrls });
   });
 
   app.put('/api/admin/uploads/:id/parts/:n', async (c) => {
@@ -244,8 +319,27 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
       return c.json(replayedCompletion(upload));
     }
 
+    // Direct-to-R2 uploads send client-collected ETags in the JSON body; proxy uploads send an empty body.
+    let clientParts: { partNumber: number; etag: string }[] = [];
+    const contentType = (c.req.header('Content-Type') ?? '').toLowerCase();
+    if (directUpload && contentType.includes('application/json')) {
+      const parsed = await parseJson(c, CompleteUploadBody);
+      clientParts = parsed.parts ?? [];
+    }
+
     const count = partCountOf(upload.size, upload.partSize);
-    const have = new Map((upload.parts ?? []).map((p) => [p.partNumber, p]));
+    const have = new Map<number, { partNumber: number; etag: string }>();
+    for (const p of clientParts) {
+      if (p.partNumber >= 1 && p.partNumber <= count) {
+        have.set(p.partNumber, { partNumber: p.partNumber, etag: p.etag });
+      }
+    }
+    // Server-recorded parts take precedence over client-reported parts.
+    for (const p of upload.parts ?? []) {
+      have.set(p.partNumber, { partNumber: p.partNumber, etag: p.etag });
+    }
+    const usedClientParts = clientParts.length > 0 && (upload.parts?.length ?? 0) < count;
+
     const missingParts = Array.from({ length: count }, (_, i) => i + 1).filter((n) => !have.has(n));
     if (missingParts.length > 0) {
       throw new AppError('conflict', 'Some parts have not been uploaded', { missingParts });
@@ -283,7 +377,7 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
     try {
       // Idempotent: when an earlier attempt already assembled the object (and then failed in the
       // database), the storage upload id is consumed, so go straight to recording it.
-      const assembled = await storage.head(upload.key);
+      let assembled = await storage.head(upload.key);
       if (assembled?.size !== upload.size) {
         try {
           await storage.completeMultipart(upload.key, upload.r2UploadId, parts);
@@ -294,6 +388,17 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
             throw new AppError('conflict', 'The stored upload is no longer available');
           }
           throw err;
+        }
+        // Direct uploads bypass the Worker's byte counter, so verify the assembled R2 object's exact size.
+        if (usedClientParts) {
+          assembled = await storage.head(upload.key);
+          if (!assembled || assembled.size !== upload.size) {
+            await storage.delete(upload.key).catch(() => undefined);
+            throw new AppError(
+              'validation',
+              `Uploaded file size does not match the declared ${upload.size} bytes`,
+            );
+          }
         }
       }
       // The audit entry commits atomically with the rows, so nothing sits between commit and workflow.

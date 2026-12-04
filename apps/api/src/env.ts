@@ -46,4 +46,14 @@ export interface Env {
    * `off` skips the scheduled purge and logs. `dry-run` reports counts and deletes nothing.
    */
   RETENTION_PURGE?: string;
+  /**
+   * Optional R2 S3-compatible credentials for direct browser-to-R2 presigned multipart uploads.
+   * When all three (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`) are set,
+   * browsers PUT upload parts straight to R2 instead of proxying bytes through the Worker.
+   */
+  R2_ACCOUNT_ID?: string;
+  R2_BUCKET_NAME?: string;
+  R2_JURISDICTION?: string;
+  R2_ACCESS_KEY_ID?: string;
+  R2_SECRET_ACCESS_KEY?: string;
 }

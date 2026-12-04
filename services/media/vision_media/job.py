@@ -1,4 +1,4 @@
-"""Job orchestration: run the phases in order with storage checkpoints, and track in-memory job state."""
+"""Job orchestration: run media phases with parallelism, concurrent R2 uploads, checkpoints, and callback wakeups."""
 
 from __future__ import annotations
 
@@ -10,22 +10,25 @@ import tempfile
 import threading
 from collections import OrderedDict
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
 from .checkpoints import Checkpoints
 from .keyframes import Keyframe, extract_keyframes
-from .ocr import ocr_image
+from .ocr import ocr_images_parallel
 from .probe import ProbeResult, probe
-from .storage import StorageClient
+from .storage import StorageClient, send_callback
 from .tools import SafeError
 from .transcode import extract_audio_chunks, extract_poster, transcode_hls
 
 log = logging.getLogger("vision_media")
 
 PHASES = ("probe", "transcode", "audio", "keyframes", "ocr")
+_PHASE_ORDER = {name: i for i, name in enumerate(PHASES)}
 MAX_HISTORY = 50
+UPLOAD_WORKERS = 12
 
 _CONTENT_TYPES = {
     ".m3u8": "application/vnd.apple.mpegurl",
@@ -44,10 +47,11 @@ class JobSpec:
     output_prefix: str
     storage_base_url: str
     token: str = field(repr=False)  # storage bearer token: never logged, never reported
+    run_id: str | None = None
 
 
 class JobStatus:
-    """Thread-safe job state: written by the worker thread, read by the API."""
+    """Thread-safe job state: written by worker threads, read by the API."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -62,7 +66,9 @@ class JobStatus:
 
     def ran(self, phase: str) -> None:
         with self._lock:
-            self.phases_run.append(phase)
+            if phase not in self.phases_run:
+                self.phases_run.append(phase)
+                self.phases_run.sort(key=lambda p: _PHASE_ORDER.get(p, 99))
 
     def finish(self) -> None:
         with self._lock:
@@ -80,6 +86,15 @@ class JobStatus:
             return out
 
 
+class _PhaseError(Exception):
+    """Wraps a phase failure with the phase name so parallel tracks report the exact failing phase."""
+
+    def __init__(self, phase: str, exc: BaseException) -> None:
+        super().__init__(phase)
+        self.phase = phase
+        self.exc = exc
+
+
 def _content_type(path: str) -> str:
     return _CONTENT_TYPES.get(Path(path).suffix, "application/octet-stream")
 
@@ -94,30 +109,46 @@ class _JobRun:
         self.out.mkdir()
         self._source = workdir / "source"
         self._source_ready = False
+        self._source_lock = threading.Lock()
         self.info: ProbeResult | None = None
 
     def key(self, relative: str) -> str:
         return self.spec.output_prefix + relative
 
     def source(self) -> Path:
-        """Download the source on first need, so a fully checkpointed rerun never fetches it."""
-        if not self._source_ready:
-            self.storage.download(self.spec.source_key, self._source)
-            self._source_ready = True
-        return self._source
+        """Download the source once on first need (thread-safe across parallel phases)."""
+        with self._source_lock:
+            if not self._source_ready:
+                self.storage.download(self.spec.source_key, self._source)
+                self._source_ready = True
+            return self._source
 
     def upload(self, relative: str, path: Path) -> None:
         self.storage.put_file(self.key(relative), path, _content_type(relative))
 
+    def upload_many(self, items: list[tuple[str, Path]]) -> None:
+        if not items:
+            return
+        if len(items) == 1:
+            self.upload(*items[0])
+            return
+        with ThreadPoolExecutor(max_workers=min(UPLOAD_WORKERS, len(items))) as pool:
+            futures = [pool.submit(self.upload, rel, path) for rel, path in items]
+            for fut in futures:
+                fut.result()
+
     def phase(self, name: str, work: Callable[[], dict[str, Any]]) -> dict[str, Any]:
         self.status.set_phase(name)
-        done = self.checkpoints.load(name)
-        if done is not None:
-            return done
-        result = work()
-        self.checkpoints.save(name, result)
-        self.status.ran(name)
-        return result
+        try:
+            done = self.checkpoints.load(name)
+            if done is not None:
+                return done
+            result = work()
+            self.checkpoints.save(name, result)
+            self.status.ran(name)
+            return result
+        except BaseException as exc:
+            raise _PhaseError(name, exc) from exc
 
     # -- phases ------------------------------------------------------------------------
 
@@ -132,13 +163,25 @@ class _JobRun:
         poster = self.out / "poster.jpg"
         extract_poster(src, self.info, poster)
 
-        files = sorted(
-            (p for p in hls.rglob("*") if p.is_file()),
-            key=lambda p: (p.name == "master.m3u8", p.suffix == ".m3u8", str(p)),  # segments, playlists, master
-        )
-        for path in files:
-            self.upload(f"hls/{path.relative_to(hls).as_posix()}", path)
-        self.upload("poster.jpg", poster)
+        # Preserve strict HLS publish order while saturating network concurrency:
+        # 1) all media segments + poster in parallel, 2) rendition playlists in parallel, 3) master playlist last.
+        segments: list[tuple[str, Path]] = []
+        playlists: list[tuple[str, Path]] = []
+        master: tuple[str, Path] | None = None
+        for path in sorted(p for p in hls.rglob("*") if p.is_file()):
+            rel = f"hls/{path.relative_to(hls).as_posix()}"
+            if path.name == "master.m3u8":
+                master = (rel, path)
+            elif path.suffix == ".m3u8":
+                playlists.append((rel, path))
+            else:
+                segments.append((rel, path))
+        segments.append(("poster.jpg", poster))
+        self.upload_many(segments)
+        self.upload_many(playlists)
+        if master is not None:
+            self.upload(*master)
+
         return {
             "renditions": [
                 {
@@ -156,8 +199,7 @@ class _JobRun:
     def audio(self) -> dict[str, Any]:
         assert self.info is not None
         chunks = extract_audio_chunks(self.source(), self.info, self.out / "audio") if self.info.has_audio else []
-        for chunk in chunks:
-            self.upload(f"analysis/audio/{chunk.index}.mp3", chunk.path)
+        self.upload_many([(f"analysis/audio/{c.index}.mp3", c.path) for c in chunks])
         return {
             "chunks": [
                 {"key": f"analysis/audio/{c.index}.mp3", "startMs": c.start_ms, "endMs": c.end_ms} for c in chunks
@@ -167,20 +209,32 @@ class _JobRun:
     def keyframes(self) -> dict[str, Any]:
         assert self.info is not None
         frames: list[Keyframe] = extract_keyframes(self.source(), self.info, self.out / "frames")
-        for frame in frames:
-            self.upload(f"frames/{frame.path.name}", frame.path)
+        self.upload_many([(f"frames/{f.path.name}", f.path) for f in frames])
         return {"frames": [{"key": f"frames/{f.path.name}", "ms": f.ms} for f in frames]}
 
     def ocr(self, keyframes: dict[str, Any]) -> dict[str, Any]:
         frames_dir = self.out / "frames"
         frames_dir.mkdir(exist_ok=True)
-        out = []
-        for frame in keyframes["frames"]:
-            local = frames_dir / Path(frame["key"]).name
-            if not local.exists():  # keyframes phase was checkpointed in an earlier run
-                self.storage.download(self.key(frame["key"]), local)
-            out.append({**frame, "ocr": ocr_image(local)})
-        return {"frames": out}
+        frame_entries = keyframes["frames"]
+        locals_list: list[Path] = [frames_dir / Path(f["key"]).name for f in frame_entries]
+        missing = [
+            (self.key(frame["key"]), local)
+            for frame, local in zip(frame_entries, locals_list, strict=True)
+            if not local.exists()
+        ]
+        if missing:
+            with ThreadPoolExecutor(max_workers=min(UPLOAD_WORKERS, len(missing))) as pool:
+                futs = [pool.submit(self.storage.download, k, dest) for k, dest in missing]
+                for fut in futs:
+                    fut.result()
+
+        results = ocr_images_parallel(locals_list)
+        return {
+            "frames": [
+                {**frame, "ocr": lines}
+                for frame, lines in zip(frame_entries, results, strict=True)
+            ]
+        }
 
     # -- result ------------------------------------------------------------------------
 
@@ -248,18 +302,37 @@ def run_job(
             client = StorageClient(spec.storage_base_url, spec.token)
         run = _JobRun(spec, status, client, workdir)
         phase = "probe"
-        run.info = ProbeResult.from_dict(run.phase(phase, run.probe))
-        phase = "transcode"
-        transcode = run.phase(phase, run.transcode)
-        phase = "audio"
-        audio = run.phase(phase, run.audio)
-        phase = "keyframes"
-        keyframes = run.phase(phase, run.keyframes)
-        phase = "ocr"
-        ocr = run.phase(phase, lambda: run.ocr(keyframes))
+        run.info = ProbeResult.from_dict(run.phase("probe", run.probe))
+
+        # Run transcode, audio extraction, and keyframes->OCR concurrently once probe succeeds.
+        def _keyframes_then_ocr() -> dict[str, Any]:
+            kf = run.phase("keyframes", run.keyframes)
+            return run.phase("ocr", lambda: run.ocr(kf))
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            transcode_fut = pool.submit(run.phase, "transcode", run.transcode)
+            audio_fut = pool.submit(run.phase, "audio", run.audio)
+            ocr_fut = pool.submit(_keyframes_then_ocr)
+            transcode = transcode_fut.result()
+            audio = audio_fut.result()
+            ocr = ocr_fut.result()
+
         # media.json goes last: its presence means every phase finished.
         client.put_bytes(run.key("analysis/media.json"), run.media_json(transcode, audio, ocr), "application/json")
         completed = True
+    except _PhaseError as wrapped:
+        phase = wrapped.phase
+        exc = wrapped.exc
+        if isinstance(exc, SafeError):
+            log.warning("job %s failed in %s: %s", spec.job_id, phase, exc)
+            status.fail(phase, str(exc))
+        elif isinstance(exc, Exception):
+            log.exception("job %s crashed in %s", spec.job_id, phase, exc_info=exc)
+            status.fail(phase, f"{phase} failed")
+        else:
+            log.exception("job %s aborted in %s", spec.job_id, phase, exc_info=exc)
+            status.fail(phase, f"{phase} failed")
+            raise exc from None
     except SafeError as exc:
         log.warning("job %s failed in %s: %s", spec.job_id, phase, exc)
         status.fail(phase, str(exc))
@@ -306,6 +379,11 @@ def run_job(
                 status.fail("cleanup", "cleanup failed")
             elif completed and status.snapshot()["state"] == "running":
                 status.finish()
+            # Notify workflow AFTER status is finalized and workdir is cleaned so the
+            # woken workflow immediately observes state=="done"|"failed" on GET /jobs/:id.
+            final_state = status.snapshot()["state"]
+            if spec.run_id and final_state in ("done", "failed"):
+                send_callback(spec.storage_base_url, spec.token, final_state)
 
 
 class JobManager:

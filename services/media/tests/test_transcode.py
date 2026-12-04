@@ -9,6 +9,7 @@ from PIL import Image
 from helpers import ffmpeg, ffprobe_json, make_clip
 from vision_media.probe import probe
 from vision_media.transcode import (
+    AUDIO_CHUNK_SECONDS,
     coded_size,
     extract_audio_chunks,
     extract_poster,
@@ -22,8 +23,8 @@ from vision_media.transcode import (
 @pytest.mark.parametrize(
     ("source_height", "expected"),
     [
-        (2160, [(1080, 5_000_000), (720, 2_800_000), (480, 1_200_000)]),
-        (1080, [(1080, 5_000_000), (720, 2_800_000), (480, 1_200_000)]),
+        (2160, [(1080, 5_000_000), (480, 1_200_000)]),
+        (1080, [(1080, 5_000_000), (480, 1_200_000)]),
         (1000, [(720, 2_800_000), (480, 1_200_000)]),
         (720, [(720, 2_800_000), (480, 1_200_000)]),
         (600, [(480, 1_200_000)]),
@@ -42,21 +43,42 @@ def test_ladder_below_480_is_a_single_rendition_at_source_height():
     assert plan_ladder(360)[0][1] < 1_200_000
 
 
-# ---- fixture: full 1080p ladder -------------------------------------------------------
+# ---- fixture: remux fast path + 2-rung single-decode transcode fallback ---------------
 
 @pytest.fixture(scope="module")
-def fixture_hls(sample_video: Path, tmp_path_factory: pytest.TempPathFactory):
-    out = tmp_path_factory.mktemp("hls_fixture")
+def fixture_remux_hls(sample_video: Path, tmp_path_factory: pytest.TempPathFactory):
+    out = tmp_path_factory.mktemp("hls_remux")
     info = probe(sample_video)
     renditions = transcode_hls(sample_video, info, out / "hls")
     return info, renditions, out / "hls"
 
 
-def test_fixture_yields_three_renditions_and_master(fixture_hls):
+@pytest.fixture(scope="module")
+def fixture_hls(sample_video: Path, tmp_path_factory: pytest.TempPathFactory):
+    out = tmp_path_factory.mktemp("hls_fixture")
+    info = probe(sample_video)
+    renditions = transcode_hls(sample_video, info, out / "hls", allow_remux=False)
+    return info, renditions, out / "hls"
+
+
+def test_standard_h264_mp4_uses_zero_reencode_remux_fast_path(fixture_remux_hls):
+    _, renditions, hls = fixture_remux_hls
+    assert [r.name for r in renditions] == ["1080p"]
+    assert (renditions[0].width, renditions[0].height) == (1920, 1080)
+    playlist = (hls / "1080p" / "index.m3u8").read_text()
+    assert "#EXT-X-PLAYLIST-TYPE:VOD" in playlist
+    assert "#EXT-X-ENDLIST" in playlist
+    assert (hls / "1080p" / "seg_00000.ts").exists()
+    master = (hls / "master.m3u8").read_text()
+    assert 'RESOLUTION=1920x1080' in master
+    assert re.search(r'CODECS="avc1\.6400[0-9A-F]{2},mp4a\.40\.2"', master)
+
+
+def test_fixture_yields_two_renditions_and_master_when_transcoding(fixture_hls):
     _, renditions, hls = fixture_hls
-    assert [r.name for r in renditions] == ["1080p", "720p", "480p"]
+    assert [r.name for r in renditions] == ["1080p", "480p"]
     # The picture is the even ladder size. The coded frame is that picture padded to a multiple of 16.
-    assert [(r.width, r.height) for r in renditions] == [(1920, 1088), (1280, 720), (864, 480)]
+    assert [(r.width, r.height) for r in renditions] == [(1920, 1088), (864, 480)]
     for r in renditions:
         playlist = (hls / r.name / "index.m3u8").read_text()
         assert "#EXT-X-PLAYLIST-TYPE:VOD" in playlist
@@ -67,7 +89,7 @@ def test_fixture_yields_three_renditions_and_master(fixture_hls):
     master = (hls / "master.m3u8").read_text()
     assert master.startswith("#EXTM3U")
     lines = [ln for ln in master.splitlines() if ln.startswith("#EXT-X-STREAM-INF")]
-    assert len(lines) == 3
+    assert len(lines) == 2
     for line, r in zip(lines, renditions, strict=True):
         assert f"BANDWIDTH={r.bandwidth}" in line
         assert f"AVERAGE-BANDWIDTH={r.average_bandwidth}" in line
@@ -87,7 +109,7 @@ def test_live_ladder_encode_is_h264_high(tmp_path: Path):
     Skipped only when ffmpeg or ffprobe is missing from PATH.
     """
     clip = make_clip(tmp_path / "src.mp4", width=320, height=240, seconds=2, audio=None)
-    renditions = transcode_hls(clip, probe(clip), tmp_path / "hls")
+    renditions = transcode_hls(clip, probe(clip), tmp_path / "hls", allow_remux=False)
     segment = tmp_path / "hls" / renditions[0].name / "seg_00000.ts"
     video = next(s for s in ffprobe_json(segment)["streams"] if s["codec_type"] == "video")
     assert video["codec_name"] == "h264"
@@ -113,7 +135,7 @@ def test_fixture_renditions_are_h264_high_aac_with_aligned_6s_segments(fixture_h
 # ---- no-upscale + no-audio on generated inputs -------------------------------------
 
 def test_720p_source_has_no_1080p_rendition(clip_720p: Path, tmp_path: Path):
-    renditions = transcode_hls(clip_720p, probe(clip_720p), tmp_path / "hls")
+    renditions = transcode_hls(clip_720p, probe(clip_720p), tmp_path / "hls", allow_remux=False)
     assert [r.name for r in renditions] == ["720p", "480p"]
     master = (tmp_path / "hls" / "master.m3u8").read_text()
     assert "1920x1080" not in master
@@ -170,14 +192,21 @@ def test_pad_keeps_the_picture_and_bounds_the_frame_aspect():
 
 
 def test_upload_ladder_stores_no_h264_crop(tmp_path: Path):
-    """An upload uses this ladder. A 16:9 frame at 480p is 854 wide, and a 640x360 frame
-    rotated upright is 270 wide. libx264 stores each as the next multiple of 16 plus a crop.
-    gst-libav 1.24 aborts in gst_ffmpegviddec_video_frame when a seek reports the coded width
-    and the caps still have the cropped one. Synthetic clips only.
+    """Every transcoded rung (odd dimensions, rotated portrait, and multi-rung fallback) pads
+    onto the macroblock grid with frame_cropping_flag 0 so gst-libav never aborts on seek.
     """
+    odd = make_clip(tmp_path / "odd.mp4", width=854, height=480, seconds=2, audio=None)
+    odd_hls = tmp_path / "odd"
+    for rendition in transcode_hls(odd, probe(odd), odd_hls):
+        segment = odd_hls / rendition.name / "seg_00000.ts"
+        assert _cropping_flag(segment) == 0, (rendition.name, rendition.width, rendition.height)
+        video = next(s for s in ffprobe_json(segment)["streams"] if s["codec_type"] == "video")
+        assert video["sample_aspect_ratio"] == "1:1"
+        assert (rendition.width, rendition.height) == (864, 480)
+
     wide = make_clip(tmp_path / "wide.mp4", width=1920, height=1080, seconds=2, audio=None)
     wide_hls = tmp_path / "wide"
-    for rendition in transcode_hls(wide, probe(wide), wide_hls):
+    for rendition in transcode_hls(wide, probe(wide), wide_hls, allow_remux=False):
         segment = wide_hls / rendition.name / "seg_00000.ts"
         assert _cropping_flag(segment) == 0, (rendition.name, rendition.width, rendition.height)
         video = next(s for s in ffprobe_json(segment)["streams"] if s["codec_type"] == "video")
@@ -246,7 +275,8 @@ def test_audio_chunks_are_16k_mono_mp3_with_contiguous_ranges(clip_720p: Path, t
         assert int(stream["bit_rate"]) == pytest.approx(48_000, rel=0.05)
 
 
-def test_default_chunk_length_is_ten_minutes(clip_720p: Path, tmp_path: Path):
+def test_default_chunk_length_is_three_minutes(clip_720p: Path, tmp_path: Path):
+    assert AUDIO_CHUNK_SECONDS == 180
     chunks = extract_audio_chunks(clip_720p, probe(clip_720p), tmp_path)
     assert len(chunks) == 1 and chunks[0].start_ms == 0
 

@@ -38,6 +38,7 @@ class FakeStorage:
     token: str
     objects: dict[str, bytes] = field(default_factory=dict)
     requests: list[tuple[str, str]] = field(default_factory=list)
+    callbacks: list[bytes] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     def calls(self, method: str) -> list[str]:
@@ -46,6 +47,7 @@ class FakeStorage:
 
 def _handler_for(state: FakeStorage) -> type[BaseHTTPRequestHandler]:
     prefix = "/internal/storage/"
+    callback_path = "/internal/media/callback"
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -90,6 +92,19 @@ def _handler_for(state: FakeStorage) -> type[BaseHTTPRequestHandler]:
                 state.requests.append(("PUT", key))
                 state.objects[key] = body
             self._reply(200, b"")
+
+        def do_POST(self) -> None:  # noqa: N802
+            if self.headers.get("Authorization") != f"Bearer {state.token}":
+                self._reply(401, b"")
+                return
+            if self.path != callback_path:
+                self._reply(404, b"")
+                return
+            length = int(self.headers.get("Content-Length", "0"))
+            body = self.rfile.read(length)
+            with state.lock:
+                state.callbacks.append(body)
+            self._reply(204, b"")
 
     return Handler
 

@@ -28,7 +28,7 @@ export interface UploadItem {
   result?: UploadResult;
 }
 
-/** At most this many files send at once (each already sends three parts at a time). */
+/** At most this many files send at once (each already sends six parts at a time). */
 const MAX_ACTIVE_FILES = 2;
 
 const uploadLog: TransitionLog = (event, data) => {

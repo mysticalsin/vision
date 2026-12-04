@@ -11,7 +11,6 @@ dependencies = [
     # its wheel bundles the PP-OCRv6 det/rec and angle-classifier ONNX models, so no runtime downloads.
     "rapidocr>=3.10,<4",
     "onnxruntime>=1.20,<2",
-    "scenedetect>=0.7,<1",
     "imagehash>=4.3,<5",
     "pillow>=11,<14",
 ]

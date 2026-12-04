@@ -10,6 +10,7 @@ import {
   FetchMcpTransport,
   MemorySearchIndex,
   ProcessVideoWorkflowBase,
+  R2DirectUploadSigner,
   R2Storage,
   VectorizeSearchIndex,
   WorkersAi,
@@ -118,6 +119,9 @@ function buildApp(env: Env): Hono<AppEnv> {
       otpStore: createOtpStore(db),
       sessionStore: createSessionStore(db),
       storage,
+      ...(config.directUpload
+        ? { directUpload: new R2DirectUploadSigner({ ...config.directUpload, clock }) }
+        : {}),
       workflow: new CloudflareWorkflow(env.PROCESS_VIDEO),
       media: createMedia(env, config, storage, clock),
       ai: createAi(env, config),

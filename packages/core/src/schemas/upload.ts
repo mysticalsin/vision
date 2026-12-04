@@ -2,10 +2,12 @@ import '../zod-jitless.js';
 import { z } from 'zod';
 import { IdSchema } from './common.js';
 
-/** Multipart part size: every part but the last is exactly this long (50 MiB). */
-export const UPLOAD_PART_SIZE = 52_428_800;
+/** Multipart part size: every part but the last is exactly this long (8 MiB, up to ~80 GiB across 10,000 parts). */
+export const UPLOAD_PART_SIZE = 8_388_608;
 /** Largest accepted file (10 GiB). */
 export const MAX_UPLOAD_BYTES = 10 * 1024 ** 3;
+/** Maximum part numbers signed in one batch request. */
+export const MAX_PRESIGN_BATCH = 100;
 /** Content types accepted for a final cut. Source files may be any type. */
 export const FINAL_CUT_CONTENT_TYPES = [
   'video/mp4',
@@ -57,3 +59,21 @@ export const CreateUploadBody = z
     synthetic: v.synthetic ?? false,
   }));
 export type CreateUploadBody = z.infer<typeof CreateUploadBody>;
+
+export const PartUrlsBody = z.object({
+  partNumbers: z.array(z.number().int().min(1).max(10_000)).min(1).max(MAX_PRESIGN_BATCH),
+});
+export type PartUrlsBody = z.infer<typeof PartUrlsBody>;
+
+export const CompleteUploadBody = z.object({
+  parts: z
+    .array(
+      z.object({
+        partNumber: z.number().int().min(1).max(10_000),
+        etag: z.string().trim().min(1).max(256),
+      }),
+    )
+    .max(10_000)
+    .optional(),
+});
+export type CompleteUploadBody = z.infer<typeof CompleteUploadBody>;

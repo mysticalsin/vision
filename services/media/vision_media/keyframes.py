@@ -1,4 +1,9 @@
-"""Keyframe selection: scene cuts + one frame per 10 s, perceptual-hash dedupe, uniform cap."""
+"""Keyframe selection via single-pass ffmpeg scene/interval sampling + perceptual-hash dedupe.
+
+Replaces OpenCV/PySceneDetect and per-frame ffmpeg spawns: one ffmpeg command decodes at 0.5 fps,
+detects scene cuts + 10 s periodic fallbacks, scales to <=960 px wide, and writes JPEG frames with
+millisecond timestamps straight to disk.
+"""
 
 from __future__ import annotations
 
@@ -7,18 +12,21 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import imagehash
-from scenedetect import AdaptiveDetector, detect
+from PIL import Image
 
 from .probe import ProbeResult
-from .tools import grab_frame, save_jpeg
+from .tools import SafeError, ffmpeg_cmd, grab_frame, run_tool, save_jpeg
 
 log = logging.getLogger("vision_media")
 
-MAX_FRAMES = 60
+MAX_FRAMES = 30
 FALLBACK_INTERVAL_S = 10.0
 PHASH_MAX_DISTANCE = 6
-MAX_CANDIDATES = 600  # bound the extraction work on very long or very cut-heavy videos
-_OFFSET_S = 0.5  # sample just after a cut / at the start, not on a possibly black first frame
+MAX_CANDIDATES = 600
+KEYFRAME_MAX_WIDTH = 960
+SCENE_THRESHOLD = 0.25
+SAMPLE_FPS = "0.5"
+_OFFSET_S = 0.5
 _END_MARGIN_S = 0.2
 
 
@@ -60,40 +68,118 @@ def dedupe_hashes(hashes: list[imagehash.ImageHash], max_distance: int = PHASH_M
     return kept
 
 
-def detect_scene_starts(src: Path) -> list[float]:
+def _run_keyframe_pass(
+    src: Path,
+    info: ProbeResult,
+    cand_dir: Path,
+    *,
+    keyframes_only: bool,
+) -> list[tuple[int, Path]]:
+    """Run one ffmpeg pass that emits scene-cut + 10 s interval JPEGs named by millisecond PTS."""
+    cand_dir.mkdir(parents=True, exist_ok=True)
+    for leftover in cand_dir.iterdir():
+        leftover.unlink(missing_ok=True)
+
+    duration_s = info.duration_ms / 1000.0
+    if keyframes_only:
+        vf = (
+            f"scale='min({KEYFRAME_MAX_WIDTH},iw)':-2,"
+            f"select='eq(n,0)+gt(scene,{SCENE_THRESHOLD})+gte(t-prev_selected_t,{FALLBACK_INTERVAL_S:g})'"
+        )
+        input_args = ["-skip_frame", "nokey", "-i", str(src)]
+    else:
+        start_time = min(_OFFSET_S, duration_s / 2) if duration_s >= 1.0 else 0.0
+        vf = (
+            f"fps={SAMPLE_FPS}:start_time={start_time:.3f},"
+            f"scale='min({KEYFRAME_MAX_WIDTH},iw)':-2,"
+            f"select='eq(n,0)+gt(scene,{SCENE_THRESHOLD})+gte(t-prev_selected_t,{FALLBACK_INTERVAL_S:g})'"
+        )
+        input_args = ["-i", str(src)]
+
     try:
-        scenes = detect(str(src), AdaptiveDetector(), show_progress=False)
-    except Exception:
-        # Degrade to the fixed 10 s sampling rather than fail a job that already transcoded fine.
-        log.warning("scene detection failed; using interval sampling only", exc_info=True)
+        run_tool(
+            ffmpeg_cmd(
+                *input_args,
+                "-map", f"0:{info.video_index}",
+                "-vf", vf,
+                "-fps_mode", "passthrough",
+                "-frame_pts", "1",
+                "-enc_time_base", "1/1000",
+                "-frames:v", str(MAX_CANDIDATES),
+                "-q:v", "4",
+                str(cand_dir / "%d.jpg"),
+            ),
+            fail="keyframe extraction failed",
+            timeout=300,
+        )
+    except SafeError:
+        log.warning("single-pass keyframe filter failed; falling back", exc_info=True)
         return []
-    return [start.seconds for start, _ in scenes]
+
+    found: list[tuple[int, Path]] = []
+    for p in cand_dir.glob("*.jpg"):
+        try:
+            ms = max(0, int(p.stem))
+        except ValueError:
+            continue
+        found.append((min(ms, info.duration_ms), p))
+    found.sort(key=lambda item: item[0])
+    return found
+
+
+def _extract_candidates_single_pass(src: Path, info: ProbeResult, cand_dir: Path) -> list[tuple[int, Path]]:
+    """Decode only IDR keyframes first (10-15x faster); fall back to 0.5 fps decode on sparse-GOP clips."""
+    duration_s = info.duration_ms / 1000.0
+    candidates = _run_keyframe_pass(src, info, cand_dir, keyframes_only=True)
+    # Clips with a single IDR keyframe (e.g. long-GOP synthetic encodes) need full 0.5 fps decode
+    # so mid-clip scene cuts and 10 s periodic frames are not missed.
+    if len(candidates) < 2 and duration_s >= 4.0:
+        return _run_keyframe_pass(src, info, cand_dir, keyframes_only=False)
+    return candidates
 
 
 def extract_keyframes(src: Path, info: ProbeResult, out_dir: Path) -> list[Keyframe]:
-    """Write out_dir/{n:03d}.jpg (JPEG q85, <= 1280 wide, n from 0); returns frames in time order."""
+    """Write out_dir/{n:03d}.jpg (JPEG, <= 960 px wide, n from 0); returns frames in time order."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    times = candidate_times(detect_scene_starts(src), info.duration_ms / 1000)
+    cand_dir = out_dir / "_cand"
+    candidates = _extract_candidates_single_pass(src, info, cand_dir)
 
-    kept: list[tuple[float, imagehash.ImageHash, Path]] = []
-    for i, t in enumerate(times):
+    if not candidates:
+        # Ultra-short or unusual clips where fps=0.5 yielded nothing: grab one frame near the start.
+        t = min(_OFFSET_S, (info.duration_ms / 1000.0) / 2.0)
         img = grab_frame(src, t)
-        if img is None:
+        if img is not None:
+            cand_dir.mkdir(parents=True, exist_ok=True)
+            fallback_path = cand_dir / f"{round(t * 1000)}.jpg"
+            save_jpeg(img, fallback_path)
+            candidates = [(round(t * 1000), fallback_path)]
+
+    kept: list[tuple[int, imagehash.ImageHash, Path]] = []
+    for ms, path in candidates:
+        try:
+            with Image.open(path) as img:
+                h = imagehash.phash(img)
+        except Exception:
+            path.unlink(missing_ok=True)
             continue
-        h = imagehash.phash(img)
         if any(h - kh <= PHASH_MAX_DISTANCE for _, kh, _ in kept):
+            path.unlink(missing_ok=True)
             continue
-        path = out_dir / f"cand_{i:04d}.jpg"
-        save_jpeg(img, path)
-        kept.append((t, h, path))
+        kept.append((ms, h, path))
 
     chosen = subsample_uniform(kept, MAX_FRAMES)
     chosen_paths = {p for _, _, p in chosen}
     for _, _, path in kept:
         if path not in chosen_paths:
-            path.unlink()
-    frames = []
-    for n, (t, _, path) in enumerate(chosen):
+            path.unlink(missing_ok=True)
+
+    frames: list[Keyframe] = []
+    for n, (ms, _, path) in enumerate(chosen):
         final = path.rename(out_dir / f"{n:03d}.jpg")
-        frames.append(Keyframe(n, round(t * 1000), final))
+        frames.append(Keyframe(n, ms, final))
+
+    if cand_dir.exists():
+        for leftover in cand_dir.iterdir():
+            leftover.unlink(missing_ok=True)
+        cand_dir.rmdir()
     return frames

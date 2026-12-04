@@ -2,6 +2,7 @@ import type {
   AccessVerifier,
   Ai,
   Clock,
+  DirectUploadSigner,
   Mailer,
   MediaJobs,
   McpTransport,
@@ -29,6 +30,8 @@ export interface AppDeps {
   otpStore: OtpStore;
   sessionStore: SessionStore;
   storage: Storage;
+  /** Present when R2 S3 presign credentials are configured; enables direct browser-to-R2 part PUTs. */
+  directUpload?: DirectUploadSigner;
   workflow: Workflow;
   media: MediaJobs;
   ai: Ai;

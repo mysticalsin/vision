@@ -14,6 +14,8 @@ export const MEDIA_TOKEN_TTL_MS = 6 * 60 * 60 * 1000;
 const MAX_KEY_LENGTH = 1024;
 const MAX_TOKEN_LENGTH = 4096;
 
+const RUN_ID = /^[A-Za-z0-9_-]{1,100}$/;
+
 export interface MediaTokenClaims {
   /** Output prefix; ends with '/'. GET and PUT are allowed under it. */
   prefix: string;
@@ -21,6 +23,8 @@ export interface MediaTokenClaims {
   sourceKey: string;
   /** Expiry, epoch milliseconds. */
   exp: number;
+  /** Optional workflow instance id bound to this job for completion callback wakeups. */
+  runId?: string;
 }
 
 export type MediaTokenVerdict = 'allowed' | 'unauthenticated' | 'forbidden';
@@ -55,11 +59,16 @@ export async function signMediaToken(claims: MediaTokenClaims, secret: string): 
     throw new Error('media token sourceKey must be a safe object key');
   }
   if (!Number.isFinite(claims.exp)) throw new Error('media token exp must be a finite number');
-  const payload = base64url(
-    new TextEncoder().encode(
-      JSON.stringify({ prefix: claims.prefix, sourceKey: claims.sourceKey, exp: claims.exp }),
-    ),
-  );
+  if (claims.runId !== undefined && !RUN_ID.test(claims.runId)) {
+    throw new Error('media token runId must be a safe workflow id');
+  }
+  const body = {
+    prefix: claims.prefix,
+    sourceKey: claims.sourceKey,
+    exp: claims.exp,
+    ...(claims.runId !== undefined ? { runId: claims.runId } : {}),
+  };
+  const payload = base64url(new TextEncoder().encode(JSON.stringify(body)));
   return `${payload}.${await signature(payload, secret)}`;
 }
 
@@ -73,11 +82,27 @@ function parseClaims(payload: string): MediaTokenClaims | null {
     return null;
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
-  const { prefix, sourceKey, exp } = parsed as Record<string, unknown>;
+  const { prefix, sourceKey, exp, runId } = parsed as Record<string, unknown>;
   if (typeof prefix !== 'string' || typeof sourceKey !== 'string') return null;
   if (typeof exp !== 'number' || !Number.isFinite(exp)) return null;
+  if (runId !== undefined && (typeof runId !== 'string' || !RUN_ID.test(runId))) return null;
   if (!isSafePrefix(prefix) || !isSafeMediaKey(sourceKey)) return null;
-  return { prefix, sourceKey, exp };
+  return { prefix, sourceKey, exp, ...(typeof runId === 'string' ? { runId } : {}) };
+}
+
+async function verifySignatureAndClaims(
+  token: string,
+  secret: string,
+  now: number,
+): Promise<MediaTokenClaims | null> {
+  if (token.length === 0 || token.length > MAX_TOKEN_LENGTH) return null;
+  const parts = token.split('.');
+  const [payload, presented] = parts;
+  if (parts.length !== 2 || !payload || !presented) return null;
+  if (!constantTimeEqual(await signature(payload, secret), presented)) return null;
+  const claims = parseClaims(payload);
+  if (!claims || now >= claims.exp) return null;
+  return claims;
 }
 
 /**
@@ -91,17 +116,27 @@ export async function verifyMediaToken(
   secret: string,
   now: number,
 ): Promise<MediaTokenVerdict> {
-  if (token.length === 0 || token.length > MAX_TOKEN_LENGTH) return 'unauthenticated';
-  const parts = token.split('.');
-  const [payload, presented] = parts;
-  if (parts.length !== 2 || !payload || !presented) return 'unauthenticated';
-  if (!constantTimeEqual(await signature(payload, secret), presented)) return 'unauthenticated';
-  const claims = parseClaims(payload);
-  if (!claims || now >= claims.exp) return 'unauthenticated';
+  const claims = await verifySignatureAndClaims(token, secret, now);
+  if (!claims) return 'unauthenticated';
 
   const { key, method } = request;
   if (!isSafeMediaKey(key)) return 'forbidden';
   const underPrefix = key.startsWith(claims.prefix);
   if (method === 'PUT') return underPrefix && key !== claims.sourceKey ? 'allowed' : 'forbidden';
   return underPrefix || key === claims.sourceKey ? 'allowed' : 'forbidden';
+}
+
+/**
+ * Verifies a container completion callback token and returns its bound workflow `runId`.
+ * Returns `'unauthenticated'` on bad/expired signature, `'forbidden'` when the token carries no `runId`.
+ */
+export async function verifyMediaCallbackToken(
+  token: string,
+  secret: string,
+  now: number,
+): Promise<{ verdict: 'allowed'; runId: string } | { verdict: 'unauthenticated' | 'forbidden' }> {
+  const claims = await verifySignatureAndClaims(token, secret, now);
+  if (!claims) return { verdict: 'unauthenticated' };
+  if (!claims.runId) return { verdict: 'forbidden' };
+  return { verdict: 'allowed', runId: claims.runId };
 }

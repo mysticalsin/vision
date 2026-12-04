@@ -124,8 +124,8 @@ describe('MultipartUpload', () => {
     expect(sizes.sort()).toEqual(['2', '4', '4']);
   });
 
-  it('runs at most three parts at a time', async () => {
-    const file = makeFile(4 * 8);
+  it('runs at most six parts at a time and skips the redundant GET on a fresh upload', async () => {
+    const file = makeFile(4 * 12);
     const server = fakeServer(file.size);
     let running = 0;
     let peak = 0;
@@ -139,8 +139,83 @@ describe('MultipartUpload', () => {
       return server.fetch(input, init);
     };
     await upload(file, server, memoryStore(), { fetch: slow }).start();
-    expect(peak).toBe(3);
-    expect(server.parts.size).toBe(8);
+    expect(peak).toBe(6);
+    expect(server.parts.size).toBe(12);
+    expect(server.calls.filter((c) => c.method === 'GET')).toHaveLength(0);
+  });
+
+  it('uploads directly to presigned R2 URLs, refreshes expired 403 URLs, and sends ETags on complete', async () => {
+    const file = makeFile(4 * 3); // 3 parts
+    const store = memoryStore();
+    const r2Puts: { url: string; credentials: RequestCredentials | undefined }[] = [];
+    let part2Expired = true;
+    let completeBody: unknown;
+
+    const directFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (method === 'POST' && url === '/api/admin/uploads') {
+        return jsonRes(
+          {
+            uploadId: 'U-DIRECT',
+            partSize: PART,
+            partCount: 3,
+            directUpload: true,
+            // Only parts 1 and 2 returned initially; part 3 must be fetched via /part-urls.
+            partUrls: {
+              '1': 'https://acc.eu.r2.cloudflarestorage.com/b/k?partNumber=1&v=1',
+              '2': 'https://acc.eu.r2.cloudflarestorage.com/b/k?partNumber=2&v=1',
+            },
+          },
+          201,
+        );
+      }
+      if (method === 'POST' && url === '/api/admin/uploads/U-DIRECT/part-urls') {
+        const body = JSON.parse(String(init?.body)) as { partNumbers: number[] };
+        const partUrls: Record<string, string> = {};
+        for (const n of body.partNumbers) {
+          partUrls[String(n)] = `https://acc.eu.r2.cloudflarestorage.com/b/k?partNumber=${n}&v=2`;
+        }
+        return jsonRes({ partUrls });
+      }
+      if (method === 'PUT' && url.startsWith('https://acc.eu.r2.cloudflarestorage.com/')) {
+        r2Puts.push({ url, credentials: init?.credentials });
+        const partNum = new URL(url).searchParams.get('partNumber');
+        const version = new URL(url).searchParams.get('v');
+        if (partNum === '2' && version === '1' && part2Expired) {
+          part2Expired = false;
+          return new Response('expired', { status: 403 });
+        }
+        return new Response(null, { status: 200, headers: { ETag: `"etag-${partNum}"` } });
+      }
+      if (method === 'POST' && url === '/api/admin/uploads/U-DIRECT/complete') {
+        completeBody = JSON.parse(String(init?.body));
+        return jsonRes({ videoId: 'V9', versionId: 'R9' });
+      }
+      return err(404);
+    };
+
+    const result = await new MultipartUpload({
+      file,
+      kind: 'final',
+      fetch: directFetch,
+      store,
+      sleep: noWait,
+    }).start();
+
+    expect(result).toEqual({ videoId: 'V9', versionId: 'R9' });
+    // Every direct PUT omitted same-origin cookies.
+    expect(r2Puts.every((p) => p.credentials === 'omit')).toBe(true);
+    // Part 2 got refreshed on 403 and succeeded on v=2.
+    expect(r2Puts.some((p) => p.url.includes('partNumber=2&v=2'))).toBe(true);
+    expect(completeBody).toEqual({
+      parts: [
+        { partNumber: 1, etag: '"etag-1"' },
+        { partNumber: 2, etag: '"etag-2"' },
+        { partNumber: 3, etag: '"etag-3"' },
+      ],
+    });
+    expect(store.data.size).toBe(0);
   });
 
   it('after a failure at part 3 and a reload, sends only the missing parts', async () => {

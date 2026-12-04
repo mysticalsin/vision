@@ -6,7 +6,7 @@ import { csrf } from './middleware/csrf.js';
 import { requireAdmin } from './middleware/auth.js';
 import { jsonNotFound, onError } from './middleware/errors.js';
 import { loadSession } from './middleware/session.js';
-import { securityHeaders } from './middleware/security-headers.js';
+import { createSecurityHeaders } from './middleware/security-headers.js';
 import { isApiPath, isAssetPath, isInternalPath, isPlayPath } from './paths.js';
 import { adminAnalysisRoutes } from './routes/admin-analysis.js';
 import { adminAnalyticsRoutes } from './routes/admin-analytics.js';
@@ -40,12 +40,15 @@ import type { AppEnv } from './types.js';
 /**
  * Every JSON body this API reads is a few KB (the largest, a screening with 50 recipients and a long message, is
  * under 20 KB). Anything bigger is refused before it is parsed, whoever sends it: the public routes would otherwise
- * parse whatever an anonymous client posts. Upload parts stream up to 50 MiB and carry their own exact limit.
+ * parse whatever an anonymous client posts. Upload parts stream under their own exact limit, and direct-upload
+ * completion can carry up to 1,280 part ETags for a 10 GiB file.
  * A knowledge upload carries its own size cap inside the route, after the per-user budget, so a denied
  * upload does not buffer the body.
  */
 export const MAX_JSON_BODY_BYTES = 64 * 1024;
 const UPLOAD_PART_PATH = /^\/api\/admin\/uploads\/[^/]+\/parts\/[^/]+$/;
+const UPLOAD_COMPLETE_PATH = /^\/api\/admin\/uploads\/[^/]+\/complete$/;
+const UPLOAD_COMPLETE_BODY_BYTES = 512 * 1024;
 const KNOWLEDGE_UPLOAD_PATH = '/api/admin/knowledge/items';
 const LANDING_GENERATE_PATH = '/api/landing-pages/studio/generate';
 const BID_ASSET_PATH = /^\/api\/bids\/[0-9A-HJKMNP-TV-Z]{26}\/assets$/;
@@ -53,6 +56,11 @@ const KNOWLEDGE_BODY_BYTES = 25 * 1024 * 1024 + 64 * 1024;
 const ASSET_BODY_BYTES = 8 * 1024 * 1024 + 64 * 1024;
 const jsonBodyLimit = bodyLimit({
   maxSize: MAX_JSON_BODY_BYTES,
+  onError: (c) =>
+    c.json({ error: { code: 'payload_too_large', message: 'Request body is too large' } }, 413),
+});
+const uploadCompleteBodyLimit = bodyLimit({
+  maxSize: UPLOAD_COMPLETE_BODY_BYTES,
   onError: (c) =>
     c.json({ error: { code: 'payload_too_large', message: 'Request body is too large' } }, 413),
 });
@@ -80,11 +88,14 @@ export interface AppOptions {
 export function createApp(deps: AppDeps, options: AppOptions = {}): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
-  app.use('*', securityHeaders);
+  app.use('*', createSecurityHeaders(deps.directUpload?.origin));
   app.use('*', requestContext);
   app.use('*', csrf);
   app.use('/api/*', (c, next) => {
     if (c.req.method === 'PUT' && UPLOAD_PART_PATH.test(c.req.path)) return next();
+    if (c.req.method === 'POST' && UPLOAD_COMPLETE_PATH.test(c.req.path)) {
+      return uploadCompleteBodyLimit(c, next);
+    }
     // The knowledge upload route applies its size cap after the per-user upload budget.
     if (c.req.method === 'POST' && c.req.path === KNOWLEDGE_UPLOAD_PATH) return next();
     if (

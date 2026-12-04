@@ -368,3 +368,58 @@ describe('keys are decoded once and checked before any prefix comparison', () =>
     expect(await (await get(app, `${PREFIX}frames/caf%C3%A9%20one.jpg`, token)).text()).toBe('x');
   });
 });
+
+describe('POST /internal/media/callback', () => {
+  it('wakes the bound workflow run when authenticated with a runId-scoped media token', async () => {
+    const notified: { instanceId: string; eventType: string; payload: unknown }[] = [];
+    const app = testApp({
+      clock: { now: () => NOW },
+      workflow: {
+        start: async (_v, id) => id,
+        notify: async (instanceId, eventType, payload) => {
+          notified.push({ instanceId, eventType, payload });
+        },
+      },
+    });
+    const token = await signMediaToken(
+      { prefix: PREFIX, sourceKey: SOURCE, exp: NOW + 60_000, runId: 'run-abc-1' },
+      env.MEDIA_TOKEN_SECRET,
+    );
+    const res = await app.request(`${ORIGIN}/internal/media/callback`, {
+      method: 'POST',
+      headers: { ...bearer(token), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state: 'done' }),
+    });
+    expect(res.status).toBe(204);
+    expect(notified).toEqual([
+      { instanceId: 'run-abc-1', eventType: 'media-done', payload: { state: 'done' } },
+    ]);
+  });
+
+  it('forbids tokens without a runId claim and rejects missing/expired tokens with 401', async () => {
+    const app = testApp({ clock: { now: () => NOW } });
+    expect(
+      (
+        await app.request(`${ORIGIN}/internal/media/callback`, {
+          method: 'POST',
+          headers: bearer(await mint()),
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (await app.request(`${ORIGIN}/internal/media/callback`, { method: 'POST' })).status,
+    ).toBe(401);
+    const expired = await signMediaToken(
+      { prefix: PREFIX, sourceKey: SOURCE, exp: NOW, runId: 'run-old' },
+      env.MEDIA_TOKEN_SECRET,
+    );
+    expect(
+      (
+        await app.request(`${ORIGIN}/internal/media/callback`, {
+          method: 'POST',
+          headers: bearer(expired),
+        })
+      ).status,
+    ).toBe(401);
+  });
+});

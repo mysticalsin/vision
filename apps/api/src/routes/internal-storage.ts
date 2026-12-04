@@ -1,9 +1,10 @@
-import { AppError, verifyMediaToken } from '@vision/core';
+import { AppError, verifyMediaCallbackToken, verifyMediaToken } from '@vision/core';
 import { Hono } from 'hono';
 import type { AppDeps } from '../deps.js';
 import type { AppEnv } from '../types.js';
 
 const ROUTE = '/internal/storage/';
+const CALLBACK_ROUTE = '/internal/media/callback';
 const MAX_PUT_BYTES = 100 * 1024 * 1024;
 const DEFAULT_CONTENT_TYPE = 'application/octet-stream';
 
@@ -30,9 +31,9 @@ function bearerToken(header: string | undefined): string {
 }
 
 /**
- * Storage endpoints for the media container, which runs outside the Worker and holds no R2 credentials.
- * Authenticated only by a scoped, expiring media token (never a session cookie); the CSRF gate exempts
- * /internal/*. Mounted before any /api session middleware matters: nothing here reads cookies.
+ * Storage and completion-callback endpoints for the media container, which runs outside the Worker
+ * and holds no R2 credentials. Authenticated only by a scoped, expiring media token (never a session
+ * cookie); the CSRF gate exempts /internal/*. Mounted before any /api session middleware matters.
  */
 export function internalStorageRoutes(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -40,6 +41,40 @@ export function internalStorageRoutes(deps: AppDeps): Hono<AppEnv> {
   app.use(`${ROUTE}*`, async (c, next) => {
     c.header('Cache-Control', 'no-store');
     await next();
+  });
+  app.use(CALLBACK_ROUTE, async (c, next) => {
+    c.header('Cache-Control', 'no-store');
+    await next();
+  });
+
+  app.post(CALLBACK_ROUTE, async (c) => {
+    const token = bearerToken(c.req.header('Authorization'));
+    const checked = await verifyMediaCallbackToken(
+      token,
+      deps.config.secrets.mediaTokenSecret,
+      deps.clock.now(),
+    );
+    if (checked.verdict !== 'allowed') {
+      if (checked.verdict === 'unauthenticated') {
+        throw new AppError('unauthenticated', 'Invalid or expired token');
+      }
+      throw new AppError('forbidden', 'Token is not bound to a workflow run');
+    }
+    if (deps.workflow.notify) {
+      let state = 'done';
+      try {
+        const parsed = (await c.req.json()) as { state?: unknown };
+        if (parsed.state === 'done' || parsed.state === 'failed') state = parsed.state;
+      } catch {
+        // Optional body; the pipeline always verifies final state from the container/storage.
+      }
+      try {
+        await deps.workflow.notify(checked.runId, 'media-done', { state });
+      } catch {
+        // Workflow may have already moved past waitForEvent or completed; never fail the container.
+      }
+    }
+    return c.body(null, 204);
   });
 
   app.on(['GET', 'PUT'], `${ROUTE}*`, async (c) => {

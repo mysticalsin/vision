@@ -15,13 +15,17 @@ import { ApiError, armRequestDeadline } from './api';
 import { formatBytes } from './format';
 
 /**
- * Resumable multipart upload to the Vision API (`/api/admin/uploads`). Our own client because the API is custom
- * (parts go through the Worker, not to presigned storage URLs, so S3-oriented clients do not fit).
+ * Resumable multipart upload to Vision (`/api/admin/uploads`).
  *
- * - Each part is a `Blob.slice` sent with `fetch`, which sets Content-Length from the Blob.
- * - Up to three parts travel at once; a part that fails is retried (network errors, 408, 429, 5xx) with backoff.
- * - `{uploadId, partSize}` for each file is kept in localStorage, keyed by name + size + last-modified date. When the
- *   same file is chosen again (after a reload, say) the server says which parts it has and only the rest are sent.
+ * - Supports direct browser-to-R2 presigned PUTs when the server returns `directUpload: true`
+ *   (zero Worker byte-proxying, zero per-part D1 writes), and falls back seamlessly to
+ *   Worker-proxied part PUTs when R2 S3 credentials are absent (local dev / e2e).
+ * - Each part is a `Blob.slice` (8 MiB by default). Up to six parts travel in parallel; failed
+ *   parts retry (network errors, 408, 429, 5xx) with exponential backoff.
+ * - Uses `XMLHttpRequest` in browsers for live byte-level progress/ETA updates while parts are
+ *   in flight (falls back to `fetch` when a custom `options.fetch` is injected in tests).
+ * - `{uploadId, partSize, directUpload, etags}` is persisted in localStorage keyed by
+ *   name + size + lastModified so reloads resume without re-uploading completed parts.
  */
 
 export type UploadKind = 'final' | 'source';
@@ -32,7 +36,7 @@ export interface UploadProgress {
   state: UploadState;
   uploadedBytes: number;
   totalBytes: number;
-  /** Over the last few seconds; 0 until a part has finished. */
+  /** Over the last few seconds; 0 until bytes have moved. */
   bytesPerSecond: number;
   /** Null while unknown. */
   etaSeconds: number | null;
@@ -72,7 +76,9 @@ export interface MultipartOptions {
 
 const STORE_KEY = 'vision.uploads';
 const SPEED_WINDOW_MS = 10_000;
+const PROGRESS_THROTTLE_MS = 120;
 const BACKOFF_BASE_MS = 500;
+const PRESIGN_BATCH_SIZE = 100;
 const API = '/api/admin/uploads';
 
 type Resume = StoredUploadResume;
@@ -165,9 +171,16 @@ export class MultipartUpload {
     Pick<MultipartOptions, 'concurrency' | 'retries' | 'fetch' | 'sleep' | 'now'>
   > &
     MultipartOptions;
+  private readonly useXhr: boolean;
   private readonly store: ResumeStore | null;
   private phase: UploadPhase = initialUploadPhase();
   private uploaded = new Set<number>();
+  private etags = new Map<number, string>();
+  private partUrls = new Map<number, string>();
+  private presignInFlight: Promise<void> | null = null;
+  private inFlightBytes = new Map<number, number>();
+  private lastProgressReportAt = 0;
+  private directUpload = false;
   private partSize = 0;
   private samples: { at: number; bytes: number }[] = [];
   private controller = new AbortController();
@@ -176,8 +189,9 @@ export class MultipartUpload {
   private resumeWaiter: (() => void) | null = null;
 
   constructor(options: MultipartOptions) {
+    this.useXhr = options.fetch === undefined && typeof XMLHttpRequest !== 'undefined';
     this.o = {
-      concurrency: 3,
+      concurrency: 6,
       retries: 3,
       fetch: (...args) => fetch(...args),
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -194,27 +208,48 @@ export class MultipartUpload {
       if (!this.applyEvent({ type: 'start', slotFree: true })) {
         throw new ApiError(409, 'conflict', 'The upload could not be started.');
       }
-      let resume = await this.findResume();
+      const existing = await this.findResume();
+      let resume = existing?.resume;
+      let knownParts = existing?.uploadedParts;
       for (let round = 0; ; round += 1) {
-        resume ??= await this.create();
+        if (!resume) {
+          const created = await this.create();
+          resume = created.resume;
+          // Brand-new upload starts with zero parts on the server — skip redundant GET.
+          knownParts = new Set<number>();
+        }
         this.partSize = resume.partSize;
-        this.uploaded = await this.serverParts(resume.uploadId);
+        this.directUpload = resume.directUpload === true;
+        this.uploaded = knownParts ?? (await this.serverParts(resume.uploadId));
+        knownParts = undefined;
+        // Restore any direct-upload ETags saved locally across reloads.
+        if (resume.etags) {
+          for (const [k, etag] of Object.entries(resume.etags)) {
+            const n = Number(k);
+            if (Number.isInteger(n) && n >= 1) {
+              this.etags.set(n, etag);
+              this.uploaded.add(n);
+            }
+          }
+        }
         await this.sendParts(resume);
         if (!this.applyEvent({ type: 'complete' })) {
           throw new ApiError(409, 'conflict', 'The upload could not be completed.');
         }
         const result = await this.complete(resume.uploadId);
         if (result) {
+          this.inFlightBytes.clear();
           this.uploaded = new Set(Array.from({ length: this.partCount }, (_, i) => i + 1));
           if (!this.applyEvent({ type: 'succeed' })) {
             throw new ApiError(409, 'conflict', 'The upload could not be completed.');
           }
           return result;
         }
-        // The server lacks parts it should have: ask it again which, and send those.
+        // The server lacks parts it should have: clear stale local ETags for missing parts and resend.
         if (round >= 2) throw new ApiError(409, 'conflict', 'The upload could not be completed.');
       }
     } catch (err) {
+      this.inFlightBytes.clear();
       if (this.stopReason === 'cancel') {
         this.applyEvent({ type: 'cancel' });
         throw abortError();
@@ -268,12 +303,14 @@ export class MultipartUpload {
     return Math.max(1, Math.ceil(this.o.file.size / (this.partSize || this.o.file.size)));
   }
 
-  private async findResume(): Promise<Resume | undefined> {
+  private async findResume(): Promise<{ resume: Resume; uploadedParts: Set<number> } | undefined> {
     const saved = loadUploadResume(this.readAll()[fileKeyOf(this.o.file)]);
     if (!saved || saved.kind !== this.o.kind || saved.videoId !== this.o.videoId) return undefined;
     try {
-      await this.request(`${API}/${saved.uploadId}`);
-      return saved;
+      const { uploadedParts } = await this.request<{ uploadedParts: number[] }>(
+        `${API}/${saved.uploadId}`,
+      );
+      return { resume: saved, uploadedParts: new Set(uploadedParts) };
     } catch (err) {
       // Only "gone" or "already completed" means the record is useless. A 401 (session ended), 403, 408 or 429
       // says nothing about the upload: keep the record so a multi-GB upload is not restarted from zero.
@@ -285,9 +322,14 @@ export class MultipartUpload {
     }
   }
 
-  private async create(): Promise<Resume> {
+  private async create(): Promise<{ resume: Resume }> {
     const { file, kind, videoId, synthetic } = this.o;
-    const created = await this.request<{ uploadId: string; partSize: number }>(API, {
+    const created = await this.request<{
+      uploadId: string;
+      partSize: number;
+      directUpload?: boolean;
+      partUrls?: Record<string, string>;
+    }>(API, {
       method: 'POST',
       deadline: true,
       json: {
@@ -299,17 +341,23 @@ export class MultipartUpload {
         ...(synthetic && !videoId ? { synthetic: true } : {}),
       },
     });
+    if (created.partUrls) {
+      for (const [k, url] of Object.entries(created.partUrls)) {
+        this.partUrls.set(Number(k), url);
+      }
+    }
     const resume: Resume = {
       version: 1,
       uploadId: created.uploadId,
       kind,
       partSize: created.partSize,
       ...(videoId ? { videoId } : {}),
+      ...(created.directUpload ? { directUpload: true, etags: {} } : {}),
     };
     const all = this.readAll();
     all[fileKeyOf(file)] = resume;
     this.writeAll(all);
-    return resume;
+    return { resume };
   }
 
   private async serverParts(uploadId: string): Promise<Set<number>> {
@@ -320,7 +368,46 @@ export class MultipartUpload {
     return new Set(uploadedParts);
   }
 
-  /** Sends every part the server does not have, three at a time; waits out a pause. */
+  private async ensurePartUrl(
+    uploadId: string,
+    n: number,
+    pending: readonly number[],
+  ): Promise<string> {
+    for (;;) {
+      const cached = this.partUrls.get(n);
+      if (cached) return cached;
+      if (this.presignInFlight) {
+        await this.presignInFlight;
+        continue;
+      }
+      const batch: number[] = [n];
+      for (const candidate of pending) {
+        if (batch.length >= PRESIGN_BATCH_SIZE) break;
+        if (candidate !== n && !this.partUrls.has(candidate)) batch.push(candidate);
+      }
+      batch.sort((a, b) => a - b);
+      const req = (async () => {
+        const { partUrls } = await this.request<{ partUrls: Record<string, string> }>(
+          `${API}/${uploadId}/part-urls`,
+          { method: 'POST', deadline: true, json: { partNumbers: batch } },
+        );
+        for (const [k, url] of Object.entries(partUrls)) {
+          this.partUrls.set(Number(k), url);
+        }
+      })();
+      this.presignInFlight = req;
+      try {
+        await req;
+      } finally {
+        if (this.presignInFlight === req) this.presignInFlight = null;
+      }
+      const fetched = this.partUrls.get(n);
+      if (!fetched) throw new ApiError(500, 'presign_missing', 'Could not prepare part upload.');
+      return fetched;
+    }
+  }
+
+  /** Sends every part the server does not have, six at a time; waits out a pause. */
   private async sendParts(resume: Resume): Promise<void> {
     for (;;) {
       const queue = Array.from({ length: this.partCount }, (_, i) => i + 1).filter(
@@ -337,7 +424,7 @@ export class MultipartUpload {
         for (let n = queue.shift(); n !== undefined; n = queue.shift()) {
           if (failure !== undefined || this.controller.signal.aborted) return;
           try {
-            await this.sendPart(resume.uploadId, n);
+            await this.sendPart(resume, n, queue);
           } catch (err) {
             failure ??= err;
             // One part has run out of retries: stop the others rather than send more of a doomed upload.
@@ -347,6 +434,7 @@ export class MultipartUpload {
         }
       };
       await Promise.all(Array.from({ length: Math.min(this.o.concurrency, queue.length) }, worker));
+      this.inFlightBytes.clear();
       if (failure === undefined && !this.controller.signal.aborted) return;
 
       if (this.stopReason === 'cancel') throw abortError();
@@ -354,35 +442,192 @@ export class MultipartUpload {
         await new Promise<void>((resolve) => (this.resumeWaiter = resolve));
         this.resumeWaiter = null;
         if (this.stopped === 'cancel') throw abortError();
-        // After parts were abandoned mid-flight the server's list is the truth.
-        this.uploaded = await this.serverParts(resume.uploadId);
+        // After parts were abandoned mid-flight, re-sync with the server (plus locally stored ETags for direct uploads).
+        const onServer = await this.serverParts(resume.uploadId);
+        this.uploaded = new Set([...onServer, ...this.etags.keys()]);
         continue;
       }
       throw failure;
     }
   }
 
-  private async sendPart(uploadId: string, n: number): Promise<void> {
+  private async sendPart(resume: Resume, n: number, pending: readonly number[]): Promise<void> {
     const { file } = this.o;
     const start = (n - 1) * this.partSize;
     const blob = file.slice(start, Math.min(file.size, start + this.partSize));
+    let etag: string | undefined;
     for (let attempt = 0; ; attempt += 1) {
       try {
-        await this.request(`${API}/${uploadId}/parts/${n}`, {
-          method: 'PUT',
-          body: blob,
-          contentType: 'application/octet-stream',
-        });
+        if (this.directUpload) {
+          const url = await this.ensurePartUrl(resume.uploadId, n, pending);
+          etag = await this.putDirectPart(url, blob, n);
+        } else {
+          await this.putProxyPart(resume.uploadId, n, blob);
+        }
         break;
       } catch (err) {
+        this.inFlightBytes.delete(n);
         if (this.controller.signal.aborted) throw err;
+        // A 403 on a direct R2 PUT usually means the 15-min presigned URL expired mid-upload; refresh once.
+        if (this.directUpload && err instanceof ApiError && err.status === 403 && attempt === 0) {
+          this.partUrls.delete(n);
+          continue;
+        }
         if (!retryable(err) || attempt >= this.o.retries) throw err;
         await this.o.sleep(BACKOFF_BASE_MS * 2 ** attempt);
         if (this.controller.signal.aborted) throw err;
       }
     }
+    this.inFlightBytes.delete(n);
     this.uploaded.add(n);
-    this.samples.push({ at: this.o.now(), bytes: blob.size });
+    if (etag) {
+      this.etags.set(n, etag);
+      this.persistEtag(resume, n, etag);
+    }
+    if (!this.useXhr) this.recordSample(blob.size);
+    this.report();
+  }
+
+  private async putProxyPart(uploadId: string, n: number, blob: Blob): Promise<void> {
+    if (this.useXhr) {
+      await this.xhrPut(`${API}/${uploadId}/parts/${n}`, blob, n, {
+        withCredentials: true,
+        headers: {
+          'X-Vision-Request': '1',
+          Accept: 'application/json',
+          'Content-Type': 'application/octet-stream',
+        },
+      });
+      return;
+    }
+    await this.request(`${API}/${uploadId}/parts/${n}`, {
+      method: 'PUT',
+      body: blob,
+      contentType: 'application/octet-stream',
+    });
+  }
+
+  private async putDirectPart(url: string, blob: Blob, n: number): Promise<string> {
+    if (this.useXhr) {
+      const etag = await this.xhrPut(url, blob, n, { withCredentials: false, headers: {} });
+      if (!etag) {
+        throw new ApiError(
+          0,
+          'cors_etag_missing',
+          'Direct storage upload succeeded without exposing ETag (check R2 CORS ExposeHeaders).',
+        );
+      }
+      return etag;
+    }
+    const signal = this.controller.signal;
+    if (signal.aborted) throw abortError();
+    let res: Response;
+    try {
+      res = await this.o.fetch(url, {
+        method: 'PUT',
+        body: blob,
+        credentials: 'omit',
+        signal,
+      });
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') throw err;
+      throw new ApiError(
+        0,
+        'network',
+        'Could not reach storage. Check your connection and try again.',
+      );
+    }
+    if (!res.ok) {
+      throw new ApiError(res.status, `http_${res.status}`, 'Part upload failed. Try again.');
+    }
+    const etag = res.headers.get('etag')?.trim();
+    if (!etag) {
+      throw new ApiError(
+        0,
+        'cors_etag_missing',
+        'Direct storage upload succeeded without exposing ETag (check R2 CORS ExposeHeaders).',
+      );
+    }
+    return etag;
+  }
+
+  private xhrPut(
+    url: string,
+    blob: Blob,
+    partNumber: number,
+    opts: { withCredentials: boolean; headers: Record<string, string> },
+  ): Promise<string | undefined> {
+    const signal = this.controller.signal;
+    if (signal.aborted) return Promise.reject(abortError());
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      const onAbort = () => xhr.abort();
+      signal.addEventListener('abort', onAbort, { once: true });
+      const cleanup = () => signal.removeEventListener('abort', onAbort);
+
+      xhr.open('PUT', url, true);
+      xhr.withCredentials = opts.withCredentials;
+      for (const [k, v] of Object.entries(opts.headers)) xhr.setRequestHeader(k, v);
+
+      let prevLoaded = 0;
+      xhr.upload.onprogress = (ev) => {
+        const loaded = Math.min(blob.size, ev.loaded);
+        const delta = loaded - prevLoaded;
+        prevLoaded = loaded;
+        this.inFlightBytes.set(partNumber, loaded);
+        if (delta > 0) this.recordSample(delta);
+        const now = this.o.now();
+        if (now - this.lastProgressReportAt >= PROGRESS_THROTTLE_MS) {
+          this.lastProgressReportAt = now;
+          this.report();
+        }
+      };
+
+      xhr.onload = () => {
+        cleanup();
+        if (xhr.status >= 200 && xhr.status < 300) {
+          const remainder = blob.size - prevLoaded;
+          if (remainder > 0) this.recordSample(remainder);
+          resolve(xhr.getResponseHeader('ETag')?.trim() || undefined);
+          return;
+        }
+        let payload: { error?: { code?: string; message?: string; details?: unknown } } | undefined;
+        try {
+          payload = xhr.responseText ? JSON.parse(xhr.responseText) : undefined;
+        } catch {
+          payload = undefined;
+        }
+        const e = payload?.error;
+        reject(
+          new ApiError(
+            xhr.status,
+            e?.code ?? `http_${xhr.status}`,
+            e?.message ?? 'Something went wrong. Try again.',
+            e?.details,
+          ),
+        );
+      };
+      xhr.onerror = () => {
+        cleanup();
+        reject(
+          new ApiError(
+            0,
+            'network',
+            'Could not reach Vision. Check your connection and try again.',
+          ),
+        );
+      };
+      xhr.onabort = () => {
+        cleanup();
+        reject(abortError());
+      };
+      xhr.send(blob);
+    });
+  }
+
+  private recordSample(bytes: number) {
+    if (bytes <= 0) return;
+    this.samples.push({ at: this.o.now(), bytes });
     // Keep one sample before the window as its starting point.
     while (
       this.samples.length > 2 &&
@@ -390,20 +635,47 @@ export class MultipartUpload {
     ) {
       this.samples.shift();
     }
-    this.report();
+  }
+
+  private persistEtag(resume: Resume, partNumber: number, etag: string) {
+    const all = this.readAll();
+    const key = fileKeyOf(this.o.file);
+    const current = all[key] ?? resume;
+    all[key] = {
+      ...current,
+      directUpload: true,
+      etags: { ...(current.etags ?? {}), [String(partNumber)]: etag },
+    };
+    this.writeAll(all);
   }
 
   /** The result, or null when the server reports parts it does not have (then they are fetched again). */
   private async complete(uploadId: string): Promise<UploadResult | null> {
+    const parts =
+      this.directUpload && this.etags.size > 0
+        ? [...this.etags.entries()]
+            .sort(([a], [b]) => a - b)
+            .map(([partNumber, etag]) => ({ partNumber, etag }))
+        : undefined;
     try {
       return await this.request<UploadResult>(`${API}/${uploadId}/complete`, {
         method: 'POST',
         deadline: true,
+        ...(parts ? { json: { parts } } : {}),
       });
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         const missing = (err.details as { missingParts?: unknown } | undefined)?.missingParts;
-        if (Array.isArray(missing) && missing.length > 0) return null;
+        if (Array.isArray(missing) && missing.length > 0) {
+          for (const m of missing) {
+            if (typeof m === 'number') {
+              this.uploaded.delete(m);
+              this.etags.delete(m);
+              this.partUrls.delete(m);
+            }
+          }
+          return null;
+        }
       }
       throw err;
     }
@@ -524,14 +796,16 @@ export class MultipartUpload {
   private report() {
     const { file, onProgress } = this.o;
     if (!onProgress) return;
-    const uploadedBytes = Math.min(
-      file.size,
-      [...this.uploaded].reduce(
-        (sum, n) => sum + Math.min(this.partSize, file.size - (n - 1) * this.partSize),
-        0,
-      ),
+    const completedBytes = [...this.uploaded].reduce(
+      (sum, n) => sum + Math.min(this.partSize, file.size - (n - 1) * this.partSize),
+      0,
     );
-    // Parts finished after the first sample, over the time since it: the speed of the last few seconds.
+    let activeBytes = 0;
+    for (const [n, loaded] of this.inFlightBytes) {
+      if (!this.uploaded.has(n)) activeBytes += loaded;
+    }
+    const uploadedBytes = Math.min(file.size, completedBytes + activeBytes);
+    // Bytes transferred after the first sample, over the time since it: the speed of the last few seconds.
     const first = this.samples[0];
     const last = this.samples[this.samples.length - 1];
     let bytesPerSecond = 0;

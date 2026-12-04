@@ -77,6 +77,37 @@ describe('script policy by page', () => {
       expect(res.headers.get('content-security-policy')).toContain("script-src 'self'");
     }
   });
+
+  it('adds the R2 direct-upload origin to connect-src on app/admin paths only, never on public paths', async () => {
+    const r2Origin = 'https://acc123.eu.r2.cloudflarestorage.com';
+    const deps = testDeps();
+    deps.directUpload = {
+      origin: r2Origin,
+      signUploadPart: async () => `${r2Origin}/signed`,
+    };
+    const app = testApp(deps);
+
+    for (const path of ['/', '/admin', '/api/admin/uploads']) {
+      const res = await app.request(`${ORIGIN}${path}`);
+      expect(res.headers.get('content-security-policy'), path).toContain(
+        `connect-src 'self' ${r2Origin};`,
+      );
+    }
+
+    for (const path of [
+      '/s/abc',
+      '/p/abc',
+      '/for/abc',
+      '/d/abc',
+      '/auth/s/abc',
+      '/api/public/videos',
+    ]) {
+      const res = await app.request(`${ORIGIN}${path}`);
+      const csp = res.headers.get('content-security-policy') ?? '';
+      expect(csp, path).toContain("connect-src 'self';");
+      expect(csp, path).not.toContain(r2Origin);
+    }
+  });
 });
 
 describe('security headers', () => {
@@ -476,7 +507,7 @@ describe('request body limit', () => {
     expect(res.status).toBe(413);
   });
 
-  it('leaves upload parts alone (they stream up to 50 MiB under their own limit)', async () => {
+  it('leaves upload parts alone (they stream up to 8 MiB under their own limit)', async () => {
     const deps = testDeps();
     const app = testApp(deps);
     const admin = await signedIn(deps, 'admin');

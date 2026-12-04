@@ -46,11 +46,27 @@ def _check(response: httpx.Response) -> None:
         raise StorageError(f"storage error: rejected ({response.status_code})")
 
 
+def send_callback(base_url: str, token: str, state: str) -> None:
+    """Best-effort completion notification so Cloudflare Workflows wakes in milliseconds."""
+    url = base_url.rstrip("/") + "/internal/media/callback"
+    try:
+        with httpx.Client(
+            timeout=5.0,
+            follow_redirects=False,  # never forward the bearer token to another host
+            headers={"Authorization": f"Bearer {token}"},
+        ) as client:
+            client.post(url, json={"state": state})
+    except Exception:
+        # Polling fallback handles missed callbacks cleanly.
+        pass
+
+
 class StorageClient:
     def __init__(self, base_url: str, token: str) -> None:
         self._base = base_url.rstrip("/") + "/internal/storage/"
         self._client = httpx.Client(
             timeout=httpx.Timeout(30.0, read=300.0, write=300.0),
+            limits=httpx.Limits(max_connections=16, max_keepalive_connections=16),
             follow_redirects=False,  # never forward the bearer token to another host
             headers={"Authorization": f"Bearer {token}"},
         )

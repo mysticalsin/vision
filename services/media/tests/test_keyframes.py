@@ -74,7 +74,7 @@ def test_fixture_keyframes_between_three_and_sixty(sample_video: Path, tmp_path:
     for f in frames:
         assert f.path == tmp_path / f"{f.index:03d}.jpg"
         with Image.open(f.path) as img:
-            assert img.format == "JPEG" and img.size == (1280, 720)
+            assert img.format == "JPEG" and img.size == (960, 540)
     # only the kept frames remain on disk
     assert sorted(p.name for p in tmp_path.iterdir()) == [f.path.name for f in frames]
 

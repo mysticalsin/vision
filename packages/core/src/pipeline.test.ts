@@ -528,7 +528,8 @@ describe('runPipeline', () => {
     const resumed = new MemoryRunner(memo);
     await runPipeline(w.deps, VERSION, resumed);
 
-    expect(resumed.names).toEqual(['detect', 'index', 'ready']);
+    // `index` ran in parallel with `detect` and already completed before the crash, so only `detect` and `ready` rerun.
+    expect(resumed.names).toEqual(['detect', 'ready']);
     expect(w.ai.transcribed).toHaveLength(1);
     expect(w.ai.analyzed).toHaveLength(1);
     expect(w.media.started).toHaveLength(1);
@@ -538,7 +539,7 @@ describe('runPipeline', () => {
 });
 
 describe('media job handling', () => {
-  it('waits 20 s between polls while the job runs', async () => {
+  it('uses adaptive fast polling backoff while the job runs without waitForEvent', async () => {
     const w = world([{ state: 'running' }, { state: 'running' }, { state: 'done' }]);
     const runner = new MemoryRunner();
     await runPipeline(w.deps, VERSION, runner);
@@ -549,9 +550,32 @@ describe('media job handling', () => {
       'media-poll-3',
     ]);
     expect(runner.sleeps).toEqual([
-      { name: 'media-wait-1', ms: 20_000 },
-      { name: 'media-wait-2', ms: 20_000 },
+      { name: 'media-wait-1', ms: 2_000 },
+      { name: 'media-wait-2', ms: 4_000 },
     ]);
+  });
+
+  it('uses waitForEvent when supported so completion callbacks wake the pipeline without sleeping', async () => {
+    const w = world([{ state: 'running' }, { state: 'done' }]);
+    const runner = new MemoryRunner();
+    const waits: { name: string; type: string; timeoutMs: number }[] = [];
+    const stepRunner: StepRunner = {
+      do: (name, fn) => runner.do(name, fn),
+      sleep: (name, ms) => runner.sleep(name, ms),
+      waitForEvent: async <T = unknown>(
+        name: string,
+        opts: { type: string; timeoutMs: number },
+      ) => {
+        waits.push({ name, ...opts });
+        return { state: 'done' } as T;
+      },
+    };
+    await runPipeline({ ...w.deps, runId: 'run-123' }, VERSION, stepRunner);
+
+    expect(w.media.started[0]).toMatchObject({ runId: 'run-123' });
+    expect(waits).toEqual([{ name: 'media-wait-1', type: 'media-done', timeoutMs: 30_000 }]);
+    expect(runner.sleeps).toEqual([]);
+    expect(w.store.version?.status).toBe('needs_review');
   });
 
   it('fails the version when the media job fails, without leaking the container error', async () => {
@@ -606,9 +630,10 @@ describe('media job handling', () => {
     const error = await runPipeline(w.deps, VERSION, runner).catch((e: unknown) => e);
 
     expect((error as Error).message).toBe('Media processing timed out');
-    const polls = MEDIA_MAX_WAIT_MS / MEDIA_POLL_INTERVAL_MS;
-    expect(w.media.polls).toBe(polls);
-    expect(runner.sleeps).toHaveLength(polls - 1);
+    const totalSlept = runner.sleeps.reduce((sum, s) => sum + s.ms, 0);
+    expect(totalSlept).toBeLessThanOrEqual(MEDIA_MAX_WAIT_MS);
+    expect(totalSlept + MEDIA_POLL_INTERVAL_MS).toBeGreaterThan(MEDIA_MAX_WAIT_MS);
+    expect(w.media.polls).toBe(runner.sleeps.length + 1);
   });
 });
 

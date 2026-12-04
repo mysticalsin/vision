@@ -26,6 +26,25 @@ export interface Workflow {
    * Resolves to that instance id.
    */
   start(versionId: string, instanceId: string): Promise<string>;
+  /**
+   * Optional instant event delivery (Cloudflare Workflows `sendEvent`) so a waiting pipeline wakes
+   * up in milliseconds instead of sleeping until the next poll.
+   */
+  notify?(instanceId: string, eventType: string, payload?: unknown): Promise<void>;
+}
+
+/** Signs short-lived direct-to-R2 UploadPart URLs so browser bytes bypass the Worker proxy. */
+export interface DirectUploadSigner {
+  /** Exact scheme + host origin allowed in CSP `connect-src` for direct browser PUTs. */
+  readonly origin: string;
+  /** Signs a single multipart UploadPart PUT URL bound to `key`, `uploadId`, `partNumber`, and `contentLength`. */
+  signUploadPart(input: {
+    key: string;
+    uploadId: string;
+    partNumber: number;
+    contentLength: number;
+    expiresInSeconds: number;
+  }): Promise<string>;
 }
 
 /** What an object store knows about an object without reading its body. */
@@ -104,6 +123,8 @@ export interface MediaJobs {
     versionId: string;
     sourceKey: string;
     outputPrefix: string;
+    /** Workflow instance id, when present, so the container can post a completion callback. */
+    runId?: string;
   }): Promise<void>;
   status(jobId: string): Promise<MediaJobStatus>;
 }

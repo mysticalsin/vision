@@ -44,13 +44,14 @@ def fixture_job(sample_video: Path, tmp_path_factory: pytest.TempPathFactory):
     with serve_fake_storage() as state:
         state.objects[SOURCE_KEY] = sample_video.read_bytes()
         work_root = tmp_path_factory.mktemp("work")
-        status = run(state, work_root)
+        status = run(state, work_root, run_id="wf-run-1")
         yield state, status, work_root
 
 
 def test_fixture_job_ends_done(fixture_job):
-    _, status, _ = fixture_job
+    storage, status, _ = fixture_job
     assert status.snapshot() == {"state": "done", "phase": "done"}
+    assert [json.loads(b) for b in storage.callbacks] == [{"state": "done"}]
 
 
 def test_fixture_job_writes_media_json_in_the_documented_shape(fixture_job):
@@ -61,7 +62,8 @@ def test_fixture_job_writes_media_json_in_the_documented_shape(fixture_job):
     }
     assert media["durationMs"] == pytest.approx(40_000, abs=100)
     assert (media["width"], media["height"], media["hasAudio"]) == (1920, 1080, True)
-    assert [r["name"] for r in media["renditions"]] == ["1080p", "720p", "480p"]
+    # Standard 1080p H.264/AAC MP4 takes the zero-reencode remux fast path.
+    assert [r["name"] for r in media["renditions"]] == ["1080p"]
     for r in media["renditions"]:
         assert set(r) == {"name", "width", "height", "bandwidth", "playlistKey"}
         assert r["playlistKey"] == f"{PREFIX}hls/{r['name']}/index.m3u8"
@@ -71,7 +73,7 @@ def test_fixture_job_writes_media_json_in_the_documented_shape(fixture_job):
         {"key": PREFIX + "analysis/audio/0.mp3", "startMs": 0, "endMs": media["audioChunks"][0]["endMs"]}
     ]
     assert media["audioChunks"][0]["endMs"] == pytest.approx(40_000, abs=300)
-    assert 3 <= len(media["frames"]) <= 60
+    assert 3 <= len(media["frames"]) <= 30
     for i, frame in enumerate(media["frames"]):
         assert set(frame) == {"key", "ms", "ocr"}
         assert frame["key"] == f"{PREFIX}frames/{i:03d}.jpg"
@@ -89,7 +91,7 @@ def test_fixture_job_uploads_every_output_and_all_markers(fixture_job):
     for phase in PHASES:
         assert storage.objects[f"{PREFIX}analysis/.done-{phase}"] == b""
     assert PREFIX + "hls/master.m3u8" in storage.objects
-    assert any(k.startswith(PREFIX + "hls/480p/seg_") and k.endswith(".ts") for k in storage.objects)
+    assert any(k.startswith(PREFIX + "hls/1080p/seg_") and k.endswith(".ts") for k in storage.objects)
     assert storage.objects[PREFIX + "poster.jpg"][:2] == b"\xff\xd8"
     assert storage.objects[PREFIX + "analysis/audio/0.mp3"]
     # media.json is written last, after the ocr marker

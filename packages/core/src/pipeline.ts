@@ -32,6 +32,14 @@ import { loadVersionProcessing, transitionVersionProcessing } from './version-st
 export interface StepRunner {
   do<T>(name: string, fn: () => Promise<T>): Promise<T>;
   sleep(name: string, ms: number): Promise<void>;
+  /**
+   * Optional event wait (Cloudflare Workflows `step.waitForEvent`). Resolves with the event payload
+   * as soon as the container posts its completion callback, or `null` when `timeoutMs` elapses.
+   */
+  waitForEvent?<T = unknown>(
+    name: string,
+    opts: { type: string; timeoutMs: number },
+  ): Promise<T | null>;
 }
 
 export interface PipelineDeps {
@@ -72,9 +80,25 @@ export class NonRetryableStepError extends Error {
   override readonly name = 'NonRetryableStepError';
 }
 
+/** Upper bound on polling intervals; short clips wake up fast via adaptive backoff or completion callbacks. */
 export const MEDIA_POLL_INTERVAL_MS = 20_000;
+export const MEDIA_POLL_SCHEDULE_MS = [
+  2_000,
+  4_000,
+  8_000,
+  15_000,
+  MEDIA_POLL_INTERVAL_MS,
+] as const;
+export const MEDIA_EVENT_WAIT_MS = 30_000;
 export const MEDIA_MAX_WAIT_MS = 90 * 60_000;
 export const MAX_ANALYSIS_FRAMES = 4;
+export const TRANSCRIBE_CONCURRENCY = 4;
+
+/** Adaptive poll backoff for attempt `n` (1-based): 2 s, 4 s, 8 s, 15 s, then 20 s. */
+export function mediaPollDelayMs(attempt: number): number {
+  const index = Math.min(Math.max(0, attempt - 1), MEDIA_POLL_SCHEDULE_MS.length - 1);
+  return MEDIA_POLL_SCHEDULE_MS[index] ?? MEDIA_POLL_INTERVAL_MS;
+}
 
 const outputPrefixOf = (videoId: string, versionId: string) =>
   `videos/${videoId}/versions/${versionId}/`;
@@ -112,14 +136,40 @@ export async function runPipeline(
 ): Promise<void> {
   let current = 'start';
   const step: StepRunner = {
-    do: (name, fn) => {
+    do: async (name, fn) => {
       current = name;
-      return runner.do(name, fn);
+      try {
+        return await runner.do(name, fn);
+      } catch (error) {
+        current = name;
+        throw error;
+      }
     },
-    sleep: (name, ms) => {
+    sleep: async (name, ms) => {
       current = name;
-      return runner.sleep(name, ms);
+      try {
+        return await runner.sleep(name, ms);
+      } catch (error) {
+        current = name;
+        throw error;
+      }
     },
+    ...(runner.waitForEvent
+      ? {
+          waitForEvent: async <T = unknown>(
+            name: string,
+            opts: { type: string; timeoutMs: number },
+          ) => {
+            current = name;
+            try {
+              return await runner.waitForEvent!<T>(name, opts);
+            } catch (error) {
+              current = name;
+              throw error;
+            }
+          },
+        }
+      : {}),
   };
   try {
     await runSteps(deps, versionId, step);
@@ -158,14 +208,22 @@ async function runSteps(deps: PipelineDeps, versionId: string, step: StepRunner)
   });
   const { videoId } = version;
   const outputPrefix = outputPrefixOf(videoId, versionId);
-  const job = { jobId: versionId, versionId, sourceKey: version.sourceKey, outputPrefix };
+  const job = {
+    jobId: versionId,
+    versionId,
+    sourceKey: version.sourceKey,
+    outputPrefix,
+    ...(deps.runId !== undefined ? { runId: deps.runId } : {}),
+  };
 
   await step.do('media-start', () => media.start(job));
 
-  // Poll until the container is done. A lost container (`unknown`) is restarted once: finished phases are
-  // checkpointed in storage, so the new run resumes. The fake provider never takes that branch.
+  // Wait for the container to finish. When Workflows `waitForEvent` is available, the container's
+  // completion callback wakes this step in milliseconds; otherwise adaptive backoff polls status.
+  // A lost container (`unknown`) is restarted once: finished phases are checkpointed in storage.
   let poll = initialMediaPoll();
   const provider = deps.mediaProvider ?? 'container';
+  let waitedMs = 0;
   for (let n = 1; ; n++) {
     const status = await step.do(`media-poll-${n}`, () => media.status(job.jobId));
     const event = mediaEventFromStatus(status);
@@ -188,7 +246,8 @@ async function runSteps(deps: PipelineDeps, versionId: string, step: StepRunner)
     if (poll.status === 'failed') {
       throw new PipelineError(poll.message ?? 'Media processing failed');
     }
-    if (n * MEDIA_POLL_INTERVAL_MS >= MEDIA_MAX_WAIT_MS) {
+    const nextWaitMs = step.waitForEvent ? MEDIA_EVENT_WAIT_MS : mediaPollDelayMs(n);
+    if (waitedMs + nextWaitMs > MEDIA_MAX_WAIT_MS) {
       const expired = transitionMediaPoll(poll, { type: 'timeExpired' }, { provider });
       const timed = applyTransition(poll, expired, deps.log);
       throw new PipelineError(
@@ -197,7 +256,12 @@ async function runSteps(deps: PipelineDeps, versionId: string, step: StepRunner)
           : 'Media processing timed out',
       );
     }
-    await step.sleep(`media-wait-${n}`, MEDIA_POLL_INTERVAL_MS);
+    if (step.waitForEvent) {
+      await step.waitForEvent(`media-wait-${n}`, { type: 'media-done', timeoutMs: nextWaitMs });
+    } else {
+      await step.sleep(`media-wait-${n}`, nextWaitMs);
+    }
+    waitedMs += nextWaitMs;
   }
 
   const loaded = await step.do('load-media', async () => {
@@ -215,29 +279,41 @@ async function runSteps(deps: PipelineDeps, versionId: string, step: StepRunner)
     };
   });
 
+  // Transcribe audio chunks in bounded parallel batches so multi-chunk videos do not pay serial AI RTT.
   const chunkLanguages: string[] = [];
-  for (const [i, chunk] of loaded.audioChunks.entries()) {
-    const result = await step.do(`transcribe-${i}`, async () => {
-      const audio = await readObjectBytes(storage, chunk.key);
-      if (!audio) throw new Error('Audio chunk is missing from storage');
-      const transcription = await deps.ai.transcribe(toArrayBuffer(audio), chunk.startMs);
-      await storage.put(transcriptChunkKey(outputPrefix, i), JSON.stringify(transcription), {
-        contentType: 'application/json',
-      });
-      return { language: transcription.language, segments: transcription.segments.length };
-    });
-    chunkLanguages.push(result.language);
+  for (let start = 0; start < loaded.audioChunks.length; start += TRANSCRIBE_CONCURRENCY) {
+    const batch = loaded.audioChunks.slice(start, start + TRANSCRIBE_CONCURRENCY);
+    const results = await Promise.all(
+      batch.map((chunk, offset) => {
+        const i = start + offset;
+        return step.do(`transcribe-${i}`, async () => {
+          const audio = await readObjectBytes(storage, chunk.key);
+          if (!audio) throw new Error('Audio chunk is missing from storage');
+          const transcription = await deps.ai.transcribe(toArrayBuffer(audio), chunk.startMs);
+          await storage.put(transcriptChunkKey(outputPrefix, i), JSON.stringify(transcription), {
+            contentType: 'application/json',
+          });
+          return { language: transcription.language, segments: transcription.segments.length };
+        });
+      }),
+    );
+    for (const r of results) chunkLanguages.push(r.language);
   }
 
   const analysis = await step.do('analyze', async () => {
-    const manifest = await readManifest(storage, analysisKey(videoId, versionId));
+    const [manifest, chunkPayloads, vocab] = await Promise.all([
+      readManifest(storage, analysisKey(videoId, versionId)),
+      Promise.all(
+        Array.from(loaded.audioChunks.keys(), async (i) => {
+          const bytes = await readObjectBytes(storage, transcriptChunkKey(outputPrefix, i));
+          if (!bytes) throw new Error('Transcript chunk is missing from storage');
+          return JSON.parse(new TextDecoder().decode(bytes)) as { segments: TranscriptSegment[] };
+        }),
+      ),
+      store.loadVocab(),
+    ]);
     const segments: TranscriptSegment[] = [];
-    for (const i of loaded.audioChunks.keys()) {
-      const bytes = await readObjectBytes(storage, transcriptChunkKey(outputPrefix, i));
-      if (!bytes) throw new Error('Transcript chunk is missing from storage');
-      const parsed = JSON.parse(new TextDecoder().decode(bytes)) as {
-        segments: TranscriptSegment[];
-      };
+    for (const parsed of chunkPayloads) {
       segments.push(
         ...parsed.segments.map((segment) => ({ ...segment, text: visibleLine(segment.text) })),
       );
@@ -259,14 +335,19 @@ async function runSteps(deps: PipelineDeps, versionId: string, step: StepRunner)
       }),
     );
 
-    const frames: { ms: number; jpeg: ArrayBuffer }[] = [];
-    for (const idx of evenlySpaced(manifest.frames.length, MAX_ANALYSIS_FRAMES)) {
-      const frame = manifest.frames[idx];
-      const bytes = frame ? await readObjectBytes(storage, frame.key) : null;
-      if (frame && bytes) frames.push({ ms: frame.ms, jpeg: toArrayBuffer(bytes) });
-    }
+    const pickedFrames = evenlySpaced(manifest.frames.length, MAX_ANALYSIS_FRAMES)
+      .map((idx) => manifest.frames[idx])
+      .filter((frame): frame is NonNullable<typeof frame> => frame !== undefined);
+    const frameBytes = await Promise.all(
+      pickedFrames.map(async (frame) => ({
+        ms: frame.ms,
+        bytes: await readObjectBytes(storage, frame.key),
+      })),
+    );
+    const frames: { ms: number; jpeg: ArrayBuffer }[] = frameBytes.flatMap((entry) =>
+      entry.bytes ? [{ ms: entry.ms, jpeg: toArrayBuffer(entry.bytes) }] : [],
+    );
 
-    const vocab = await store.loadVocab();
     const result = await deps.ai.analyze({
       transcript: segments.map((s) => `[${formatMs(s.startMs)}] ${s.text}`).join('\n'),
       screenText: ocr.map((line) => ({ ms: line.atMs, text: line.text })),
@@ -297,55 +378,61 @@ async function runSteps(deps: PipelineDeps, versionId: string, step: StepRunner)
     return { organizations: result.organizations };
   });
 
-  await step.do('detect', async () => {
-    const stored = await store.getAnalysis(versionId);
-    if (!stored) throw new Error('Analysis was not saved');
-    const llmSource = new Map<string, 'speech' | 'screen'>();
-    for (const org of analysis.organizations) llmSource.set(org.name, org.source);
-    const found = detectCustomers({
-      transcript: stored.transcript,
-      screen: stored.ocr.map((o) => ({ ms: o.atMs, text: o.text, frameKey: o.frameKey })),
-      llmOrgs: analysis.organizations,
-      customers: await store.loadCustomers(),
-      ignored: await store.loadIgnored(),
-    });
-    const rows: NewDetection[] = found.map((d) => ({
-      text: d.text,
-      normalized: d.normalized,
-      matchedCustomerId: d.matchedCustomerId,
-      source: d.source === 'llm' ? (llmSource.get(d.text) ?? 'speech') : d.source,
-      startMs: d.ms,
-      frameKey: d.frameKey,
-      confidence: d.confidence,
-    }));
-    await store.replaceDetections({ id: versionId, videoId }, rows);
-    return { detections: rows.length };
-  });
-
-  await step.do('index', async () => {
-    const stored = await store.getAnalysis(versionId);
-    if (!stored) throw new Error('Analysis was not saved');
-    const chunks = buildChunks(versionId, stored);
-    // Read before replacing: the rows are the only record of which vectors this version already has.
-    const previousIds = await store.chunkIds(versionId);
-    await store.replaceChunks({ id: versionId, videoId }, chunks);
-    // Vector ids are the chunk ids, so a re-run overwrites its own vectors.
-    for (let i = 0; i < chunks.length; i += EMBED_BATCH) {
-      const batch = chunks.slice(i, i + EMBED_BATCH);
-      const vectors = await deps.ai.embed(batch.map((c) => c.text));
-      if (vectors.length !== batch.length)
-        throw new Error('Embedding count does not match chunk count');
-      await deps.search.upsert(
-        batch.map((c, j) => ({ id: c.id, videoId, vector: vectors[j] ?? [] })),
-      );
-    }
-    // Chunks that stopped existing (a shorter transcript on re-run) must not keep answering searches. Only ids of
-    // this version are removed, never the published version's vectors.
-    const current = new Set(chunks.map((c) => c.id));
-    const stale = previousIds.filter((id) => !current.has(id));
-    if (stale.length > 0) await deps.search.deleteByIds(stale);
-    return { chunks: chunks.length };
-  });
+  // Customer detection and vector indexing read the same saved analysis and write disjoint tables.
+  await Promise.all([
+    step.do('detect', async () => {
+      const [stored, customerList, ignored] = await Promise.all([
+        store.getAnalysis(versionId),
+        store.loadCustomers(),
+        store.loadIgnored(),
+      ]);
+      if (!stored) throw new Error('Analysis was not saved');
+      const llmSource = new Map<string, 'speech' | 'screen'>();
+      for (const org of analysis.organizations) llmSource.set(org.name, org.source);
+      const found = detectCustomers({
+        transcript: stored.transcript,
+        screen: stored.ocr.map((o) => ({ ms: o.atMs, text: o.text, frameKey: o.frameKey })),
+        llmOrgs: analysis.organizations,
+        customers: customerList,
+        ignored,
+      });
+      const rows: NewDetection[] = found.map((d) => ({
+        text: d.text,
+        normalized: d.normalized,
+        matchedCustomerId: d.matchedCustomerId,
+        source: d.source === 'llm' ? (llmSource.get(d.text) ?? 'speech') : d.source,
+        startMs: d.ms,
+        frameKey: d.frameKey,
+        confidence: d.confidence,
+      }));
+      await store.replaceDetections({ id: versionId, videoId }, rows);
+      return { detections: rows.length };
+    }),
+    step.do('index', async () => {
+      const stored = await store.getAnalysis(versionId);
+      if (!stored) throw new Error('Analysis was not saved');
+      const chunks = buildChunks(versionId, stored);
+      // Read before replacing: the rows are the only record of which vectors this version already has.
+      const previousIds = await store.chunkIds(versionId);
+      await store.replaceChunks({ id: versionId, videoId }, chunks);
+      // Vector ids are the chunk ids, so a re-run overwrites its own vectors.
+      for (let i = 0; i < chunks.length; i += EMBED_BATCH) {
+        const batch = chunks.slice(i, i + EMBED_BATCH);
+        const vectors = await deps.ai.embed(batch.map((c) => c.text));
+        if (vectors.length !== batch.length)
+          throw new Error('Embedding count does not match chunk count');
+        await deps.search.upsert(
+          batch.map((c, j) => ({ id: c.id, videoId, vector: vectors[j] ?? [] })),
+        );
+      }
+      // Chunks that stopped existing (a shorter transcript on re-run) must not keep answering searches. Only ids of
+      // this version are removed, never the published version's vectors.
+      const current = new Set(chunks.map((c) => c.id));
+      const stale = previousIds.filter((id) => !current.has(id));
+      if (stale.length > 0) await deps.search.deleteByIds(stale);
+      return { chunks: chunks.length };
+    }),
+  ]);
 
   await step.do('ready', async () => {
     const written = await store.markReady(versionId, deps.clock.now(), deps.runId);

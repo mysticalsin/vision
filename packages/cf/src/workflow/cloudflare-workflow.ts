@@ -16,4 +16,10 @@ export class CloudflareWorkflow implements WorkflowPort {
     });
     return instance.id;
   }
+
+  async notify(instanceId: string, eventType: string, payload?: unknown): Promise<void> {
+    if (instanceId.length < 1 || instanceId.length > 100) return;
+    const instance = await this.binding.get(instanceId);
+    await instance.sendEvent({ type: eventType, payload });
+  }
 }

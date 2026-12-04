@@ -104,6 +104,9 @@ export interface StoredUploadResume {
   kind: 'final' | 'source';
   partSize: number;
   videoId?: string;
+  directUpload?: boolean;
+  /** Part number -> ETag recorded by the client for direct-to-R2 uploads. */
+  etags?: Record<string, string>;
 }
 
 /**
@@ -118,6 +121,8 @@ export function loadUploadResume(stored: unknown): StoredUploadResume | null {
     kind?: unknown;
     partSize?: unknown;
     videoId?: unknown;
+    directUpload?: unknown;
+    etags?: unknown;
   };
   if (record.version !== undefined && record.version !== UPLOAD_RESUME_VERSION) return null;
   if (typeof record.uploadId !== 'string' || record.uploadId.length === 0) return null;
@@ -130,12 +135,27 @@ export function loadUploadResume(stored: unknown): StoredUploadResume | null {
     return null;
   }
   if (record.videoId !== undefined && typeof record.videoId !== 'string') return null;
+  if (record.directUpload !== undefined && typeof record.directUpload !== 'boolean') return null;
+  let etags: Record<string, string> | undefined;
+  if (record.etags !== undefined) {
+    if (typeof record.etags !== 'object' || record.etags === null || Array.isArray(record.etags)) {
+      return null;
+    }
+    const clean: Record<string, string> = {};
+    for (const [k, v] of Object.entries(record.etags as Record<string, unknown>)) {
+      if (!/^\d+$/.test(k) || typeof v !== 'string' || v.length === 0) return null;
+      clean[k] = v;
+    }
+    etags = clean;
+  }
   return {
     version: UPLOAD_RESUME_VERSION,
     uploadId: record.uploadId,
     kind: record.kind,
     partSize: record.partSize,
     ...(typeof record.videoId === 'string' ? { videoId: record.videoId } : {}),
+    ...(typeof record.directUpload === 'boolean' ? { directUpload: record.directUpload } : {}),
+    ...(etags !== undefined ? { etags } : {}),
   };
 }
 

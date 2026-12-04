@@ -159,15 +159,15 @@ const jobs = (namespace: DurableObjectNamespace<VisionMedia>) =>
   });
 
 describe('ContainerMediaJobs.start', () => {
-  it('posts the job to the container of that jobId with the secret and a scoped token', async () => {
+  it('posts the job to a pooled container slot with the secret and a scoped token', async () => {
     const { namespace, seen } = fakeNamespace(() =>
       Response.json({ jobId: 'job-1' }, { status: 202 }),
     );
-    await jobs(namespace).start(job);
+    await jobs(namespace).start({ ...job, runId: 'run-42' });
 
     expect(seen).toHaveLength(1);
     const call = seen[0]!;
-    expect(call.name).toBe('job-1');
+    expect(call.name).toMatch(/^media-slot-[0-2]$/);
     expect(call.method).toBe('POST');
     expect(new URL(call.url).pathname).toBe('/jobs');
     expect(call.secret).toBe(SECRET);
@@ -178,9 +178,18 @@ describe('ContainerMediaJobs.start', () => {
       sourceKey: job.sourceKey,
       outputPrefix: PREFIX,
       storageBaseUrl: 'https://vision.example',
+      runId: 'run-42',
     });
     expect(Object.keys(body).sort()).toEqual(
-      ['jobId', 'outputPrefix', 'sourceKey', 'storageBaseUrl', 'token', 'versionId'].sort(),
+      [
+        'jobId',
+        'outputPrefix',
+        'runId',
+        'sourceKey',
+        'storageBaseUrl',
+        'token',
+        'versionId',
+      ].sort(),
     );
 
     const token = body['token']!;
@@ -198,11 +207,39 @@ describe('ContainerMediaJobs.start', () => {
     expect(await at(`${PREFIX}x`, 'GET', NOW + MEDIA_TOKEN_TTL_MS)).toBe('unauthenticated');
   });
 
-  it('maps 409 to a conflict AppError', async () => {
-    const { namespace } = fakeNamespace(() => Response.json({ detail: 'busy' }, { status: 409 }));
+  it('prefers an already-warm slot and fails over to the next slot when a slot returns 409', async () => {
+    const visited: string[] = [];
+    const namespace = {
+      getByName(name: string) {
+        return {
+          async getState() {
+            return { status: name === 'media-slot-2' ? 'healthy' : 'stopped' };
+          },
+          async fetch() {
+            visited.push(name);
+            if (name === 'media-slot-2') {
+              return Response.json({ detail: 'busy' }, { status: 409 });
+            }
+            return Response.json({ jobId: 'job-1' }, { status: 202 });
+          },
+        };
+      },
+    } as unknown as DurableObjectNamespace<VisionMedia>;
+
+    await jobs(namespace).start(job);
+    expect(visited[0]).toBe('media-slot-2');
+    expect(visited).toHaveLength(2);
+    expect(visited[1]).toMatch(/^media-slot-[01]$/);
+  });
+
+  it('maps 409 across all slots to a conflict AppError', async () => {
+    const { namespace, seen } = fakeNamespace(() =>
+      Response.json({ detail: 'busy' }, { status: 409 }),
+    );
     const err = await jobs(namespace)
       .start(job)
       .catch((e: unknown) => e);
+    expect(seen).toHaveLength(3);
     expect(err).toBeInstanceOf(AppError);
     expect((err as AppError).code).toBe('conflict');
   });
@@ -244,12 +281,13 @@ describe('ContainerMediaJobs.status', () => {
     return { ...fake, result: jobs(fake.namespace).status('job-1') };
   };
 
-  it('gets the job from the container of that jobId with the secret', async () => {
+  it('gets the job from the pooled containers with the secret', async () => {
     const { seen, result } = statusCall(() =>
       Response.json({ state: 'running', phase: 'transcode' }),
     );
     expect(await result).toEqual({ state: 'running', phase: 'transcode' });
-    expect(seen[0]).toMatchObject({ name: 'job-1', method: 'GET', secret: SECRET });
+    expect(seen[0]).toMatchObject({ method: 'GET', secret: SECRET });
+    expect(seen[0]!.name).toMatch(/^media-slot-[0-2]$/);
     expect(new URL(seen[0]!.url).pathname).toBe('/jobs/job-1');
   });
 
@@ -278,7 +316,7 @@ describe('ContainerMediaJobs.status', () => {
         status,
       });
       expect(await result).toEqual({ state: 'unknown' });
-      expect(stateCalls).toEqual(['job-1']);
+      expect([...stateCalls].sort()).toEqual(['media-slot-0', 'media-slot-1', 'media-slot-2']);
       expect(seen).toEqual([]);
     },
   );
@@ -313,5 +351,43 @@ describe('ContainerMediaJobs.status', () => {
     await expect(statusCall(() => new Response('x', { status: 401 })).result).rejects.toThrow(
       /401/,
     );
+  });
+
+  it('prefers done > running > failed across pooled slots so a retry is not shadowed by an older failure', async () => {
+    const bySlot = (responses: Record<string, Record<string, string>>) =>
+      ({
+        getByName(name: string) {
+          return {
+            async getState() {
+              return { status: 'healthy' };
+            },
+            async fetch() {
+              return Response.json(responses[name] ?? { state: 'unknown' });
+            },
+          };
+        },
+      }) as unknown as DurableObjectNamespace<VisionMedia>;
+
+    // Stale failure on slot-0 must not shadow an active retry on slot-1.
+    expect(
+      await jobs(
+        bySlot({
+          'media-slot-0': { state: 'failed', phase: 'probe', error: 'old failure' },
+          'media-slot-1': { state: 'running', phase: 'transcode' },
+          'media-slot-2': { state: 'unknown' },
+        }),
+      ).status('job-1'),
+    ).toEqual({ state: 'running', phase: 'transcode' });
+
+    // Completed retry on slot-2 must beat stale failure on slot-0 and running on slot-1.
+    expect(
+      await jobs(
+        bySlot({
+          'media-slot-0': { state: 'failed', phase: 'probe', error: 'old failure' },
+          'media-slot-1': { state: 'running', phase: 'ocr' },
+          'media-slot-2': { state: 'done', phase: 'done' },
+        }),
+      ).status('job-1'),
+    ).toEqual({ state: 'done', phase: 'done' });
   });
 });

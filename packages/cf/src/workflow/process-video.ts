@@ -90,6 +90,22 @@ export function workflowStepRunner(step: WorkflowStep): StepRunner {
         }
       }) as Promise<T>,
     sleep: (name, ms) => step.sleep(name, ms),
+    waitForEvent: async <T = unknown>(
+      name: string,
+      opts: { type: string; timeoutMs: number },
+    ): Promise<T | null> => {
+      const seconds = Math.max(1, Math.ceil(opts.timeoutMs / 1000));
+      try {
+        const event = await step.waitForEvent<Rpc.Serializable<T>>(name, {
+          type: opts.type,
+          timeout: `${seconds} seconds`,
+        });
+        return event.payload as T;
+      } catch {
+        // Timeout waiting for callback: return null so the pipeline polls status as a safety net.
+        return null;
+      }
+    },
   };
 }
 

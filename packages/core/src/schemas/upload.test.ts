@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CompleteUploadBody,
   CreateUploadBody,
   FINAL_CUT_CONTENT_TYPES,
+  MAX_PRESIGN_BATCH,
   MAX_UPLOAD_BYTES,
+  PartUrlsBody,
   UPLOAD_PART_SIZE,
 } from './upload.js';
 
@@ -17,14 +20,31 @@ const final = (over: Record<string, unknown> = {}) => ({
 
 describe('upload constants', () => {
   it('match the global constraints', () => {
-    expect(UPLOAD_PART_SIZE).toBe(52_428_800);
+    expect(UPLOAD_PART_SIZE).toBe(8_388_608);
     expect(MAX_UPLOAD_BYTES).toBe(10 * 1024 ** 3);
+    expect(MAX_UPLOAD_BYTES / UPLOAD_PART_SIZE).toBeLessThanOrEqual(10_000);
     expect([...FINAL_CUT_CONTENT_TYPES]).toEqual([
       'video/mp4',
       'video/quicktime',
       'video/webm',
       'video/x-matroska',
     ]);
+  });
+});
+
+describe('PartUrlsBody & CompleteUploadBody', () => {
+  it('validates presigned part URL batches and client-reported ETags', () => {
+    expect(PartUrlsBody.parse({ partNumbers: [1, 2, 3] })).toEqual({ partNumbers: [1, 2, 3] });
+    expect(PartUrlsBody.safeParse({ partNumbers: [] }).success).toBe(false);
+    expect(
+      PartUrlsBody.safeParse({
+        partNumbers: Array.from({ length: MAX_PRESIGN_BATCH + 1 }, (_, i) => i + 1),
+      }).success,
+    ).toBe(false);
+    expect(CompleteUploadBody.parse({ parts: [{ partNumber: 1, etag: '"abc123"' }] })).toEqual({
+      parts: [{ partNumber: 1, etag: '"abc123"' }],
+    });
+    expect(CompleteUploadBody.parse({})).toEqual({});
   });
 });
 

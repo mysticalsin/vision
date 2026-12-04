@@ -1,5 +1,7 @@
 export * from './mailer/index.js';
 export { R2Storage } from './storage/r2.js';
+export { R2DirectUploadSigner } from './storage/r2-presign.js';
+export type { R2PresignConfig } from './storage/r2-presign.js';
 export { CloudflareWorkflow } from './workflow/cloudflare-workflow.js';
 export {
   ProcessVideoWorkflowBase,
@@ -10,7 +12,7 @@ export type { ProcessVideoParams } from './workflow/process-video.js';
 export { MemorySearchIndex } from './search/memory.js';
 export { VectorizeSearchIndex } from './search/vectorize.js';
 export type { VectorizeBinding } from './search/vectorize.js';
-export { ContainerMediaJobs, VisionMedia } from './media/container.js';
+export { ContainerMediaJobs, DEFAULT_CONTAINER_POOL_SIZE, VisionMedia } from './media/container.js';
 export type { ContainerMediaJobsOptions, VisionMediaEnv } from './media/container.js';
 export { FakeMediaJobs } from './media/fake.js';
 export { WorkersAi } from './ai/workers-ai.js';
