@@ -38,7 +38,14 @@ cd apps/api
 npx wrangler d1 create vision --jurisdiction eu
 ```
 
-The output includes a `database_id`. Paste it over the placeholder `00000000-0000-0000-0000-000000000000` in the **top-level** `d1_databases` block of `apps/api/wrangler.jsonc`. Leave the `env.dev` and `env.e2e` ids alone: they are local simulations.
+The output includes a `database_id` for **your** account. The committed `database_id` in the top-level `d1_databases` block of `apps/api/wrangler.jsonc` is the live Mantu database (recorded in [deployment-record.md](deployment-record.md)). **Do not commit a different id over it.**
+
+For your own account, point wrangler at your database without changing what is on `main`:
+
+- **Local-only edit:** on your machine, set `database_id` in that block to your id and never push the change, or
+- **Private config:** copy `apps/api/wrangler.jsonc` to `apps/api/wrangler.local.jsonc` (keep it out of git), replace only `database_id`, then deploy with `npx wrangler deploy --config wrangler.local.jsonc` from `apps/api`.
+
+Leave the `env.dev` and `env.e2e` ids alone: they are local simulations.
 
 A jurisdiction is fixed at creation. You cannot add it later.
 
@@ -63,31 +70,32 @@ npx wrangler vectorize create-metadata-index vision-chunks --propertyName videoI
 
 ### 4. Secrets
 
-Vision refuses to start unless all eight are set, each at least 32 characters (`apps/api/src/config.ts`).
+Seven Worker secrets are required at boot, each at least 32 characters. One more is optional. `apps/api/src/config.ts` enforces this.
 
-| Secret | Purpose |
-|---|---|
-| `OTP_PEPPER` | Keys the HMAC of every stored sign-in code. |
-| `SESSION_PEPPER` | Keys the HMAC of staff and viewer session ids. |
-| `PLAYBACK_SECRET` | Signs playback grants. |
-| `MEDIA_SECRET` | Worker to container authentication. Also passed to the container. |
-| `MEDIA_TOKEN_SECRET` | Signs storage tokens for the container. Worker only. |
-| `SHARE_LINK_KEY` | Seals share tokens at rest so creators can copy a link again. |
-| `MCP_CREDENTIAL_KEY` | Seals MCP connection tokens at rest. Losing it means each stored token must be replaced. |
-| `BOOTSTRAP_ADMIN_EMAIL` | First admin. Not random: your work address. |
+| Secret | Required | Effect when missing or invalid |
+|---|---|---|
+| `OTP_PEPPER` | Yes | The Worker refuses to start (needed to hash sign-in codes when `AUTH_PROVIDER=otp`). |
+| `SESSION_PEPPER` | Yes | The Worker refuses to start (session ids cannot be verified). |
+| `PLAYBACK_SECRET` | Yes | The Worker refuses to start (playback grants cannot be signed). |
+| `MEDIA_SECRET` | Yes | The Worker refuses to start (the media container cannot authenticate). |
+| `MEDIA_TOKEN_SECRET` | Yes | The Worker refuses to start (storage tokens for the container cannot be signed). |
+| `SHARE_LINK_KEY` | Yes | The Worker refuses to start (share tokens cannot be sealed; old links become unrecoverable if you rotate and lose it). |
+| `MCP_CREDENTIAL_KEY` | No | The Worker still starts. MCP connection routes fail closed until a valid key is set. Losing it after tokens were stored means each token must be replaced. |
+| `BOOTSTRAP_ADMIN_EMAIL` | Yes | The Worker refuses to start (no first admin; not random: your work address). |
 
-Generate and store each one. Wrangler cannot show a secret again, so keep a copy of at least `SHARE_LINK_KEY` in the Mantu password manager. Losing it makes every stored screening link unrecoverable.
+Generate and store each required one. Wrangler cannot show a secret again, so keep a copy of at least `SHARE_LINK_KEY` in the Mantu password manager. Losing it makes every stored screening link unrecoverable.
 
 ```bash
-for name in OTP_PEPPER SESSION_PEPPER PLAYBACK_SECRET MEDIA_SECRET MEDIA_TOKEN_SECRET SHARE_LINK_KEY MCP_CREDENTIAL_KEY; do
+for name in OTP_PEPPER SESSION_PEPPER PLAYBACK_SECRET MEDIA_SECRET MEDIA_TOKEN_SECRET SHARE_LINK_KEY; do
   openssl rand -base64 48 | npx wrangler secret put "$name"
 done
+openssl rand -base64 48 | npx wrangler secret put MCP_CREDENTIAL_KEY   # optional for MCP
 echo "you@mantu.com" | npx wrangler secret put BOOTSTRAP_ADMIN_EMAIL
 ```
 
 Replace `you@mantu.com` with your address. Use different values for every secret. To see what is set: `npx wrangler secret list`.
 
-If wrangler says the Worker `vision` does not exist yet, it offers to create it: accept. If your wrangler version refuses, do step 5 first and set the secrets afterwards. Until all eight exist, every request answers 500.
+If wrangler says the Worker `vision` does not exist yet, it offers to create it: accept. If your wrangler version refuses, do step 5 first and set the secrets afterwards. Until every required secret exists, every request answers 500.
 
 Under Cloudflare Access sign-in `OTP_PEPPER` is still required to start (the config check does not know it is unused) but nothing reads it. See [Email-code sign-in with Cloudflare Access](#email-code-sign-in-with-cloudflare-access).
 
@@ -234,7 +242,12 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST "$ORIGIN/api/auth/signout" \
 
 # A dead share link looks like every other dead link
 curl -s "$ORIGIN/api/public/s/not-a-real-token"                       # expect {"state":"ended"}
+
+# D1 is reachable (no sign-in)
+curl -s "$ORIGIN/api/health"                                            # expect {"ok":true,"db":"ok"}
 ```
+
+`GET /api/health` is **unauthenticated** and carries **no rate limit** in the application (see pre-existing note below). Each call costs **one D1 query** (`SELECT 1`). The JSON carries only `{ ok, db }`; a failure answers `503` with `{"ok":false,"db":"error"}` and `Cache-Control: no-store`, and logs `health.db_failed` with the error class only. An optional **WAF or cache rule** in front of the origin to throttle or block abusive polling is an owner decision. This guide does not add one.
 
 Then in the browser, signed in as admin:
 
@@ -255,9 +268,10 @@ Same sequence: migrations (if any), build the SPA, `npx wrangler deploy`. Secret
 
 ## Rollback
 
-Code only:
+Code only, from `apps/api` so wrangler finds `wrangler.jsonc`:
 
 ```bash
+cd apps/api
 npx wrangler deployments list
 npx wrangler rollback <version-id> --message "reason"
 ```
