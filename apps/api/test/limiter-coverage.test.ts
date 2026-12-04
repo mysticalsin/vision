@@ -5,6 +5,7 @@ import { newId, newShareToken, SEARCH_PER_MINUTE, SHARE_CREATE_PER_HOUR } from '
 import { shares, videos } from '@vision/db';
 import { createApp } from '../src/app.js';
 import type { AppDeps } from '../src/deps.js';
+import { KNOWLEDGE_UPLOADS_PER_MINUTE } from '../src/routes/admin-knowledge.js';
 import { call, signedIn, testDeps } from './helpers.js';
 import { call as sendForm, knowledgeForm } from './knowledge-helpers.js';
 
@@ -180,7 +181,7 @@ describe('POST /api/admin/knowledge/items', () => {
     }
   });
 
-  it('allows 60 uploads a minute; the 61st is 429', async () => {
+  it('allows 20 uploads a minute; the 21st is 429', async () => {
     const clock = mutableClock();
     const deps = testDeps({ clock });
     const app = createApp(deps);
@@ -188,7 +189,7 @@ describe('POST /api/admin/knowledge/items', () => {
     const other = await signedIn(deps, 'admin');
     let n = 0;
     await expectBudget(
-      SEARCH_PER_MINUTE,
+      KNOWLEDGE_UPLOADS_PER_MINUTE,
       201,
       () => upload(app, admin.cookie, n++),
       () => {

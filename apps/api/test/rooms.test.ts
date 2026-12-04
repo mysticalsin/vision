@@ -442,15 +442,15 @@ describe('story rights and freshness', () => {
     expect((await grant()).status).toBe(200);
 
     await putRights(ctx, videoId, { status: 'revoked' });
-    expect(await reel()).toMatchObject({ illustrative: false, available: false });
+    expect(await reel()).toBeUndefined();
     expect((await grant()).status).toBe(404);
 
     await putRights(ctx, videoId, { status: 'illustrative', audience: 'internal' });
-    expect(await reel()).toMatchObject({ illustrative: true, available: false });
+    expect(await reel()).toBeUndefined();
     expect((await grant()).status).toBe(404);
 
     await putRights(ctx, videoId, { status: 'illustrative', expiresAt: '2000-01-01' });
-    expect(await reel()).toMatchObject({ illustrative: true, available: false });
+    expect(await reel()).toBeUndefined();
 
     await putRights(ctx, videoId, { status: 'illustrative' });
     expect(await reel()).toMatchObject({ illustrative: true, available: true });

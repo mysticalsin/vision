@@ -1516,7 +1516,7 @@ describe('reprocessing a failed version', () => {
     );
   });
 
-  it('marks the version failed again when the new workflow id cannot be stored', async () => {
+  it('keeps the version failed and does not start the workflow when the workflow id cannot be stored', async () => {
     const ctx = await setup();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { videoId, versionId } = await seedVideo(ctx, { versionStatus: 'failed' });
@@ -1538,19 +1538,22 @@ describe('reprocessing a failed version', () => {
       await one('SELECT status, error, workflow_id FROM video_versions WHERE id = ?', versionId),
     ).toEqual({
       status: 'failed',
-      error: 'Processing could not be started',
+      error: null,
       workflow_id: null,
     });
-    expect(ctx.workflow.started).toEqual([versionId]);
+    expect(ctx.workflow.started).toEqual([]);
     const again = await call(ctx.app, 'POST', path(videoId, versionId), {
       cookie: ctx.admin.cookie,
     });
     expect(again.status).toBe(202);
+    const body = (await again.json()) as { workflowId: string };
+    expect(body.workflowId).toMatch(new RegExp(`^${versionId}-[0-9A-HJKMNP-TV-Z]{26}$`));
+    expect(ctx.workflow.started).toEqual([versionId]);
     expect(
       await one('SELECT status, workflow_id FROM video_versions WHERE id = ?', versionId),
     ).toEqual({
       status: 'processing',
-      workflow_id: `fake-wf-${versionId}`,
+      workflow_id: body.workflowId,
     });
   });
 });
