@@ -690,15 +690,24 @@ describe('POST /api/admin/privacy/erase', () => {
   }
 
   const eraseOwner = (email: string) =>
-    privacy.erase(db, email, {
-      actorType: 'user',
-      actorId: admin.user.id,
-      action: 'privacy.erase',
-      targetType: 'privacy',
-      targetId: 'erase',
-      metadata: { emailSha256: 'test' },
-      at: NOW,
-    });
+    privacy.erase(
+      db,
+      email,
+      {
+        actorType: 'user',
+        actorId: admin.user.id,
+        action: 'privacy.erase',
+        targetType: 'privacy',
+        targetId: 'erase',
+        metadata: { emailSha256: 'test' },
+        at: NOW,
+      },
+      {
+        tenantId: UPLOAD_TENANT_ID,
+        actorId: admin.user.id,
+        pepper: deps.config.secrets.otpPepper,
+      },
+    );
 
   it('removes a pending abort whose key safeFilename built from that address when that person is erased', async () => {
     const { filename, row } = await rememberAbort(admin);

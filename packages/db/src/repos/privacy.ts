@@ -181,7 +181,7 @@ function foldMapped(value: string): { source: string; folded: string; toOriginal
   const source = value.normalize('NFC');
   let folded = '';
   const toOriginal: number[] = [];
-  for (let i = 0; i < source.length; ) {
+  for (let i = 0; i < source.length;) {
     const cp = source.codePointAt(i)!;
     const ch = String.fromCodePoint(cp);
     const piece = caseFold(ch);
@@ -391,7 +391,6 @@ function replaced(value: string | null, email: string): string | undefined {
   const next = redactStored(value, email);
   return next === null ? undefined : next;
 }
-
 
 type ShareText = { id: string; title: string | null; message: string | null };
 
@@ -1012,7 +1011,14 @@ async function eraseStatements(
     }),
   );
   const noteRows = await collect(notificationHits(db, email));
-  statements.push(...deleteStatements(db, notifications, notifications.id, noteRows.map((row) => row.id)));
+  statements.push(
+    ...deleteStatements(
+      db,
+      notifications,
+      notifications.id,
+      noteRows.map((row) => row.id),
+    ),
+  );
   const outbox = await db.select().from(devOutbox);
   statements.push(
     ...deleteStatements(
@@ -1165,9 +1171,7 @@ async function eraseStatements(
     for (const row of rows) {
       const text = replaced(row.text, email);
       if (text === undefined) continue;
-      statements.push(
-        db.update(searchChunks).set({ text }).where(eq(searchChunks.id, row.id)),
-      );
+      statements.push(db.update(searchChunks).set({ text }).where(eq(searchChunks.id, row.id)));
     }
   }
   return statements;

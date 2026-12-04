@@ -174,7 +174,9 @@ describe('erase writes the completion audit only when the job finishes', () => {
     await env.DB.exec(
       `CREATE TRIGGER fail_privacy_audit BEFORE INSERT ON audit_log WHEN NEW.action = 'privacy.erase' BEGIN SELECT RAISE(ABORT, 'audit down'); END`,
     );
-    await expect(privacy.erase(db, EMAIL, auditEntry(), eraseScope())).rejects.toThrow(/audit down/);
+    await expect(privacy.erase(db, EMAIL, auditEntry(), eraseScope())).rejects.toThrow(
+      /audit down/,
+    );
 
     expect(
       await all<{ id: string }>(`SELECT id FROM audit_log WHERE action = 'privacy.erase'`),
@@ -203,7 +205,9 @@ describe('erase writes the completion audit only when the job finishes', () => {
     await env.DB.exec(
       `CREATE TRIGGER fail_privacy_viewer BEFORE UPDATE ON viewers BEGIN SELECT RAISE(ABORT, 'viewer down'); END`,
     );
-    await expect(privacy.erase(db, EMAIL, auditEntry(), eraseScope())).rejects.toThrow(/viewer down/);
+    await expect(privacy.erase(db, EMAIL, auditEntry(), eraseScope())).rejects.toThrow(
+      /viewer down/,
+    );
 
     expect(await one<{ email: string }>('SELECT email FROM viewers WHERE id = ?', 'VW1')).toEqual({
       email: EMAIL,
@@ -238,7 +242,9 @@ describe('erase writes the completion audit only when the job finishes', () => {
       `CREATE TRIGGER fail_privacy_viewer BEFORE UPDATE ON viewers BEGIN SELECT RAISE(ABORT, 'viewer down'); END`,
     );
 
-    await expect(privacy.erase(db, EMAIL, auditEntry(), eraseScope())).rejects.toThrow(/viewer down/);
+    await expect(privacy.erase(db, EMAIL, auditEntry(), eraseScope())).rejects.toThrow(
+      /viewer down/,
+    );
 
     expect(await one<{ email: string }>('SELECT email FROM viewers WHERE id = ?', 'VW1')).toEqual({
       email: EMAIL,
@@ -279,9 +285,9 @@ describe('erase writes the completion audit only when the job finishes', () => {
     expect(
       await one<{ text: string }>('SELECT text FROM search_chunks WHERE id = ?', 'CH-vec'),
     ).toEqual({ text: 'Notes erased here' });
-    expect(
-      await one<{ status: string }>('SELECT status FROM privacy_erase_jobs'),
-    ).toEqual({ status: 'open' });
+    expect(await one<{ status: string }>('SELECT status FROM privacy_erase_jobs')).toEqual({
+      status: 'open',
+    });
 
     await privacy.erase(db, EMAIL, auditEntry(), { ...eraseScope(), search });
     expect(deleted).toEqual([['CH-vec']]);
@@ -317,7 +323,9 @@ describe('erase resumes after a kill', () => {
     await env.DB.exec(
       `CREATE TRIGGER fail_privacy_viewer BEFORE UPDATE ON viewers BEGIN SELECT RAISE(ABORT, 'viewer down'); END`,
     );
-    await expect(privacy.erase(db, EMAIL, auditEntry(), eraseScope())).rejects.toThrow(/viewer down/);
+    await expect(privacy.erase(db, EMAIL, auditEntry(), eraseScope())).rejects.toThrow(
+      /viewer down/,
+    );
     expect(
       await one<{ status: string; attempts: number; viewers: number }>(
         'SELECT status, attempts, viewers FROM privacy_erase_jobs',
@@ -780,13 +788,20 @@ describe('knowledge objects follow the owner and the uploader', () => {
     const uploaded = knowledgeOriginalKey('item-other-uploaded');
     const local = knowledgeOriginalKey('item-local');
     const bucket = new FakeBucket([owned, uploaded, local]);
-    await privacy.erase(db, EMAIL, auditEntry(), { ...eraseScope(), tenantId: 'other', objects: bucket });
+    await privacy.erase(db, EMAIL, auditEntry(), {
+      ...eraseScope(),
+      tenantId: 'other',
+      objects: bucket,
+    });
 
     expect(bucket.objects.has(owned)).toBe(false);
     expect(bucket.objects.has(uploaded)).toBe(true);
     expect(bucket.objects.has(local)).toBe(true);
     expect(
-      await one<{ text: string }>('SELECT text FROM knowledge_chunks WHERE id = ?', 'chunk-item-local'),
+      await one<{ text: string }>(
+        'SELECT text FROM knowledge_chunks WHERE id = ?',
+        'chunk-item-local',
+      ),
     ).toEqual({ text: `Quoted ${EMAIL} in local` });
     expect(
       await one<{ text: string }>(
@@ -871,7 +886,9 @@ describe('DSAR procedure', () => {
       `review-${OTHER_STAFF}`,
     );
 
-    await env.DB.batch(staffEraseStatements(STAFF_ID).map((statement) => env.DB.prepare(statement)));
+    await env.DB.batch(
+      staffEraseStatements(STAFF_ID).map((statement) => env.DB.prepare(statement)),
+    );
 
     expect(await all('SELECT user_id AS userId FROM access_scopes ORDER BY user_id')).toEqual([
       { userId: OTHER_STAFF },
@@ -922,9 +939,9 @@ describe('DSAR procedure', () => {
         env.DB.prepare('DELETE FROM no_such_table'),
       ]),
     ).rejects.toThrow();
-    expect(
-      await one<{ email: string }>('SELECT email FROM users WHERE id = ?', STAFF_ID),
-    ).toEqual({ email: 'lea.staff@example.test' });
+    expect(await one<{ email: string }>('SELECT email FROM users WHERE id = ?', STAFF_ID)).toEqual({
+      email: 'lea.staff@example.test',
+    });
     expect(await all('SELECT id_hash AS idHash FROM sessions')).toEqual([
       { idHash: `sess-${STAFF_ID}` },
     ]);
@@ -1054,19 +1071,29 @@ describe('cheap stored names are covered, transcripts are not', () => {
 
     await privacy.erase(db, EMAIL, auditEntry(), eraseScope());
 
-    expect(await one<{ filename: string }>('SELECT filename FROM uploads WHERE id = ?', 'U-cheap')).toEqual({
+    expect(
+      await one<{ filename: string }>('SELECT filename FROM uploads WHERE id = ?', 'U-cheap'),
+    ).toEqual({
       filename: 'report erased notes',
     });
-    expect(await one<{ filename: string }>('SELECT filename FROM uploads WHERE id = ?', 'U-like')).toEqual({
+    expect(
+      await one<{ filename: string }>('SELECT filename FROM uploads WHERE id = ?', 'U-like'),
+    ).toEqual({
       filename: `report ${LOOKALIKE} notes`,
     });
-    expect(await one<{ name: string }>('SELECT name FROM source_files WHERE id = ?', 'SF-cheap')).toEqual({
+    expect(
+      await one<{ name: string }>('SELECT name FROM source_files WHERE id = ?', 'SF-cheap'),
+    ).toEqual({
       name: 'pack erased files',
     });
-    expect(await one<{ title: string }>('SELECT title FROM videos WHERE id = ?', 'V-cheap')).toEqual({
+    expect(
+      await one<{ title: string }>('SELECT title FROM videos WHERE id = ?', 'V-cheap'),
+    ).toEqual({
       title: 'Demo for erased',
     });
-    expect(await one<{ name: string }>('SELECT name FROM customers WHERE id = ?', 'C-cheap')).toEqual({
+    expect(
+      await one<{ name: string }>('SELECT name FROM customers WHERE id = ?', 'C-cheap'),
+    ).toEqual({
       name: 'erased Ltd',
     });
     expect(
@@ -1094,9 +1121,9 @@ describe('erase job key is not a plain hash, and finished jobs age out', () => {
     await env.DB.exec(
       `CREATE TRIGGER fail_privacy_viewer BEFORE UPDATE ON viewers BEGIN SELECT RAISE(ABORT, 'viewer down'); END`,
     );
-    await expect(
-      privacy.erase(db, EMAIL, auditEntry(), eraseScope()),
-    ).rejects.toThrow(/viewer down/);
+    await expect(privacy.erase(db, EMAIL, auditEntry(), eraseScope())).rejects.toThrow(
+      /viewer down/,
+    );
 
     const stored = await one<{ emailSha256: string }>(
       'SELECT email_sha256 AS emailSha256 FROM privacy_erase_jobs',
@@ -1176,7 +1203,12 @@ describe('erase job key is not a plain hash, and finished jobs age out', () => {
         completedAt,
       );
     await insert('exact', 'complete', now - ERASE_JOB_KEEP_MS, now - ERASE_JOB_KEEP_MS);
-    await insert('just-inside', 'complete', now - ERASE_JOB_KEEP_MS + 1, now - ERASE_JOB_KEEP_MS + 1);
+    await insert(
+      'just-inside',
+      'complete',
+      now - ERASE_JOB_KEEP_MS + 1,
+      now - ERASE_JOB_KEEP_MS + 1,
+    );
     await insert('young', 'complete', now - 1_000, now - 1_000);
     await insert('open-young', 'open', now - 1_000, null);
     await insert('open-old', 'open', now - 7 * ERASE_JOB_KEEP_MS - 1, null);
@@ -1241,9 +1273,9 @@ describe('identity fold', () => {
     await seedViewer('VW-fw', 'S-fw', 'Ａ@example.test');
     await seedViewer('VW-ascii', 'S-ascii', EMAIL);
 
-    expect((await privacy.exportFor(db, 'i\u0307@example.test')).viewers.map((row) => row.id)).toEqual([
-      'VW-i',
-    ]);
+    expect(
+      (await privacy.exportFor(db, 'i\u0307@example.test')).viewers.map((row) => row.id),
+    ).toEqual(['VW-i']);
     expect((await privacy.exportFor(db, 'ss@example.test')).viewers.map((row) => row.id)).toEqual([
       'VW-ss',
     ]);
@@ -1339,7 +1371,9 @@ describe('stored analysis, detections and staff links', () => {
     );
     expect(fts?.n).toBe(0);
 
-    await env.DB.batch(staffEraseStatements(STAFF_ID).map((statement) => env.DB.prepare(statement)));
+    await env.DB.batch(
+      staffEraseStatements(STAFF_ID).map((statement) => env.DB.prepare(statement)),
+    );
     expect(await all('SELECT user_id AS userId FROM user_roles')).toEqual([]);
     expect(
       await one<{ resolved_by: string | null }>(

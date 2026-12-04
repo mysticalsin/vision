@@ -910,8 +910,8 @@ describe('buyer room purge', () => {
     // `calls` omits the settings read. Each concern call is two statements.
     // The run opens one audit row, checkpoints the counts, then writes the outcome.
     const statements = 1 + calls.length + concerns.length;
-    expect(statements).toBe(STATEMENT_HARD_STOP + 3 + MAX_BATCHES_PER_TABLE);
-    expect(statements).toBeLessThanOrEqual(982);
+    expect(statements).toBe(982);
+    expect(statements).toBeLessThanOrEqual(STATEMENT_HARD_STOP + 3 + MAX_BATCHES_PER_TABLE);
   });
 
   it('never starts a buyer statement that would pass 899', async () => {

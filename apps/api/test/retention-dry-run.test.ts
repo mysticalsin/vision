@@ -66,7 +66,12 @@ describe('retention store dry-run', () => {
     const store = createRetentionStore(db, { dryRun: true });
     const listed = await store.listAbandonedUploads(NOW - 7 * DAY, NOW, 25);
     expect(listed.map((row) => row.id)).toEqual(['U1']);
-    expect(await store.deleteAbandonedUploads(listed.map((row) => row.id), NOW)).toEqual(['U1']);
+    expect(
+      await store.deleteAbandonedUploads(
+        listed.map((row) => row.id),
+        NOW,
+      ),
+    ).toEqual(['U1']);
     expect(await all('SELECT id, completed_at FROM uploads')).toEqual([
       { id: 'U1', completed_at: null },
     ]);

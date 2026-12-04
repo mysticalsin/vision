@@ -32,7 +32,9 @@ export default defineConfig(async () => {
             TEST_SQL_0010_DOWN: flattenSql(path.join(dir, 'down/0010_access.sql')),
             TEST_SQL_0025_UP: flattenSql(path.join(dir, 'migrations/0025_upload_claim.sql')),
             TEST_SQL_0025_DOWN: flattenSql(path.join(dir, 'down/0025_upload_claim.sql')),
-            TEST_SQL_0026_UP: flattenSql(path.join(dir, 'migrations/0026_pending_upload_abort.sql')),
+            TEST_SQL_0026_UP: flattenSql(
+              path.join(dir, 'migrations/0026_pending_upload_abort.sql'),
+            ),
             TEST_SQL_0026_DOWN: flattenSql(path.join(dir, 'down/0026_pending_upload_abort.sql')),
           },
         },

@@ -141,12 +141,7 @@ export function useDeleteRole() {
 export function useSetUserRoles() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (input: {
-      id: string;
-      roleIds: string[];
-      reason: string;
-      jobTitle?: string;
-    }) => {
+    mutationFn: (input: { id: string; roleIds: string[]; reason: string; jobTitle?: string }) => {
       const { id, ...body } = input;
       return api(`/api/admin/access/users/${id}/roles`, { method: 'PUT', body });
     },
