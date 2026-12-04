@@ -6,12 +6,16 @@ import {
   correctionPrompt,
   normalizeAnalysis,
   rawAnalysisSchema,
+  SUMMARY_MAX,
+  TITLE_MAX,
   type Ai,
   type Analysis,
   type AnalyzeInput,
   type Transcription,
 } from '@vision/core';
 import {
+  ANALYSIS_FALLBACK_TEXT_MODEL,
+  ANALYSIS_FALLBACK_VISION_MODEL,
   ANALYSIS_MODEL,
   EMBED_BATCH_SIZE,
   EMBED_DIMENSIONS,
@@ -26,6 +30,80 @@ export interface WorkersAiBinding {
   run(model: string, input: unknown): Promise<unknown>;
 }
 
+const ANALYSIS_MAX_TOKENS = 4096;
+/** Char budget for text-only fallback models with a 24k-token context window. */
+const TEXT_FALLBACK_MAX_CHARS = 48_000;
+
+const GUIDED_DECODING_OMIT_KEYS = new Set([
+  '$schema',
+  'minLength',
+  'maxLength',
+  'minimum',
+  'maximum',
+]);
+
+/**
+ * Strips `$schema` and numeric/string bound keywords (`minLength`, `maxLength`, `minimum`, `maximum`)
+ * before sending the schema to Workers AI guided-JSON engines (vLLM/XGrammar/Outlines), which can reject
+ * or fail to compile large range bounds (such as `maxLength: 600` or `maximum: 9007199254740991`).
+ * Exact bounds are still strictly validated locally by `rawAnalysisSchema`.
+ */
+function stripGuidedConstraints(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(stripGuidedConstraints);
+  if (!isRecord(node)) return node;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(node)) {
+    if (GUIDED_DECODING_OMIT_KEYS.has(key)) continue;
+    out[key] = stripGuidedConstraints(value);
+  }
+  return out;
+}
+
+const CLEAN_ANALYSIS_SCHEMA = stripGuidedConstraints(analysisJsonSchema) as Record<string, unknown>;
+const PLAIN_JSON_SCHEMA_HINT =
+  '\n\nReturn a single JSON object matching this exact schema:\n' +
+  JSON.stringify(CLEAN_ANALYSIS_SCHEMA);
+
+const LANGUAGE_ALIASES: Readonly<Record<string, string>> = {
+  english: 'en',
+  french: 'fr',
+  français: 'fr',
+  francais: 'fr',
+  spanish: 'es',
+  español: 'es',
+  german: 'de',
+  deutsch: 'de',
+  italian: 'it',
+  italiano: 'it',
+  portuguese: 'pt',
+  dutch: 'nl',
+  japanese: 'ja',
+  chinese: 'zh',
+  korean: 'ko',
+  arabic: 'ar',
+  none: 'und',
+  unknown: 'und',
+  'n/a': 'und',
+  na: 'und',
+  silent: 'und',
+};
+
+const NULL_STRINGS = new Set(['', 'none', 'null', 'n/a', 'na', 'unknown']);
+
+const SPEECH_SOURCES = new Set(['speech', 'audio', 'transcript', 'spoken', 'voice', 'narration']);
+const SCREEN_SOURCES = new Set([
+  'screen',
+  'ocr',
+  'visual',
+  'slide',
+  'on-screen',
+  'on_screen',
+  'frame',
+  'image',
+  'video',
+  'ui',
+]);
+
 function toBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   let binary = '';
@@ -37,7 +115,7 @@ function toBase64(buffer: ArrayBuffer): string {
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null;
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
 /** Latest time mentioned in the input; the fallback duration when the caller gives none. */
@@ -51,6 +129,37 @@ function observedDurationMs(input: AnalyzeInput): number {
   return max;
 }
 
+/** Extracts the first balanced `{ ... }` JSON object from surrounding prose while respecting string escapes. */
+function extractBalancedObject(text: string): string | null {
+  const start = text.indexOf('{');
+  if (start === -1) return null;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+      if (depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  return null;
+}
+
 /** Pulls the JSON answer out of a chat-completions (or `{response}`) reply; throws on anything unusable. */
 function extractJson(result: unknown): unknown {
   let content: unknown = result;
@@ -58,19 +167,162 @@ function extractJson(result: unknown): unknown {
     const choices = result['choices'];
     const first = Array.isArray(choices) ? choices[0] : undefined;
     const message = isRecord(first) ? first['message'] : undefined;
-    if (isRecord(message)) content = message['content'];
-    else if ('response' in result) content = result['response'];
+    if (isRecord(message)) {
+      const msgContent = message['content'];
+      const hasUsableContent =
+        isRecord(msgContent) || (typeof msgContent === 'string' && msgContent.trim() !== '');
+      const reasoning = message['reasoning_content'] ?? message['reasoning'];
+      content = !hasUsableContent && typeof reasoning === 'string' ? reasoning : msgContent;
+    } else if ('response' in result) {
+      content = result['response'];
+    }
   }
   if (typeof content !== 'string') {
     if (isRecord(content)) return content;
     throw new Error('the model returned no content');
   }
-  const text = content
+  const stripped = content
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/, '');
-  return JSON.parse(text);
+    .replace(/\s*```$/, '')
+    .trim();
+  try {
+    return JSON.parse(stripped);
+  } catch {
+    const balanced = extractBalancedObject(stripped);
+    if (balanced !== null) return JSON.parse(balanced);
+    throw new Error('the answer was not valid JSON');
+  }
 }
+
+function normalizeLanguageCode(raw: unknown): string {
+  if (typeof raw !== 'string') return 'und';
+  const cleaned = raw.trim().toLowerCase();
+  if (cleaned === '') return 'und';
+  const alias = LANGUAGE_ALIASES[cleaned];
+  if (alias) return alias;
+  // Regional tags like "en-US" or "fr_FR" -> primary ISO 639-1 subtag.
+  const subtag = cleaned.split(/[-_]/)[0] ?? cleaned;
+  if (subtag.length >= 2 && subtag.length <= 8 && /^[a-z]+$/.test(subtag)) return subtag;
+  return cleaned.length >= 2 && cleaned.length <= 8 ? cleaned : 'und';
+}
+
+function normalizeNullableTerm(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return NULL_STRINGS.has(trimmed.toLowerCase()) ? null : trimmed;
+}
+
+function normalizeNonNegativeInt(raw: unknown): number | undefined {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return Math.max(0, Math.round(raw));
+  if (typeof raw === 'string' && raw.trim() !== '') {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed)) return Math.max(0, Math.round(parsed));
+  }
+  return undefined;
+}
+
+function normalizeBoolean(raw: unknown): boolean {
+  if (typeof raw === 'boolean') return raw;
+  if (typeof raw === 'string') return raw.trim().toLowerCase() === 'true';
+  return false;
+}
+
+/**
+ * Coerces harmless LLM formatting quirks (empty string vs null, float/string timestamps, full language names,
+ * silent-video empty language, missing empty arrays) before strict Zod validation.
+ * When `clipLongFields` is true (retry or fallback), clips overlong title/summary instead of failing the video.
+ */
+function coerceCandidate(value: unknown, clipLongFields: boolean): unknown {
+  if (!isRecord(value)) return value;
+  const out: Record<string, unknown> = { ...value };
+
+  if (
+    clipLongFields &&
+    typeof out['title'] === 'string' &&
+    out['title'].trim().length > TITLE_MAX
+  ) {
+    out['title'] = out['title'].trim().slice(0, TITLE_MAX);
+  }
+  if (
+    clipLongFields &&
+    typeof out['summary'] === 'string' &&
+    out['summary'].trim().length > SUMMARY_MAX
+  ) {
+    out['summary'] = out['summary'].trim().slice(0, SUMMARY_MAX);
+  }
+
+  out['language'] = normalizeLanguageCode(out['language']);
+  out['serviceLine'] = normalizeNullableTerm(out['serviceLine']);
+  out['offer'] = normalizeNullableTerm(out['offer']);
+
+  if (out['useCases'] === null || out['useCases'] === undefined) {
+    out['useCases'] = [];
+  } else if (Array.isArray(out['useCases'])) {
+    out['useCases'] = out['useCases']
+      .filter((u): u is string => typeof u === 'string' && u.trim() !== '')
+      .map((u) => u.trim());
+  }
+
+  if (out['chapters'] === null || out['chapters'] === undefined) {
+    out['chapters'] = [];
+  } else if (Array.isArray(out['chapters'])) {
+    out['chapters'] = out['chapters']
+      .filter(isRecord)
+      .map((ch) => ({
+        startMs: normalizeNonNegativeInt(ch['startMs']) ?? ch['startMs'],
+        title: typeof ch['title'] === 'string' ? ch['title'].trim().slice(0, 200) : ch['title'],
+      }))
+      .filter((ch) => typeof ch.title === 'string' && ch.title.length > 0);
+  }
+
+  if (out['organizations'] === null || out['organizations'] === undefined) {
+    out['organizations'] = [];
+  } else if (Array.isArray(out['organizations'])) {
+    out['organizations'] = out['organizations']
+      .filter(isRecord)
+      .map((org) => {
+        const rawSource =
+          typeof org['source'] === 'string' ? org['source'].trim().toLowerCase() : '';
+        const source = SPEECH_SOURCES.has(rawSource)
+          ? 'speech'
+          : SCREEN_SOURCES.has(rawSource)
+            ? 'screen'
+            : org['source'];
+        return {
+          name: typeof org['name'] === 'string' ? org['name'].trim().slice(0, 200) : org['name'],
+          source,
+          ms: normalizeNonNegativeInt(org['ms']) ?? 0,
+          isLikelyCustomer: normalizeBoolean(org['isLikelyCustomer']),
+        };
+      })
+      .filter((org) => typeof org.name === 'string' && org.name.length > 0);
+  }
+
+  return out;
+}
+
+interface AnalysisProfile {
+  model: string;
+  vision: boolean;
+  schemaStyle: 'openai' | 'native' | 'none';
+  maxAttempts: number;
+  disableThinking?: boolean;
+}
+
+const ANALYSIS_PROFILES: readonly AnalysisProfile[] = [
+  {
+    model: ANALYSIS_MODEL,
+    vision: true,
+    schemaStyle: 'openai',
+    maxAttempts: 2,
+    disableThinking: true,
+  },
+  { model: ANALYSIS_FALLBACK_VISION_MODEL, vision: true, schemaStyle: 'native', maxAttempts: 1 },
+  { model: ANALYSIS_FALLBACK_TEXT_MODEL, vision: false, schemaStyle: 'native', maxAttempts: 1 },
+  { model: ANALYSIS_FALLBACK_TEXT_MODEL, vision: false, schemaStyle: 'none', maxAttempts: 1 },
+];
 
 export class WorkersAi implements Ai {
   constructor(private readonly ai: WorkersAiBinding) {}
@@ -112,44 +364,102 @@ export class WorkersAi implements Ai {
       .filter((f) => f.jpeg.byteLength <= MAX_FRAME_BYTES)
       .slice(0, MAX_FRAMES);
     const boundary = crypto.randomUUID();
-    const userContent = [
-      { type: 'text', text: buildAnalysisUserText({ ...input, frames }, durationMs, boundary) },
-      ...frames.map((f) => ({
-        type: 'image_url',
-        image_url: { url: `data:image/jpeg;base64,${toBase64(f.jpeg)}` },
-      })),
-    ];
-    const messages: { role: string; content: unknown }[] = [
-      { role: 'system', content: buildAnalysisSystemPrompt(boundary) },
-      { role: 'user', content: userContent },
-    ];
+    const systemPrompt = buildAnalysisSystemPrompt(boundary);
+    const visionUserText = buildAnalysisUserText({ ...input, frames }, durationMs, boundary);
+    const textOnlyUserText = buildAnalysisUserText(
+      { ...input, frames: [] },
+      durationMs,
+      boundary,
+    ).slice(0, TEXT_FALLBACK_MAX_CHARS);
 
-    let problem: string;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const result = await this.ai.run(ANALYSIS_MODEL, {
-        messages,
-        response_format: {
-          type: 'json_schema',
-          json_schema: { name: 'video_analysis', schema: analysisJsonSchema },
+    let lastCallError: unknown;
+    let sawInvalidOutput = false;
+
+    for (let profileIndex = 0; profileIndex < ANALYSIS_PROFILES.length; profileIndex++) {
+      const profile = ANALYSIS_PROFILES[profileIndex]!;
+      const userContent =
+        profile.vision && frames.length > 0
+          ? [
+              { type: 'text', text: visionUserText },
+              ...frames.map((f) => ({
+                type: 'image_url',
+                image_url: { url: `data:image/jpeg;base64,${toBase64(f.jpeg)}` },
+              })),
+            ]
+          : profile.vision
+            ? visionUserText
+            : textOnlyUserText;
+
+      const messages: { role: string; content: unknown }[] = [
+        {
+          role: 'system',
+          content:
+            profile.schemaStyle === 'none' ? systemPrompt + PLAIN_JSON_SCHEMA_HINT : systemPrompt,
         },
-        reasoning_effort: 'none',
-        max_tokens: 2048,
-        temperature: 0,
-      });
-      try {
-        const parsed = rawAnalysisSchema.safeParse(extractJson(result));
-        if (parsed.success) return normalizeAnalysis(parsed.data, input.vocab, durationMs);
-        // Only structured validation messages (never model output) go into the next prompt.
-        problem = parsed.error.issues
-          .map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)
-          .join('; ')
-          .slice(0, 300);
-      } catch {
-        problem = 'the answer was not valid JSON';
+        { role: 'user', content: userContent },
+      ];
+
+      for (let attempt = 0; attempt < profile.maxAttempts; attempt++) {
+        const payload: Record<string, unknown> = {
+          messages,
+          temperature: 0,
+        };
+        if (profile.schemaStyle === 'openai') {
+          payload['max_completion_tokens'] = ANALYSIS_MAX_TOKENS;
+          payload['response_format'] = {
+            type: 'json_schema',
+            json_schema: { name: 'video_analysis', schema: CLEAN_ANALYSIS_SCHEMA },
+          };
+        } else if (profile.schemaStyle === 'native') {
+          payload['max_tokens'] = ANALYSIS_MAX_TOKENS;
+          payload['response_format'] = {
+            type: 'json_schema',
+            json_schema: CLEAN_ANALYSIS_SCHEMA,
+          };
+        } else {
+          payload['max_tokens'] = ANALYSIS_MAX_TOKENS;
+        }
+        if (profile.disableThinking) {
+          payload['chat_template_kwargs'] = { enable_thinking: false };
+        }
+
+        let result: unknown;
+        try {
+          result = await this.ai.run(profile.model, payload);
+        } catch (err) {
+          // Model unavailable, retired, vision rejected, or JSON Mode rejected: try the next fallback profile.
+          lastCallError = err;
+          break;
+        }
+
+        let problem: string;
+        try {
+          const rawJson = extractJson(result);
+          const clipLongFields = attempt > 0 || profileIndex > 0;
+          const candidate = coerceCandidate(rawJson, clipLongFields);
+          const parsed = rawAnalysisSchema.safeParse(candidate);
+          if (parsed.success) return normalizeAnalysis(parsed.data, input.vocab, durationMs);
+          // Only structured validation messages (never model output) go into the next prompt.
+          problem = parsed.error.issues
+            .map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)
+            .join('; ')
+            .slice(0, 300);
+        } catch {
+          problem = 'the answer was not valid JSON';
+        }
+        sawInvalidOutput = true;
+        if (attempt + 1 < profile.maxAttempts) {
+          messages.push({ role: 'user', content: correctionPrompt(problem) });
+        }
       }
-      if (attempt === 0) messages.push({ role: 'user', content: correctionPrompt(problem) });
     }
-    throw new AppError('validation', 'The AI analysis was not valid after a retry');
+
+    if (sawInvalidOutput) {
+      throw new AppError('validation', 'The AI analysis was not valid after retries');
+    }
+    throw lastCallError instanceof Error
+      ? lastCallError
+      : new Error('All Workers AI analysis models failed');
   }
 
   async embed(texts: string[]): Promise<number[][]> {

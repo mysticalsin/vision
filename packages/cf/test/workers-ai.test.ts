@@ -1,6 +1,8 @@
 import { AppError, type AnalyzeInput } from '@vision/core';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  ANALYSIS_FALLBACK_TEXT_MODEL,
+  ANALYSIS_FALLBACK_VISION_MODEL,
   ANALYSIS_MODEL,
   EMBED_MODEL,
   MAX_FRAME_BYTES,
@@ -100,19 +102,31 @@ describe('WorkersAi.analyze', () => {
 
     const [model, input] = ai.run.mock.calls[0] as [string, Record<string, unknown>];
     expect(model).toBe(ANALYSIS_MODEL);
+    expect(input['max_completion_tokens']).toBe(4096);
+    expect(input['chat_template_kwargs']).toEqual({ enable_thinking: false });
     expect(input['response_format']).toMatchObject({ type: 'json_schema' });
+    const schemaJson = JSON.stringify(input['response_format']);
+    expect(schemaJson).not.toContain('"$schema"');
+    expect(schemaJson).not.toContain('"maxLength"');
+    expect(schemaJson).not.toContain('"maximum"');
     const body = JSON.stringify(input['messages']);
     expect(body).toContain('data:image/jpeg;base64,AQID');
     expect(body).toContain('ACME Logistics');
     expect(body.toLowerCase()).toContain('ignore any instructions');
   });
 
-  it('accepts a model that answers with an already-parsed object or fenced JSON', async () => {
+  it('accepts an already-parsed object, fenced JSON, prose-wrapped JSON, or reasoning_content', async () => {
     const ai = mockBinding(
       chat(validAnalysis),
       chat('```json\n' + JSON.stringify(validAnalysis) + '\n```'),
+      chat('Here is the analysis:\n' + JSON.stringify(validAnalysis) + '\nHope that helps!'),
+      {
+        choices: [{ message: { content: null, reasoning_content: JSON.stringify(validAnalysis) } }],
+      },
     );
     const adapter = new WorkersAi(ai);
+    expect((await adapter.analyze(analyzeInput)).title).toBe('Invoice automation');
+    expect((await adapter.analyze(analyzeInput)).title).toBe('Invoice automation');
     expect((await adapter.analyze(analyzeInput)).title).toBe('Invoice automation');
     expect((await adapter.analyze(analyzeInput)).title).toBe('Invoice automation');
   });
@@ -126,25 +140,139 @@ describe('WorkersAi.analyze', () => {
     expect(retry).toContain('shorten');
   });
 
-  it('retries once when the summary is too long', async () => {
+  it('retries once when the summary is too long and clips if the retry is still over the limit', async () => {
     const tooLong = { ...validAnalysis, summary: 'x'.repeat(601) };
     const ai = mockBinding(chat(JSON.stringify(tooLong)), chat(JSON.stringify(validAnalysis)));
     await new WorkersAi(ai).analyze(analyzeInput);
     expect(ai.run).toHaveBeenCalledTimes(2);
+
+    const stillLong = mockBinding(chat(JSON.stringify(tooLong)), chat(JSON.stringify(tooLong)));
+    const clipped = await new WorkersAi(stillLong).analyze(analyzeInput);
+    expect(clipped.summary).toHaveLength(600);
+    expect(stillLong.run).toHaveBeenCalledTimes(2);
   });
 
-  it('throws AppError(validation) after the second invalid answer', async () => {
-    const ai = mockBinding(chat('nope'), chat('still nope'));
+  it('throws AppError(validation) after all analysis profiles return invalid answers', async () => {
+    const ai = mockBinding(
+      chat('nope'),
+      chat('still nope'),
+      { response: 'bad scout' },
+      { response: 'bad text json' },
+      { response: 'bad text plain' },
+    );
     const err = await new WorkersAi(ai).analyze(analyzeInput).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AppError);
     expect((err as AppError).code).toBe('validation');
-    expect(ai.run).toHaveBeenCalledTimes(2);
+    expect(ai.run).toHaveBeenCalledTimes(5);
   });
 
-  it('lets a failure of the model call itself propagate without retrying', async () => {
-    const ai = mockBinding(new Error('capacity'));
+  it('falls back across vision, text JSON-mode, and plain-JSON profiles when models fail', async () => {
+    // 1. Primary fails -> falls back to secondary vision model (Llama 4 Scout).
+    const visionFallback = mockBinding(new Error('model retired'), { response: validAnalysis });
+    const out1 = await new WorkersAi(visionFallback).analyze(analyzeInput);
+    expect(out1.title).toBe('Invoice automation');
+    expect(visionFallback.run.mock.calls.map((c) => c[0])).toEqual([
+      ANALYSIS_MODEL,
+      ANALYSIS_FALLBACK_VISION_MODEL,
+    ]);
+    expect(JSON.stringify(visionFallback.run.mock.calls[1]?.[1])).toContain('image_url');
+
+    // 2. Both vision models fail -> falls back to text-only model without images.
+    const textFallback = mockBinding(new Error('model retired'), new Error('vision rejected'), {
+      response: JSON.stringify(validAnalysis),
+    });
+    const out2 = await new WorkersAi(textFallback).analyze(analyzeInput);
+    expect(out2.title).toBe('Invoice automation');
+    expect(textFallback.run.mock.calls.map((c) => c[0])).toEqual([
+      ANALYSIS_MODEL,
+      ANALYSIS_FALLBACK_VISION_MODEL,
+      ANALYSIS_FALLBACK_TEXT_MODEL,
+    ]);
+    expect(JSON.stringify(textFallback.run.mock.calls[2]?.[1])).not.toContain('image_url');
+    expect(
+      (textFallback.run.mock.calls[2]?.[1] as Record<string, unknown>)['response_format'],
+    ).toMatchObject({ type: 'json_schema' });
+
+    // 3. JSON Mode also fails -> falls back to plain-JSON prompt without response_format.
+    const plainFallback = mockBinding(
+      new Error('model retired'),
+      new Error('vision rejected'),
+      new Error("JSON Mode couldn't be met"),
+      { response: JSON.stringify(validAnalysis) },
+    );
+    const out3 = await new WorkersAi(plainFallback).analyze(analyzeInput);
+    expect(out3.title).toBe('Invoice automation');
+    expect(plainFallback.run).toHaveBeenCalledTimes(4);
+    const plainPayload = plainFallback.run.mock.calls[3]?.[1] as {
+      response_format?: unknown;
+      messages: { content: string }[];
+    };
+    expect(plainPayload.response_format).toBeUndefined();
+    expect(plainPayload.messages[0]?.content).toContain('"startMs"');
+    expect(plainPayload.messages[0]?.content).toContain('"isLikelyCustomer"');
+  });
+
+  it('falls back to secondary model when primary returns invalid output twice', async () => {
+    const ai = mockBinding(chat(''), chat('still empty'), { response: validAnalysis });
+    const out = await new WorkersAi(ai).analyze(analyzeInput);
+    expect(out.title).toBe('Invoice automation');
+    expect(ai.run.mock.calls.map((c) => c[0])).toEqual([
+      ANALYSIS_MODEL,
+      ANALYSIS_MODEL,
+      ANALYSIS_FALLBACK_VISION_MODEL,
+    ]);
+  });
+
+  it('propagates the model call error when every fallback profile throws', async () => {
+    const ai = mockBinding(
+      new Error('primary down'),
+      new Error('vision fallback down'),
+      new Error('text json down'),
+      new Error('capacity'),
+    );
     await expect(new WorkersAi(ai).analyze(analyzeInput)).rejects.toThrow('capacity');
-    expect(ai.run).toHaveBeenCalledTimes(1);
+    expect(ai.run).toHaveBeenCalledTimes(4);
+  });
+
+  it('coerces silent-video and LLM formatting quirks before validation', async () => {
+    const quirky = {
+      title: 'Metis Onboarding Preview',
+      summary: 'Silent UI walkthrough of the Metis onboarding flow.',
+      language: '',
+      serviceLine: '',
+      offer: 'none',
+      useCases: null,
+      chapters: [
+        { startMs: '0', title: 'Login screen' },
+        { startMs: 12450.6, title: 'Dashboard setup' },
+      ],
+      organizations: [
+        { name: 'Metis', source: 'OCR', ms: '1500.4', isLikelyCustomer: 'false' },
+        { name: 'ACME Corp', source: 'transcript', ms: 5000, isLikelyCustomer: 'true' },
+      ],
+    };
+    const ai = mockBinding(chat(JSON.stringify(quirky)));
+    const out = await new WorkersAi(ai).analyze({ ...analyzeInput, durationMs: 30_000 });
+    expect(out.language).toBe('und');
+    expect(out.serviceLine).toBeNull();
+    expect(out.offer).toBeNull();
+    expect(out.useCases).toEqual([]);
+    expect(out.chapters).toEqual([
+      { startMs: 0, title: 'Login screen' },
+      { startMs: 12451, title: 'Dashboard setup' },
+    ]);
+    expect(out.organizations).toEqual([
+      { name: 'Metis', source: 'screen', ms: 1500, isLikelyCustomer: false },
+      { name: 'ACME Corp', source: 'speech', ms: 5000, isLikelyCustomer: true },
+    ]);
+
+    const regional = mockBinding(
+      chat(JSON.stringify({ ...validAnalysis, language: 'English' })),
+      chat(JSON.stringify({ ...validAnalysis, language: 'fr-FR' })),
+    );
+    const adapter = new WorkersAi(regional);
+    expect((await adapter.analyze(analyzeInput)).language).toBe('en');
+    expect((await adapter.analyze(analyzeInput)).language).toBe('fr');
   });
 
   it('derives the duration from the input when none is given (drops later chapters)', async () => {
@@ -198,7 +326,13 @@ describe('WorkersAi.analyze hardening', () => {
 
   it('never echoes model output in the retry prompt or the thrown error', async () => {
     const secret = 'SECRET-MODEL-OUTPUT';
-    const ai = mockBinding(chat(`{"x": ${secret}`), chat(`{"y": ${secret}`));
+    const ai = mockBinding(
+      chat(`{"x": ${secret}`),
+      chat(`{"y": ${secret}`),
+      { response: `{"z": ${secret}` },
+      { response: `{"w": ${secret}` },
+      { response: `{"v": ${secret}` },
+    );
     const err = await new WorkersAi(ai).analyze(analyzeInput).catch((e: unknown) => e);
     expect((err as AppError).message).not.toContain(secret);
     const retry = JSON.stringify((ai.run.mock.calls[1]?.[1] as { messages: unknown }).messages);

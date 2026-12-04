@@ -316,7 +316,7 @@ Task 28 completes this section with real results. Leave the placeholders until t
 
 - [ ] Account, region and plan confirmed.
 - [ ] D1, R2, Vectorize created; ids recorded.
-- [ ] Workers AI model ids re-verified (`packages/cf/src/ai/models.ts` lists the ones to check: `whisper-large-v3-turbo`, `bge-m3`, `kimi-k2.6`; the analysis request shape for images and `json_schema` is unconfirmed).
+- [ ] Workers AI model ids re-verified (`packages/cf/src/ai/models.ts` lists the ones to check: `whisper-large-v3-turbo`, `bge-m3`, `gemma-4-26b-a4b-it`, with fallbacks `llama-4-scout-17b-16e-instruct` and `llama-3.3-70b-instruct-fp8-fast`).
 - [ ] Media image built and the container started.
 - [ ] End-to-end upload to publish on a real clip.
 - [ ] Vector relevance floor calibrated with real `bge-m3` scores.
