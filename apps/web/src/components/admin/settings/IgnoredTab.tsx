@@ -1,6 +1,7 @@
 import { Plus, Trash2, UserRoundX } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
+import { ROW_DELETE_ATTR, useRowDeleteFocus } from '@/components/admin/list-focus';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input, Label } from '@/components/ui/input';
@@ -17,6 +18,10 @@ export function IgnoredTab() {
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<IgnoredOrg | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const rowFocus = useRowDeleteFocus();
 
   const add = (event: FormEvent) => {
     event.preventDefault();
@@ -37,7 +42,7 @@ export function IgnoredTab() {
   return (
     <section aria-labelledby="ignored-title" className="grid gap-6">
       <div>
-        <h2 id="ignored-title" className="text-xl">
+        <h2 ref={headingRef} id="ignored-title" className="text-xl">
           Not a customer
         </h2>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
@@ -71,6 +76,7 @@ export function IgnoredTab() {
           />
         </div>
         <Button
+          ref={addRef}
           type="submit"
           className="sm:mt-[1.85rem]"
           loading={actions.create.isPending}
@@ -103,6 +109,7 @@ export function IgnoredTab() {
         />
       ) : (
         <ul
+          ref={listRef}
           aria-label="Not a customer"
           className="overflow-hidden rounded-3xl border border-border bg-card"
         >
@@ -122,7 +129,9 @@ export function IgnoredTab() {
                 size="icon"
                 aria-label={`Remove ${org.name} from the list`}
                 className="text-danger"
-                onClick={() => {
+                {...{ [ROW_DELETE_ATTR]: '' }}
+                onClick={(event) => {
+                  rowFocus.remember(event.currentTarget);
                   setRemoveError(null);
                   setRemoving(org);
                 }}
@@ -148,10 +157,12 @@ export function IgnoredTab() {
         danger
         pending={actions.remove.isPending}
         error={removeError}
+        onCloseAutoFocus={rowFocus.onCloseAutoFocus}
         onConfirm={() => {
           if (!removing) return;
           actions.remove.mutate(removing.id, {
             onSuccess: () => {
+              rowFocus.arm(listRef.current, [addRef.current, headingRef.current]);
               toast.success({ title: `${removing.name} removed` });
               setRemoving(null);
             },

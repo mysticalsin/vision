@@ -1,6 +1,7 @@
 import { Globe, Plus, Trash2 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
+import { ROW_DELETE_ATTR, useRowDeleteFocus } from '@/components/admin/list-focus';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input, Label } from '@/components/ui/input';
@@ -58,6 +59,10 @@ export function DomainsTab() {
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const rowFocus = useRowDeleteFocus();
   const affected = removing ? accountsOn(removing, staff.items) : 0;
 
   const add = (event: FormEvent) => {
@@ -76,7 +81,7 @@ export function DomainsTab() {
   return (
     <section aria-labelledby="domains-title" className="grid gap-6">
       <div>
-        <h2 id="domains-title" className="text-xl">
+        <h2 ref={headingRef} id="domains-title" className="text-xl">
           Sign-in domains
         </h2>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
@@ -105,6 +110,7 @@ export function DomainsTab() {
           ) : null}
         </div>
         <Button
+          ref={addRef}
           type="submit"
           className="mt-[1.85rem]"
           loading={actions.create.isPending}
@@ -132,6 +138,7 @@ export function DomainsTab() {
         />
       ) : (
         <ul
+          ref={listRef}
           aria-label="Sign-in domains"
           className="overflow-hidden rounded-3xl border border-border bg-card"
         >
@@ -154,7 +161,9 @@ export function DomainsTab() {
                 size="icon"
                 aria-label={`Remove ${d.domain}`}
                 className="text-danger"
-                onClick={() => {
+                {...{ [ROW_DELETE_ATTR]: '' }}
+                onClick={(event) => {
+                  rowFocus.remember(event.currentTarget);
                   setRemoveError(null);
                   setRemoving(d.domain);
                 }}
@@ -185,10 +194,12 @@ export function DomainsTab() {
         danger
         pending={actions.remove.isPending}
         error={removeError}
+        onCloseAutoFocus={rowFocus.onCloseAutoFocus}
         onConfirm={() => {
           if (!removing) return;
           actions.remove.mutate(removing, {
             onSuccess: () => {
+              rowFocus.arm(listRef.current, [addRef.current, headingRef.current]);
               toast.success({ title: `${removing} removed` });
               setRemoving(null);
             },
