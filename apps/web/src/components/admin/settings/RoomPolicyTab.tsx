@@ -1,5 +1,7 @@
+import { TriangleAlert } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toast';
 import { errorMessage, useSaveRoomPolicy, useSettings, type RoomPolicy } from '@/lib/portal';
@@ -100,9 +102,18 @@ export function RoomPolicyTab() {
       {settings.isPending ? (
         <Skeleton className="h-48 w-full max-w-2xl rounded-3xl" />
       ) : settings.isError ? (
-        <p role="alert" className="text-sm text-danger">
-          {settings.error.message}
-        </p>
+        <div role="alert">
+          <EmptyState
+            icon={TriangleAlert}
+            title="The screening rooms could not be loaded"
+            description="Check your connection, then try again."
+            action={
+              <Button onClick={() => void settings.refetch()} loading={settings.isFetching}>
+                Try again
+              </Button>
+            }
+          />
+        </div>
       ) : (
         <PolicyForm
           key={settings.data.rightsGate}
