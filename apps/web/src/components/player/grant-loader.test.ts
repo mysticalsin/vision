@@ -1,6 +1,8 @@
 import { SEARCH_PER_MINUTE } from '@vision/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/lib/api';
 import {
+  GRANT_REFRESH_CLOSED,
   GrantManager,
   createGrantLoader,
   refreshDelayMs,
@@ -326,6 +328,29 @@ describe('grant loader', () => {
     expect(urls).toHaveLength(1);
     expect(getGrant).toHaveBeenCalledTimes(1);
     expect(callbacks.onError).toHaveBeenCalledTimes(1);
+    manager.destroy();
+  });
+
+  it('reports a closed refresh when the replacement grant is refused', async () => {
+    let n = 0;
+    const getGrant = vi.fn(async () => {
+      n += 1;
+      if (n > 1) throw new ApiError(404, 'not_found', 'Video not found');
+      return grantOf('g1', 300_000);
+    });
+    const manager = new GrantManager({ getGrant });
+    await manager.start();
+    const { Fake } = scriptedLoader(() => 403);
+    const loader = new (createGrantLoader(manager, Fake))({});
+    const callbacks = { onSuccess: vi.fn(), onError: vi.fn(), onTimeout: vi.fn() };
+    loader.load({ url: '/api/play/g1/480p/seg_00003.ts' }, {}, callbacks);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(callbacks.onSuccess).not.toHaveBeenCalled();
+    expect(callbacks.onError).toHaveBeenCalledTimes(1);
+    expect(callbacks.onError.mock.calls[0]?.[0]).toEqual({
+      code: 404,
+      text: GRANT_REFRESH_CLOSED,
+    });
     manager.destroy();
   });
 

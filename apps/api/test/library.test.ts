@@ -1001,7 +1001,7 @@ describe('HLS manifests', () => {
     expect((await play(ctx, `/api/play/${body.grant}/720p/index.m3u8`)).status).toBe(403);
   });
 
-  it('disabling the user closes the manifest and the current segment', async () => {
+  it('disabling the user closes the manifest and the segment', async () => {
     const ctx = await setup();
     const v = await seedVideo(ctx);
     const { body } = await grantFor(ctx, v.videoId);
@@ -1288,7 +1288,7 @@ describe('HLS segments', () => {
     }
   });
 
-  it('stops a segment when the video is archived, and an expired grant stays closed', async () => {
+  it('refuses a segment once the video is archived, and after the grant expires', async () => {
     const ctx = await setup();
     const v = await seedVideo(ctx, { title: 'Alpha' });
     const { body } = await grantFor(ctx, v.videoId);

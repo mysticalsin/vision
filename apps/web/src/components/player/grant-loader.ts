@@ -4,8 +4,11 @@
  * Every manifest and segment URL carries a short-lived grant (`/api/play/{grant}/...`). The grant is replaced
  * before it runs out, and the loader below rewrites the grant segment of each request to the current one, so
  * playback carries on without the viewer noticing. A request refused with 403 (the grant ran out anyway: a
- * sleeping tab, a skewed clock) refreshes the grant once and is retried once.
+ * sleeping tab, a skewed clock) refreshes the grant once and is retried once. When that refresh is refused,
+ * the loader reports `GRANT_REFRESH_CLOSED` so the player stops instead of asking again.
  */
+
+import { ApiError } from '@/lib/api';
 
 export interface Grant {
   grant: string;
@@ -21,6 +24,12 @@ export interface GrantSource {
   /** `native` asks for a grant that outlives the whole video: a native HLS player cannot refresh one. */
   getGrant(options?: { native?: boolean }): Promise<Grant>;
 }
+
+/**
+ * `text` on a loader error when the segment was refused and the replacement grant was refused too.
+ * hls.js otherwise treats the fragment error as recoverable and loads it again.
+ */
+export const GRANT_REFRESH_CLOSED = 'grant-refresh-closed';
 
 /** Normal grants are refreshed this long before they expire. */
 export const REFRESH_LEAD_MS = 60_000;
@@ -180,6 +189,15 @@ export interface LoaderLike {
 }
 export type LoaderClass = new (config: unknown) => LoaderLike;
 
+/** A refused replacement grant. Other failures stay on the original segment error. */
+function closedRefresh(err: unknown): LoaderError | null {
+  if (!(err instanceof ApiError)) return null;
+  if (err.status !== 401 && err.status !== 403 && err.status !== 404 && err.status !== 410) {
+    return null;
+  }
+  return { code: err.status, text: GRANT_REFRESH_CLOSED };
+}
+
 /**
  * Wraps hls.js's default loader (`Hls.DefaultConfig.loader`). Loaders are single use, so a retry runs on a new
  * instance of the wrapped class.
@@ -225,7 +243,11 @@ export function createGrantLoader<Loader, Config = unknown>(
               this.inner = new Base(this.hlsConfig);
               call(this.inner, wrapped);
             },
-            () => callbacks.onError(error, ctx, details, stats),
+            (err: unknown) => {
+              if (this.aborted) return;
+              const closed = closedRefresh(err);
+              callbacks.onError(closed ?? error, ctx, details, stats);
+            },
           );
         },
       };

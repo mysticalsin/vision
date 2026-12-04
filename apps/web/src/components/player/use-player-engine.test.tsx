@@ -1,7 +1,7 @@
 import { act, render, renderHook } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Grant } from './grant-loader';
+import { GRANT_REFRESH_CLOSED, type Grant } from './grant-loader';
 import { VisionPlayer } from './VisionPlayer';
 import { usePlayheadWatchdog } from './use-playhead-watchdog';
 import { usePlayerEngine } from './use-player-engine';
@@ -373,6 +373,65 @@ describe('usePlayerEngine resume wiring', () => {
     hls?.emit('hlsFragLoading', { frag: { sn: 0, type: 'main' } });
     hls?.emit('hlsError', { fatal: false, type: 'other', frag: { sn: 0, type: 'main' } });
     expect(media.currentTime).toBe(700);
+    view.unmount();
+  });
+
+  it('shows the video as unavailable when a replacement grant is refused', async () => {
+    const el = document.createElement('video');
+    installMedia(el, {
+      currentTime: 5,
+      readyState: 2,
+      seeking: false,
+      duration: 9,
+      buffered: [[0, 6]],
+      canPlayNative: false,
+    });
+    const video = { current: el };
+    const { source, resolve } = deferredGrant();
+    const view = renderHook(() => usePlayerEngine(video, source));
+    await act(async () => {
+      resolve();
+    });
+    const hls = gate.instances[0];
+    await act(async () => {
+      hls?.emit('hlsError', {
+        fatal: false,
+        type: 'networkError',
+        response: { code: 404, text: GRANT_REFRESH_CLOSED },
+      });
+    });
+    expect(view.result.current.phase).toBe('error');
+    expect(view.result.current.error).toBe('unavailable');
+    view.unmount();
+  });
+
+  it('keeps a recoverable fragment error from ending playback', async () => {
+    const el = document.createElement('video');
+    installMedia(el, {
+      currentTime: 5,
+      readyState: 2,
+      seeking: false,
+      duration: 9,
+      buffered: [[0, 6]],
+      canPlayNative: false,
+    });
+    const video = { current: el };
+    const { source, resolve } = deferredGrant();
+    const view = renderHook(() => usePlayerEngine(video, source));
+    await act(async () => {
+      resolve();
+    });
+    const hls = gate.instances[0];
+    await act(async () => {
+      hls?.emit('hlsManifestParsed', { levels: [] });
+      hls?.emit('hlsError', {
+        fatal: false,
+        type: 'networkError',
+        response: { code: 403, text: 'Forbidden' },
+      });
+    });
+    expect(view.result.current.phase).toBe('ready');
+    expect(view.result.current.error).toBeNull();
     view.unmount();
   });
 
