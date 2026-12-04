@@ -2,6 +2,7 @@ import { Building2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useDeferredValue, useRef, useState, type FormEvent } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { useDialogOpener } from '@/components/admin/dialog-focus';
+import { ROW_DELETE_ATTR, useRowDeleteFocus } from '@/components/admin/list-focus';
 import { AliasEditor } from '@/components/admin/settings/AliasEditor';
 import { Button } from '@/components/ui/button';
 import {
@@ -110,7 +111,10 @@ export function CustomersTab() {
   const [removing, setRemoving] = useState<AdminCustomer | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const customersTitleRef = useRef<HTMLHeadingElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const customerDialog = useDialogOpener(() => [customersTitleRef.current]);
+  const rowFocus = useRowDeleteFocus();
 
   const all = customers.data ?? [];
   const matches = all.filter((c) => matchesCustomer(c, query));
@@ -128,6 +132,7 @@ export function CustomersTab() {
           </p>
         </div>
         <Button
+          ref={addRef}
           onClick={(event) => {
             customerDialog.capture(event.currentTarget);
             setEditing('new');
@@ -178,6 +183,7 @@ export function CustomersTab() {
       ) : (
         <>
           <ul
+            ref={listRef}
             aria-label="Customers"
             className="overflow-hidden rounded-3xl border border-border bg-card"
           >
@@ -227,7 +233,9 @@ export function CustomersTab() {
                     size="icon"
                     aria-label={`Delete ${c.name}`}
                     className="text-danger"
-                    onClick={() => {
+                    {...{ [ROW_DELETE_ATTR]: '' }}
+                    onClick={(event) => {
+                      rowFocus.remember(event.currentTarget);
                       setRemoveError(null);
                       setRemoving(c);
                     }}
@@ -282,10 +290,12 @@ export function CustomersTab() {
         danger
         pending={actions.remove.isPending}
         error={removeError}
+        onCloseAutoFocus={rowFocus.onCloseAutoFocus}
         onConfirm={() => {
           if (!removing) return;
           actions.remove.mutate(removing.id, {
             onSuccess: () => {
+              rowFocus.arm(listRef.current, [addRef.current, customersTitleRef.current]);
               toast.success({ title: `${removing.name} deleted` });
               setRemoving(null);
             },

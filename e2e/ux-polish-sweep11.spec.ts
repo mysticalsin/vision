@@ -13,19 +13,22 @@ async function gutterPixel(page: Page) {
     clip: { x: size.width - 1, y: 8, width: 1, height: 1 },
     type: 'png',
   });
-  return page.evaluate(async (bytes: number[]) => {
-    const img = new Image();
-    img.src = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'image/png' }));
-    await img.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = img.width;
-    canvas.height = img.height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-    ctx.drawImage(img, 0, 0);
-    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-    return r + g + b;
-  }, [...shot]);
+  return page.evaluate(
+    async (bytes: number[]) => {
+      const img = new Image();
+      img.src = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'image/png' }));
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(img, 0, 0);
+      const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data;
+      return r + g + b;
+    },
+    [...shot],
+  );
 }
 
 for (const scheme of ['light', 'dark'] as const) {

@@ -43,7 +43,11 @@ async function expectFocusRing(page: Page, heading: Locator): Promise<void> {
     ctx.fillStyle = surface.backgroundColor;
     ctx.fillRect(0, 0, 1, 1);
     const groundData = ctx.getImageData(0, 0, 1, 1).data;
-    const ground: [number, number, number] = [groundData[0] ?? 0, groundData[1] ?? 0, groundData[2] ?? 0];
+    const ground: [number, number, number] = [
+      groundData[0] ?? 0,
+      groundData[1] ?? 0,
+      groundData[2] ?? 0,
+    ];
     const ink = paint(style.outlineColor);
     const channel = (value: number) => {
       const s = value / 255;

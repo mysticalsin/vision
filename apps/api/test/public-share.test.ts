@@ -994,9 +994,7 @@ describe('GET /reel', () => {
           : {}),
       });
       const body = Buffer.from(await res.arrayBuffer());
-      const headers = [...res.headers.entries()]
-        .map(([name, value]) => `${name}: ${value}`)
-        .sort();
+      const headers = [...res.headers.entries()].map(([name, value]) => `${name}: ${value}`).sort();
       return { status: res.status, body, shape: shapeOf(body), headers };
     };
     for (const [method, path] of [

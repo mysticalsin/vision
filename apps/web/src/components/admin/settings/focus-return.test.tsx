@@ -36,7 +36,8 @@ function installCustomers(rows: Row[]) {
         if (index >= 0) live.splice(index, 1);
         return json({});
       }
-      if (method === 'POST' && url === '/api/admin/customers') return json({ id: 'new', name: 'x' });
+      if (method === 'POST' && url === '/api/admin/customers')
+        return json({ id: 'new', name: 'x' });
       return json({ error: { code: 'not_found', message: 'Not found' } }, 404);
     }),
   );
@@ -108,7 +109,9 @@ describe('add customer dialog focus', () => {
     renderWithProviders(<CustomersTab />);
     const opener = await screen.findByRole('button', { name: 'Add customer' });
     await user.click(opener);
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }),
+    );
     await expectFocus(() => opener);
   });
 

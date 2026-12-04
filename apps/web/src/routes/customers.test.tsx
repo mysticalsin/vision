@@ -10,7 +10,11 @@ describe('customers header', () => {
   it('names the page and leaves the count on each customer', async () => {
     stubApi({
       '/api/library/customers': () =>
-        json({ items: [{ id: 'c1', name: 'Northwind', videoCount: 2 }], nextCursor: null, total: 1 }),
+        json({
+          items: [{ id: 'c1', name: 'Northwind', videoCount: 2 }],
+          nextCursor: null,
+          total: 1,
+        }),
     });
     renderRoutes([{ path: '/customers', element: <CustomersPage /> }], ['/customers']);
     expect(await screen.findByRole('heading', { level: 1, name: 'Customers' })).toBeInTheDocument();
@@ -139,7 +143,10 @@ describe('customers directory', () => {
         const url = new URL(String(input), 'http://localhost');
         const start = Number(url.searchParams.get('cursor') ?? '0');
         if (start === 0) return json(directoryPage(0, 100));
-        return json({ error: { code: 'internal', message: 'Something went wrong. Try again.' } }, 500);
+        return json(
+          { error: { code: 'internal', message: 'Something went wrong. Try again.' } },
+          500,
+        );
       }),
     );
     renderCustomers();

@@ -92,7 +92,7 @@ for (const width of [390, 1280] as const) {
     );
     expect(domNodes).toBeLessThan(4_000);
 
-    const dir = '/opt/cursor/artifacts/customers-paging';
+    const dir = info.outputDir;
     mkdirSync(dir, { recursive: true });
     await page.screenshot({ path: `${dir}/after-${info.project.name}-${width}.png` });
     const record = {

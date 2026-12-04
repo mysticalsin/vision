@@ -298,7 +298,7 @@ describe('admin analytics states', () => {
 
     const range = await screen.findByTestId('analytics-range');
     expect(range).toHaveAttribute('id', 'analytics-range');
-    expect(range).toHaveTextContent('30 × 24 hours, UTC.');
+    expect(range).toHaveTextContent('This is 30 days of 24 hours, in UTC.');
     await waitFor(() => expect(router.state.location.search).not.toContain('days=7'));
     expect(router.state.location.search).toContain('from=mail');
     expect(router.state.location.search).not.toContain('days=');

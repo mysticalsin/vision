@@ -137,9 +137,7 @@ beforeEach(async () => {
     .bind(ROLE_ID)
     .run();
   await env.DB.prepare(`DELETE FROM user_roles WHERE user_id = ?`).bind(member.user.id).run();
-  await env.DB.prepare(
-    `INSERT INTO user_roles (user_id, role_id, granted_at) VALUES (?, ?, ?)`,
-  )
+  await env.DB.prepare(`INSERT INTO user_roles (user_id, role_id, granted_at) VALUES (?, ?, ?)`)
     .bind(member.user.id, ROLE_ID, START)
     .run();
 

@@ -19,10 +19,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { GripVertical, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
-import {
-  focusAfterRowRemove,
-  useDialogSuccessor,
-} from '@/components/admin/dialog-focus';
+import { focusAfterRowRemove, useDialogSuccessor } from '@/components/admin/dialog-focus';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -204,6 +201,7 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
   const [removeError, setRemoveError] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const addFieldRef = useRef<HTMLInputElement>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const removeSnapshot = useRef<{
     controls: HTMLElement[];
@@ -211,7 +209,6 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
     opener: HTMLElement;
   } | null>(null);
   const deleteSuccessor = useDialogSuccessor();
-  const restoreRemoveFocus = kind === 'use_case';
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -293,6 +290,7 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
           ) : null}
         </div>
         <Button
+          ref={addButtonRef}
           type="submit"
           className="mt-[1.85rem]"
           loading={actions.create.isPending}
@@ -330,7 +328,7 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
                 <TermRow
                   key={term.id}
                   term={term}
-                  markRemove={restoreRemoveFocus}
+                  markRemove
                   busy={actions.update.isPending}
                   onRename={(next) => actions.update.mutateAsync({ id: term.id, name: next })}
                   onToggle={(active) =>
@@ -346,17 +344,15 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
                     )
                   }
                   onRemove={(trigger) => {
-                    if (restoreRemoveFocus) {
-                      const list = trigger.closest('ul');
-                      const controls = list
-                        ? [...list.querySelectorAll<HTMLElement>('[data-taxonomy-remove]')]
-                        : [];
-                      removeSnapshot.current = {
-                        controls,
-                        index: controls.indexOf(trigger),
-                        opener: trigger,
-                      };
-                    }
+                    const list = trigger.closest('ul');
+                    const controls = list
+                      ? [...list.querySelectorAll<HTMLElement>('[data-taxonomy-remove]')]
+                      : [];
+                    removeSnapshot.current = {
+                      controls,
+                      index: controls.indexOf(trigger),
+                      opener: trigger,
+                    };
                     setRemoveError(null);
                     setRemoving(term);
                   }}
@@ -383,24 +379,23 @@ export function TaxonomyTab({ kind, noun, plural, intro }: TaxonomyTabProps) {
         danger
         pending={actions.remove.isPending}
         error={removeError}
-        {...(restoreRemoveFocus
-          ? { onCloseAutoFocus: deleteSuccessor.onCloseAutoFocus }
-          : {})}
+        onCloseAutoFocus={deleteSuccessor.onCloseAutoFocus}
         onConfirm={() => {
           if (!removing) return;
           actions.remove.mutate(removing.id, {
             onSuccess: (result) => {
-              if (restoreRemoveFocus && !result.deactivated && removeSnapshot.current) {
+              if (!result.deactivated && removeSnapshot.current) {
                 const shot = removeSnapshot.current;
                 removeSnapshot.current = null;
+                const emptyTargets =
+                  kind === 'use_case'
+                    ? [addFieldRef.current, headingRef.current]
+                    : [addButtonRef.current, headingRef.current];
                 deleteSuccessor.arm(
-                  focusAfterRowRemove(
-                    shot.controls,
-                    shot.index,
-                    [addFieldRef.current, headingRef.current],
+                  focusAfterRowRemove(shot.controls, shot.index, emptyTargets, listRef.current, [
+                    shot.opener,
                     listRef.current,
-                    [shot.opener, listRef.current],
-                  ),
+                  ]),
                 );
               }
               toast.success({

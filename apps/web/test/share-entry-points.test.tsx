@@ -106,10 +106,7 @@ describe('share entry points', () => {
     view.unmount();
 
     signIn(['videos']);
-    renderRoutes(
-      [{ path: '/', element: <ShareTable items={[ROW]} showOwner={false} /> }],
-      ['/'],
-    );
+    renderRoutes([{ path: '/', element: <ShareTable items={[ROW]} showOwner={false} /> }], ['/']);
     expect(await screen.findByText('Q3 screening')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Q3 screening' })).not.toBeInTheDocument();
   });
@@ -126,10 +123,7 @@ describe('share entry points', () => {
     view.unmount();
 
     signIn(['videos', 'shares']);
-    renderRoutes(
-      [{ path: '/', element: <ShareTable items={[ROW]} showOwner={false} /> }],
-      ['/'],
-    );
+    renderRoutes([{ path: '/', element: <ShareTable items={[ROW]} showOwner={false} /> }], ['/']);
     expect(await screen.findByRole('link', { name: 'Q3 screening' })).toHaveAttribute(
       'href',
       '/screenings/01SHARE0000000000000000001',

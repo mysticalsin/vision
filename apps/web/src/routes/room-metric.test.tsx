@@ -17,9 +17,9 @@ function metric(overrides: Partial<RoomMetricData> = {}): RoomMetricData {
 }
 
 describe('problem room metric', () => {
-  it('states an empty window as no rooms opened', () => {
+  it('states an empty window as no calculator opens', () => {
     renderWithProviders(<RoomMetric metric={metric()} />);
-    expect(screen.getByText('No rooms opened in this window.')).toBeInTheDocument();
+    expect(screen.getByText('no calculator opens in this window')).toBeInTheDocument();
     expect(screen.queryByText('no rooms in this window')).not.toBeInTheDocument();
   });
 
