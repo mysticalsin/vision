@@ -299,12 +299,8 @@ describe('existing buyer links and an internal audience', () => {
 
     const landing = await pub(ctx, 'GET', token, '');
     expect(landing.headers.get('cache-control')).toBe('no-store');
-    const landingBody = (await landing.json()) as {
-      state: string;
-      itemCount: number;
-      title: string;
-    };
-    expect(landingBody).toMatchObject({ state: 'active', title: 'LX1 screening', itemCount: 1 });
+    const landingBody = await landing.json();
+    expect(landingBody).toEqual({ state: 'verify' });
     expect(JSON.stringify(landingBody)).not.toContain(HIDDEN);
 
     const reel = await pub(ctx, 'GET', token, '/reel', { cookie });
@@ -498,8 +494,8 @@ describe('existing buyer links and an internal audience', () => {
     const posterBack = await pub(ctx, 'GET', token, `/videos/${hidden.videoId}/poster`, { cookie });
     expect(posterBack.status).toBe(200);
     expect(await textOf(posterBack)).toBe(POSTER);
-    const landingBack = (await (await pub(ctx, 'GET', token, '')).json()) as { itemCount: number };
-    expect(landingBack.itemCount).toBe(2);
+    const landingBack = await (await pub(ctx, 'GET', token, '')).json();
+    expect(landingBack).toEqual({ state: 'verify' });
     expect(await count('SELECT COUNT(*) AS n FROM share_items')).toBe(2);
 
     // named_client is also withheld on buyer shares (named_client_only).
@@ -535,19 +531,11 @@ describe('existing buyer links and an internal audience', () => {
     const customToken = custom.url.split('/s/')[1] ?? '';
     expect((await putRights(ctx, hidden.videoId, 'internal')).status).toBe(200);
 
-    const landing = (await (await pub(ctx, 'GET', generatedToken, '')).json()) as {
-      title: string;
-      itemCount: number;
-    };
-    expect(landing).toEqual(
-      expect.objectContaining({ title: KEPT, itemCount: 1, state: 'active' }),
-    );
+    const landing = await (await pub(ctx, 'GET', generatedToken, '')).json();
+    expect(landing).toEqual({ state: 'verify' });
     expect(JSON.stringify(landing)).not.toContain(HIDDEN);
-    const customLanding = (await (await pub(ctx, 'GET', customToken, '')).json()) as {
-      title: string;
-      itemCount: number;
-    };
-    expect(customLanding).toMatchObject({ title: 'Q3 stories', itemCount: 1 });
+    const customLanding = await (await pub(ctx, 'GET', customToken, '')).json();
+    expect(customLanding).toEqual({ state: 'verify' });
 
     const cookie = await verifyBuyer(ctx, generatedToken);
     const reel = (await (await pub(ctx, 'GET', generatedToken, '/reel', { cookie })).json()) as {
@@ -558,6 +546,16 @@ describe('existing buyer links and an internal audience', () => {
     expect(reel.items.map((item) => item.title)).toEqual([KEPT]);
     expect(JSON.stringify(reel)).not.toContain(HIDDEN);
 
+    const customCookie = await verifyBuyer(ctx, customToken);
+    const customReel = (await (
+      await pub(ctx, 'GET', customToken, '/reel', { cookie: customCookie })
+    ).json()) as {
+      title: string;
+      items: { title: string }[];
+    };
+    expect(customReel.title).toBe('Q3 stories');
+    expect(customReel.items.map((item) => item.title)).toEqual([KEPT]);
+
     const detail = await call(ctx.app, 'GET', `/api/shares/${generated.id}`, {
       cookie: ctx.member.cookie,
     });
@@ -567,11 +565,14 @@ describe('existing buyer links and an internal audience', () => {
     );
 
     expect((await putRights(ctx, hidden.videoId, 'external')).status).toBe(200);
-    const restored = (await (await pub(ctx, 'GET', generatedToken, '')).json()) as {
+    const restored = (await (
+      await pub(ctx, 'GET', generatedToken, '/reel', { cookie })
+    ).json()) as {
       title: string;
-      itemCount: number;
+      items: { title: string }[];
     };
-    expect(restored).toMatchObject({ title: `${HIDDEN} + 1 more`, itemCount: 2 });
+    expect(restored.title).toBe(`${HIDDEN} + 1 more`);
+    expect(restored.items).toHaveLength(2);
   });
 
   it('matches an all-internal landing to a link with no videos', async () => {
@@ -600,7 +601,7 @@ describe('existing buyer links and an internal audience', () => {
     const internalBody = await internalRes.json();
     const emptyBody = await emptyRes.json();
     expect(internalBody).toEqual(emptyBody);
-    expect(internalBody).toMatchObject({ state: 'active', itemCount: 0 });
+    expect(internalBody).toEqual({ state: 'verify' });
     const text = JSON.stringify(internalBody);
     expect(text).not.toContain(HIDDEN);
     expect(text).not.toContain('Removed from the link LX1');
@@ -661,13 +662,16 @@ describe('existing buyer links and an internal audience', () => {
       .bind(START, created.body.id)
       .run();
     const dead = (await newShareToken()).token;
-    for (const token of [created.token, dead]) {
+    for (const [token, expectedStatus] of [
+      [created.token, 410],
+      [dead, 401],
+    ] as const) {
       for (const headers of conditionals) {
         const res = await pub(ctx, 'GET', token, `/videos/${hidden.videoId}/poster`, {
           cookie,
           headers,
         });
-        expect(res.status, `${token.slice(0, 6)} ${JSON.stringify(headers)}`).toBe(410);
+        expect(res.status, `${token.slice(0, 6)} ${JSON.stringify(headers)}`).toBe(expectedStatus);
         expect(res.status).not.toBe(304);
         expect(res.headers.get('etag')).toBeNull();
         expect(res.headers.get('last-modified')).toBeNull();
@@ -675,7 +679,7 @@ describe('existing buyer links and an internal audience', () => {
     }
   });
 
-  it('answers a revoked poster with 410 before any session or video read', async () => {
+  it('answers a revoked poster with 410 before any live session or video read', async () => {
     const ctx = await setup();
     const video = await seedVideo(ctx, HIDDEN, { poster: POSTER, segment: SEGMENT });
     const created = await createShare(ctx, [video.videoId]);
@@ -686,7 +690,6 @@ describe('existing buyer links and an internal audience', () => {
       .run();
 
     const findSession = vi.spyOn(viewers, 'findSession');
-    const findWithdrawal = vi.spyOn(viewers, 'findSessionForWithdrawal');
     const itemOf = vi.spyOn(viewers, 'itemOf');
     const reelOf = vi.spyOn(viewers, 'reelOf');
     const audienceOf = vi.spyOn(viewers, 'audienceOf');
@@ -696,13 +699,11 @@ describe('existing buyer links and an internal audience', () => {
       });
       expect(res.status).toBe(410);
       expect(findSession).not.toHaveBeenCalled();
-      expect(findWithdrawal).not.toHaveBeenCalled();
       expect(itemOf).not.toHaveBeenCalled();
       expect(reelOf).not.toHaveBeenCalled();
       expect(audienceOf).not.toHaveBeenCalled();
     } finally {
       findSession.mockRestore();
-      findWithdrawal.mockRestore();
       itemOf.mockRestore();
       reelOf.mockRestore();
       audienceOf.mockRestore();

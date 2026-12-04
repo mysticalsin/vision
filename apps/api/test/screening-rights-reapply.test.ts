@@ -253,18 +253,16 @@ describe('existing screenings re-check rights', () => {
         json: { videoId: hidden.videoId, body: 'Where does this synthetic story sit?' },
       });
       expect(asked.status).toBe(201);
-      const beforeLanding = (await (await pub(ctx, 'GET', token, '')).json()) as {
-        itemCount: number;
-      };
-      expect(beforeLanding.itemCount).toBe(2);
+      const beforeLanding = await (await pub(ctx, 'GET', token, '')).json();
+      expect(beforeLanding).toEqual({ state: 'verify' });
 
       expect((await putFacts(ctx, hidden.videoId, over)).status).toBe(200);
       expect(
         await count('SELECT COUNT(*) AS n FROM share_items WHERE video_id = ?', hidden.videoId),
       ).toBe(1);
 
-      const landing = (await (await pub(ctx, 'GET', token, '')).json()) as { itemCount: number };
-      expect(landing.itemCount).toBe(1);
+      const landing = await (await pub(ctx, 'GET', token, '')).json();
+      expect(landing).toEqual({ state: 'verify' });
 
       const reelRes = await pub(ctx, 'GET', token, '/reel', { cookie });
       const reelText = await reelRes.text();
@@ -515,10 +513,8 @@ describe('existing screenings re-check rights', () => {
         const cookie = await verifyBuyer(ctx, token);
         if (over) expect((await putFacts(ctx, subject.videoId, over)).status).toBe(200);
 
-        const openLanding = (await (await pub(ctx, 'GET', token, '')).json()) as {
-          itemCount: number;
-        };
-        expect(openLanding.itemCount).toBe(2);
+        const openLanding = await (await pub(ctx, 'GET', token, '')).json();
+        expect(openLanding).toEqual({ state: 'verify' });
         const openReel = (await (await pub(ctx, 'GET', token, '/reel', { cookie })).json()) as {
           items: { videoId: string }[];
         };
@@ -540,10 +536,8 @@ describe('existing screenings re-check rights', () => {
             })
           ).status,
         ).toBe(200);
-        const closedLanding = (await (await pub(ctx, 'GET', token, '')).json()) as {
-          itemCount: number;
-        };
-        expect(closedLanding.itemCount).toBe(1);
+        const closedLanding = await (await pub(ctx, 'GET', token, '')).json();
+        expect(closedLanding).toEqual({ state: 'verify' });
         const closedReel = await pub(ctx, 'GET', token, '/reel', { cookie });
         const closedText = await closedReel.text();
         const closedBody = JSON.parse(closedText) as { items: { videoId: string }[] };
@@ -583,8 +577,13 @@ describe('existing screenings re-check rights', () => {
             })
           ).status,
         ).toBe(200);
-        const restored = (await (await pub(ctx, 'GET', token, '')).json()) as { itemCount: number };
-        expect(restored.itemCount).toBe(2);
+        const restoredReel = (await (await pub(ctx, 'GET', token, '/reel', { cookie })).json()) as {
+          items: { videoId: string }[];
+        };
+        expect(restoredReel.items.map((item) => item.videoId)).toEqual([
+          kept.videoId,
+          subject.videoId,
+        ]);
       } finally {
         await env.DB.prepare(`DELETE FROM settings WHERE key = 'rightsGate'`).run();
       }
