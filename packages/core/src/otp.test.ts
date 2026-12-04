@@ -277,7 +277,9 @@ describe('verifyOtp', () => {
   it('accepts the right code, case-insensitively on email', async () => {
     const { deps } = setup();
     const { code } = await issueOtp(deps, staff);
-    expect(await verifyOtp(deps, { ...staff, email: ' SAM.STAFF@example.invalid', code })).toBe('ok');
+    expect(await verifyOtp(deps, { ...staff, email: ' SAM.STAFF@example.invalid', code })).toBe(
+      'ok',
+    );
   });
 
   it('does not accept a consumed code a second time', async () => {

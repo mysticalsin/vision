@@ -25,7 +25,6 @@ import {
   parseViewerCookie,
   PlaybackGrantBody,
   resolveRightsGate,
-  rightsVerdict,
   ROOM_SETTING_KEYS,
   serializeViewerCookie,
   sessionIdHash,

@@ -29,7 +29,11 @@ const tick = () => (clock += 1000);
 async function seedUser() {
   return (
     (await users.findByEmail(db, 'sam.staff@example.invalid')) ??
-    (await users.create(db, { email: 'sam.staff@example.invalid', role: 'admin', createdAt: tick() }))
+    (await users.create(db, {
+      email: 'sam.staff@example.invalid',
+      role: 'admin',
+      createdAt: tick(),
+    }))
   );
 }
 

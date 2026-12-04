@@ -14,7 +14,9 @@ describe('GET /api/health', () => {
   it('returns a fixed 503 body when SELECT 1 fails, without leaking the error', async () => {
     const db = createDb(env.DB);
     const secret = 'binding DB leaked-stack at worker.ts:99';
-    const spy = vi.spyOn(db, 'run').mockRejectedValue(Object.assign(new Error(secret), { name: 'D1Error' }));
+    const spy = vi
+      .spyOn(db, 'run')
+      .mockRejectedValue(Object.assign(new Error(secret), { name: 'D1Error' }));
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const app = testApp({ db });

@@ -18,23 +18,54 @@ const sectionList = z
   .max(SECTIONS.length)
   .refine((list) => new Set(list).size === list.length, 'Duplicate section');
 
-export const PutMappingBody = z.object({
-  /** Shown on the access mapping. Drop control and format characters, including bidi marks. */
-  directorGroup: z
-    .string()
-    .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
-    .pipe(z.string().trim().max(120)),
-  reason,
-  entries: z
-    .array(
-      z.object({
-        kind: z.enum(SIGNAL_KINDS),
-        value: mappingLabel(200),
-        region: mappingLabel(64),
-      }),
-    )
-    .max(500),
-});
+export const PutMappingBody = z
+  .object({
+    /** Shown on the access mapping. Drop control and format characters, including bidi marks. */
+    directorGroup: z
+      .string()
+      .transform((value) => value.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+      .pipe(z.string().trim().max(120)),
+    reason,
+    entries: z
+      .array(
+        z.object({
+          kind: z.enum(SIGNAL_KINDS),
+          value: mappingLabel(200),
+          region: mappingLabel(64),
+        }),
+      )
+      .max(500),
+  })
+  .superRefine((body, ctx) => {
+    const seen = new Set<string>();
+    let directorMarked = false;
+    body.entries.forEach((entry, index) => {
+      const key = `${entry.kind}\0${entry.value}`;
+      if (seen.has(key)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['entries', index, 'value'],
+          message: 'Already in the mapping',
+        });
+      } else {
+        seen.add(key);
+      }
+      // The director group is stored as a team row, so it shares the (kind, value) key.
+      if (
+        !directorMarked &&
+        body.directorGroup !== '' &&
+        entry.kind === 'team' &&
+        entry.value === body.directorGroup
+      ) {
+        directorMarked = true;
+        ctx.addIssue({
+          code: 'custom',
+          path: ['directorGroup'],
+          message: 'Matches a team signal',
+        });
+      }
+    });
+  });
 export type PutMappingBody = z.infer<typeof PutMappingBody>;
 
 export const ResolveReviewBody = z.object({

@@ -2,14 +2,7 @@ import { env } from 'cloudflare:test';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnalysisRecord, NewChunk } from '@vision/core';
-import {
-  createDb,
-  createPipelineStore,
-  schema,
-  users,
-  videos,
-  type Db,
-} from '../src/index.js';
+import { createDb, createPipelineStore, schema, users, videos, type Db } from '../src/index.js';
 
 const db: Db = createDb(env.DB);
 const store = createPipelineStore(db);
@@ -564,10 +557,13 @@ describe('pipeline store: ready and failed', () => {
     );
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await expect(racing.markFailed(VERSION, 'stale failure from wf-1', NOW, 'wf-1')).resolves.toEqual(
-      { ok: false, reason: 'lost' },
-    );
-    expect(warn).toHaveBeenCalledWith('pipeline.cas_lost', { op: 'markFailed', versionId: VERSION });
+    await expect(
+      racing.markFailed(VERSION, 'stale failure from wf-1', NOW, 'wf-1'),
+    ).resolves.toEqual({ ok: false, reason: 'lost' });
+    expect(warn).toHaveBeenCalledWith('pipeline.cas_lost', {
+      op: 'markFailed',
+      versionId: VERSION,
+    });
     expect(JSON.stringify(warn.mock.calls)).not.toContain('stale failure');
     warn.mockRestore();
 
@@ -583,10 +579,13 @@ describe('pipeline store: ready and failed', () => {
     await seedVideo();
     await seedAdmins();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await expect(store.markFailed(VERSION, 'stale failure from wf-1', NOW, 'wf-1')).resolves.toEqual(
-      { ok: false, reason: 'lost' },
-    );
-    expect(warn).toHaveBeenCalledWith('pipeline.cas_lost', { op: 'markFailed', versionId: VERSION });
+    await expect(
+      store.markFailed(VERSION, 'stale failure from wf-1', NOW, 'wf-1'),
+    ).resolves.toEqual({ ok: false, reason: 'lost' });
+    expect(warn).toHaveBeenCalledWith('pipeline.cas_lost', {
+      op: 'markFailed',
+      versionId: VERSION,
+    });
     expect(JSON.stringify(warn.mock.calls)).not.toContain('stale failure');
     warn.mockRestore();
 

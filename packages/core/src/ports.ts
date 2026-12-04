@@ -300,9 +300,7 @@ export interface NewChunk {
  * `missing` — no such version. `rejected` — the state machine refused the event.
  * `lost` — the row no longer belongs to this run.
  */
-export type PipelineWrite =
-  | { ok: true }
-  | { ok: false; reason: 'missing' | 'rejected' | 'lost' };
+export type PipelineWrite = { ok: true } | { ok: false; reason: 'missing' | 'rejected' | 'lost' };
 
 /**
  * Persistence for the processing pipeline (D1 now). Every write is idempotent: running it again for the same

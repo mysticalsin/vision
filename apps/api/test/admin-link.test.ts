@@ -51,8 +51,16 @@ describe('buildAdminSigninLink', () => {
   });
 
   it('generates a fresh 256-bit token and ULID by default', async () => {
-    const a = await buildAdminSigninLink({ email: 'sam.staff@example.invalid', origin: ORIGIN, now: START });
-    const b = await buildAdminSigninLink({ email: 'sam.staff@example.invalid', origin: ORIGIN, now: START });
+    const a = await buildAdminSigninLink({
+      email: 'sam.staff@example.invalid',
+      origin: ORIGIN,
+      now: START,
+    });
+    const b = await buildAdminSigninLink({
+      email: 'sam.staff@example.invalid',
+      origin: ORIGIN,
+      now: START,
+    });
     expect(a.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(a.token).not.toBe(b.token);
     expect(a.sql).toMatch(/VALUES \('[0-9A-HJKMNP-TV-Z]{26}', 'admin_link'/);
@@ -117,7 +125,9 @@ describe('buildAdminSigninLink', () => {
 describe('parseCliArgs', () => {
   it('takes the email and defaults to production, which needs an explicit origin', () => {
     expect(() => parseCliArgs(['sam.staff@example.invalid'])).toThrow(/--origin/);
-    expect(parseCliArgs(['sam.staff@example.invalid', '--origin', 'https://vision.example'])).toEqual({
+    expect(
+      parseCliArgs(['sam.staff@example.invalid', '--origin', 'https://vision.example']),
+    ).toEqual({
       email: 'sam.staff@example.invalid',
       env: 'production',
       origin: 'https://vision.example',
@@ -349,7 +359,11 @@ describe('POST /api/auth/link/:token', () => {
   });
 
   it('writes no sign-in audit row for a refused link', async () => {
-    await users.create(db, { email: 'sam.staff@example.invalid', role: 'member', createdAt: START });
+    await users.create(db, {
+      email: 'sam.staff@example.invalid',
+      role: 'member',
+      createdAt: START,
+    });
     const link = await plant('sam.staff@example.invalid');
     const res = await redeem(link.url);
     expect(res.status).toBe(400);
