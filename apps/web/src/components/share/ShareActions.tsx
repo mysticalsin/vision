@@ -23,11 +23,11 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/toast';
-import { formatDate } from '@/lib/format';
 import {
   endOfDay,
   extendOptions,
   isDateWithin,
+  resolvedExpiryText,
   useExtendShare,
   useRevokeShare,
   type ExpiryInput,
@@ -165,6 +165,11 @@ function DatePickDialog({
             aria-describedby={problem ? `${hintId} ${errorId}` : hintId}
             onChange={(e) => setValue(e.target.value)}
           />
+          {valid ? (
+            <p className="mt-2 text-sm text-foreground" data-testid="resolved-expiry">
+              Expires {resolvedExpiryText(value)}.
+            </p>
+          ) : null}
           {problem ? (
             <p id={errorId} role="alert" className="mt-2 text-sm text-danger">
               Choose a date between {dayLabel(min)} and {dayLabel(max)}.

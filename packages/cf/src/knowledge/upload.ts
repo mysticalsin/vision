@@ -6,6 +6,8 @@
 import {
   AppError,
   CONFIDENTIALITY,
+  MAX_KNOWLEDGE_CHUNKS,
+  chunkDocument,
   feedKnowledge,
   locatorName,
   ocrFacts,
@@ -221,8 +223,12 @@ export async function readUpload(
     const confidence = confidenceOf(meta.ocrConfidence);
     if (provided === null || confidence === null)
       throw new AppError('validation', 'That file needs text');
-    if (provided.length > OCR_TEXT_MAX_CHARS)
+    if (
+      provided.length > OCR_TEXT_MAX_CHARS ||
+      chunkDocument('ocr', provided).length > MAX_KNOWLEDGE_CHUNKS
+    ) {
       throw new AppError('validation', 'That file is too large');
+    }
     const pages = pagesOf(meta.ocrPages);
     if (pages === null) throw new AppError('validation', 'That file could not be read');
     text = provided;

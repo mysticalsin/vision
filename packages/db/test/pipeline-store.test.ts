@@ -784,5 +784,4 @@ describe('pipeline store: two attempts', () => {
       warn.mockRestore();
     }
   }, 120_000);
->>>>>>> theirs
 });

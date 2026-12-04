@@ -47,16 +47,21 @@ import { advanceUpdatedAt, saveErrorText, withUseCaseToken } from '@/lib/video-p
 
 const COMMON_LANGUAGES = ['en', 'fr', 'de', 'es', 'it', 'pt', 'nl', 'ar'];
 
-const schema = z.object({
+export const videoDetailsSchema = z.object({
   title: z.string().trim().min(1, 'Enter a title.').max(200, 'Use 200 characters or fewer.'),
   description: z.string().max(5000, 'Use 5,000 characters or fewer.'),
   serviceLineId: z.string().nullable(),
   offerId: z.string().nullable(),
   useCaseIds: z.array(z.string()),
-  language: z.string().nullable(),
+  language: z
+    .string()
+    .trim()
+    .min(1, 'Enter a language.')
+    .max(10, 'Use 10 characters or fewer.')
+    .nullable(),
   ownerUserId: z.string().nullable(),
 });
-type Values = z.infer<typeof schema>;
+type Values = z.infer<typeof videoDetailsSchema>;
 
 function Section({
   id,
@@ -106,7 +111,7 @@ function DetailsForm({ detail }: { detail: AdminVideoDetail }) {
     handleSubmit,
     reset,
     formState: { errors, dirtyFields, isDirty },
-  } = useForm<Values>({ resolver: zodResolver(schema), values: initial });
+  } = useForm<Values>({ resolver: zodResolver(videoDetailsSchema), values: initial });
   const seenUpdatedAt = useRef(video.updatedAt);
   if (video.updatedAt > seenUpdatedAt.current) seenUpdatedAt.current = video.updatedAt;
   const save = useAdminMutation(
@@ -201,12 +206,19 @@ function DetailsForm({ detail }: { detail: AdminVideoDetail }) {
           control={control}
           name="language"
           render={({ field }) => (
-            <SuggestionField
-              label="Language"
-              options={languages}
-              value={field.value}
-              onChange={field.onChange}
-            />
+            <div>
+              <SuggestionField
+                label="Language"
+                options={languages}
+                value={field.value}
+                onChange={field.onChange}
+              />
+              {errors.language ? (
+                <p role="alert" className="mt-2 text-sm text-danger">
+                  {errors.language.message}
+                </p>
+              ) : null}
+            </div>
           )}
         />
         <Controller

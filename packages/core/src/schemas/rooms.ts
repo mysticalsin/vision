@@ -182,7 +182,7 @@ const TemplateAssumption = z
   })
   .refine((item) => item.min <= item.max, {
     message: 'The minimum must not be above the maximum',
-    path: ['max'],
+    path: ['min'],
   });
 
 /** One screening's problem. The list and each text field are capped. */

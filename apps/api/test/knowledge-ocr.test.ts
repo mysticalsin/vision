@@ -3,9 +3,13 @@
  * /assets/tesseract and they do not download language files. CI stays offline.
  */
 import { env } from 'cloudflare:test';
+import { readUpload } from '@vision/cf/knowledge/upload';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { pdfFixture } from '../../../packages/cf/src/knowledge/fixtures.js';
 import { call, clearKnowledge, count, knowledgeApp, knowledgeForm } from './knowledge-helpers.js';
+
+/** Matches OCR_TEXT_MAX_CHARS in packages/cf/src/knowledge/upload.ts. */
+const OCR_TEXT_CAP = 100_000;
 
 /** A 1×1 PNG. The worker stores the text the browser reviewed; it does not read the pixels. */
 const PNG = Uint8Array.from(
@@ -399,5 +403,48 @@ describe('knowledge image and scanned pdf uploads', () => {
     };
     expect(missedBody.item.provenance.locator.ocr?.language).toBeNull();
     expect(missedBody.item.provenance.locator.ocr?.low).toBe(true);
+  });
+
+  it('caps reviewed OCR text at the chunk budget and refuses 600k characters before they are split', async () => {
+    const file = new File([PNG], 'scan.png', { type: 'image/png' });
+    const meta = {
+      ocrConfidence: '90',
+      ocrPages: JSON.stringify([{ page: 1, confidence: 90 }]),
+    };
+    const atCap = await readUpload(file, { ...meta, ocrText: 'a'.repeat(OCR_TEXT_CAP) }, 'user', 1);
+    expect(atCap.item.text).toHaveLength(OCR_TEXT_CAP);
+
+    const padded = await readUpload(
+      file,
+      { ...meta, ocrText: ` ${'a'.repeat(OCR_TEXT_CAP)} ` },
+      'user',
+      1,
+    );
+    expect(padded.item.text).toHaveLength(OCR_TEXT_CAP);
+
+    await expect(
+      readUpload(file, { ...meta, ocrText: 'a'.repeat(OCR_TEXT_CAP + 1) }, 'user', 1),
+    ).rejects.toMatchObject({ status: 400, message: 'That file is too large' });
+
+    const { app, admin } = await knowledgeApp();
+    const res = await call(app, 'POST', '/api/admin/knowledge/items', {
+      cookie: admin.cookie,
+      body: knowledgeForm(
+        PNG,
+        'scan.png',
+        {
+          title: 'Scan',
+          ocrText: 'a'.repeat(600_000),
+          ocrConfidence: '90',
+          ocrPages: JSON.stringify([{ page: 1, confidence: 90 }]),
+        },
+        'image/png',
+      ),
+    });
+    expect(res.status).toBe(400);
+    const text = await res.text();
+    expect(text).toContain('That file is too large');
+    expect(text.length).toBeLessThan(500);
+    expect(await count('SELECT COUNT(*) AS n FROM source_items')).toBe(0);
   });
 });

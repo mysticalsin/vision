@@ -26,6 +26,12 @@ export function RecipientInput({
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const errorId = useId();
+  const limitMessage = `You can invite up to ${max} recipients.`;
+
+  /** The limit sentence is only true while the list is full. */
+  const releaseLimit = (count: number) => {
+    if (count < max) setError((current) => (current === limitMessage ? null : current));
+  };
 
   /** Adds what can be added from `text`; returns the text left over (what could not be). */
   const commit = (text: string): string => {
@@ -42,7 +48,7 @@ export function RecipientInput({
       next.push(email);
     }
     if (next.length !== value.length) onChange(next);
-    if (overflow) setError(`You can invite up to ${max} recipients.`);
+    if (overflow) setError(limitMessage);
     else if (invalid.length === 1) setError(`${quote(invalid)} is not an email address`);
     else if (invalid.length > 1) setError(`${quote(invalid)} are not email addresses`);
     else setError(null);
@@ -58,7 +64,9 @@ export function RecipientInput({
       e.preventDefault();
       setDraft(commit(draft));
     } else if (e.key === 'Backspace' && draft === '' && value.length > 0) {
-      onChange(value.slice(0, -1));
+      const next = value.slice(0, -1);
+      onChange(next);
+      releaseLimit(next.length);
     }
   };
 
@@ -87,7 +95,11 @@ export function RecipientInput({
               <button
                 type="button"
                 aria-label={`Remove ${email}`}
-                onClick={() => onChange(value.filter((v) => v !== email))}
+                onClick={() => {
+                  const next = value.filter((v) => v !== email);
+                  onChange(next);
+                  releaseLimit(next.length);
+                }}
                 className="inline-flex size-6 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <X className="size-3.5" aria-hidden="true" />
@@ -116,13 +128,14 @@ export function RecipientInput({
           className="h-8 min-w-40 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
         />
       </div>
-      <p
-        id={errorId}
-        role="alert"
-        className={cn('mt-2 min-h-5 text-sm text-danger', !error && 'sr-only')}
-      >
-        {error}
-      </p>
+      {/* The line stays so a message does not push the form. It is an alert only while it has text. */}
+      <div className="mt-2 min-h-5">
+        {error ? (
+          <p id={errorId} role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }
