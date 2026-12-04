@@ -408,6 +408,7 @@ describe('knowledge image and scanned pdf uploads', () => {
   it('caps reviewed OCR text at the chunk budget and refuses 600k characters before they are split', async () => {
     const file = new File([PNG], 'scan.png', { type: 'image/png' });
     const meta = {
+      confidentiality: 'internal',
       ocrConfidence: '90',
       ocrPages: JSON.stringify([{ page: 1, confidence: 90 }]),
     };
@@ -434,6 +435,7 @@ describe('knowledge image and scanned pdf uploads', () => {
         'scan.png',
         {
           title: 'Scan',
+          confidentiality: 'internal',
           ocrText: 'a'.repeat(600_000),
           ocrConfidence: '90',
           ocrPages: JSON.stringify([{ page: 1, confidence: 90 }]),

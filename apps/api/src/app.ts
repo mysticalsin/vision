@@ -49,13 +49,13 @@ const UPLOAD_PART_PATH = /^\/api\/admin\/uploads\/[^/]+\/parts\/[^/]+$/;
 const KNOWLEDGE_UPLOAD_PATH = '/api/admin/knowledge/items';
 const LANDING_GENERATE_PATH = '/api/landing-pages/studio/generate';
 const BID_ASSET_PATH = /^\/api\/bids\/[0-9A-HJKMNP-TV-Z]{26}\/assets$/;
+const KNOWLEDGE_BODY_BYTES = 25 * 1024 * 1024 + 64 * 1024;
 const ASSET_BODY_BYTES = 8 * 1024 * 1024 + 64 * 1024;
 const jsonBodyLimit = bodyLimit({
   maxSize: MAX_JSON_BODY_BYTES,
   onError: (c) =>
     c.json({ error: { code: 'payload_too_large', message: 'Request body is too large' } }, 413),
 });
-<<<<<<< ours
 const knowledgeBodyLimit = bodyLimit({
   maxSize: KNOWLEDGE_BODY_BYTES,
   onError: (c) => c.json({ error: { code: 'validation', message: 'That file is too large' } }, 400),
@@ -64,8 +64,6 @@ const assetBodyLimit = bodyLimit({
   maxSize: ASSET_BODY_BYTES,
   onError: (c) => c.json({ error: { code: 'validation', message: 'That file is too large' } }, 400),
 });
-=======
->>>>>>> theirs
 
 /** A missing hashed file comes back as the page (status 200, HTML) or as a 404 page. Neither may be cached or executed. */
 function isPageFallback(asset: Response): boolean {

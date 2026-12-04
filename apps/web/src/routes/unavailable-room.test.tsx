@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Reel } from '@/lib/viewer';
 import { createQueryClient } from '@/lib/query';
 import { ThemeProvider } from '@/lib/theme';
-import { json, stubApi } from '../../test/helpers';
+import { json, renderWithProviders, stubApi } from '../../test/helpers';
 import { ScreeningRoom } from './viewer/ScreeningRoom';
 
 vi.mock('@/components/player/use-player-engine', () => ({

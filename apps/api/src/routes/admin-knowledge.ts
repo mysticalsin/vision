@@ -3,7 +3,6 @@ import {
   AppError,
   clipKnowledgePreview,
   DATA_SOURCES,
-  enforceKnowledgeUploadLimit,
   ftsMatchQuery,
   KNOWLEDGE_KINDS,
   knowledgeItemPrefix,
@@ -257,7 +256,7 @@ export function adminKnowledgeRoutes(deps: AppDeps): Hono<AppEnv> {
                 contentType: 'text/plain; charset=utf-8',
               });
             } catch (restoreErr) {
-              logRollback('objects', restoreErr);
+              logRollback(restoreErr);
             }
           }
           throw err instanceof Error ? err : new Error('replace failed');

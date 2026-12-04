@@ -57,6 +57,7 @@ describe('knowledge delete does not reveal a hidden id', () => {
       body: knowledgeForm(
         new TextEncoder().encode('Northwind keeps the regional proposal\n'),
         'note.txt',
+        { confidentiality: 'internal' },
       ),
     });
     expect(saved.status).toBe(201);
@@ -106,6 +107,7 @@ describe('knowledge OCR fields are user-supplied', () => {
         'scan.png',
         {
           title: 'Scan',
+          confidentiality: 'internal',
           ocrText: 'Northwind keeps the regional proposal',
           ocrConfidence: '80',
           ocrPages: JSON.stringify([{ page: 1, confidence: 80 }]),
@@ -144,6 +146,7 @@ describe('knowledge OCR fields are user-supplied', () => {
           `scan-${mark}.png`,
           {
             title: `Scan ${mark}`,
+            confidentiality: 'internal',
             ocrText: `Northwind keeps the regional proposal ${mark}`,
             ocrConfidence: score,
             ocrPages: JSON.stringify([{ page: 1, confidence: Number(score) }]),
@@ -176,6 +179,7 @@ describe('knowledge OCR fields are user-supplied', () => {
         'cap.png',
         {
           title: 'Cap',
+          confidentiality: 'internal',
           ocrText: atCap,
           ocrConfidence: '80',
           ocrPages: JSON.stringify([{ page: 1, confidence: 80 }]),
@@ -195,6 +199,7 @@ describe('knowledge OCR fields are user-supplied', () => {
         'over.png',
         {
           title: 'Over',
+          confidentiality: 'internal',
           ocrText: `${atCap}x`,
           ocrConfidence: '80',
           ocrPages: JSON.stringify([{ page: 1, confidence: 80 }]),

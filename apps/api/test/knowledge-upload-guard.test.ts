@@ -29,7 +29,7 @@ function upload(
 ) {
   return call(app, 'POST', '/api/admin/knowledge/items', {
     cookie,
-    body: knowledgeForm(note(label), `${label}.txt`),
+    body: knowledgeForm(note(label), `${label}.txt`, { confidentiality: 'internal' }),
   });
 }
 
@@ -176,7 +176,7 @@ describe('knowledge upload stores objects before the row', () => {
     const app = createApp({ ...first.deps, storage });
     const res = await call(app, 'POST', '/api/admin/knowledge/items', {
       cookie: first.admin.cookie,
-      body: knowledgeForm(note('original-fails'), 'note.txt'),
+      body: knowledgeForm(note('original-fails'), 'note.txt', { confidentiality: 'internal' }),
     });
     expect(res.status).toBeGreaterThanOrEqual(500);
     expect(rowsAtPut).toEqual([0]);
@@ -194,7 +194,7 @@ describe('knowledge upload stores objects before the row', () => {
     const app = createApp({ ...first.deps, storage });
     const res = await call(app, 'POST', '/api/admin/knowledge/items', {
       cookie: first.admin.cookie,
-      body: knowledgeForm(note('text-fails'), 'note.txt'),
+      body: knowledgeForm(note('text-fails'), 'note.txt', { confidentiality: 'internal' }),
     });
     expect(res.status).toBeGreaterThanOrEqual(500);
     expect(rowsAtPut).toEqual([0, 0]);
@@ -224,7 +224,7 @@ describe('knowledge upload stores objects before the row', () => {
     const app = createApp({ ...first.deps, storage, db });
     const res = await call(app, 'POST', '/api/admin/knowledge/items', {
       cookie: first.admin.cookie,
-      body: knowledgeForm(note('insert-fails'), 'note.txt'),
+      body: knowledgeForm(note('insert-fails'), 'note.txt', { confidentiality: 'internal' }),
     });
     expect(res.status).toBeGreaterThanOrEqual(500);
     expect(objectsAtInsert).toBe(2);
