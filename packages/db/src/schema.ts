@@ -332,6 +332,27 @@ export const sourceFiles = sqliteTable(
   (t) => [index('idx_source_files_video_id').on(t.videoId)],
 );
 
+/** Multipart whose upload row is gone and whose abort failed. Retention retries it. */
+export const uploadAborts = sqliteTable(
+  'upload_aborts',
+  {
+    id: id(),
+    key: text('key').notNull(),
+    r2UploadId: text('r2_upload_id').notNull().unique(),
+    /** The uploading user's id. Never an email. Null only when that upload had no creator. */
+    ownerId: text('owner_id'),
+    /** Failed retries so far. The lease that runs the retry adds one. */
+    attempts: integer('attempts').notNull().default(0),
+    /** Set while a retention run is aborting this row. Null when nobody holds it. */
+    claimedAt: integer('claimed_at'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    index('idx_upload_aborts_created_at').on(t.createdAt),
+    index('idx_upload_aborts_owner_id').on(t.ownerId),
+  ],
+);
+
 export const uploads = sqliteTable(
   'uploads',
   {
@@ -347,6 +368,8 @@ export const uploads = sqliteTable(
     parts: text('parts', { mode: 'json' }).$type<UploadPart[]>(),
     createdBy: text('created_by'),
     createdAt: integer('created_at').notNull(),
+    /** Set while a completion is in progress. Null when the upload is open or the claim was released. */
+    claimedAt: integer('claimed_at'),
     completedAt: integer('completed_at'),
     /** Set when this upload creates a story. A new version does not change the story. */
     synthetic: integer('synthetic', { mode: 'boolean' }).notNull().default(false),

@@ -331,6 +331,7 @@ const ACTION_LABEL: Record<string, string> = {
   'user.role_change': 'changed a role',
   'user.disable': 'disabled an account',
   'user.enable': 'enabled an account',
+  'user.clear_personal_data': 'cleared personal data',
   'allowed_domain.create': 'allowed a sign-in domain',
   'allowed_domain.delete': 'removed a sign-in domain',
   'settings.update': 'changed a setting',

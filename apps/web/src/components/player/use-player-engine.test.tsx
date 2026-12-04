@@ -1,7 +1,7 @@
 import { act, render, renderHook } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GRANT_REFRESH_CLOSED, type Grant } from './grant-loader';
+import { GRANT_REFRESH_CLOSED, PLAYBACK_BLOCKED, type Grant } from './grant-loader';
 import { VisionPlayer } from './VisionPlayer';
 import { usePlayheadWatchdog } from './use-playhead-watchdog';
 import { usePlayerEngine } from './use-player-engine';
@@ -348,6 +348,65 @@ describe('usePlayerEngine resume wiring', () => {
     hls?.emit('hlsFragLoaded', { frag: { sn: 0, type: 'main', level: 0 } });
     expect(media.currentTime).toBe(0);
     hls?.emit('hlsFragLoaded', { frag: { sn: 0, type: 'main', level: 1 } });
+    expect(media.currentTime).toBe(700);
+    view.unmount();
+  });
+
+  it('stops on a 403 that remains after the grant is refreshed', async () => {
+    const el = document.createElement('video');
+    installMedia(el, {
+      currentTime: 0,
+      readyState: 1,
+      seeking: false,
+      duration: 10,
+      buffered: [],
+      canPlayNative: false,
+    });
+    const video = { current: el };
+    const { source, resolve } = deferredGrant();
+    const view = renderHook(() => usePlayerEngine(video, source, 0));
+    await act(async () => {
+      resolve();
+    });
+    const hls = gate.instances[0];
+    await act(async () => {
+      hls?.emit('hlsError', {
+        fatal: false,
+        type: 'networkError',
+        response: { code: 403, text: PLAYBACK_BLOCKED },
+      });
+    });
+    expect(view.result.current.phase).toBe('error');
+    expect(view.result.current.error).toBe('blocked');
+    view.unmount();
+  });
+
+  it('leaves a non-fatal 403 alone when the grant has not been ruled out', async () => {
+    const el = document.createElement('video');
+    const media = installMedia(el, {
+      currentTime: 0,
+      readyState: 1,
+      seeking: false,
+      duration: 1_200,
+      buffered: [[0, 96]],
+      canPlayNative: false,
+    });
+    const video = { current: el };
+    const { source, resolve } = deferredGrant();
+    const view = renderHook(() => usePlayerEngine(video, source, 700_000));
+    await act(async () => {
+      resolve();
+    });
+    const hls = gate.instances[0];
+    hls?.levels.push({ bitrate: 5_000_000 });
+    hls?.emit('hlsFragLoading', { frag: { sn: 0, type: 'main' } });
+    hls?.emit('hlsError', {
+      fatal: false,
+      type: 'networkError',
+      response: { code: 403, text: 'Forbidden' },
+      frag: { sn: 0, type: 'main' },
+    });
+    expect(view.result.current.phase).toBe('loading');
     expect(media.currentTime).toBe(700);
     view.unmount();
   });

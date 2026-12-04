@@ -20,6 +20,7 @@ import {
   type RetentionStore,
 } from './retention.js';
 import { SESSION_IDLE_MS } from './sessions.js';
+import { sourceFileKey, versionSourceKey } from './storage-keys.js';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -33,8 +34,11 @@ function fakeStore(
         RetentionStore,
         | 'retentionSetting'
         | 'deleteAbandonedUploads'
+        | 'uploadAborts'
         | 'purgeBuyerConcern'
         | 'observeBuyerBacklog'
+        | 'purgeUnsavedClocks'
+        | 'beginRetentionRun'
         | 'recordRetentionRun'
       >,
       number
@@ -65,8 +69,8 @@ function fakeStore(
     anonymiseEndedViewers: (b, l) => take('anonymiseEndedViewers', l, b),
     deleteEndedShareRecipients: (b, l) => take('deleteEndedShareRecipients', l, b),
     deleteEndedShareViewerSessions: (b, l) => take('deleteEndedShareViewerSessions', l, b),
-    listAbandonedUploads: (b, l) => {
-      calls.push({ method: 'listAbandonedUploads', args: [b, l] });
+    listAbandonedUploads: (b, at, l) => {
+      calls.push({ method: 'listAbandonedUploads', args: [b, at, l] });
       const n = Math.min(left['listAbandonedUploads' as keyof typeof left] ?? 0, l);
       left['listAbandonedUploads' as keyof typeof left] =
         (left['listAbandonedUploads' as keyof typeof left] ?? 0) - n;
@@ -75,12 +79,25 @@ function fakeStore(
           id: `U${i}`,
           key: `k${i}`,
           r2UploadId: i === 0 ? null : `r${i}`,
+          createdBy: 'owner',
         })),
       );
     },
-    deleteAbandonedUploads: (ids) => {
-      calls.push({ method: 'deleteAbandonedUploads', args: [ids.length] });
-      return Promise.resolve(ids.length);
+    deleteAbandonedUploads: (ids, at) => {
+      calls.push({ method: 'deleteAbandonedUploads', args: [ids.length, at] });
+      return Promise.resolve([...ids]);
+    },
+    uploadAborts: {
+      remember: () => Promise.resolve(),
+      rememberMany: (rows) => {
+        calls.push({ method: 'rememberMany', args: [rows.length] });
+        return Promise.resolve();
+      },
+      dropCapped: () => Promise.resolve([]),
+      lease: () => Promise.resolve([]),
+      forgetLeased: () => Promise.resolve(),
+      releaseLeased: () => Promise.resolve(),
+      dropLeased: () => Promise.resolve(),
     },
     purgeBuyerConcern: (concern, before, limit) => {
       calls.push({ method: 'purgeBuyerConcern', args: [before, limit] });
@@ -271,6 +288,7 @@ describe('runRetention', () => {
           id: `U${listed}-${i}`,
           key: `k${listed}-${i}`,
           r2UploadId: null,
+          createdBy: null,
         })),
       );
     };
@@ -278,7 +296,7 @@ describe('runRetention', () => {
     store.deleteAbandonedUploads = (ids) => {
       deleted += 1;
       if (deleted >= 2) return Promise.reject(new Error('upload-batch-two'));
-      return Promise.resolve(ids.length);
+      return Promise.resolve([...ids]);
     };
     let audit: RetentionRunAudit | undefined;
     store.recordRetentionRun = (row) => {
@@ -303,7 +321,7 @@ describe('runRetention', () => {
   });
 
   it('purges scope decisions in at most 80 batches and logs a failure by class', async () => {
-    expect(SCOPE_DECISION_RETENTION_DAYS).toBe(STATEMENT_HARD_STOP + 3);
+    expect(SCOPE_DECISION_RETENTION_DAYS).toBe(902);
     expect(SCOPE_DECISION_RETENTION_MS).toBe(SCOPE_DECISION_RETENTION_DAYS * DAY);
     const { store, calls } = fakeStore({ deleteScopeDecisions: Number.MAX_SAFE_INTEGER });
     const batches = () => calls.filter((call) => call.method === 'deleteScopeDecisions');
@@ -363,7 +381,7 @@ describe('runRetention', () => {
     expect(parsed?.counts.viewEvents).toBe(1);
   });
 
-  it('uses at most 900 delete statements in one run, however large the backlog', async () => {
+  it('stays within the D1 statement cap, counting retries, remember-inserts, and scope decisions', async () => {
     const big = Number.MAX_SAFE_INTEGER;
     const { calls, store } = fakeStore({
       deleteOtpChallenges: big,
@@ -380,34 +398,195 @@ describe('runRetention', () => {
       deleteScopeDecisions: big,
       listAbandonedUploads: big,
     });
-    await runRetention({ store }, NOW);
+    const note = (method: string) => {
+      calls.push({ method, args: [] });
+    };
+    store.retentionSetting = () => {
+      note('retentionSetting');
+      return Promise.resolve(undefined);
+    };
+    store.uploadAborts.dropCapped = () => {
+      note('dropCapped');
+      return Promise.resolve([
+        {
+          id: 'aged',
+          key: 'videos/v/versions/old/source/Old.mp4',
+          r2UploadId: 'aged',
+          attempts: 0,
+          createdAt: 0,
+        },
+      ]);
+    };
+    store.uploadAborts.lease = () => {
+      note('lease');
+      return Promise.resolve([
+        { id: 'ok', key: 'k-ok', r2UploadId: 'ok', attempts: 1, createdAt: NOW, claimedAt: NOW },
+        { id: 'rel', key: 'k-rel', r2UploadId: 'rel', attempts: 1, createdAt: NOW, claimedAt: NOW },
+        {
+          id: 'drop',
+          key: 'k-drop',
+          r2UploadId: 'drop',
+          attempts: 8,
+          createdAt: NOW,
+          claimedAt: NOW,
+        },
+      ]);
+    };
+    store.uploadAborts.forgetLeased = () => {
+      note('forgetLeased');
+      return Promise.resolve();
+    };
+    store.uploadAborts.releaseLeased = () => {
+      note('releaseLeased');
+      return Promise.resolve();
+    };
+    store.uploadAborts.dropLeased = () => {
+      note('dropLeased');
+      return Promise.resolve();
+    };
+    store.uploadAborts.rememberMany = () => {
+      note('rememberMany');
+      return Promise.resolve();
+    };
+    const storage = {
+      abortMultipart: (key: string) =>
+        key === 'k-ok' ? Promise.resolve() : Promise.reject(new Error('down')),
+    };
+    await runRetention({ store, storage }, NOW);
+    const uploadCalls = calls.filter((call) =>
+      [
+        'dropCapped',
+        'lease',
+        'forgetLeased',
+        'releaseLeased',
+        'dropLeased',
+        'rememberMany',
+        'listAbandonedUploads',
+        'deleteAbandonedUploads',
+      ].includes(call.method),
+    );
+    // Four list/delete pairs, four remember-inserts, and five retry statements.
+    expect(uploadCalls).toHaveLength(17);
     expect(calls.length).toBeLessThanOrEqual(STATEMENT_HARD_STOP + 3 + MAX_BATCHES_PER_TABLE);
   });
 
-  it('purges uploads unfinished after 7 days: aborts their parts, then deletes them; a failed abort does not keep the row', async () => {
+  it('purges uploads unfinished after 7 days: deletes them, then aborts the parts of the rows removed; a failed abort does not restore the row', async () => {
     const { store, calls } = fakeStore({ listAbandonedUploads: 3 });
+    const order: string[] = [];
+    const deleteRows = store.deleteAbandonedUploads;
+    store.deleteAbandonedUploads = (ids, at) => {
+      order.push('delete');
+      return deleteRows(ids, at);
+    };
+    const storage = {
+      abortMultipart: (key: string) => {
+        order.push(`abort:${key}`);
+        return key === 'k2' ? Promise.reject(new Error('gone')) : Promise.resolve();
+      },
+    };
+    const logs: [string, unknown][] = [];
+    const result = await runRetention(
+      { store, storage, log: (event, data) => logs.push([event, data]) },
+      NOW,
+    );
+    expect(result.abandonedUploads).toBe(3);
+    expect(logs).toContainEqual([
+      'retention.uploadAbortFailed',
+      { keyPrefix: null, uploadId: 'r2', error: 'Error' },
+    ]);
+    expect(JSON.stringify(logs)).not.toContain('gone');
+    expect(calls.find((c) => c.method === 'listAbandonedUploads')?.args).toEqual([
+      NOW - 7 * DAY,
+      NOW,
+      20,
+    ]);
+    // U0 has no storage upload id: nothing to abort for it.
+    expect(order.filter((event) => event.startsWith('abort:'))).toEqual(['abort:k1', 'abort:k2']);
+    expect(calls.find((c) => c.method === 'deleteAbandonedUploads')?.args).toEqual([3, NOW]);
+    // Pull request 9 aborts every listed upload before the delete. This fails if that order comes back.
+    const deleteAt = order.indexOf('delete');
+    const firstAbort = order.findIndex((event) => event.startsWith('abort:'));
+    expect(deleteAt).toBeGreaterThanOrEqual(0);
+    expect(firstAbort).toBeGreaterThan(deleteAt);
+  });
+
+  it('logs the upload id and the key prefix, never the filename segment, when an abort fails', async () => {
+    const videoId = '01VIDEO';
+    const versionId = '01VERSION';
+    const sourceId = '01SOURCE';
+    const finalName = 'Acme-Q3-Board-Cut.mp4';
+    const sourceName = 'raw-client-interview.mov';
+    const finalKey = versionSourceKey(videoId, versionId, 'Acme Q3 Board Cut.mp4');
+    const sourceKey = sourceFileKey(videoId, sourceId, 'raw client interview.mov');
+    expect(finalKey.endsWith(`/${finalName}`)).toBe(true);
+    expect(sourceKey.endsWith(`/${sourceName}`)).toBe(true);
+
+    const { store } = fakeStore();
+    store.listAbandonedUploads = () =>
+      Promise.resolve([
+        { id: 'final', key: finalKey, r2UploadId: 'upload-final', createdBy: 'owner' },
+        { id: 'source', key: sourceKey, r2UploadId: 'upload-source', createdBy: 'owner' },
+      ]);
+    store.deleteAbandonedUploads = (ids) => Promise.resolve([...ids]);
+    const storage = {
+      abortMultipart: () => Promise.reject(new Error(`missing ${finalName} and ${sourceName}`)),
+    };
+    const logs: [string, unknown][] = [];
+    await runRetention({ store, storage, log: (event, data) => logs.push([event, data]) }, NOW);
+    const text = JSON.stringify(logs);
+    expect(text).not.toContain(finalName);
+    expect(text).not.toContain(sourceName);
+    expect(text).not.toContain(finalKey);
+    expect(text).not.toContain(sourceKey);
+    expect(logs).toContainEqual([
+      'retention.uploadAbortFailed',
+      {
+        keyPrefix: `videos/${videoId}/versions/${versionId}/source`,
+        uploadId: 'upload-final',
+        error: 'Error',
+      },
+    ]);
+    expect(logs).toContainEqual([
+      'retention.uploadAbortFailed',
+      {
+        keyPrefix: `sources/${videoId}/${sourceId}`,
+        uploadId: 'upload-source',
+        error: 'Error',
+      },
+    ]);
+  });
+
+  it('does not abort the multipart of an upload claimed after the list', async () => {
+    const { store, calls } = fakeStore();
+    store.listAbandonedUploads = (before, limit) => {
+      calls.push({ method: 'listAbandonedUploads', args: [before, limit] });
+      return Promise.resolve([
+        { id: 'open', key: 'open-key', r2UploadId: 'open-upload', createdBy: 'owner' },
+        { id: 'claimed', key: 'claimed-key', r2UploadId: 'claimed-upload', createdBy: 'owner' },
+      ]);
+    };
+    store.deleteAbandonedUploads = (ids, at) => {
+      calls.push({ method: 'deleteAbandonedUploads', args: [ids.length, at] });
+      // Claimed after the list: the guarded delete removes `open` and leaves `claimed`.
+      const removed = ids.filter((id) => id !== 'claimed');
+      return Promise.resolve(removed);
+    };
     const aborted: string[] = [];
     const storage = {
       abortMultipart: (key: string) => {
         aborted.push(key);
-        return key === 'k2' ? Promise.reject(new Error('gone')) : Promise.resolve();
+        return Promise.resolve();
       },
     };
     const result = await runRetention({ store, storage }, NOW);
-    expect(result.abandonedUploads).toBe(3);
-    expect(calls.find((c) => c.method === 'listAbandonedUploads')?.args).toEqual([
-      NOW - 7 * DAY,
-      25,
-    ]);
-    // U0 has no storage upload id: nothing to abort for it.
-    expect(aborted).toEqual(['k1', 'k2']);
-    expect(calls.find((c) => c.method === 'deleteAbandonedUploads')?.args).toEqual([3]);
+    expect(result.abandonedUploads).toBe(1);
+    expect(aborted).toEqual(['open-key']);
   });
 
-  it('handles at most 100 abandoned uploads per run', async () => {
+  it('handles at most 80 abandoned uploads per run', async () => {
     const { store, calls } = fakeStore({ listAbandonedUploads: 1000 });
     const result = await runRetention({ store }, NOW);
-    expect(result.abandonedUploads).toBe(100);
+    expect(result.abandonedUploads).toBe(80);
     expect(calls.filter((c) => c.method === 'listAbandonedUploads')).toHaveLength(4);
   });
 
@@ -690,10 +869,10 @@ describe('buyer room purge', () => {
     expect(JSON.stringify(logs)).not.toContain('brief-text');
   });
 
-  it('does not start the buyer purge once 889 statements are already issued', async () => {
+  it('does not start the buyer purge once 898 statements are already issued', async () => {
     const { store, calls } = fakeStore();
     const logs: [string, unknown][] = [];
-    await purgeBuyerRoomRecords(store, NOW, 890, (e, d) => logs.push([e, d]));
+    await purgeBuyerRoomRecords(store, NOW, 899, (e, d) => logs.push([e, d]));
     expect(calls.filter((c) => c.method === 'purgeBuyerConcern')).toHaveLength(0);
     expect(logs.map((l) => l[0])).toContain('retention.buyer_purge_skipped');
   });
@@ -759,12 +938,12 @@ describe('buyer room purge', () => {
     expect(calls.filter((call) => call.method === 'purgeUnsavedClocks')).toHaveLength(1);
     expect(observes).toHaveLength(1);
     const statements = 1 + calls.length + concerns.length;
-    expect(statements).toBe(STATEMENT_HARD_STOP + 3 + MAX_BATCHES_PER_TABLE);
-    expect(statements).toBeLessThanOrEqual(982);
+    expect(statements).toBe(982);
+    expect(statements).toBeLessThanOrEqual(STATEMENT_HARD_STOP + 3 + MAX_BATCHES_PER_TABLE);
   });
 
-  it('counts 982 statements on the worst-case path and pins the hard stop at 899', async () => {
-    expect(STATEMENT_HARD_STOP).toBe(899);
+  it('counts 982 statements without storage (including scope decisions) and pins the hard stop at 908', async () => {
+    expect(STATEMENT_HARD_STOP).toBe(908);
     const big = Number.MAX_SAFE_INTEGER;
     const { calls, store } = fakeStore({
       deleteOtpChallenges: big,
@@ -787,8 +966,7 @@ describe('buyer room purge', () => {
     // plus the opening insert, the count checkpoint, and the outcome update.
     const statements = 1 + calls.length + concerns.length;
     expect(statements).toBe(982);
-    expect(statements).toBe(STATEMENT_HARD_STOP + 3 + MAX_BATCHES_PER_TABLE);
-    expect(statements).toBeLessThanOrEqual(982);
+    expect(statements).toBeLessThanOrEqual(STATEMENT_HARD_STOP + 3 + MAX_BATCHES_PER_TABLE);
   });
 });
 

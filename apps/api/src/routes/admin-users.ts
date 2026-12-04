@@ -1,4 +1,5 @@
 import {
+  abortForErase,
   AppError,
   AuditListQuery,
   assertCan,
@@ -7,7 +8,7 @@ import {
   PatchUserBody,
   type AuditAction,
 } from '@vision/core';
-import { adminUsers, users, access } from '@vision/db';
+import { adminUsers, uploadAbortsRepo, users, access } from '@vision/db';
 import { Hono } from 'hono';
 import { auditFor } from '../admin-audit.js';
 import type { AppDeps } from '../deps.js';
@@ -18,7 +19,7 @@ import { cursorOf, idParam, parseCursor, parseJson, parseQuery } from '../valida
 /** Staff accounts (role, enable/disable) and the audit log. */
 export function adminUserRoutes(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
-  const { db, clock } = deps;
+  const { db, clock, storage } = deps;
 
   app.get('/api/admin/users', async (c) => {
     assertCan(currentUser(c), 'user.manage');
@@ -97,6 +98,38 @@ export function adminUserRoutes(deps: AppDeps): Hono<AppEnv> {
         disabledAt: updated.disabledAt,
       },
     });
+  });
+
+  app.post('/api/admin/users/:id/clear-personal-data', async (c) => {
+    const me = currentUser(c);
+    assertCan(me, 'user.manage');
+    const target = await users.findById(db, idParam(c, 'id'));
+    if (!target) throw new AppError('not_found', 'User not found');
+    if (target.id === me.id) {
+      throw new AppError('conflict', 'You cannot clear your own account');
+    }
+    const at = clock.now();
+    const pending = await uploadAbortsRepo.listByOwner(db, target.id);
+    await abortForErase(
+      {
+        storage,
+        log: (event, data) => console.warn(event, JSON.stringify(data)),
+      },
+      pending,
+    );
+    await uploadAbortsRepo.forgetByOwner(db, target.id);
+    await adminUsers.clearPersonalData(
+      db,
+      target,
+      auditFor(deps, c, {
+        action: 'user.clear_personal_data',
+        targetType: 'user',
+        targetId: target.id,
+        metadata: {},
+        at,
+      }),
+    );
+    return c.json({ cleared: true });
   });
 
   app.get('/api/admin/audit', async (c) => {

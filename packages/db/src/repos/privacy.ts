@@ -39,6 +39,7 @@ import {
   viewers,
 } from '../schema.js';
 import type { AuditEntry } from './audit.js';
+import { forgetIds, listForSubject } from './upload-aborts.js';
 
 /** What the erase writes in place of a person's address (and, for viewers, their domain). */
 export const ERASED = 'erased';
@@ -1253,6 +1254,14 @@ export async function erase(
       throw new Error(`privacy erase vector delete failed: ${message}`, { cause: err });
     }
   }
+  // The uploader's id, or a key whose filename is the safe form of this address.
+  // Abort of the multipart happens in the portal before this delete. A failed abort is not
+  // written back: that would keep the subject's filename.
+  const subjectAborts = await listForSubject(db, email);
+  await forgetIds(
+    db,
+    subjectAborts.map((row) => row.id),
+  );
   await db.batch([
     completionWrite(db, await stableId(`privacy.erase:${job.emailSha256}`), audit, job.rowid),
     db

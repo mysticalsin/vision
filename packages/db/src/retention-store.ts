@@ -6,10 +6,12 @@ import {
   type RetentionRunAudit,
   type RetentionStore,
 } from '@vision/core';
-import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import type { Db } from './client.js';
 import { recordAudit } from './repos/audit.js';
 import * as settingsRepo from './repos/settings.js';
+import { UPLOAD_CLAIM_LEASE_MS } from './repos/uploads.js';
+import * as uploadAbortsRepo from './repos/upload-aborts.js';
 import {
   assumptionEntries,
   auditLog,
@@ -89,27 +91,46 @@ export function createRetentionStore(db: Db, options?: { dryRun?: boolean }): Re
       deleteLimited('share_recipients', sql`share_id IN (${shareEndedBefore(endedBefore)})`, limit),
     deleteEndedShareViewerSessions: (endedBefore, limit) =>
       deleteLimited('viewer_sessions', sql`share_id IN (${shareEndedBefore(endedBefore)})`, limit),
-    listAbandonedUploads: (before, limit) =>
+    listAbandonedUploads: (before, at, limit) =>
       db
-        .select({ id: uploads.id, key: uploads.key, r2UploadId: uploads.r2UploadId })
+        .select({
+          id: uploads.id,
+          key: uploads.key,
+          r2UploadId: uploads.r2UploadId,
+          createdBy: uploads.createdBy,
+        })
         .from(uploads)
-        .where(and(isNull(uploads.completedAt), lt(uploads.createdAt, before)))
+        .where(
+          and(
+            isNull(uploads.completedAt),
+            lt(uploads.createdAt, before),
+            or(isNull(uploads.claimedAt), lte(uploads.claimedAt, at - UPLOAD_CLAIM_LEASE_MS)),
+          ),
+        )
         .orderBy(uploads.createdAt)
         .limit(limit),
-    deleteAbandonedUploads: async (ids) => {
-      if (ids.length === 0) return 0;
+    deleteAbandonedUploads: async (ids, at) => {
+      if (ids.length === 0) return [];
+      const where = and(
+        inArray(uploads.id, [...ids]),
+        isNull(uploads.completedAt),
+        or(isNull(uploads.claimedAt), lte(uploads.claimedAt, at - UPLOAD_CLAIM_LEASE_MS)),
+      );
       if (dryRun) {
-        const rows = await db
-          .select({ id: uploads.id })
-          .from(uploads)
-          .where(and(inArray(uploads.id, [...ids]), isNull(uploads.completedAt)));
-        return rows.length;
+        const rows = await db.select({ id: uploads.id }).from(uploads).where(where);
+        return rows.map((row) => row.id);
       }
-      const deleted = await db
-        .delete(uploads)
-        .where(and(inArray(uploads.id, [...ids]), isNull(uploads.completedAt)))
-        .returning({ id: uploads.id });
-      return deleted.length;
+      const deleted = await db.delete(uploads).where(where).returning({ id: uploads.id });
+      return deleted.map((row) => row.id);
+    },
+    uploadAborts: {
+      remember: (row) => uploadAbortsRepo.remember(db, row),
+      rememberMany: (rows) => uploadAbortsRepo.rememberMany(db, rows),
+      dropCapped: (now, limit) => uploadAbortsRepo.dropCapped(db, now, limit),
+      lease: (limit, now) => uploadAbortsRepo.lease(db, limit, now),
+      forgetLeased: (ids, at) => uploadAbortsRepo.forgetLeased(db, ids, at),
+      releaseLeased: (ids, at) => uploadAbortsRepo.releaseLeased(db, ids, at),
+      dropLeased: (ids, at) => uploadAbortsRepo.dropLeased(db, ids, at),
     },
     purgeBuyerConcern: (concern, before, limit) =>
       purgeBuyerConcern(db, concern, before, limit, dryRun),

@@ -1,9 +1,11 @@
 import {
+  abortOrRemember,
   AppError,
   CreateUploadBody,
   UPLOAD_PART_SIZE,
   assertCan,
   newId,
+  isMissingMultipart,
   parseUploadKey,
   processingInstanceId,
   sourceFileKey,
@@ -15,6 +17,7 @@ import {
   recordAudit,
   schema,
   sourceFiles,
+  uploadAborts,
   uploads,
   versions,
   videos,
@@ -210,11 +213,16 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
         .where(and(eq(schema.uploads.id, upload.id), isNull(schema.uploads.completedAt)));
       throw tooLarge(expected);
     }
-    const recorded = await uploads.recordPart(db, upload.id, {
-      partNumber: n,
-      etag,
-      size: expected,
-    });
+    const recorded = await uploads.recordPart(
+      db,
+      upload.id,
+      {
+        partNumber: n,
+        etag,
+        size: expected,
+      },
+      clock.now(),
+    );
     if (!recorded) throw new AppError('conflict', 'Upload is no longer open');
     return c.json({ partNumber: n, size: expected });
   });
@@ -253,7 +261,7 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
     // The video may have been deleted since the upload began.
     if (upload.videoId) await requireLiveVideo(upload.videoId);
 
-    // Exactly one caller gets past the claim; a failure from here on gives it back.
+    // Exactly one caller gets past the claim; a failure before the done mark gives it back.
     const now = clock.now();
     if (!(await uploads.claimCompletion(db, upload.id, now))) {
       throw new AppError('conflict', 'Upload is already completed');
@@ -271,12 +279,22 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
     };
     let result: { videoId: string; versionId: string } | { videoId: string; sourceId: string };
     let startedWorkflow: { versionId: string; workflowId: string } | undefined;
+    let finished = false;
     try {
       // Idempotent: when an earlier attempt already assembled the object (and then failed in the
       // database), the storage upload id is consumed, so go straight to recording it.
       const assembled = await storage.head(upload.key);
       if (assembled?.size !== upload.size) {
-        await storage.completeMultipart(upload.key, upload.r2UploadId, parts);
+        try {
+          await storage.completeMultipart(upload.key, upload.r2UploadId, parts);
+        } catch (err) {
+          // An unfinished multipart can expire in storage on its own. That is a conflict the
+          // caller can act on. The storage message is not logged or returned: it can name the object.
+          if (isMissingMultipart(err)) {
+            throw new AppError('conflict', 'The stored upload is no longer available');
+          }
+          throw err;
+        }
       }
       // The audit entry commits atomically with the rows, so nothing sits between commit and workflow.
       if (ids.kind === 'source') {
@@ -318,8 +336,10 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
         result = { videoId: ids.videoId, versionId: ids.versionId };
         startedWorkflow = { versionId: ids.versionId, workflowId };
       }
+      finished = await uploads.finishCompletion(db, upload.id, now, now);
+      if (!finished) throw new AppError('conflict', 'Upload is already completed');
     } catch (err) {
-      await uploads.releaseCompletion(db, upload.id);
+      if (!finished) await uploads.releaseCompletion(db, upload.id, now);
       throw err;
     }
 
@@ -343,14 +363,22 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
   app.delete('/api/admin/uploads/:id', async (c) => {
     const { user, upload } = await loadUpload(c);
     if (upload.completedAt !== null) throw new AppError('conflict', 'Upload is already completed');
-    try {
-      await storage.abortMultipart(upload.key, upload.r2UploadId);
-    } catch (err) {
-      // Already gone on the storage side (or expired there): the row must still go.
-      console.warn('abort of storage upload failed:', err instanceof Error ? err.name : 'unknown');
-    }
-    if (!(await uploads.deleteIncomplete(db, upload.id))) {
+    // Delete first. The statement removes the row only while it is incomplete and not held by a
+    // live claim. A refusal leaves the parts where they are.
+    const now = clock.now();
+    if (!(await uploads.deleteIncomplete(db, upload.id, now))) {
       throw new AppError('conflict', 'Upload is already completed');
+    }
+    if (upload.r2UploadId) {
+      await abortOrRemember(
+        {
+          storage,
+          memory: { remember: (row) => uploadAborts.remember(db, row) },
+          log: (event, data) => console.warn(event, JSON.stringify(data)),
+          now,
+        },
+        { key: upload.key, r2UploadId: upload.r2UploadId, ownerId: upload.createdBy },
+      );
     }
     await recordAudit(db, {
       actorType: 'user',
@@ -364,7 +392,7 @@ export function adminUploadRoutes(deps: AppDeps): Hono<AppEnv> {
         contentType: upload.contentType,
       },
       ipPrefix: c.var.ipPrefix,
-      at: clock.now(),
+      at: now,
     });
     return c.body(null, 204);
   });

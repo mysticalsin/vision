@@ -78,6 +78,11 @@ const ERRORS: Record<PlayerErrorKind, { title: string; text: string; retry: stri
     text: 'It may have been unpublished or the link may have ended. Try again in a moment.',
     retry: 'Try again',
   },
+  blocked: {
+    title: 'Playback is no longer available',
+    text: 'This video can no longer be played on this screening.',
+    retry: 'Try again',
+  },
   media: {
     title: 'This video could not be played',
     text: 'Try again. If it keeps happening, tell the Vision team.',

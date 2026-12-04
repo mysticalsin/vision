@@ -24,6 +24,7 @@ import {
   settingsRepo,
   users,
   catalog,
+  uploadAborts,
   versions,
   videos,
 } from '@vision/db';
@@ -379,6 +380,8 @@ export function adminVideoRoutes(deps: AppDeps): Hono<AppEnv> {
       vectorIds = await vectorIdsFromDeleteAudit(video.id);
     }
     if (vectorIds.length > 0) await search.deleteByIds(vectorIds);
+    await uploadAborts.forgetByPrefix(db, `videos/${video.id}/`);
+    await uploadAborts.forgetByPrefix(db, `sources/${video.id}/`);
     await storage.deletePrefix(`videos/${video.id}/`);
     await storage.deletePrefix(`sources/${video.id}/`);
     return c.json({ id: video.id, status: 'deleted' });

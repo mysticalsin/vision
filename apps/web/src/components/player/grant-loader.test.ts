@@ -317,7 +317,10 @@ describe('grant loader', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(urls).toHaveLength(2);
     expect(callbacks.onError).toHaveBeenCalledTimes(1);
-    expect(callbacks.onError.mock.calls[0]?.[0]).toMatchObject({ code: 403 });
+    expect(callbacks.onError.mock.calls[0]?.[0]).toMatchObject({
+      code: 403,
+      text: 'playback-blocked',
+    });
     manager.destroy();
   });
 

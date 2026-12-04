@@ -1,6 +1,14 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { detectCustomers, frameKey, newId, posterKey, type Workflow } from '@vision/core';
+import {
+  detectCustomers,
+  frameKey,
+  newId,
+  posterKey,
+  safeFilename,
+  versionSourceKey,
+  type Workflow,
+} from '@vision/core';
 import {
   adminVideos,
   detectionsRepo,
@@ -32,6 +40,7 @@ beforeEach(async () => {
       'search_chunks',
       'video_analysis',
       'source_files',
+      'upload_aborts',
       'uploads',
       'video_versions',
       'videos',
@@ -1315,6 +1324,89 @@ describe('deleting a video', () => {
       title: 'Confidential demo',
     });
     expect(await audits('video.delete')).toHaveLength(0);
+  });
+
+  it('removes pending aborts for that video, including when cleanup is repeated on a tombstone', async () => {
+    const ctx = await setup();
+    const { videoId } = await seedVideo(ctx);
+    const other = newId(START);
+    await env.DB.prepare(
+      `INSERT INTO upload_aborts (id, key, r2_upload_id, created_at) VALUES (?, ?, ?, ?), (?, ?, ?, ?), (?, ?, ?, ?)`,
+    )
+      .bind(
+        'final',
+        `videos/${videoId}/versions/ver/source/Talk.mp4`,
+        'up-final',
+        START,
+        'source',
+        `sources/${videoId}/src/raw.mov`,
+        'up-source',
+        START,
+        'kept',
+        `videos/${other}/versions/ver/source/Talk.mp4`,
+        'up-kept',
+        START,
+      )
+      .run();
+    expect(
+      (
+        await call(ctx.app, 'DELETE', `/api/admin/videos/${videoId}`, {
+          cookie: ctx.admin.cookie,
+          json: { confirm: 'Invoice matching' },
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await rows<{ id: string }>('SELECT id FROM upload_aborts ORDER BY id')).map((row) => row.id),
+    ).toEqual(['kept']);
+
+    await env.DB.prepare(
+      `INSERT INTO upload_aborts (id, key, r2_upload_id, created_at) VALUES (?, ?, ?, ?)`,
+    )
+      .bind('again', `videos/${videoId}/versions/ver/source/Again.mp4`, 'up-again', START)
+      .run();
+    expect(
+      (await call(ctx.app, 'DELETE', `/api/admin/videos/${videoId}`, { cookie: ctx.admin.cookie }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await rows<{ id: string }>('SELECT id FROM upload_aborts ORDER BY id')).map((row) => row.id),
+    ).toEqual(['kept']);
+  });
+
+  it('still clears a pending abort whose key safeFilename built from an address', async () => {
+    const ctx = await setup();
+    const { videoId } = await seedVideo(ctx);
+    const filename = 'jane.doe@client.com.mp4';
+    const key = versionSourceKey(videoId, 'ver', filename);
+    const other = newId(START);
+    expect(key).not.toContain('@');
+    expect(key.endsWith(`/${safeFilename(filename)}`)).toBe(true);
+    await env.DB.prepare(
+      `INSERT INTO upload_aborts (id, key, r2_upload_id, created_at) VALUES (?, ?, ?, ?), (?, ?, ?, ?)`,
+    )
+      .bind(
+        'sanitised',
+        key,
+        'up-safe',
+        START,
+        'kept',
+        versionSourceKey(other, 'ver', filename),
+        'up-kept',
+        START,
+      )
+      .run();
+    expect(
+      (
+        await call(ctx.app, 'DELETE', `/api/admin/videos/${videoId}`, {
+          cookie: ctx.admin.cookie,
+          json: { confirm: 'Invoice matching' },
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await rows<{ id: string }>('SELECT id FROM upload_aborts ORDER BY id')).map((row) => row.id),
+    ).toEqual(['kept']);
   });
 
   it('leaves a tombstone, purges the children and storage, keeps the share item, and audits', async () => {

@@ -14,6 +14,7 @@ import { ApiError } from '@/lib/api';
 import {
   GRANT_REFRESH_CLOSED,
   GrantManager,
+  PLAYBACK_BLOCKED,
   createGrantLoader,
   type GrantSource,
 } from './grant-loader';
@@ -281,6 +282,12 @@ export function usePlayerEngine(
           if (data.response?.text === GRANT_REFRESH_CLOSED) {
             const code = data.response.code;
             fail(code === 401 || code === 410 ? 'grant' : 'unavailable');
+            return;
+          }
+          // A 403 that survives a grant refresh is not an expired session. hls.js still retries that
+          // fragment when no other rendition exists, so stop here instead of waiting out those retries.
+          if (data.response?.code === 403 && data.response.text === PLAYBACK_BLOCKED) {
+            fail('blocked');
             return;
           }
           // The failed request is no longer in flight, so a resume waiting on it can proceed.

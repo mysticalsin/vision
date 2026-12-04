@@ -25,6 +25,7 @@ export const AUDIT_ACTIONS = [
   'user.role_change',
   'user.disable',
   'user.enable',
+  'user.clear_personal_data',
   'allowed_domain.create',
   'allowed_domain.delete',
   'settings.update',

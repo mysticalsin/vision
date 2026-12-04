@@ -5,7 +5,8 @@
  * before it runs out, and the loader below rewrites the grant segment of each request to the current one, so
  * playback carries on without the viewer noticing. A request refused with 403 (the grant ran out anyway: a
  * sleeping tab, a skewed clock) refreshes the grant once and is retried once. When that refresh is refused,
- * the loader reports `GRANT_REFRESH_CLOSED` so the player stops instead of asking again.
+ * the loader reports `GRANT_REFRESH_CLOSED` so the player stops instead of asking again. A second 403 means
+ * the new grant was accepted and the bytes were still refused, so the error is marked `PLAYBACK_BLOCKED`.
  */
 
 import { ApiError } from '@/lib/api';
@@ -42,6 +43,12 @@ const EXPIRED_BACKOFF_MS = 5_000;
 const EXPIRED_BACKOFF_MAX_MS = 60_000;
 /** A failed scheduled refresh is retried this often until the grant runs out. */
 const RETRY_MS = 5_000;
+
+/**
+ * `text` on a loader error after a 403 was retried with a fresh grant and refused again.
+ * The player shows that playback has stopped. It is not an expired grant.
+ */
+export const PLAYBACK_BLOCKED = 'playback-blocked';
 
 const GRANT_SEGMENT = /\/api\/play\/[^/?#]+\//;
 
@@ -231,6 +238,12 @@ export function createGrantLoader<Loader, Config = unknown>(
       const wrapped: LoaderCallbacksLike = {
         ...callbacks,
         onError: (error, ctx, details, stats) => {
+          // The new grant was fetched and the same request was refused again. Refreshing once more
+          // would only ask for another grant the server will still not serve bytes for.
+          if (error.code === 403 && retried && !this.aborted) {
+            callbacks.onError({ ...error, text: PLAYBACK_BLOCKED }, ctx, details, stats);
+            return;
+          }
           if (error.code !== 403 || retried || this.aborted) {
             callbacks.onError(error, ctx, details, stats);
             return;

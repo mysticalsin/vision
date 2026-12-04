@@ -7,6 +7,7 @@ export const PLAYER_ERROR_KINDS = [
   'network',
   'grant',
   'unavailable',
+  'blocked',
   'media',
   'unsupported',
 ] as const;

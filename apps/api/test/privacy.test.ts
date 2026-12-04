@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { runRetention, UPLOAD_TENANT_ID } from '@vision/core';
+import { runRetention, safeFilename, UPLOAD_TENANT_ID, versionSourceKey } from '@vision/core';
 import { createDb, createRetentionStore, privacy, problemRoom } from '@vision/db';
 import { call, signedIn, testApp, testDeps } from './helpers.js';
 
@@ -39,8 +39,8 @@ const all = async <T = Record<string, unknown>>(sql: string, ...binds: unknown[]
 const count = async (table: string) =>
   (await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>())!.n;
 
-let admin: { cookie: string; user: { id: string } };
-let member: { cookie: string; user: { email: string } };
+let admin: { cookie: string; user: { id: string; email: string } };
+let member: { cookie: string; user: { id: string; email: string } };
 
 const TABLES = [
   'privacy_erase_jobs',
@@ -66,6 +66,7 @@ const TABLES = [
   'video_versions',
   'videos',
   'sessions',
+  'upload_aborts',
   'uploads',
   'users',
 ];
@@ -661,6 +662,146 @@ describe('POST /api/admin/privacy/erase', () => {
     );
     expect(notes.map((n) => n.id)).toEqual(['N2', 'N3']);
     expect(JSON.parse(notes[0]!.payload).email).toBe(OTHER);
+  });
+
+  /** The real upload route builds the key. A failed abort then leaves one pending row. */
+  async function rememberAbort(owner: { cookie: string; user: { id: string; email: string } }) {
+    const filename = `${owner.user.email}.mp4`;
+    const spy = vi.spyOn(deps.storage, 'abortMultipart').mockRejectedValue(new Error('network'));
+    try {
+      const created = await call(app, 'POST', '/api/admin/uploads', {
+        cookie: owner.cookie,
+        json: { kind: 'final', filename, size: 11, contentType: 'video/mp4' },
+      });
+      expect(created.status).toBe(201);
+      const { uploadId } = (await created.json()) as { uploadId: string };
+      expect(
+        (await call(app, 'DELETE', `/api/admin/uploads/${uploadId}`, { cookie: owner.cookie }))
+          .status,
+      ).toBe(204);
+    } finally {
+      spy.mockRestore();
+    }
+    const row = await env.DB.prepare('SELECT key, owner_id AS ownerId FROM upload_aborts').first<{
+      key: string;
+      ownerId: string;
+    }>();
+    return { filename, row };
+  }
+
+  const eraseOwner = (email: string) =>
+    privacy.erase(db, email, {
+      actorType: 'user',
+      actorId: admin.user.id,
+      action: 'privacy.erase',
+      targetType: 'privacy',
+      targetId: 'erase',
+      metadata: { emailSha256: 'test' },
+      at: NOW,
+    });
+
+  it('removes a pending abort whose key safeFilename built from that address when that person is erased', async () => {
+    const { filename, row } = await rememberAbort(admin);
+    const stored = safeFilename(filename);
+    expect(row?.key.endsWith(`/${stored}`)).toBe(true);
+    expect(row?.key).not.toContain('@');
+    expect(row?.key).not.toContain(admin.user.email);
+    expect(versionSourceKey('v', 'ver', filename).endsWith(`/${stored}`)).toBe(true);
+    expect(row?.ownerId).toBe(admin.user.id);
+    await eraseOwner(admin.user.email);
+    expect(await all('SELECT id FROM upload_aborts')).toEqual([]);
+  });
+
+  it('removes that abort through the portal when the filename carries the viewer address', async () => {
+    const buyer = 'buyer@client.test';
+    await run(
+      `INSERT INTO viewers (id, share_id, email, domain, origin, first_verified_at, last_seen_at)
+       VALUES ('VW-BUYER', 'S1', ?, 'client.test', 'invited', 1, 1)`,
+      buyer,
+    );
+    const filename = `${buyer}.mp4`;
+    const spy = vi.spyOn(deps.storage, 'abortMultipart').mockRejectedValue(new Error('network'));
+    try {
+      const created = await call(app, 'POST', '/api/admin/uploads', {
+        cookie: admin.cookie,
+        json: { kind: 'final', filename, size: 11, contentType: 'video/mp4' },
+      });
+      expect(created.status).toBe(201);
+      const { uploadId } = (await created.json()) as { uploadId: string };
+      expect(
+        (await call(app, 'DELETE', `/api/admin/uploads/${uploadId}`, { cookie: admin.cookie }))
+          .status,
+      ).toBe(204);
+    } finally {
+      spy.mockReset();
+      spy.mockResolvedValue(undefined);
+    }
+    const row = await env.DB.prepare(
+      'SELECT key, r2_upload_id AS r2UploadId, owner_id AS ownerId FROM upload_aborts',
+    ).first<{ key: string; r2UploadId: string; ownerId: string }>();
+    expect(row?.key.endsWith(`/${safeFilename(filename)}`)).toBe(true);
+    expect(row?.key).not.toContain('@');
+    expect(row?.ownerId).toBe(admin.user.id);
+
+    const res = await erase({ email: buyer, confirm: buyer });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ erased: true, viewers: 1 });
+    expect(await all('SELECT id FROM upload_aborts')).toEqual([]);
+    expect(spy).toHaveBeenCalledWith(row?.key, row?.r2UploadId);
+    spy.mockRestore();
+  });
+
+  it('still drops that abort when aborting the multipart throws, and does not write it back', async () => {
+    const buyer = 'buyer@client.test';
+    await run(
+      `INSERT INTO viewers (id, share_id, email, domain, origin, first_verified_at, last_seen_at)
+       VALUES ('VW-BUYER', 'S1', ?, 'client.test', 'invited', 1, 1)`,
+      buyer,
+    );
+    const filename = `notes ${buyer}.mp4`;
+    const spy = vi.spyOn(deps.storage, 'abortMultipart').mockRejectedValue(new Error('network'));
+    try {
+      const created = await call(app, 'POST', '/api/admin/uploads', {
+        cookie: admin.cookie,
+        json: { kind: 'final', filename, size: 11, contentType: 'video/mp4' },
+      });
+      expect(created.status).toBe(201);
+      const { uploadId } = (await created.json()) as { uploadId: string };
+      expect(
+        (await call(app, 'DELETE', `/api/admin/uploads/${uploadId}`, { cookie: admin.cookie }))
+          .status,
+      ).toBe(204);
+    } finally {
+      spy.mockClear();
+    }
+    const before = await all('SELECT id FROM upload_aborts');
+    expect(before).toHaveLength(1);
+    const res = await erase({ email: buyer, confirm: buyer });
+    expect(res.status).toBe(200);
+    expect(await all('SELECT id FROM upload_aborts')).toEqual([]);
+    spy.mockRestore();
+  });
+
+  it('leaves the viewer-named abort when a different viewer is erased through the portal', async () => {
+    const { row } = await rememberAbort(admin);
+    const res = await erase({ email: OTHER, confirm: OTHER });
+    expect(res.status).toBe(200);
+    expect(
+      (await all<{ ownerId: string }>('SELECT owner_id AS ownerId FROM upload_aborts')).map(
+        (item) => item.ownerId,
+      ),
+    ).toEqual([row?.ownerId]);
+  });
+
+  it('leaves a pending abort when a different person is erased', async () => {
+    const { row } = await rememberAbort(admin);
+    expect(row?.ownerId).toBe(admin.user.id);
+    await eraseOwner(member.user.email);
+    expect(
+      (await all<{ ownerId: string }>('SELECT owner_id AS ownerId FROM upload_aborts')).map(
+        (item) => item.ownerId,
+      ),
+    ).toEqual([admin.user.id]);
   });
 
   it('audits privacy.erase with a hash of the address only', async () => {

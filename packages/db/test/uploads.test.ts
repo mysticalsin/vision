@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { newId } from '@vision/core';
 import {
   createDb,
+  createRetentionStore,
   isUniqueViolation,
   recordAudit,
   sourceFiles,
+  uploadAborts,
   uploads,
   users,
   versions,
@@ -17,14 +19,33 @@ const db: Db = createDb(env.DB);
 
 beforeEach(async () => {
   await env.DB.batch(
-    ['audit_log', 'source_files', 'uploads', 'video_versions', 'videos', 'sessions', 'users'].map(
-      (t) => env.DB.prepare(`DELETE FROM ${t}`),
-    ),
+    [
+      'audit_log',
+      'source_files',
+      'upload_aborts',
+      'uploads',
+      'video_versions',
+      'videos',
+      'sessions',
+      'users',
+    ].map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
   );
 });
 
 let clock = 1_700_000_000_000;
 const tick = () => (clock += 1000);
+
+describe('upload claim migration', () => {
+  it('is applied as 0025_upload_claim, then 0026_pending_upload_abort', () => {
+    const names = (env.TEST_MIGRATIONS as { name: string }[]).map((migration) => migration.name);
+    const claim = names.findIndex((name) => name.startsWith('0025_upload_claim'));
+    const abort = names.findIndex((name) => name.startsWith('0026_pending_upload_abort'));
+    expect(claim).toBeGreaterThanOrEqual(0);
+    expect(abort).toBeGreaterThan(claim);
+    expect(names.some((name) => name.includes('0007_upload_claim'))).toBe(false);
+    expect(names.some((name) => name.includes('0008_pending_upload_abort'))).toBe(false);
+  });
+});
 
 async function seedUser() {
   return (
@@ -109,10 +130,10 @@ describe('uploads', () => {
     const { id } = await seedUpload();
     await Promise.all(
       [1, 2, 3, 4, 5, 6].map((n) =>
-        uploads.recordPart(db, id, { partNumber: n, etag: `e${n}`, size: 100 }),
+        uploads.recordPart(db, id, { partNumber: n, etag: `e${n}`, size: 100 }, tick()),
       ),
     );
-    await uploads.recordPart(db, id, { partNumber: 3, etag: 'e3b', size: 100 });
+    await uploads.recordPart(db, id, { partNumber: 3, etag: 'e3b', size: 100 }, tick());
     const parts = (await uploads.findById(db, id))?.parts ?? [];
     expect(parts.map((p) => p.partNumber).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(parts.find((p) => p.partNumber === 3)?.etag).toBe('e3b');
@@ -120,34 +141,112 @@ describe('uploads', () => {
 
   it('refuses to record a part on a completed or missing upload', async () => {
     const { id } = await seedUpload();
-    expect(await uploads.recordPart(db, id, { partNumber: 1, etag: 'e', size: 1 })).toBe(true);
-    expect(await uploads.claimCompletion(db, id, tick())).toBe(true);
-    expect(await uploads.recordPart(db, id, { partNumber: 2, etag: 'e', size: 1 })).toBe(false);
-    expect(await uploads.recordPart(db, newId(1), { partNumber: 1, etag: 'e', size: 1 })).toBe(
+    const now = tick();
+    expect(await uploads.recordPart(db, id, { partNumber: 1, etag: 'e', size: 1 }, now)).toBe(true);
+    expect(await uploads.claimCompletion(db, id, now)).toBe(true);
+    expect(await uploads.recordPart(db, id, { partNumber: 2, etag: 'e', size: 1 }, now)).toBe(
+      false,
+    );
+    expect(await uploads.recordPart(db, newId(1), { partNumber: 1, etag: 'e', size: 1 }, now)).toBe(
       false,
     );
   });
 
+  it('a claim does not mark the upload finished', async () => {
+    const { id } = await seedUpload();
+    const at = tick();
+    expect(await uploads.claimCompletion(db, id, at)).toBe(true);
+    const row = await uploads.findById(db, id);
+    expect(row?.completedAt).toBeNull();
+    expect(row?.claimedAt).toBe(at);
+    expect(await uploads.finishCompletion(db, id, at, at + 1)).toBe(true);
+    expect((await uploads.findById(db, id))?.completedAt).toBe(at + 1);
+  });
+
   it('lets exactly one caller claim the completion, and releases it again', async () => {
     const { id } = await seedUpload();
-    const claims = await Promise.all([1, 2, 3].map(() => uploads.claimCompletion(db, id, tick())));
+    const at = tick();
+    const claims = await Promise.all([1, 2, 3].map(() => uploads.claimCompletion(db, id, at)));
     expect(claims.filter(Boolean)).toHaveLength(1);
-    expect((await uploads.findById(db, id))?.completedAt).not.toBeNull();
-    await uploads.releaseCompletion(db, id);
     expect((await uploads.findById(db, id))?.completedAt).toBeNull();
+    expect((await uploads.findById(db, id))?.claimedAt).toBe(at);
+    expect(await uploads.releaseCompletion(db, id, at - 1)).toBe(false);
+    expect(await uploads.releaseCompletion(db, id, at)).toBe(true);
+    expect((await uploads.findById(db, id))?.claimedAt).toBeNull();
     expect(await uploads.claimCompletion(db, id, tick())).toBe(true);
+  });
+
+  it('a release of an older claim leaves the newer claim', async () => {
+    const { id } = await seedUpload();
+    const at = (await uploads.findById(db, id))?.createdAt ?? 0;
+    expect(await uploads.claimCompletion(db, id, at)).toBe(true);
+    const later = at + 15 * 60 * 1000;
+    expect(await uploads.claimCompletion(db, id, later)).toBe(true);
+    expect(await uploads.releaseCompletion(db, id, at)).toBe(false);
+    expect((await uploads.findById(db, id))?.claimedAt).toBe(later);
   });
 
   it('deletes only an incomplete upload', async () => {
     const a = await seedUpload();
-    expect(await uploads.deleteIncomplete(db, a.id)).toBe(true);
+    const now = tick();
+    expect(await uploads.deleteIncomplete(db, a.id, now)).toBe(true);
     expect(await uploads.findById(db, a.id)).toBeNull();
-    expect(await uploads.deleteIncomplete(db, a.id)).toBe(false);
+    expect(await uploads.deleteIncomplete(db, a.id, now)).toBe(false);
 
     const b = await seedUpload({ key: 'k2' });
-    await uploads.claimCompletion(db, b.id, tick());
-    expect(await uploads.deleteIncomplete(db, b.id)).toBe(false);
+    const claimed = tick();
+    await uploads.claimCompletion(db, b.id, claimed);
+    expect(await uploads.deleteIncomplete(db, b.id, claimed)).toBe(false);
     expect(await uploads.findById(db, b.id)).not.toBeNull();
+  });
+
+  it('uploads.claimed_incomplete_is_releasable_or_purged', async () => {
+    const { id } = await seedUpload();
+    const at = (await uploads.findById(db, id))?.createdAt ?? 0;
+    expect(await uploads.claimCompletion(db, id, at)).toBe(true);
+    const claimed = await uploads.findById(db, id);
+    expect(claimed?.completedAt).toBeNull();
+    const lease = 15 * 60 * 1000;
+    const now = at + lease;
+    expect(await uploads.claimCompletion(db, id, now)).toBe(true);
+    const held = await createRetentionStore(db).listAbandonedUploads(now + 1, now, 10);
+    expect(held.map((item) => item.id)).not.toContain(id);
+    const later = now + lease;
+    const listed = await createRetentionStore(db).listAbandonedUploads(later + 1, later, 10);
+    expect(listed.map((item) => item.id)).toContain(id);
+    const claimedAt = (await uploads.findById(db, id))?.claimedAt;
+    expect(await uploads.finishCompletion(db, id, claimedAt ?? 0, later)).toBe(true);
+    const finished = await createRetentionStore(db).listAbandonedUploads(later + 1, later, 10);
+    expect(finished.map((item) => item.id)).not.toContain(id);
+  });
+
+  it('deleteAbandonedUploads skips a row claimed after it was listed', async () => {
+    const { id } = await seedUpload();
+    const createdAt = (await uploads.findById(db, id))?.createdAt ?? 0;
+    const store = createRetentionStore(db);
+    const before = createdAt + 1;
+    const listed = await store.listAbandonedUploads(before, before, 10);
+    expect(listed.map((item) => item.id)).toContain(id);
+    const claimedAt = before + 15 * 60 * 1000;
+    expect(await uploads.claimCompletion(db, id, claimedAt)).toBe(true);
+    expect(
+      await store.deleteAbandonedUploads(
+        listed.map((item) => item.id),
+        claimedAt,
+      ),
+    ).toEqual([]);
+    expect(await uploads.findById(db, id)).not.toBeNull();
+
+    const openAt = claimedAt - 8 * 24 * 60 * 60 * 1000;
+    const { id: openId } = await seedUpload({ key: 'open-abandoned', createdAt: openAt });
+    expect(await store.deleteAbandonedUploads([openId], claimedAt)).toEqual([openId]);
+    expect(await uploads.findById(db, openId)).toBeNull();
+
+    const { id: expiredId } = await seedUpload({ key: 'expired-claim', createdAt: openAt });
+    const expiredClaim = claimedAt - 16 * 60 * 1000;
+    expect(await uploads.claimCompletion(db, expiredId, expiredClaim)).toBe(true);
+    expect(await store.deleteAbandonedUploads([expiredId], claimedAt)).toEqual([expiredId]);
+    expect(await uploads.findById(db, expiredId)).toBeNull();
   });
 });
 
@@ -377,6 +476,67 @@ describe('versions', () => {
   });
 });
 
+function script(name: 'TEST_SQL_0025_UP' | 'TEST_SQL_0025_DOWN'): string {
+  const value = (env as unknown as Record<string, unknown>)[name];
+  if (typeof value !== 'string' || value.trim() === '') throw new Error(`missing ${name}`);
+  return value;
+}
+
+async function execScript(sqlText: string): Promise<void> {
+  const parts = sqlText
+    .split('--> statement-breakpoint')
+    .map((part) =>
+      part
+        .split('\n')
+        .filter((line) => !line.trim().startsWith('--'))
+        .join('\n')
+        .trim(),
+    )
+    .filter((part) => part !== '');
+  for (const part of parts) await env.DB.exec(part);
+}
+
+async function hasClaimedAt(): Promise<boolean> {
+  const { results } = await env.DB.prepare('PRAGMA table_info(uploads)').all<{ name: string }>();
+  return results.some((row) => row.name === 'claimed_at');
+}
+
+describe('0026_pending_upload_abort', () => {
+  it('drops upload_aborts and creates it again', async () => {
+    const up = (env as unknown as Record<string, string>).TEST_SQL_0026_UP;
+    const down = (env as unknown as Record<string, string>).TEST_SQL_0026_DOWN;
+    const exists = async () => {
+      const row = await env.DB.prepare(
+        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'upload_aborts'`,
+      ).first<{ name: string }>();
+      return row?.name === 'upload_aborts';
+    };
+    expect(await exists()).toBe(true);
+    try {
+      await execScript(down ?? '');
+      expect(await exists()).toBe(false);
+      await execScript(up ?? '');
+      expect(await exists()).toBe(true);
+    } finally {
+      if (!(await exists())) await execScript(up ?? '');
+    }
+  });
+});
+
+describe('0025_upload_claim', () => {
+  it('drops claimed_at and adds it back', async () => {
+    expect(await hasClaimedAt()).toBe(true);
+    try {
+      await execScript(script('TEST_SQL_0025_DOWN'));
+      expect(await hasClaimedAt()).toBe(false);
+      await execScript(script('TEST_SQL_0025_UP'));
+      expect(await hasClaimedAt()).toBe(true);
+    } finally {
+      if (!(await hasClaimedAt())) await execScript(script('TEST_SQL_0025_UP'));
+    }
+  });
+});
+
 describe('source files', () => {
   it('creates and finds a source file', async () => {
     const u = await seedUser();
@@ -408,5 +568,23 @@ describe('source files', () => {
       size: 99,
     });
     expect(await sourceFiles.findById(db, newId(1))).toBeNull();
+  });
+
+  it('leases a pending abort once until that claim is released', async () => {
+    const now = 5_000_000;
+    await uploadAborts.remember(db, {
+      id: 'abort-1',
+      key: 'videos/v/versions/ver/source/A.mp4',
+      r2UploadId: 'up-1',
+      createdAt: now,
+      attempts: 0,
+      ownerId: 'user-1',
+    });
+    const first = await uploadAborts.lease(db, 10, now);
+    expect(first.map((row) => [row.id, row.attempts])).toEqual([['abort-1', 1]]);
+    expect(await uploadAborts.lease(db, 10, now)).toEqual([]);
+    await uploadAborts.releaseLeased(db, ['abort-1'], now);
+    const again = await uploadAborts.lease(db, 10, now);
+    expect(again.map((row) => row.attempts)).toEqual([2]);
   });
 });

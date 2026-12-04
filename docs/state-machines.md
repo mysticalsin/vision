@@ -33,7 +33,7 @@ Risk words: **High**, **Medium**, **Low**. A row is High when it decides who may
 | 19 | Playback watch-time tracker | `packages/core/src/playback-state.ts`, `apps/web/src/components/player/events.ts`, `apps/web/src/components/player/VisionPlayer.tsx` | FIXED | Medium | `playing` while already playing does not emit a second play. `end` counts `complete` once. `stop` and `destroy` clamp a bad position and still stop the clock. `waiting` calls `stopped()` (`VisionPlayer.tsx:157`). A later stop reports the playhead if it has moved and adds no watch time for that gap. The player passes a logger. Whether an event is sent is still row 4. |
 | 20 | Video element snapshot | `apps/web/src/components/player/use-video-state.ts:18` | NOT A MACHINE | Low | `paused`, `ended` and `buffering` are read off the `<video>` element. `buffering` is derived (`!paused && !ended && readyState < 3`). The element is the source of truth; there is no second lifecycle to guard. |
 | 21 | Staff account lifecycle | `packages/db/src/repos/admin-users.ts` `changeUser` :62, `apps/api/src/routes/auth.ts` :51, :147, :170, `apps/api/src/routes/playback.ts` `authorizeSubject` :50 | LATER | High | Role and `disabledAt`. The last-admin guard is inside the update. Disable deletes sessions and revokes shares. Re-enable does not restore shares. Open question: is that intended? |
-| 22 | Server upload session | `apps/api/src/routes/admin-uploads.ts` :167, :301, `packages/db/src/repos/uploads.ts` `claimCompletion` :54, `releaseCompletion` :64, `packages/core/src/retention.ts` `listAbandonedUploads` :75 | LATER | Medium | `completedAt` is both the completion claim and the done mark. A crash between claim and release leaves the session stuck, and the purge only lists rows whose `completedAt` is unset. A second complete by the upload's owner returns the ids in the key and does not create another version or source file. Another caller still gets 409. A part write after completion stays 409. |
+| 22 | Server upload session | `packages/db/src/repos/uploads.ts` `claimCompletion`, `finishCompletion` | FIXED | Medium | `claimedAt` is the claim. `completedAt` is the done mark. A live claim is not deleted or purged. Migration `0025_upload_claim`. |
 | 23 | Server playback grant authorisation | `apps/api/src/routes/playback.ts` `authorizePlayback`, `assertBuyerShareStillOpen`, segment route | NOT A MACHINE | High | Who may watch. Not a lifecycle. A native grant lasts the video's length plus 30 minutes (`NATIVE_GRANT_SLACK_SECONDS`, `packages/core/src/playback-grant.ts:104`), capped at 4 hours (`NATIVE_GRANT_MAX_SECONDS`, `:106`) by `nativeGrantTtlSeconds` (`:109`). The default browser grant is 300s (`apps/api/src/config.ts:17`, `apps/api/wrangler.jsonc:73`). Manifests and segments both call `decideAccess` and buyer requests also call `assertBuyerShareStillOpen` (same verdict as the screening page, caching only the rights gate setting for one grant lifetime). |
 | 24 | Privacy erase | `apps/api/src/routes/admin-privacy.ts:36` | NOT A MACHINE | Low | One atomic batch. No lifecycle to guard. |
 | 25 | MCP connection | `packages/core/src/connections/status.ts` | FIXED | Medium | Stored status. Create starts at Not connected, or Disabled when the connection is added inactive. Disable is allowed from every other state. Enable is allowed only from Disabled and returns to Not connected. Replacing the credential, or changing the server URL, returns a live connection to Not connected and leaves a disabled one disabled. Removing the URL's allowlist origin moves a live connection to Connection error and leaves a disabled one disabled. Both of those moves clear cached tools. A successful test moves Not connected, Connection error, Expired credentials, or Connected to Connected. An unauthenticated test (HTTP 401) moves those same states to Expired credentials. Any other test failure, including HTTP 403, moves them to Connection error, including a retest of a connection that is already Connected, and a failed retest leaves the last successful tools. A test while Disabled is rejected and the status stays Disabled. The test write matches the status, credential time, and URL it started from, so a disable or a credential change during the probe is not overwritten. An illegal move does not change the row. |
@@ -566,7 +566,7 @@ stateDiagram-v2
 |---|---|---|
 | loading | levels, chosen, active | Grant or manifest not ready |
 | ready | levels, chosen, active | Manifest parsed, or native metadata loaded |
-| error | kind: network, grant, unavailable, media, unsupported | Overlay. `kind` exists only in this state |
+| error | kind: network, grant, unavailable, blocked, media, unsupported | Overlay. `kind` exists only in this state |
 
 ### Events
 
@@ -576,7 +576,7 @@ stateDiagram-v2
 | manifest | hls.js `MANIFEST_PARSED`, or native `loadedmetadata` |
 | level | `LEVEL_SWITCHED` |
 | choose | Viewer picks a rendition |
-| fail | Fatal HLS error, grant failure, element error |
+| fail | Fatal HLS error, grant failure, element error, or a segment refused again after the grant was refreshed (`blocked`) |
 | unsupported | Neither hls.js nor native HLS |
 
 ### Transitions
@@ -832,11 +832,7 @@ Checked again at sign-in (`auth.ts` `maySignIn` :51, OTP verify :147, admin link
 
 ## Server upload session
 
-Not implemented. Medium, so a fix was allowed. It is not in this round.
-
-`claimCompletion` sets `completedAt` where it was null. `releaseCompletion` clears it only when completion throws. A crash after the claim and before the release leaves `completedAt` set, so a later part, delete and the retention purge (which lists only rows with `completedAt` unset) all skip it. A later complete from the owner returns 200 with the ids parsed from the upload key and does not insert a second version or source file. Those ids name a row only when the first complete got as far as the insert. A caller who does not own the upload still gets 409.
-
-Recommended refactor, not done: a claim column that is not the done mark. It touches the uploads schema, part writes, delete, completion and retention. Risk: in-flight uploads and the purge query.
+`claimCompletion` sets `claimedAt` and leaves `completedAt` empty. `finishCompletion` sets `completedAt` only while that claim is still the one on the row. `releaseCompletion` clears only that claim. A live claim is not deleted and is not purged. Migration `0025_upload_claim`.
 
 ## Server playback grant authorisation
 
@@ -850,14 +846,14 @@ The segment route (`apps/api/src/routes/playback.ts`) calls `grantOf`, then `aut
 
 ## Privacy erase
 
-Not a machine. `POST /api/admin/privacy/erase` runs one batch and returns. Staff accounts are refused before that batch.
+Not a machine. `POST /api/admin/privacy/erase` runs one batch and returns. Staff accounts are refused before that batch. `POST /api/admin/users/:id/clear-personal-data` aborts that user's pending multiparts, then deletes `upload_aborts` by `owner_id`, and anonymises the account. Disable does not.
 
 ## Approved High order
 
 Do not start these until this order is the one in use. Each item is still LATER.
 
 1. Staff session (row 2) and the staff account lifecycle (row 21).
-2. OTP (row 1). `consume` (`otp-store.ts:58`) does not re-check expiry, and the attempt write and the consume write are separate.
+2. OTP (row 1). `consume` refuses a code at `expires_at`. `replaceActive` clears the open code and inserts the next one in one step. The attempt write and the consume write are still separate.
 3. Viewer session (row 3), then the domain lock (row 6).
 4. Server grant (row 23), then client refresh (row 11).
 5. Link liveness (row 8): characterization tests and the guard only.
@@ -872,7 +868,7 @@ Do not start these until this order is the one in use. Each item is still LATER.
 - Row 12 does not take over the publish batch's `ready` assignment (row 9). `markReady` remains a second writer of `videos.status`.
 - Row 14's phase is not stored. `UploadItem.state` mirrors it. Dismiss removes a card; it is not a transition. The server's part retry and the 401/403/408/429 resume-record rule are unchanged. The queue cap stays `MAX_ACTIVE_FILES`.
 - Row 18's first consumer is the analytics page. Screens that treat "no payload" as an error (`video-edit.tsx:413`) are a different guard and stay on their current branch unless the commit switches them with that guard named.
-- Row 22 is inventoried and not fixed. The claim column is the recommended refactor.
+- Row 22 uses `claimed_at`. A crash after the claim leaves the upload unfinished, and the lease expires after 15 minutes.
 - The in-memory `version` fields on playback, upload phase, media poll, data-view and the player engine are not loaded from storage. Removing them is a type-wide edit with nothing to migrate. Not done.
 - WebKit is not part of this inventory.
 - Row 27 is specified and not implemented. The reducer is not started. PR #34 and PR #39 land before it, and this file does not restate their diffs inside row 23.
