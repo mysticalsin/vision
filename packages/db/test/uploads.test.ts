@@ -587,4 +587,41 @@ describe('source files', () => {
     const again = await uploadAborts.lease(db, 10, now);
     expect(again.map((row) => row.attempts)).toEqual([2]);
   });
+
+  it('treats %, _, and \\ in a prefix as literal so a video delete cannot sweep neighbours', async () => {
+    const now = 5_000_000;
+    const row = (id: string, key: string) => ({
+      id,
+      key,
+      r2UploadId: `up-${id}`,
+      createdAt: now,
+      attempts: 0,
+      ownerId: 'user-1',
+    });
+    await uploadAborts.rememberMany(db, [
+      row('pct', 'videos/abc%/versions/ver/source/A.mp4'),
+      row('plain', 'videos/abcdef/versions/ver/source/A.mp4'),
+      row('under', 'videos/abc_def/versions/ver/source/A.mp4'),
+      row('any', 'videos/abcXdef/versions/ver/source/A.mp4'),
+      row('slash', 'videos/abc\\def/versions/ver/source/A.mp4'),
+    ]);
+
+    await uploadAborts.forgetByPrefix(db, 'videos/abc%/');
+    expect(
+      (await env.DB.prepare('SELECT id FROM upload_aborts ORDER BY id').all<{ id: string }>())
+        .results,
+    ).toEqual([{ id: 'any' }, { id: 'plain' }, { id: 'slash' }, { id: 'under' }]);
+
+    await uploadAborts.forgetByPrefix(db, 'videos/abc_def/');
+    expect(
+      (await env.DB.prepare('SELECT id FROM upload_aborts ORDER BY id').all<{ id: string }>())
+        .results,
+    ).toEqual([{ id: 'any' }, { id: 'plain' }, { id: 'slash' }]);
+
+    await uploadAborts.forgetByPrefix(db, 'videos/abc\\def/');
+    expect(
+      (await env.DB.prepare('SELECT id FROM upload_aborts ORDER BY id').all<{ id: string }>())
+        .results,
+    ).toEqual([{ id: 'any' }, { id: 'plain' }]);
+  });
 });

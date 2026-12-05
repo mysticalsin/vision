@@ -177,4 +177,36 @@ describe('upload resume record', () => {
     expect(loadUploadResume({ uploadId: '', kind: 'final', partSize: 4 })).toBeNull();
     expect(loadUploadResume(null)).toBeNull();
   });
+
+  it('loads direct-to-R2 flags and part ETags, and rejects a malformed etag map', () => {
+    const direct = {
+      version: 1 as const,
+      uploadId: 'U4',
+      kind: 'final' as const,
+      partSize: 8_388_608,
+      directUpload: true,
+      etags: { '1': '"abc"', '2': '"def"' },
+    };
+    expect(loadUploadResume(direct)).toEqual(direct);
+    expect(
+      loadUploadResume({
+        uploadId: 'U5',
+        kind: 'source',
+        partSize: 4,
+        directUpload: false,
+      }),
+    ).toEqual({
+      version: 1,
+      uploadId: 'U5',
+      kind: 'source',
+      partSize: 4,
+      directUpload: false,
+    });
+
+    expect(loadUploadResume({ ...direct, etags: { '1': '"abc"', part: '"def"' } })).toBeNull();
+    expect(loadUploadResume({ ...direct, etags: { '1': '' } })).toBeNull();
+    expect(loadUploadResume({ ...direct, etags: ['"abc"'] })).toBeNull();
+    expect(loadUploadResume({ ...direct, etags: null })).toBeNull();
+    expect(loadUploadResume({ ...direct, directUpload: 'true' })).toBeNull();
+  });
 });

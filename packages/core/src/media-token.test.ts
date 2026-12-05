@@ -4,6 +4,7 @@ import {
   MEDIA_TOKEN_TTL_MS,
   isSafeMediaKey,
   signMediaToken,
+  verifyMediaCallbackToken,
   verifyMediaToken,
 } from './media-token.js';
 
@@ -126,6 +127,55 @@ describe('media token', () => {
     await expect(sign({ ...claims, prefix: '../x/' })).rejects.toThrow(/prefix/);
     await expect(sign({ ...claims, sourceKey: '../etc/passwd' })).rejects.toThrow(/source/);
     await expect(sign({ ...claims, exp: Number.NaN })).rejects.toThrow(/exp/);
+  });
+
+  it('signs a safe runId onto the claims and refuses an unsafe one', async () => {
+    const token = await sign({ ...claims, runId: 'run-abc_1' });
+    const [payload] = token.split('.');
+    expect(JSON.parse(Buffer.from(payload ?? '', 'base64url').toString())).toEqual({
+      ...claims,
+      runId: 'run-abc_1',
+    });
+    await expect(sign({ ...claims, runId: 'run id' })).rejects.toThrow(/runId/);
+    await expect(sign({ ...claims, runId: 'run/../x' })).rejects.toThrow(/runId/);
+    await expect(sign({ ...claims, runId: '' })).rejects.toThrow(/runId/);
+    await expect(sign({ ...claims, runId: 'x'.repeat(101) })).rejects.toThrow(/runId/);
+  });
+});
+
+describe('verifyMediaCallbackToken', () => {
+  const callback = (token: string, now = NOW) => verifyMediaCallbackToken(token, SECRET, now);
+
+  it('returns the bound runId for a genuine unexpired callback token', async () => {
+    const token = await sign({ ...claims, runId: 'wf-instance-9' });
+    expect(await callback(token)).toEqual({ verdict: 'allowed', runId: 'wf-instance-9' });
+  });
+
+  it('forbids a genuine token that carries no runId', async () => {
+    expect(await callback(await sign())).toEqual({ verdict: 'forbidden' });
+  });
+
+  it('rejects expired, tampered, and malformed tokens as unauthenticated', async () => {
+    const token = await sign({ ...claims, runId: 'run-abc-1' });
+    expect(await callback(token, claims.exp)).toEqual({ verdict: 'unauthenticated' });
+
+    const [payload = '', sig = ''] = token.split('.');
+    const forged = Buffer.from(
+      JSON.stringify({ ...claims, runId: 'other-run', exp: NOW + 1000 }),
+    ).toString('base64url');
+    expect(await callback(`${forged}.${sig}`)).toEqual({ verdict: 'unauthenticated' });
+    expect(await callback(`${payload}.${sig.slice(0, -1)}`)).toEqual({
+      verdict: 'unauthenticated',
+    });
+    expect(await callback('garbage')).toEqual({ verdict: 'unauthenticated' });
+  });
+
+  it('rejects a correctly signed token whose runId is not a safe workflow id', async () => {
+    const payload = Buffer.from(
+      JSON.stringify({ ...claims, runId: 'run id with spaces' }),
+    ).toString('base64url');
+    const sig = createHmac('sha256', SECRET).update(payload).digest('base64url');
+    expect(await callback(`${payload}.${sig}`)).toEqual({ verdict: 'unauthenticated' });
   });
 });
 
