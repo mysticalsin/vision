@@ -156,6 +156,7 @@ describe('WorkersAi.analyze', () => {
     const ai = mockBinding(
       chat('nope'),
       chat('still nope'),
+      chat('bad gemma plain'),
       { response: 'bad scout' },
       { response: 'bad text json' },
       { response: 'bad text plain' },
@@ -163,38 +164,65 @@ describe('WorkersAi.analyze', () => {
     const err = await new WorkersAi(ai).analyze(analyzeInput).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AppError);
     expect((err as AppError).code).toBe('validation');
-    expect(ai.run).toHaveBeenCalledTimes(5);
+    expect(ai.run).toHaveBeenCalledTimes(6);
   });
 
-  it('falls back across vision, text JSON-mode, and plain-JSON profiles when models fail', async () => {
-    // 1. Primary fails -> falls back to secondary vision model (Llama 4 Scout).
-    const visionFallback = mockBinding(new Error('model retired'), { response: validAnalysis });
+  it('falls back across Gemma plain JSON, Llama 4 Scout vision, text JSON-mode, and plain-JSON profiles', async () => {
+    // 1. Primary json_schema fails -> stays on Gemma 4 vision with plain JSON + inline schema hint.
+    const gemmaPlain = mockBinding(
+      new Error('json_schema unsupported with images'),
+      chat(JSON.stringify(validAnalysis)),
+    );
+    const out0 = await new WorkersAi(gemmaPlain).analyze(analyzeInput);
+    expect(out0.title).toBe('Invoice automation');
+    expect(gemmaPlain.run.mock.calls.map((c) => c[0])).toEqual([ANALYSIS_MODEL, ANALYSIS_MODEL]);
+    const gemmaPlainPayload = gemmaPlain.run.mock.calls[1]?.[1] as {
+      response_format?: unknown;
+      max_completion_tokens?: number;
+      chat_template_kwargs?: unknown;
+      messages: { content: unknown }[];
+    };
+    expect(gemmaPlainPayload.response_format).toBeUndefined();
+    expect(gemmaPlainPayload.max_completion_tokens).toBe(4096);
+    expect(gemmaPlainPayload.chat_template_kwargs).toEqual({ enable_thinking: false });
+    expect(JSON.stringify(gemmaPlainPayload.messages[1]?.content)).toContain('image_url');
+
+    // 2. Both Gemma 4 profiles fail -> falls back to secondary vision model (Llama 4 Scout).
+    const visionFallback = mockBinding(new Error('model retired'), new Error('model retired'), {
+      response: validAnalysis,
+    });
     const out1 = await new WorkersAi(visionFallback).analyze(analyzeInput);
     expect(out1.title).toBe('Invoice automation');
     expect(visionFallback.run.mock.calls.map((c) => c[0])).toEqual([
       ANALYSIS_MODEL,
+      ANALYSIS_MODEL,
       ANALYSIS_FALLBACK_VISION_MODEL,
     ]);
-    expect(JSON.stringify(visionFallback.run.mock.calls[1]?.[1])).toContain('image_url');
+    expect(JSON.stringify(visionFallback.run.mock.calls[2]?.[1])).toContain('image_url');
 
-    // 2. Both vision models fail -> falls back to text-only model without images.
-    const textFallback = mockBinding(new Error('model retired'), new Error('vision rejected'), {
-      response: JSON.stringify(validAnalysis),
-    });
+    // 3. All vision profiles fail -> falls back to text-only model without images.
+    const textFallback = mockBinding(
+      new Error('model retired'),
+      new Error('model retired'),
+      new Error('vision rejected'),
+      { response: JSON.stringify(validAnalysis) },
+    );
     const out2 = await new WorkersAi(textFallback).analyze(analyzeInput);
     expect(out2.title).toBe('Invoice automation');
     expect(textFallback.run.mock.calls.map((c) => c[0])).toEqual([
       ANALYSIS_MODEL,
+      ANALYSIS_MODEL,
       ANALYSIS_FALLBACK_VISION_MODEL,
       ANALYSIS_FALLBACK_TEXT_MODEL,
     ]);
-    expect(JSON.stringify(textFallback.run.mock.calls[2]?.[1])).not.toContain('image_url');
+    expect(JSON.stringify(textFallback.run.mock.calls[3]?.[1])).not.toContain('image_url');
     expect(
-      (textFallback.run.mock.calls[2]?.[1] as Record<string, unknown>)['response_format'],
+      (textFallback.run.mock.calls[3]?.[1] as Record<string, unknown>)['response_format'],
     ).toMatchObject({ type: 'json_schema' });
 
-    // 3. JSON Mode also fails -> falls back to plain-JSON prompt without response_format.
+    // 4. JSON Mode also fails -> falls back to plain-JSON prompt without response_format.
     const plainFallback = mockBinding(
+      new Error('model retired'),
       new Error('model retired'),
       new Error('vision rejected'),
       new Error("JSON Mode couldn't be met"),
@@ -202,8 +230,8 @@ describe('WorkersAi.analyze', () => {
     );
     const out3 = await new WorkersAi(plainFallback).analyze(analyzeInput);
     expect(out3.title).toBe('Invoice automation');
-    expect(plainFallback.run).toHaveBeenCalledTimes(4);
-    const plainPayload = plainFallback.run.mock.calls[3]?.[1] as {
+    expect(plainFallback.run).toHaveBeenCalledTimes(5);
+    const plainPayload = plainFallback.run.mock.calls[4]?.[1] as {
       response_format?: unknown;
       messages: { content: string }[];
     };
@@ -212,11 +240,14 @@ describe('WorkersAi.analyze', () => {
     expect(plainPayload.messages[0]?.content).toContain('"isLikelyCustomer"');
   });
 
-  it('falls back to secondary model when primary returns invalid output twice', async () => {
-    const ai = mockBinding(chat(''), chat('still empty'), { response: validAnalysis });
+  it('falls back to secondary model when primary returns invalid output', async () => {
+    const ai = mockBinding(chat(''), chat('still empty'), chat('still empty'), {
+      response: validAnalysis,
+    });
     const out = await new WorkersAi(ai).analyze(analyzeInput);
     expect(out.title).toBe('Invoice automation');
     expect(ai.run.mock.calls.map((c) => c[0])).toEqual([
+      ANALYSIS_MODEL,
       ANALYSIS_MODEL,
       ANALYSIS_MODEL,
       ANALYSIS_FALLBACK_VISION_MODEL,
@@ -225,13 +256,14 @@ describe('WorkersAi.analyze', () => {
 
   it('propagates the model call error when every fallback profile throws', async () => {
     const ai = mockBinding(
-      new Error('primary down'),
+      new Error('primary json_schema down'),
+      new Error('primary plain down'),
       new Error('vision fallback down'),
       new Error('text json down'),
       new Error('capacity'),
     );
     await expect(new WorkersAi(ai).analyze(analyzeInput)).rejects.toThrow('capacity');
-    expect(ai.run).toHaveBeenCalledTimes(4);
+    expect(ai.run).toHaveBeenCalledTimes(5);
   });
 
   it('coerces silent-video and LLM formatting quirks before validation', async () => {
@@ -324,11 +356,38 @@ describe('WorkersAi.analyze hardening', () => {
     expect(sys(0)).not.toBe(sys(1));
   });
 
+  it('preserves the closing untrusted-content boundary when truncating huge transcripts for text fallback', async () => {
+    const ai = mockBinding(
+      new Error('gemma json_schema down'),
+      new Error('gemma plain down'),
+      new Error('scout down'),
+      { response: JSON.stringify(validAnalysis) },
+    );
+    const hugeTranscript = '[00:00] ' + 'word '.repeat(20_000);
+    const hugeScreen = Array.from({ length: 400 }, (_, i) => ({
+      ms: i * 1000,
+      text: `Slide ${i}: ` + 'x'.repeat(120),
+    }));
+    await new WorkersAi(ai).analyze({
+      ...analyzeInput,
+      transcript: hugeTranscript,
+      screenText: hugeScreen,
+    });
+    const textCall = ai.run.mock.calls[3]?.[1] as { messages: { content: string }[] };
+    const sys = textCall.messages[0]?.content ?? '';
+    const user = textCall.messages[1]?.content ?? '';
+    const match = /UNTRUSTED_CONTENT_([0-9a-f-]+)>>>/.exec(sys);
+    expect(match?.[0]).toBeTruthy();
+    expect(user).toContain(match![0]);
+    expect(user.length).toBeLessThan(55_000);
+  });
+
   it('never echoes model output in the retry prompt or the thrown error', async () => {
     const secret = 'SECRET-MODEL-OUTPUT';
     const ai = mockBinding(
       chat(`{"x": ${secret}`),
       chat(`{"y": ${secret}`),
+      chat(`{"u": ${secret}`),
       { response: `{"z": ${secret}` },
       { response: `{"w": ${secret}` },
       { response: `{"v": ${secret}` },

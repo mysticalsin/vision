@@ -268,7 +268,9 @@ def _describe(out_dir: Path, has_audio: bool) -> tuple[int, int, str]:
     )
     video = next(s for s in meta["streams"] if s["codec_type"] == "video")
     profile_hex = _H264_PROFILES.get(str(video.get("profile", "High")).lower(), "6400")
-    codecs = f"avc1.{profile_hex}{int(video['level']):02X}"
+    raw_level = int(video.get("level") or 40)
+    level = raw_level if 10 <= raw_level <= 62 else 40
+    codecs = f"avc1.{profile_hex}{level:02X}"
     if has_audio:
         codecs += ",mp4a.40.2"
     return int(video["width"]), int(video["height"]), codecs

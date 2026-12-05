@@ -307,6 +307,7 @@ interface AnalysisProfile {
   model: string;
   vision: boolean;
   schemaStyle: 'openai' | 'native' | 'none';
+  maxTokensKey: 'max_completion_tokens' | 'max_tokens';
   maxAttempts: number;
   disableThinking?: boolean;
 }
@@ -316,13 +317,62 @@ const ANALYSIS_PROFILES: readonly AnalysisProfile[] = [
     model: ANALYSIS_MODEL,
     vision: true,
     schemaStyle: 'openai',
+    maxTokensKey: 'max_completion_tokens',
     maxAttempts: 2,
     disableThinking: true,
   },
-  { model: ANALYSIS_FALLBACK_VISION_MODEL, vision: true, schemaStyle: 'native', maxAttempts: 1 },
-  { model: ANALYSIS_FALLBACK_TEXT_MODEL, vision: false, schemaStyle: 'native', maxAttempts: 1 },
-  { model: ANALYSIS_FALLBACK_TEXT_MODEL, vision: false, schemaStyle: 'none', maxAttempts: 1 },
+  {
+    model: ANALYSIS_MODEL,
+    vision: true,
+    schemaStyle: 'none',
+    maxTokensKey: 'max_completion_tokens',
+    maxAttempts: 1,
+    disableThinking: true,
+  },
+  {
+    model: ANALYSIS_FALLBACK_VISION_MODEL,
+    vision: true,
+    schemaStyle: 'native',
+    maxTokensKey: 'max_tokens',
+    maxAttempts: 1,
+  },
+  {
+    model: ANALYSIS_FALLBACK_TEXT_MODEL,
+    vision: false,
+    schemaStyle: 'native',
+    maxTokensKey: 'max_tokens',
+    maxAttempts: 1,
+  },
+  {
+    model: ANALYSIS_FALLBACK_TEXT_MODEL,
+    vision: false,
+    schemaStyle: 'none',
+    maxTokensKey: 'max_tokens',
+    maxAttempts: 1,
+  },
 ];
+
+/**
+ * Trims transcript and screenText before `buildAnalysisUserText` so the closing untrusted-content
+ * boundary is always preserved on smaller-context text-only fallback models.
+ */
+function truncateInputForTextBudget(input: AnalyzeInput, maxChars: number): AnalyzeInput {
+  const transcriptBudget = Math.floor(maxChars * 0.65);
+  const screenBudget = maxChars - transcriptBudget;
+  const transcript =
+    input.transcript.length > transcriptBudget
+      ? input.transcript.slice(0, transcriptBudget)
+      : input.transcript;
+  const screenText: AnalyzeInput['screenText'] = [];
+  let used = 0;
+  for (const entry of input.screenText) {
+    const lineCost = entry.text.length + 24;
+    if (used + lineCost > screenBudget) break;
+    screenText.push(entry);
+    used += lineCost;
+  }
+  return { ...input, transcript, screenText, frames: [] };
+}
 
 export class WorkersAi implements Ai {
   constructor(private readonly ai: WorkersAiBinding) {}
@@ -367,10 +417,10 @@ export class WorkersAi implements Ai {
     const systemPrompt = buildAnalysisSystemPrompt(boundary);
     const visionUserText = buildAnalysisUserText({ ...input, frames }, durationMs, boundary);
     const textOnlyUserText = buildAnalysisUserText(
-      { ...input, frames: [] },
+      truncateInputForTextBudget(input, TEXT_FALLBACK_MAX_CHARS),
       durationMs,
       boundary,
-    ).slice(0, TEXT_FALLBACK_MAX_CHARS);
+    );
 
     let lastCallError: unknown;
     let sawInvalidOutput = false;
@@ -403,21 +453,18 @@ export class WorkersAi implements Ai {
         const payload: Record<string, unknown> = {
           messages,
           temperature: 0,
+          [profile.maxTokensKey]: ANALYSIS_MAX_TOKENS,
         };
         if (profile.schemaStyle === 'openai') {
-          payload['max_completion_tokens'] = ANALYSIS_MAX_TOKENS;
           payload['response_format'] = {
             type: 'json_schema',
             json_schema: { name: 'video_analysis', schema: CLEAN_ANALYSIS_SCHEMA },
           };
         } else if (profile.schemaStyle === 'native') {
-          payload['max_tokens'] = ANALYSIS_MAX_TOKENS;
           payload['response_format'] = {
             type: 'json_schema',
             json_schema: CLEAN_ANALYSIS_SCHEMA,
           };
-        } else {
-          payload['max_tokens'] = ANALYSIS_MAX_TOKENS;
         }
         if (profile.disableThinking) {
           payload['chat_template_kwargs'] = { enable_thinking: false };
