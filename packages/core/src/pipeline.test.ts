@@ -3,6 +3,7 @@ import type { Analysis, AnalyzeInput, Transcription } from './ai/types.js';
 import type { Customer } from './detection/detect.js';
 import {
   failPipeline,
+  MEDIA_EVENT_WAIT_MS,
   MEDIA_MAX_WAIT_MS,
   MEDIA_POLL_INTERVAL_MS,
   NonRetryableStepError,
@@ -572,6 +573,28 @@ describe('media job handling', () => {
 
     expect(w.media.started[0]).toMatchObject({ runId: 'run-123' });
     expect(waits).toEqual([{ name: 'media-wait-1', type: 'media-done', timeoutMs: 30_000 }]);
+    expect(runner.sleeps).toEqual([]);
+    expect(w.store.version?.status).toBe('needs_review');
+  });
+
+  it('treats a waitForEvent timeout as a missed callback and keeps polling', async () => {
+    const w = world([{ state: 'running' }, { state: 'running' }, { state: 'done' }]);
+    const runner = new MemoryRunner();
+    const waits: { name: string; timeoutMs: number }[] = [];
+    const stepRunner: StepRunner = {
+      do: (name, fn) => runner.do(name, fn),
+      sleep: (name, ms) => runner.sleep(name, ms),
+      waitForEvent: async (name, opts) => {
+        waits.push({ name, timeoutMs: opts.timeoutMs });
+        return null;
+      },
+    };
+    await runPipeline({ ...w.deps, runId: 'run-late' }, VERSION, stepRunner);
+
+    expect(waits).toEqual([
+      { name: 'media-wait-1', timeoutMs: MEDIA_EVENT_WAIT_MS },
+      { name: 'media-wait-2', timeoutMs: MEDIA_EVENT_WAIT_MS },
+    ]);
     expect(runner.sleeps).toEqual([]);
     expect(w.store.version?.status).toBe('needs_review');
   });

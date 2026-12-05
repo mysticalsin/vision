@@ -151,6 +151,26 @@ describe('users', () => {
     expect((await users.findByEmail(db, 'SAM.STAFF@example.invalid'))?.id).toBe(u.id);
   });
 
+  it('finds staff by the privacy fold so a DSAR of ẞ or İ cannot erase a user row', async () => {
+    const sharp = await users.create(db, {
+      email: '\u1E9E@example.test',
+      role: 'member',
+      createdAt: tick(),
+    });
+    expect(sharp.email).toBe('\u00DF@example.test');
+    expect(await users.findByEmail(db, 'ss@example.test')).toBeNull();
+    expect((await users.findByFoldedEmail(db, 'ss@example.test'))?.id).toBe(sharp.id);
+    expect((await users.findByFoldedEmail(db, '  \u1E9E@EXAMPLE.test  '))?.id).toBe(sharp.id);
+
+    const dotted = await users.create(db, {
+      email: '\u0130@example.test',
+      role: 'member',
+      createdAt: tick(),
+    });
+    expect((await users.findByFoldedEmail(db, 'i\u0307@example.test'))?.id).toBe(dotted.id);
+    expect(await users.findByFoldedEmail(db, 'other@example.test')).toBeNull();
+  });
+
   it('enforces unique users.email', async () => {
     await seedUser('dup@mantu.com');
     const err = await rejection(
