@@ -415,8 +415,15 @@ export const shares = sqliteTable(
     watermark: integer('watermark', { mode: 'boolean' }).notNull().default(true),
     namedAckAt: integer('named_ack_at'),
     flaggedAt: integer('flagged_at'),
-    /** Exact viewer domains (JSON array); null = anyone with the link. Invited recipients are always let in. */
+    /** Exact viewer domains (JSON array); null = no organisation lock. Invited recipients are always let in. */
     domainLock: text('domain_lock', { mode: 'json' }).$type<string[]>(),
+    /**
+     * `email`: watch needs an email code (or Cloudflare Access PIN).
+     * `public`: the link itself is enough. Existing rows default to `email`.
+     */
+    accessMode: text('access_mode', { enum: ['email', 'public'] })
+      .notNull()
+      .default('email'),
     createdAt: integer('created_at').notNull(),
   },
   (t) => [

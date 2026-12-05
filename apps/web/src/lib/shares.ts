@@ -92,7 +92,9 @@ export interface ShareDetail {
     flaggedAt: number | null;
     watermark: boolean;
     namedAckAt: number | null;
-    /** Exact viewer domains; null = anyone with the link. */
+    /** `public` watches with the link alone. Absent means the email gate. */
+    accessMode?: 'email' | 'public';
+    /** Exact viewer domains; null = no organisation lock. */
     domainLock?: string[] | null;
     status: ShareStatus;
   };
@@ -115,6 +117,8 @@ export interface CreateShareInput {
   expiry: ExpiryInput;
   watermark: boolean;
   acknowledgeNamedCustomers?: true;
+  /** `email` confirms an address. `public` does not. Omitted stays email-gated. */
+  access?: 'email' | 'public';
   domainLock?: string[];
 }
 

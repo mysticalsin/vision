@@ -31,6 +31,7 @@ export async function findShareByTokenHash(db: Db, tokenHash: string) {
       revokedAt: shares.revokedAt,
       watermark: shares.watermark,
       domainLock: shares.domainLock,
+      accessMode: shares.accessMode,
       createdBy: shares.createdBy,
       senderName: sql<string>`COALESCE(${users.name}, ${users.email})`,
       senderEmail: users.email,
@@ -289,6 +290,28 @@ export async function grantContext(
   if (!row) return null;
   const { recipientEmail, ...facts } = row;
   return { ...facts, invited: recipientEmail !== null };
+}
+
+/**
+ * Facts a fully public playback grant re-checks. Null when the share does not list the video.
+ * The caller still requires `accessMode === 'public'` and an active share.
+ */
+export async function publicGrantContext(db: Db, input: { shareId: string; videoId: string }) {
+  const [row] = await db
+    .select({
+      expiresAt: shares.expiresAt,
+      revokedAt: shares.revokedAt,
+      accessMode: shares.accessMode,
+      domainLock: shares.domainLock,
+    })
+    .from(shares)
+    .innerJoin(
+      shareItems,
+      and(eq(shareItems.shareId, shares.id), eq(shareItems.videoId, input.videoId)),
+    )
+    .where(eq(shares.id, input.shareId))
+    .limit(1);
+  return row ?? null;
 }
 
 /** Latest current-policy receipt is allow. Same lookup the counts use; 1 is the stored allow bit. */

@@ -2,24 +2,25 @@ import { base64url, constantTimeEqual, fromBase64url, hmacSha256Base64url } from
 
 /**
  * Short-lived playback grants. A grant lets its holder fetch the HLS manifests and segments of one video
- * version through the Worker; it never reveals a storage URL. Staff, external viewers, and published
- * personalized landing pages use the same format (`sub` says who it was issued to), so one set of play
- * routes serves all three and landing grants remain revocable per landing page.
+ * version through the Worker; it never reveals a storage URL. Staff, email-gated viewers, fully
+ * public screenings, and published personalized landing pages use the same format (`sub` says who
+ * it was issued to), so one set of play routes serves all of them and landing grants remain
+ * revocable per landing page.
  *
  * Format: base64url(JSON claims) + '.' + base64url(HMAC-SHA256(payload part)).
  */
 
 const ID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
-const SUB = /^(user|viewer|landing):[0-9A-HJKMNP-TV-Z]{26}$/;
+const SUB = /^(user|viewer|landing|public):[0-9A-HJKMNP-TV-Z]{26}$/;
 const MAX_TOKEN_LENGTH = 2048;
 
 export interface GrantClaims {
-  /** `user:{userId}` (staff), `viewer:{viewerId}` (external viewer of a Screening), or `landing:{landingId}` (published personalized landing page). */
+  /** `user:{userId}` (staff), `viewer:{viewerId}` (email-gated screening), `public:{shareId}` (fully public screening), or `landing:{landingId}` (published personalized landing page). */
   sub: string;
   videoId: string;
   /** The published version the grant was issued for. */
   versionId: string;
-  /** The Screening the grant was issued under (viewers only). */
+  /** The Screening the grant was issued under (email-gated viewers and public links). */
   shareId?: string;
   /** Expiry, epoch milliseconds. */
   exp: number;

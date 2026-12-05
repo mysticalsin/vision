@@ -140,9 +140,11 @@ function DetailView({ data }: { data: ShareDetail }) {
               {' · '}Created <When ms={share.createdAt} /> by{' '}
               {share.createdBy.name ?? 'a colleague'}
               {' · '}Watermark {share.watermark ? 'on' : 'off'}
-              {share.domainLock && share.domainLock.length > 0
-                ? ` · Limited to ${share.domainLock.join(', ')} and invited people`
-                : null}
+              {share.accessMode === 'public'
+                ? ' · Fully public. No email.'
+                : share.domainLock && share.domainLock.length > 0
+                  ? ` · Limited to ${share.domainLock.join(', ')} and invited people`
+                  : null}
             </p>
           </div>
           {share.expiresAt === null && live ? (

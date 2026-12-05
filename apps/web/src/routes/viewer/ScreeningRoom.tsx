@@ -236,7 +236,8 @@ export function ScreeningRoom({ token, reel, onGone, onSessionLost }: ScreeningR
     [onGone, onSessionLost],
   );
   // Optional analytics leave the browser only when allowed (the server drops them otherwise anyway).
-  const reporting = analyticsOn(reel.consent);
+  const publicLink = reel.access === 'public';
+  const reporting = !publicLink && analyticsOn(reel.consent);
   const choice = reel.consent?.analytics;
   // Before paint, so a refusal does not leave the playlist mark up for a frame.
   useLayoutEffect(() => {
@@ -250,6 +251,7 @@ export function ScreeningRoom({ token, reel, onGone, onSessionLost }: ScreeningR
   const problem = useQuery({
     queryKey: ['problem-room', token],
     queryFn: () => api<ProblemRoomPayload>(`${viewerBase(token)}/room`),
+    enabled: !publicLink,
   });
   useEffect(() => {
     if (problem.error instanceof ApiError) lost(problem.error.status);
@@ -345,7 +347,11 @@ export function ScreeningRoom({ token, reel, onGone, onSessionLost }: ScreeningR
       headerEnd={
         <p className="flex min-w-0 max-w-full items-center gap-2 text-sm text-white/75">
           <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-yellow" />
-          <span className="truncate">Watching as {reel.viewerEmail}</span>
+          <span className="truncate">
+            {publicLink || reel.viewerEmail === null
+              ? 'Public link'
+              : `Watching as ${reel.viewerEmail}`}
+          </span>
         </p>
       }
     >
@@ -371,7 +377,7 @@ export function ScreeningRoom({ token, reel, onGone, onSessionLost }: ScreeningR
           aria-label="Playlist, sender and questions"
           className="order-3 grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-6 lg:col-start-2 lg:row-start-2"
         >
-          {reel.consent ? (
+          {reel.consent && !publicLink ? (
             <ConsentChoice token={token} consent={reel.consent} senderName={reel.sender.name} />
           ) : null}
           {total > 1 ? (
@@ -389,7 +395,7 @@ export function ScreeningRoom({ token, reel, onGone, onSessionLost }: ScreeningR
             message={reel.message}
             expiresAt={reel.expiresAt}
           />
-          <QuestionsPanel token={token} current={current} />
+          {publicLink ? null : <QuestionsPanel token={token} current={current} />}
         </aside>
 
         <div className="order-2 lg:col-start-1 lg:row-start-2">
@@ -399,7 +405,13 @@ export function ScreeningRoom({ token, reel, onGone, onSessionLost }: ScreeningR
               item={current}
               position={position}
               total={total}
-              watermarkText={reel.watermark ? reel.viewerEmail : undefined}
+              watermarkText={
+                reel.watermark
+                  ? publicLink
+                    ? 'Public link'
+                    : (reel.viewerEmail ?? undefined)
+                  : undefined
+              }
               autoPlay={autoplayId === current.videoId}
               onEvent={onEvent}
               onGrantError={grantError}

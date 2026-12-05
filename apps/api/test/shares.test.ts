@@ -181,6 +181,36 @@ async function seedViewing(shareId: string, videoId: string) {
 }
 
 describe('POST /api/shares', () => {
+  it('stores a fully public screening and refuses a public link that is also organisation-locked', async () => {
+    const ctx = await setup();
+    const v = await seedVideo(ctx);
+    const created = await create(ctx, ctx.member, { ...base, videoIds: [v], access: 'public' });
+    expect(created.status).toBe(201);
+    const body = (await created.json()) as { id: string };
+    expect(
+      await env.DB.prepare('SELECT access_mode, domain_lock FROM shares WHERE id = ?')
+        .bind(body.id)
+        .first(),
+    ).toEqual({ access_mode: 'public', domain_lock: null });
+
+    const plain = await create(ctx, ctx.member, { ...base, videoIds: [v] });
+    expect(plain.status).toBe(201);
+    const plainBody = (await plain.json()) as { id: string };
+    expect(
+      await env.DB.prepare('SELECT access_mode FROM shares WHERE id = ?')
+        .bind(plainBody.id)
+        .first(),
+    ).toEqual({ access_mode: 'email' });
+
+    const locked = await create(ctx, ctx.member, {
+      ...base,
+      videoIds: [v],
+      access: 'public',
+      domainLock: ['client.com'],
+    });
+    expect(locked.status).toBe(400);
+  });
+
   it('allows 30 screenings per hour per user; the 31st is 429 with the shared error shape', async () => {
     const ctx = await setup();
     const v = await seedVideo(ctx);

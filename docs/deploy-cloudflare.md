@@ -143,7 +143,7 @@ npx wrangler d1 migrations list vision --remote
 npx wrangler d1 migrations apply vision --remote
 ```
 
-Wrangler lists the unapplied files, asks you to confirm, and captures a backup first. The files live in `packages/db/migrations` (`0001_init`, `0002_fts`, `0003_seed_defaults`, `0004_share_link`, `0005_screening_rooms`, `0006_mcp_connections`, `0007_problem_room`, `0008_synthetic_origin`, `0010_access`, `0011_knowledge`, `0015_company_facts`, `0016_bids`, `0017_bid_answers`, `0018_landing_opens`, `0019_landing_doc_shares`, `0020_mantu_page`, `0021_personalized_landings`, `0022_query_indexes`, `0023_scope_decisions_computed_at`, `0024_privacy_erase_jobs`, `0025_upload_claim`, `0026_pending_upload_abort`, `0027_user_job_title`, `0028_api_query_indexes`). There is no `0009`. `0003` seeds the allowed sign-in domains (`mantu.com`, `amaris.com`) and the `Data & AI` service line.
+Wrangler lists the unapplied files, asks you to confirm, and captures a backup first. The files live in `packages/db/migrations` (`0001_init`, `0002_fts`, `0003_seed_defaults`, `0004_share_link`, `0005_screening_rooms`, `0006_mcp_connections`, `0007_problem_room`, `0008_synthetic_origin`, `0010_access`, `0011_knowledge`, `0015_company_facts`, `0016_bids`, `0017_bid_answers`, `0018_landing_opens`, `0019_landing_doc_shares`, `0020_mantu_page`, `0021_personalized_landings`, `0022_query_indexes`, `0023_scope_decisions_computed_at`, `0024_privacy_erase_jobs`, `0025_upload_claim`, `0026_pending_upload_abort`, `0027_user_job_title`, `0028_api_query_indexes`, `0029_share_access`). There is no `0009`. `0003` seeds the allowed sign-in domains (`mantu.com`, `amaris.com`, the list in `packages/core/src/group-domains.ts`) and the `Data & AI` service line. `0029` adds `shares.access_mode` (`email` or `public`) and leaves existing screenings email-gated.
 
 Run migrations **before** deploying code that needs them.
 
@@ -214,7 +214,9 @@ How it fits together:
 6. Deploy: `npm run deploy`.
 7. Test: open `/sign-in` in a private window, enter your address, read the PIN from the Cloudflare email, sign in. If anything fails, use the admin sign-in link above and check the AUD tags and path.
 
-Why "Everyone": the policy only lets Access email a PIN to any address. It is not Vision's access control. Who may actually sign in is decided by Vision (allowed sign-in domains, bootstrap admin, disabled accounts) after Access vouches for the address. Viewers are never restricted by domain.
+Why "Everyone": the policy only lets Access email a PIN to any address. It is not Vision's access control. Who may actually sign in is decided by Vision (allowed sign-in domains, bootstrap admin, disabled accounts) after Access vouches for the address. Viewers of an email-gated screening are never restricted by the staff domain list. A fully public screening never sends the browser to `auth/s/*`, so it needs no Access application and no email.
+
+If the live policy is no longer **Everyone**, an address on a newly added Mantu Group domain will not receive a PIN until that domain is included in the Access policy. The screening application does not need a change for public links.
 
 Access sends its own emails, so the sender and wording are Cloudflare's, not Vision's.
 

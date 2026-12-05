@@ -181,6 +181,7 @@ export function shareRoutes(deps: AppDeps): Hono<AppEnv> {
       });
     }
     const domainLock = body.domainLock && body.domainLock.length > 0 ? body.domainLock : null;
+    const accessMode = body.access;
 
     const named = await shares.namedCustomersOf(db, body.videoIds);
     const namedCustomers = body.videoIds.flatMap((videoId) => {
@@ -209,6 +210,7 @@ export function shareRoutes(deps: AppDeps): Hono<AppEnv> {
       watermark: body.watermark,
       namedAckAt: acknowledged ? now : null,
       domainLock,
+      accessMode,
       createdAt: now,
       videoIds: body.videoIds,
       recipients: body.recipients,
@@ -219,6 +221,7 @@ export function shareRoutes(deps: AppDeps): Hono<AppEnv> {
           expiresAt,
           watermark: body.watermark,
           domainLockCount: domainLock?.length ?? 0,
+          access: accessMode,
         }),
         ...(acknowledged
           ? [

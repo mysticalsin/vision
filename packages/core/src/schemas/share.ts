@@ -42,6 +42,12 @@ export const CreateShareBody = z.object({
   title: shareTitle.optional(),
   watermark: z.boolean().default(true),
   acknowledgeNamedCustomers: z.boolean().optional(),
+  /**
+   * `email` (default): the viewer confirms an address before they can watch.
+   * `public`: anyone with the link can watch. No email, no code.
+   * A public link cannot also carry a domain lock.
+   */
+  access: z.enum(['email', 'public']).default('email'),
   /** Exact viewer domains; invited recipients may open it whatever their domain. Absent or empty: no lock. */
   domainLock: DomainLockSchema.optional(),
 });
@@ -55,6 +61,13 @@ export function createShareBodySchema(now: number) {
         code: 'custom',
         path: ['expiry', 'at'],
         message: 'Expiry date must be in the future',
+      });
+    }
+    if (body.access === 'public' && body.domainLock && body.domainLock.length > 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['domainLock'],
+        message: 'A fully public link cannot be limited to organisations',
       });
     }
   });

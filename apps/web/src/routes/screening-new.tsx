@@ -95,6 +95,7 @@ export default function NewScreeningPage() {
   const [title, setTitle] = useState('');
   const [expiry, setExpiry] = useState<ExpiryChoice>({ kind: 'days', days: 7 });
   const [watermark, setWatermark] = useState(true);
+  const [access, setAccess] = useState<'email' | 'public'>('email');
   const [lockText, setLockText] = useState('');
   const [named, setNamed] = useState<NamedCustomerGroup[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -115,6 +116,7 @@ export default function NewScreeningPage() {
   const rightsBlocked = verdicts.filter((v) => v.block !== null);
   const flagged = verdicts.filter((v) => v.block !== null || v.illustrative || v.caveats);
   const lock = parseLockDomains(lockText);
+  const publicLink = access === 'public';
   const lockId = useId();
   const lockHelp = useId();
   const messageId = useId();
@@ -135,7 +137,7 @@ export default function NewScreeningPage() {
           ? 'Some videos could not be loaded. Try again to continue.'
           : rightsBlocked.length > 0
             ? 'Remove the videos whose sharing rights do not allow a new link.'
-            : lock.invalid.length > 0 || lock.domains.length > MAX_LOCK_DOMAINS
+            : !publicLink && (lock.invalid.length > 0 || lock.domains.length > MAX_LOCK_DOMAINS)
               ? 'Fix the organisation domains to continue.'
               : dateProblem
                 ? 'Choose a valid expiry date.'
@@ -150,10 +152,11 @@ export default function NewScreeningPage() {
       recipients,
       expiry: expiryInput,
       watermark,
+      access,
       ...(message.trim() ? { message: message.trim() } : {}),
       ...(title.trim() ? { title: title.trim() } : {}),
       ...(acknowledged ? { acknowledgeNamedCustomers: true as const } : {}),
-      ...(lock.domains.length > 0 ? { domainLock: lock.domains } : {}),
+      ...(!publicLink && lock.domains.length > 0 ? { domainLock: lock.domains } : {}),
     };
     setProblem(null);
     create.mutate(input, {
@@ -291,16 +294,51 @@ export default function NewScreeningPage() {
 
           <Step
             n={2}
-            title="Recipients"
+            title="Who can watch"
             hint={
-              mailer === 'disabled'
-                ? 'Email is off, so copy the link and send it yourself. Each person confirms their address with a code. Leave the list empty to share the link only.'
-                : mailer
-                  ? 'Each person gets the link by email and confirms their address with a code. Leave it empty to send the link yourself.'
-                  : 'Each person confirms their address with a code. Leave the list empty to share the link yourself.'
+              publicLink
+                ? 'Anyone with the link can watch. No email and no code.'
+                : mailer === 'disabled'
+                  ? 'Email is off, so copy the link and send it yourself. Each person confirms their address with a code. Leave the list empty to share the link only.'
+                  : mailer
+                    ? 'Each person gets the link by email and confirms their address with a code. Leave it empty to send the link yourself.'
+                    : 'Each person confirms their address with a code. Leave the list empty to share the link yourself.'
             }
           >
             <div className="grid gap-5">
+              <fieldset className="grid gap-3">
+                <legend className="sr-only">Who can watch</legend>
+                <label className="flex items-start gap-3 text-sm">
+                  <input
+                    type="radio"
+                    name="share-access"
+                    className="mt-1"
+                    checked={access === 'email'}
+                    onChange={() => setAccess('email')}
+                  />
+                  <span>
+                    <span className="font-medium text-foreground">Email required</span>
+                    <span className="mt-0.5 block text-muted-foreground">
+                      Each person confirms an address before the video plays.
+                    </span>
+                  </span>
+                </label>
+                <label className="flex items-start gap-3 text-sm">
+                  <input
+                    type="radio"
+                    name="share-access"
+                    className="mt-1"
+                    checked={access === 'public'}
+                    onChange={() => setAccess('public')}
+                  />
+                  <span>
+                    <span className="font-medium text-foreground">Fully public</span>
+                    <span className="mt-0.5 block text-muted-foreground">
+                      Anyone with the link can watch. No email.
+                    </span>
+                  </span>
+                </label>
+              </fieldset>
               <RecipientInput value={recipients} onChange={setRecipients} />
               <div>
                 <label htmlFor={lockId} className="mb-2 block text-sm font-medium">
@@ -311,15 +349,18 @@ export default function NewScreeningPage() {
                   value={lockText}
                   placeholder="client.com, client.fr"
                   aria-describedby={lockHelp}
-                  aria-invalid={lock.invalid.length > 0 || undefined}
+                  aria-invalid={!publicLink && lock.invalid.length > 0 ? true : undefined}
+                  disabled={publicLink}
                   onChange={(e) => setLockText(e.target.value)}
                 />
                 <p id={lockHelp} className="mt-1.5 text-sm text-muted-foreground">
-                  {lock.invalid.length > 0
-                    ? `Use exact domains (no * or @): ${lock.invalid.join(', ')}`
-                    : lock.domains.length > MAX_LOCK_DOMAINS
-                      ? `At most ${MAX_LOCK_DOMAINS} domains.`
-                      : 'For confidential screenings. Only addresses at these exact domains, and the people you invite above, can open the link. Leave empty for anyone you forward it to.'}
+                  {publicLink
+                    ? 'A fully public link is not limited to organisations.'
+                    : lock.invalid.length > 0
+                      ? `Use exact domains (no * or @): ${lock.invalid.join(', ')}`
+                      : lock.domains.length > MAX_LOCK_DOMAINS
+                        ? `At most ${MAX_LOCK_DOMAINS} domains.`
+                        : 'For confidential screenings. Only addresses at these exact domains, and the people you invite above, can open the link. Leave empty for anyone you send the link to. They still confirm an email.'}
                 </p>
               </div>
             </div>
@@ -395,8 +436,9 @@ export default function NewScreeningPage() {
               <div>
                 <p className="text-base font-medium">{watermark ? 'On' : 'Off'}</p>
                 <p id={watermarkHelp} className="mt-1 max-w-xl text-sm text-muted-foreground">
-                  Shows each viewer&apos;s email address faintly over the video. It discourages
-                  recording and shows where a leaked copy came from.
+                  {publicLink
+                    ? 'Shows “Public link” faintly over the video. A public viewer has no email address to show.'
+                    : 'Shows each viewer’s email address faintly over the video. It discourages recording and shows where a leaked copy came from.'}
                 </p>
               </div>
             </div>
@@ -416,9 +458,11 @@ export default function NewScreeningPage() {
             <SummaryRow label="Expiry">{expiryText}</SummaryRow>
             <SummaryRow label="Watermark">{watermark ? 'On' : 'Off'}</SummaryRow>
             <SummaryRow label="Access">
-              {lock.domains.length > 0
-                ? `${lock.domains.length} organisation${lock.domains.length === 1 ? '' : 's'} + invited`
-                : 'Anyone with the link'}
+              {publicLink
+                ? 'Fully public. No email.'
+                : lock.domains.length > 0
+                  ? `${lock.domains.length} organisation${lock.domains.length === 1 ? '' : 's'} + invited`
+                  : 'Email required'}
             </SummaryRow>
           </dl>
 

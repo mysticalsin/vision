@@ -3,6 +3,7 @@ import {
   buyerShareStillOpen,
   decideAccess,
   deriveLifecycle,
+  shareState,
   readObjectBytes,
   resolveRightsGate,
   rewriteManifest,
@@ -84,7 +85,7 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
    * used to load only the audience. A signed-in member's grant has no viewer subject, so the Library is unchanged.
    */
   async function assertBuyerShareStillOpen(claims: GrantClaims): Promise<void> {
-    if (!claims.sub.startsWith('viewer:')) return;
+    if (!claims.sub.startsWith('viewer:') && !claims.sub.startsWith('public:')) return;
     const [row, gate] = await Promise.all([rooms.rightsOf(db, claims.videoId), cachedRightsGate()]);
     if (!buyerShareStillOpen(row ? rooms.factsOf(row) : null, gate, clock.now())) {
       throw new AppError('not_found', 'Not found');
@@ -131,6 +132,37 @@ export function playbackRoutes(deps: AppDeps): Hono<AppEnv> {
         tenantId: claims.videoId,
         resourceTenant: claims.videoId,
         visible: lifecycle === 'active',
+        prefixMatches: publishedPrefix === base,
+        adminPreview: false,
+        published: publishedHere,
+        deleted: false,
+        hasPrefix: true,
+        playable: publishedHere,
+        knowledgePresent: false,
+        ownerId: null,
+        confidentiality: null,
+      };
+    }
+
+    if (kind === 'public' && subjectId && claims.shareId === subjectId) {
+      const share = await viewers.publicGrantContext(db, {
+        shareId: subjectId,
+        videoId: claims.videoId,
+      });
+      const unlocked =
+        share !== null && (share.domainLock === null || share.domainLock.length === 0);
+      const open =
+        share !== null &&
+        share.accessMode === 'public' &&
+        unlocked &&
+        shareState(share, clock.now()) === 'active' &&
+        publishedHere;
+      return {
+        caller: { kind: 'viewer', id: `public:${subjectId}` },
+        lifecycle: open ? 'active' : 'revoked',
+        tenantId: claims.videoId,
+        resourceTenant: claims.videoId,
+        visible: open,
         prefixMatches: publishedPrefix === base,
         adminPreview: false,
         published: publishedHere,

@@ -30,7 +30,9 @@ npm run admin:signin-link -w @vision/api -- admin@mantu.com --origin https://vis
 1. The person needs an account. They sign in once with an email code and become a `member`. In production today the code comes from Cloudflare Access (One-time PIN), see [deploy-cloudflare.md](deploy-cloudflare.md#email-code-sign-in-with-cloudflare-access). Their domain must be allowed.
 2. Admin portal, **Users**, change their role to **admin**. The change is audited (`user.role_change`) and applies on their next request.
 
-**A person outside the allowed domains.** Add their domain first: **Settings**, allowed sign-in domains. Seeded: `mantu.com`, `amaris.com`.
+**A person outside the allowed domains.** Add their domain first: **Settings**, sign-in domains. The documented Mantu Group list is `amaris.com` and `mantu.com` (`packages/core/src/group-domains.ts`), seeded into `allowed_domains`. Another legal-entity domain is added in that Settings list. Sign-in still matches the domain exactly.
+
+**Cloudflare Access.** Production sends the email code through Access One-time PIN. The intended policy on `auth/staff` and `auth/s/*` is **Allow → Everyone**, login method **One-time PIN** only. Vision's domain list, not Access, decides who gets an account. If the live Access policy was later narrowed to specific domains, add each new entity domain there too. A fully public screening does not use `auth/s/*`, so that application does not need a change for public links.
 
 **Remove an admin.** **Users**, change the role back to member, or disable the account. You cannot disable yourself, and the last active admin cannot be demoted or disabled.
 

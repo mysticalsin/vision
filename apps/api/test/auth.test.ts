@@ -2,7 +2,13 @@ import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Hono } from 'hono';
 import { createMailer } from '@vision/cf';
-import { MailerDisabledError, ROLE_IDS, type Mailer, type RateLimiter } from '@vision/core';
+import {
+  MANTU_GROUP_SIGN_IN_DOMAINS,
+  MailerDisabledError,
+  ROLE_IDS,
+  type Mailer,
+  type RateLimiter,
+} from '@vision/core';
 import { createDb, users } from '@vision/db';
 import { requireAdmin, requireUser } from '../src/middleware/auth.js';
 import { onError } from '../src/middleware/errors.js';
@@ -173,6 +179,20 @@ describe('POST /api/auth/otp/request', () => {
       subject: 'Your Vision sign-in code',
     });
     expect(await latestCode('owner.person@vision.invalid')).toMatch(/^\d{6}$/);
+  });
+
+  it('lets every documented Mantu Group domain sign in and use the app', async () => {
+    const app = testApp({ clock });
+    for (const domain of MANTU_GROUP_SIGN_IN_DOMAINS) {
+      const email = `colleague@${domain}`;
+      const { cookie } = await signIn(app, email);
+      const me = await get(app, '/api/me', cookie);
+      expect(me.status).toBe(200);
+      expect(await me.json()).toMatchObject({ user: { email, role: 'member' } });
+    }
+    await requestCode(app, 'outsider@gmail.com');
+    expect(await users.findByEmail(db, 'outsider@gmail.com')).toBeNull();
+    expect((await outbox()).map((m) => m.to_email)).not.toContain('outsider@gmail.com');
   });
 
   it('answers 202 for an address outside the allowed domains, with no email and no challenge', async () => {

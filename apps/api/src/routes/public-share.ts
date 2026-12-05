@@ -19,6 +19,7 @@ import {
   enforceOtpVerifyLimit,
   enforceViewerEventLimit,
   enforceViewerOtpRequestLimits,
+  ipBucket,
   issueOtp,
   newViewerSessionToken,
   normalizeEvent,
@@ -71,9 +72,11 @@ type PublicShare = NonNullable<Awaited<ReturnType<typeof viewers.findShareByToke
 
 /**
  * Screenings, viewer side: `/api/public/s/:token/*`. The share token in the path is the only credential for the
- * landing state and code requests; everything else also needs a viewer session for THAT share (cookie
- * `__Host-vision_viewer`, after an email code). Every request hashes the token and looks the share up, whatever
- * the token looks like. Before a session, a live link answers the same as one that is unknown, revoked or expired.
+ * landing state and code requests. An email-gated share also needs a viewer session for THAT share (cookie
+ * `__Host-vision_viewer`, after an email code). A share marked `public` serves the reel, poster, and playback
+ * grant from the token alone: no email, no code, no Cloudflare Access PIN. Every request hashes the token and
+ * looks the share up, whatever the token looks like. Before a session, an email-gated link answers the same as
+ * one that is unknown, revoked or expired. A public link is the exception, and only when the token matches it.
  */
 export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -123,6 +126,23 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
     if (!session) throw new AppError('unauthenticated', 'Verify your email to continue');
     if (!(await mayOpen(share, session.email))) throw accessLimited();
     return { share, session };
+  }
+
+  /**
+   * Watch paths. A fully public share (no organisation lock) opens from the token. Anything else uses the
+   * email session, including a public row that also has a domain lock: that combination is refused at create
+   * time, and if it is ever stored it falls back to the email gate.
+   */
+  async function openForWatch(c: Context<AppEnv>) {
+    const found = await lookup(c);
+    const unlocked =
+      found.share !== null &&
+      (found.share.domainLock === null || found.share.domainLock.length === 0);
+    if (found.share?.accessMode === 'public' && unlocked) {
+      if (!isActive(found.share)) throw new AppError('gone', 'This screening has ended');
+      return { share: found.share, session: null };
+    }
+    return viewerContext(c);
   }
 
   /** The domain lock (if any) checked server-side: an exact domain, or an address the creator invited by name. */
@@ -199,7 +219,10 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
   app.get(`${base}/room`, async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return roomResult(async () => {
-      const { share, session } = await viewerContext(c);
+      const opened = await openForWatch(c);
+      // A public link has no viewer to attach a room to. Watching still works; the calculator does not.
+      if (!opened.session) return c.json({ available: false });
+      const { share, session } = opened;
       if (session.email === 'erased' || session.email.startsWith('erased:')) {
         throw new AppError('forbidden', 'This screening is unavailable');
       }
@@ -476,7 +499,7 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
   // ------------------------------------------------------------ the screening room
 
   app.get(`${base}/reel`, async (c) => {
-    const { share, session } = await viewerContext(c);
+    const { share, session } = await openForWatch(c);
     const token = c.req.param('token');
     const items = await viewers.reelOf(db, share.id);
     const [rights, receipt, gate] = await Promise.all([
@@ -484,7 +507,7 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
         db,
         items.map((i) => i.videoId),
       ),
-      rooms.latestConsent(db, session.viewerId),
+      session ? rooms.latestConsent(db, session.viewerId) : Promise.resolve(null),
       shareGate(),
     ]);
     return c.json({
@@ -498,11 +521,13 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
       message: share.message,
       expiresAt: share.expiresAt,
       sender: { name: share.senderName, email: share.senderEmail },
-      viewerEmail: session.email,
+      viewerEmail: session?.email ?? null,
+      access: share.accessMode,
       watermark: share.watermark,
       consent: {
         required: true,
-        analytics: currentConsent(receipt),
+        // No person on a public link: there is no Allow receipt, so nothing is recorded.
+        analytics: session ? currentConsent(receipt) : null,
         policyVersion: CONSENT_POLICY_VERSION,
       },
       items: items.flatMap((i) => {
@@ -549,7 +574,7 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
   }
 
   app.get(`${base}/videos/:videoId/poster`, async (c) => {
-    const { share } = await viewerContext(c);
+    const { share } = await openForWatch(c);
     const item = await playableItem(share.id, idParam(c, 'videoId'));
     const poster = item.posterKey ? await storage.get(item.posterKey) : null;
     if (!poster) throw new AppError('not_found', 'Poster not found');
@@ -564,8 +589,13 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
   });
 
   app.post(`${base}/videos/:videoId/playback-grant`, async (c) => {
-    const { share, session } = await viewerContext(c);
-    await enforcePlaybackGrantLimit(deps.rateLimiter, `viewer:${session.viewerId}`);
+    const { share, session } = await openForWatch(c);
+    await enforcePlaybackGrantLimit(
+      deps.rateLimiter,
+      session
+        ? `viewer:${session.viewerId}`
+        : `public:${share.id}:${ipBucket(c.req.header('CF-Connecting-IP'))}`,
+    );
     const item = await playableItem(share.id, idParam(c, 'videoId'));
     if (!item.hlsPrefix) throw new AppError('not_found', 'Video not available');
     const body = await parseOptionalJson(c, PlaybackGrantBody);
@@ -573,11 +603,15 @@ export function publicShareRoutes(deps: AppDeps): Hono<AppEnv> {
     const ttlSeconds = body.native
       ? nativeGrantTtlSeconds(item.durationMs)
       : config.playbackGrantTtlSeconds;
-    // Never outlives the viewer session (itself capped by the share's expiry).
-    const exp = Math.min(clock.now() + ttlSeconds * 1000, session.expiresAt);
+    // An email session never outlives itself. A public grant never outlives the screening.
+    const exp = session
+      ? Math.min(clock.now() + ttlSeconds * 1000, session.expiresAt)
+      : share.expiresAt === null
+        ? clock.now() + ttlSeconds * 1000
+        : Math.min(clock.now() + ttlSeconds * 1000, share.expiresAt);
     const grant = await signGrant(
       {
-        sub: `viewer:${session.viewerId}`,
+        sub: session ? `viewer:${session.viewerId}` : `public:${share.id}`,
         shareId: share.id,
         videoId: item.videoId,
         versionId: item.versionId,

@@ -91,7 +91,7 @@ export function DomainsTab() {
         </h2>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
           Staff sign in with a code sent to their work email, and only addresses on these domains
-          can ask for one.
+          can ask for one. Amaris and Mantu are already listed. Add another Mantu Group entity here.
         </p>
       </div>
 

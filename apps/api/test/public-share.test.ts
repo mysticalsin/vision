@@ -12,7 +12,7 @@ import {
   type RateLimiter,
 } from '@vision/core';
 import { createDb, shares, users, videos } from '@vision/db';
-import { csrfHeaders, ORIGIN, testApp, testDeps } from './helpers.js';
+import { csrfHeaders, ORIGIN, testApp, testConfig, testDeps } from './helpers.js';
 
 const START = 1_700_000_000_000;
 const MIN = 60_000;
@@ -120,7 +120,12 @@ async function seedVideo(
 async function seedShare(
   ctx: Ctx,
   videoIds: string[],
-  o: { recipients?: string[]; expiresAt?: number | null; watermark?: boolean } = {},
+  o: {
+    recipients?: string[];
+    expiresAt?: number | null;
+    watermark?: boolean;
+    accessMode?: 'email' | 'public';
+  } = {},
 ) {
   const { token, tokenHash } = await newShareToken();
   const id = await shares.createScreening(db, {
@@ -130,6 +135,7 @@ async function seedShare(
     message: 'Have a look',
     expiresAt: o.expiresAt === undefined ? START + 30 * DAY : o.expiresAt,
     watermark: o.watermark ?? true,
+    accessMode: o.accessMode ?? 'email',
     createdAt: START,
     videoIds,
     recipients: o.recipients ?? [],
@@ -755,6 +761,7 @@ describe('GET /reel', () => {
       expiresAt: START + 30 * DAY,
       sender: { name: 'Sender Name', email: 'sender.name@mantu.com' },
       viewerEmail: 'jane@client.com',
+      access: 'email',
       watermark: false,
       consent: { required: true, analytics: null, policyVersion: 'viewer-analytics-v1' },
       items: [
@@ -1602,5 +1609,134 @@ describe('complete events', () => {
     ).toBe(1000);
     await send(81_000);
     expect(await completed()).toBe(1);
+  });
+});
+
+describe('fully public screenings', () => {
+  it('plays with the link alone and does not ask for an email', async () => {
+    const ctx = await setup();
+    const v = await seedVideo(ctx, { chapters: true });
+    const share = await seedShare(ctx, [v.videoId], { accessMode: 'public', watermark: true });
+
+    const landing = await req(ctx, 'GET', share.token, '');
+    expect(landing.status).toBe(200);
+    expect(await landing.json()).toEqual({ state: 'verify' });
+
+    const reelRes = await req(ctx, 'GET', share.token, '/reel');
+    expect(reelRes.status).toBe(200);
+    const reel = (await reelRes.json()) as {
+      access: string;
+      viewerEmail: string | null;
+      watermark: boolean;
+      consent: { analytics: boolean | null };
+      items: { videoId: string; available: boolean }[];
+    };
+    expect(reel.access).toBe('public');
+    expect(reel.viewerEmail).toBeNull();
+    expect(reel.watermark).toBe(true);
+    expect(reel.consent.analytics).toBeNull();
+    expect(reel.items.map((item) => item.videoId)).toEqual([v.videoId]);
+
+    const poster = await req(ctx, 'GET', share.token, `/videos/${v.videoId}/poster`);
+    expect(poster.status).toBe(200);
+    expect(new TextDecoder().decode(await poster.arrayBuffer())).toBe(`POSTER-${v.videoId}`);
+
+    const grantRes = await req(ctx, 'POST', share.token, `/videos/${v.videoId}/playback-grant`);
+    expect(grantRes.status).toBe(200);
+    const body = (await grantRes.json()) as { grant: string; exp: number };
+    expect(await verifyGrant(body.grant, env.PLAYBACK_SECRET, START)).toMatchObject({
+      sub: `public:${share.id}`,
+      shareId: share.id,
+      videoId: v.videoId,
+      versionId: v.versionId,
+    });
+    const manifest = await ctx.app.request(`${ORIGIN}/api/play/${body.grant}/master.m3u8`);
+    expect(manifest.status).toBe(200);
+    expect(new TextDecoder().decode(await manifest.arrayBuffer())).toContain('#EXTM3U');
+
+    const room = await req(ctx, 'GET', share.token, '/room');
+    expect(room.status).toBe(200);
+    expect(await room.json()).toEqual({ available: false });
+
+    const watched = await req(ctx, 'POST', share.token, '/events', {
+      json: { videoId: v.videoId, type: 'play', positionMs: 0, watchedDeltaMs: 1000 },
+    });
+    expect(watched.status).toBe(401);
+    expect(await rows('SELECT id FROM viewers WHERE share_id = ?', share.id)).toEqual([]);
+    expect(await rows('SELECT id FROM view_events WHERE share_id = ?', share.id)).toEqual([]);
+
+    const library = await ctx.app.request(`${ORIGIN}/api/videos`);
+    expect(library.status).toBe(401);
+  });
+
+  it('keeps an email-gated screening behind the code, including after a public sibling exists', async () => {
+    const ctx = await setup();
+    const v = await seedVideo(ctx);
+    const emailGated = await seedShare(ctx, [v.videoId]);
+    const opened = await seedShare(ctx, [v.videoId], { accessMode: 'public' });
+    expect((await req(ctx, 'GET', emailGated.token, '/reel')).status).toBe(401);
+    expect(
+      (await req(ctx, 'POST', emailGated.token, `/videos/${v.videoId}/playback-grant`)).status,
+    ).toBe(401);
+    expect((await req(ctx, 'GET', opened.token, '/reel')).status).toBe(200);
+    const { cookie } = await verifyAs(ctx, emailGated.token, 'jane@client.com');
+    expect((await req(ctx, 'GET', emailGated.token, '/reel', { cookie })).status).toBe(200);
+  });
+
+  it('stops a public link when it is revoked, switched back to email, or the story is internal', async () => {
+    const ctx = await setup();
+    const v = await seedVideo(ctx);
+    const share = await seedShare(ctx, [v.videoId], { accessMode: 'public' });
+    const { grant } = (await (
+      await req(ctx, 'POST', share.token, `/videos/${v.videoId}/playback-grant`)
+    ).json()) as { grant: string };
+    expect((await ctx.app.request(`${ORIGIN}/api/play/${grant}/master.m3u8`)).status).toBe(200);
+
+    await env.DB.prepare(
+      `INSERT INTO video_rights (video_id, status, audience, channels, updated_at) VALUES (?, 'cleared', 'internal', '[]', ?)`,
+    )
+      .bind(v.videoId, START)
+      .run();
+    const hidden = (await (await req(ctx, 'GET', share.token, '/reel')).json()) as {
+      items: unknown[];
+    };
+    expect(hidden.items).toEqual([]);
+    expect((await req(ctx, 'GET', share.token, `/videos/${v.videoId}/poster`)).status).toBe(404);
+    expect((await ctx.app.request(`${ORIGIN}/api/play/${grant}/master.m3u8`)).status).toBe(404);
+    await env.DB.prepare('DELETE FROM video_rights WHERE video_id = ?').bind(v.videoId).run();
+
+    await env.DB.prepare(`UPDATE shares SET access_mode = 'email' WHERE id = ?`)
+      .bind(share.id)
+      .run();
+    expect((await req(ctx, 'GET', share.token, '/reel')).status).toBe(401);
+    expect((await ctx.app.request(`${ORIGIN}/api/play/${grant}/master.m3u8`)).status).toBe(403);
+
+    await env.DB.prepare(`UPDATE shares SET access_mode = 'public', revoked_at = ? WHERE id = ?`)
+      .bind(START + 1, share.id)
+      .run();
+    expect((await req(ctx, 'GET', share.token, '/reel')).status).toBe(410);
+    expect(
+      (await req(ctx, 'POST', share.token, `/videos/${v.videoId}/playback-grant`)).status,
+    ).toBe(410);
+  });
+
+  it('still opens a public link when sign-in codes come from Cloudflare Access', async () => {
+    const ctx = await setup({
+      config: testConfig({
+        AUTH_PROVIDER: 'cloudflare-access',
+        ACCESS_TEAM_DOMAIN: 'acme.cloudflareaccess.com',
+        ACCESS_AUD_STAFF: 'a'.repeat(64),
+        ACCESS_AUD_VIEWER: 'b'.repeat(64),
+      }),
+    });
+    const v = await seedVideo(ctx);
+    const share = await seedShare(ctx, [v.videoId], { accessMode: 'public' });
+    expect(
+      (await req(ctx, 'POST', share.token, '/otp/request', { json: { email: 'a@b.com' } })).status,
+    ).toBe(404);
+    expect((await req(ctx, 'GET', share.token, '/reel')).status).toBe(200);
+    expect(
+      (await req(ctx, 'POST', share.token, `/videos/${v.videoId}/playback-grant`)).status,
+    ).toBe(200);
   });
 });

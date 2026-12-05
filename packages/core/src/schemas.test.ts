@@ -64,6 +64,7 @@ describe('CreateShareBody', () => {
     const r = schema.parse(share());
     expect(r.expiry).toEqual({ kind: 'never' });
     expect(r.watermark).toBe(true);
+    expect(r.access).toBe('email');
     expect(r.recipients).toEqual(['jane@client.com']);
   });
 
@@ -135,6 +136,16 @@ describe('CreateShareBody', () => {
     expect(schema.safeParse(share({ message: 'x'.repeat(2001) })).success).toBe(false);
     expect(schema.safeParse(share({ title: 'x'.repeat(200) })).success).toBe(true);
     expect(schema.safeParse(share({ title: 'x'.repeat(201) })).success).toBe(false);
+  });
+
+  it('accepts a fully public link and rejects one that is also limited to organisations', () => {
+    expect(schema.parse(share({ access: 'public' })).access).toBe('public');
+    const locked = schema.safeParse(share({ access: 'public', domainLock: ['client.com'] }));
+    expect(locked.success).toBe(false);
+    if (!locked.success) expect(locked.error.issues[0]?.path).toEqual(['domainLock']);
+    expect(schema.safeParse(share({ access: 'email', domainLock: ['client.com'] })).success).toBe(
+      true,
+    );
   });
 
   it('accepts watermark false and acknowledgeNamedCustomers', () => {

@@ -1,4 +1,5 @@
 import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { json, renderRoutes, stubApi } from '../../test/helpers';
 import NewScreeningPage from './screening-new';
@@ -87,5 +88,46 @@ describe('new screening submit', () => {
     expect(await screen.findByText(/could not be created/)).toBeInTheDocument();
     form.requestSubmit();
     await waitFor(() => expect(posts).toBe(2));
+  });
+
+  it('sends a fully public screening with no organisation lock', async () => {
+    const fetchMock = stubApi({
+      '/api/videos/cards': () => json({ items: [video] }),
+      '/api/shares/preflight': () => json({ gate: 'off', verdicts: [], unavailable: [] }),
+      '/api/shares': () =>
+        json(
+          {
+            id: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+            url: 'https://vision.example.invalid/s/synthetic-token',
+            emailDelivery: 'none',
+            invitedCount: 0,
+            failedRecipients: [],
+          },
+          201,
+        ),
+    });
+    renderRoutes(
+      [{ path: '/screenings/new', element: <NewScreeningPage /> }],
+      [`/screenings/new?videos=${VIDEO_ID}`],
+    );
+    expect(await screen.findByText('Synthetic reel')).toBeVisible();
+    await userEvent.click(screen.getByRole('radio', { name: /Fully public/ }));
+    expect(screen.getByLabelText('Summary')).toHaveTextContent('Fully public. No email.');
+    const form = screen.getByRole('button', { name: 'Create screening' }).closest('form');
+    if (!(form instanceof HTMLFormElement)) throw new Error('missing form');
+    form.requestSubmit();
+    const calls = () => fetchMock.mock.calls as unknown as [string, RequestInit | undefined][];
+    await waitFor(() =>
+      expect(calls().some((call) => call[0] === '/api/shares' && call[1]?.method === 'POST')).toBe(
+        true,
+      ),
+    );
+    const post = calls().find((call) => call[0] === '/api/shares' && call[1]?.method === 'POST');
+    const body = JSON.parse(String(post?.[1]?.body)) as {
+      access: string;
+      domainLock?: string[];
+    };
+    expect(body.access).toBe('public');
+    expect(body.domainLock).toBeUndefined();
   });
 });

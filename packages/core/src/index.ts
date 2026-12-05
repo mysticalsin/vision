@@ -34,6 +34,7 @@ export * from './indexing.js';
 export * from './media-manifest.js';
 export * from './storage-read.js';
 export * from './shares.js';
+export * from './group-domains.js';
 export * from './analytics.js';
 export * from './viewer.js';
 export * from './tracking.js';

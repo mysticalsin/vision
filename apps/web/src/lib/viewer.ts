@@ -48,7 +48,10 @@ export interface Reel {
   message: string | null;
   expiresAt: number | null;
   sender: { name: string; email: string };
-  viewerEmail: string;
+  /** Null on a fully public link: there is no address. */
+  viewerEmail: string | null;
+  /** `public` watches with the link alone. Absent on older responses, which stay email-gated. */
+  access?: 'email' | 'public';
   watermark: boolean;
   consent?: ViewerConsent;
   items: ReelItem[];

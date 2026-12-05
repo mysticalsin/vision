@@ -44,6 +44,8 @@ export interface NewShare {
   namedAckAt?: number | null;
   /** Exact viewer domains; null or omitted = no lock. */
   domainLock?: string[] | null;
+  /** `email` (default) or `public`. Omitted rows stay email-gated. */
+  accessMode?: 'email' | 'public';
   createdAt: number;
 }
 
@@ -57,6 +59,7 @@ export async function create(db: Db, input: NewShare): Promise<Share> {
     expiresAt: input.expiresAt,
     namedAckAt: input.namedAckAt ?? null,
     domainLock: input.domainLock ?? null,
+    accessMode: input.accessMode ?? 'email',
     createdAt: input.createdAt,
     ...(input.watermark === undefined ? {} : { watermark: input.watermark }),
   };
@@ -117,6 +120,7 @@ export async function createScreening(db: Db, input: NewScreening): Promise<stri
       expiresAt: input.expiresAt,
       namedAckAt: input.namedAckAt ?? null,
       domainLock: input.domainLock ?? null,
+      accessMode: input.accessMode ?? 'email',
       createdAt: input.createdAt,
       ...(input.watermark === undefined ? {} : { watermark: input.watermark }),
     }),
@@ -167,6 +171,7 @@ const publicShareColumns = {
   watermark: shares.watermark,
   namedAckAt: shares.namedAckAt,
   domainLock: shares.domainLock,
+  accessMode: shares.accessMode,
 };
 
 export type ShareStatusFilter = 'active' | 'expired' | 'revoked';
