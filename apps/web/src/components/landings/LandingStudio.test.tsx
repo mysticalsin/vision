@@ -225,7 +225,7 @@ describe('landing page studio', () => {
     let revoked = false;
     const share = {
       id: 'share-ada',
-      expiresAt: Date.UTC(2026, 11, 5),
+      expiresAt: Date.now() + 7 * 86_400_000,
       revokedAt: null as number | null,
       downloadAllowed: false,
       watermarkEnabled: false,
@@ -279,7 +279,7 @@ describe('landing page studio', () => {
     let attempts = 0;
     const share = {
       id: 'share-ada',
-      expiresAt: Date.UTC(2026, 11, 5),
+      expiresAt: Date.now() + 7 * 86_400_000,
       revokedAt: null,
       downloadAllowed: false,
       watermarkEnabled: false,
@@ -327,7 +327,7 @@ describe('landing page studio', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     const share = (id: string, email: string) => ({
       id,
-      expiresAt: Date.UTC(2026, 11, 5),
+      expiresAt: Date.now() + 7 * 86_400_000,
       revokedAt: null,
       downloadAllowed: false,
       watermarkEnabled: false,
@@ -380,7 +380,7 @@ describe('landing page studio', () => {
   it('names each share action for its recipient', async () => {
     const share = (id: string, email: string) => ({
       id,
-      expiresAt: Date.UTC(2026, 11, 5),
+      expiresAt: Date.now() + 7 * 86_400_000,
       revokedAt: null,
       downloadAllowed: false,
       watermarkEnabled: false,
@@ -447,7 +447,7 @@ describe('landing page studio', () => {
               ? [
                   {
                     id: 'share-ada',
-                    expiresAt: Date.UTC(2026, 11, 5),
+                    expiresAt: Date.now() + 7 * 86_400_000,
                     revokedAt: null,
                     downloadAllowed: false,
                     watermarkEnabled: false,
@@ -482,7 +482,7 @@ describe('landing page studio', () => {
               ? [
                   {
                     id: 'share-ada',
-                    expiresAt: Date.UTC(2026, 11, 5),
+                    expiresAt: Date.now() + 7 * 86_400_000,
                     revokedAt: null,
                     downloadAllowed: false,
                     watermarkEnabled: false,
@@ -515,7 +515,7 @@ describe('landing page studio', () => {
             shares: [
               {
                 id: locked ? 'share-locked' : 'share-open',
-                expiresAt: Date.UTC(2026, 11, 5),
+                expiresAt: Date.now() + 7 * 86_400_000,
                 revokedAt: null,
                 downloadAllowed: false,
                 watermarkEnabled: false,
@@ -787,7 +787,7 @@ describe('landing page studio', () => {
               ? [
                   {
                     id: 'share-bea',
-                    expiresAt: Date.UTC(2026, 11, 5),
+                    expiresAt: Date.now() + 7 * 86_400_000,
                     revokedAt: null,
                     downloadAllowed: false,
                     watermarkEnabled: false,
@@ -821,7 +821,7 @@ describe('landing page studio', () => {
               ? [
                   {
                     id: 'share-bea',
-                    expiresAt: Date.UTC(2026, 11, 5),
+                    expiresAt: Date.now() + 7 * 86_400_000,
                     revokedAt: null,
                     downloadAllowed: false,
                     watermarkEnabled: false,
