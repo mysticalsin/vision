@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '@/components/shell/AppShell';
 import { formatDate } from '@/lib/format';
 import type { ShareDetail, ShareQuestions } from '@/lib/shares';
+import { clearToasts } from '@/components/ui/toast';
 import { json, renderRoutes } from '../../test/helpers';
 import ScreeningDetailPage from './screening-detail';
 
@@ -81,6 +82,47 @@ function renderDetail() {
 }
 
 describe('screening detail states', () => {
+  beforeEach(() => {
+    clearToasts();
+  });
+
+  it('makes a screening public and then requires email again', async () => {
+    let mode: 'email' | 'public' = 'email';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (isQuestions(input)) return json(noQuestions);
+        if (String(input).endsWith('/api/shares/s1') && init?.method === 'PATCH') {
+          mode = (JSON.parse(String(init.body)) as { access: 'email' | 'public' }).access;
+          return json({ id: 's1', accessMode: mode, domainLock: null });
+        }
+        return json({
+          ...detail,
+          share: {
+            ...detail.share,
+            accessMode: mode,
+            domainLock: mode === 'public' ? null : ['client.com'],
+          },
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderDetail();
+    expect(await screen.findByText(/Limited to client.com/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Make fully public' }));
+    const openDialog = await screen.findByRole('dialog', {
+      name: 'Make this screening fully public?',
+    });
+    expect(openDialog).toHaveTextContent('client.com');
+    await user.click(within(openDialog).getByRole('button', { name: 'Make fully public' }));
+    expect(await screen.findByText(/Fully public\. No email\./)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Require email' }));
+    const closeDialog = await screen.findByRole('dialog', { name: 'Require an email again?' });
+    await user.click(within(closeDialog).getByRole('button', { name: 'Require email' }));
+    expect(await screen.findByText(/Email required/)).toBeVisible();
+    expect(screen.queryByText(/Fully public\. No email\./)).toBeNull();
+  });
+
   beforeEach(() => {
     vi.unstubAllGlobals();
   });
@@ -336,6 +378,10 @@ describe('screening detail states', () => {
 });
 
 describe('expiry toast placement', () => {
+  beforeEach(() => {
+    clearToasts();
+  });
+
   it('overlays the expiry notice without sitting on the viewers table', async () => {
     let patched = false;
     vi.stubGlobal(

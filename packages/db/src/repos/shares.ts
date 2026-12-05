@@ -472,6 +472,31 @@ export async function setExpiry(
 }
 
 /**
+ * Sets who can open a share that is not revoked, with its audit row, atomically.
+ * False when the share is revoked or gone. `domainLock` is stored as given: public passes null.
+ */
+export async function setAccess(
+  db: Db,
+  input: {
+    shareId: string;
+    accessMode: 'email' | 'public';
+    domainLock: string[] | null;
+    audit: AuditEntry;
+  },
+): Promise<boolean> {
+  const notRevoked = sql`EXISTS (SELECT 1 FROM shares WHERE id = ${input.shareId} AND revoked_at IS NULL)`;
+  const [, updated] = await db.batch([
+    auditInsertIf(db, input.audit, notRevoked),
+    db
+      .update(shares)
+      .set({ accessMode: input.accessMode, domainLock: input.domainLock })
+      .where(and(eq(shares.id, input.shareId), isNull(shares.revokedAt)))
+      .returning({ id: shares.id }),
+  ]);
+  return updated.length > 0;
+}
+
+/**
  * Revokes a share with its audit row, atomically. Idempotent: an already revoked share keeps its first
  * `revoked_at` and gets no second audit row. Resolves to whether this call did the revoking.
  */

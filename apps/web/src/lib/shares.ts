@@ -178,6 +178,18 @@ export function useCreateShare() {
   });
 }
 
+export function useSetShareAccess(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (access: 'email' | 'public') =>
+      api<{ id: string; accessMode: 'email' | 'public'; domainLock: string[] | null }>(
+        `/api/shares/${encodeURIComponent(id)}`,
+        { method: 'PATCH', body: { access } },
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: SHARES_KEY }),
+  });
+}
+
 export function useExtendShare(id: string) {
   const client = useQueryClient();
   return useMutation({

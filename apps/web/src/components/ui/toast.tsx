@@ -41,6 +41,12 @@ function dismiss(id: number) {
   emit();
 }
 
+/** Drops every open toast. Tests use this so one example does not leak into the next. */
+export function clearToasts(): void {
+  items = [];
+  emit();
+}
+
 /** Shows a toast from anywhere (needs a mounted `<Toaster />`). */
 export const toast = Object.assign((input: ToastInput) => push('default', input), {
   success: (input: ToastInput) => push('success', input),

@@ -10,7 +10,7 @@ import {
   type Mailer,
 } from '@vision/core';
 import { createDb, notifications, schema, videos } from '@vision/db';
-import { call, signedIn, testApp, testConfig, testDeps } from './helpers.js';
+import { call, csrfHeaders, ORIGIN, signedIn, testApp, testConfig, testDeps } from './helpers.js';
 
 const START = 1_700_000_000_000;
 const DAY = 86_400_000;
@@ -1189,6 +1189,81 @@ describe('PATCH /api/shares/:id and revoke', () => {
         ).first()
       )?.n,
     ).toBe(0);
+  });
+
+  it('makes an organisation-locked screening public, then requires email again', async () => {
+    const ctx = await setup();
+    const videoId = await seedVideo(ctx);
+    const created = await create(ctx, ctx.member, {
+      ...base,
+      videoIds: [videoId],
+      domainLock: ['client.com'],
+    });
+    expect(created.status).toBe(201);
+    const { id, url } = (await created.json()) as { id: string; url: string };
+    const token = url.split('/s/')[1] ?? '';
+    const reel = () => ctx.app.request(`${ORIGIN}/api/public/s/${token}/reel`);
+    expect((await reel()).status).toBe(401);
+
+    const opened = await call(ctx.app, 'PATCH', `/api/shares/${id}`, {
+      cookie: ctx.member.cookie,
+      json: { access: 'public' },
+    });
+    expect(opened.status).toBe(200);
+    expect(await opened.json()).toEqual({ id, accessMode: 'public', domainLock: null });
+    expect(
+      await env.DB.prepare('SELECT access_mode, domain_lock FROM shares WHERE id = ?')
+        .bind(id)
+        .first(),
+    ).toEqual({ access_mode: 'public', domain_lock: null });
+    expect((await reel()).status).toBe(200);
+
+    const versionId = (
+      await env.DB.prepare('SELECT published_version_id AS id FROM videos WHERE id = ?')
+        .bind(videoId)
+        .first<{ id: string }>()
+    )?.id;
+    const prefix = `videos/${videoId}/versions/${versionId}/hls/`;
+    await env.DB.prepare('UPDATE video_versions SET hls_prefix = ? WHERE id = ?')
+      .bind(prefix, versionId)
+      .run();
+    await env.BUCKET.put(
+      `${prefix}master.m3u8`,
+      '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH=2800000,RESOLUTION=1280x720\n720p/index.m3u8\n',
+    );
+    const grantRes = await ctx.app.request(
+      `${ORIGIN}/api/public/s/${token}/videos/${videoId}/playback-grant`,
+      { method: 'POST', headers: csrfHeaders },
+    );
+    expect(grantRes.status).toBe(200);
+    const { grant } = (await grantRes.json()) as { grant: string };
+    expect((await ctx.app.request(`${ORIGIN}/api/play/${grant}/master.m3u8`)).status).toBe(200);
+
+    const closed = await call(ctx.app, 'PATCH', `/api/shares/${id}`, {
+      cookie: ctx.member.cookie,
+      json: { access: 'email' },
+    });
+    expect(closed.status).toBe(200);
+    expect(await closed.json()).toEqual({ id, accessMode: 'email', domainLock: null });
+    expect((await reel()).status).toBe(401);
+    expect((await ctx.app.request(`${ORIGIN}/api/play/${grant}/master.m3u8`)).status).toBe(403);
+    expect(
+      (
+        await env.DB.prepare(
+          `SELECT count(*) AS n FROM audit_log WHERE action = 'share.access'`,
+        ).first<{ n: number }>()
+      )?.n,
+    ).toBe(2);
+
+    await call(ctx.app, 'POST', `/api/shares/${id}/revoke`, { cookie: ctx.member.cookie });
+    expect(
+      (
+        await call(ctx.app, 'PATCH', `/api/shares/${id}`, {
+          cookie: ctx.member.cookie,
+          json: { access: 'public' },
+        })
+      ).status,
+    ).toBe(409);
   });
 
   it('revoke is idempotent: the first revoked_at and a single audit row stay', async () => {

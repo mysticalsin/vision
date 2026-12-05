@@ -431,23 +431,52 @@ export function shareRoutes(deps: AppDeps): Hono<AppEnv> {
     const share = await changeableShare(c);
     const now = clock.now();
     const body = await parseJson(c, PatchShareBody);
-    const expiresAt = resolveExpiry(body.expiry, now);
-    const applied = await shares.setExpiry(db, {
-      shareId: share.id,
-      expiresAt,
-      audit: auditFor(deps, c, {
-        action: 'share.extend',
-        targetType: 'share',
-        targetId: share.id,
-        metadata: { from: share.expiresAt, to: expiresAt, by: user.id },
-        at: now,
-      }),
-    });
-    if (!applied) throw new AppError('conflict', 'This screening has been revoked');
+    let expiresAt = share.expiresAt;
+    if (body.expiry) {
+      expiresAt = resolveExpiry(body.expiry, now);
+      const applied = await shares.setExpiry(db, {
+        shareId: share.id,
+        expiresAt,
+        audit: auditFor(deps, c, {
+          action: 'share.extend',
+          targetType: 'share',
+          targetId: share.id,
+          metadata: { from: share.expiresAt, to: expiresAt, by: user.id },
+          at: now,
+        }),
+      });
+      if (!applied) throw new AppError('conflict', 'This screening has been revoked');
+    }
+    // Public cannot keep an organisation lock. The explicit change drops it.
+    // Email leaves whatever lock is still stored (none, after a public period).
+    let domainLock = share.domainLock;
+    if (body.access) {
+      domainLock = body.access === 'public' ? null : share.domainLock;
+      const applied = await shares.setAccess(db, {
+        shareId: share.id,
+        accessMode: body.access,
+        domainLock,
+        audit: auditFor(deps, c, {
+          action: 'share.access',
+          targetType: 'share',
+          targetId: share.id,
+          metadata: {
+            from: share.accessMode,
+            to: body.access,
+            domainLockCleared: body.access === 'public' && (share.domainLock?.length ?? 0) > 0,
+            by: user.id,
+          },
+          at: now,
+        }),
+      });
+      if (!applied) throw new AppError('conflict', 'This screening has been revoked');
+    }
     return c.json({
       id: share.id,
-      expiresAt,
-      status: shareState({ expiresAt, revokedAt: null }, now),
+      ...(body.expiry
+        ? { expiresAt, status: shareState({ expiresAt, revokedAt: null }, now) }
+        : {}),
+      ...(body.access ? { accessMode: body.access, domainLock } : {}),
     });
   });
 

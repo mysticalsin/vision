@@ -4,6 +4,8 @@ import {
   Infinity as InfinityIcon,
   Ban,
   ChevronDown,
+  Globe,
+  Lock,
 } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -31,6 +33,7 @@ import {
   resolvedExpiryText,
   useExtendShare,
   useRevokeShare,
+  useSetShareAccess,
   type ExpiryInput,
 } from '@/lib/shares';
 
@@ -191,6 +194,75 @@ function DatePickDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * Switch an existing screening between the email gate and a fully public link.
+ * Making it public removes an organisation limit. That limit is not put back later.
+ */
+export function AccessModeButton({
+  shareId,
+  accessMode,
+  domainLock,
+}: {
+  shareId: string;
+  accessMode: 'email' | 'public' | undefined;
+  domainLock: string[] | null | undefined;
+}) {
+  const [open, setOpen] = useState(false);
+  const change = useSetShareAccess(shareId);
+  const publicNow = accessMode === 'public';
+  const next = publicNow ? 'email' : 'public';
+  const locked = !publicNow && (domainLock?.length ?? 0) > 0;
+  const title = publicNow ? 'Require an email again?' : 'Make this screening fully public?';
+  const label = publicNow ? 'Require email' : 'Make fully public';
+  return (
+    <>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
+        {publicNow ? <Lock aria-hidden="true" /> : <Globe aria-hidden="true" />}
+        {label}
+      </Button>
+      <Dialog open={open} onOpenChange={(nextOpen) => !change.isPending && setOpen(nextOpen)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>
+              {publicNow
+                ? 'People must confirm an email before they watch. Anyone watching with no email is stopped on the next request.'
+                : locked
+                  ? `Anyone with the link can watch, with no email. The organisation limit (${domainLock?.join(', ')}) is removed and is not restored if you require email again.`
+                  : 'Anyone with the link can watch, with no email.'}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setOpen(false)} disabled={change.isPending}>
+              Cancel
+            </Button>
+            <Button
+              loading={change.isPending}
+              onClick={() =>
+                change.mutate(next, {
+                  onSuccess: () => {
+                    setOpen(false);
+                    toast.success({
+                      title: publicNow ? 'Email required' : 'Screening is fully public',
+                    });
+                  },
+                  onError: (error) =>
+                    toast.error({
+                      title: 'Could not change who can watch',
+                      description: message(error),
+                    }),
+                })
+              }
+            >
+              {label}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 

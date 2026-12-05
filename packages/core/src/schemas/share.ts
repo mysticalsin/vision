@@ -73,8 +73,21 @@ export function createShareBodySchema(now: number) {
   });
 }
 
-/** Change the expiry of an existing share (also lifts it again after it ran out). Validate the date with `resolveExpiry`. */
-export const PatchShareBody = z.object({ expiry: ShareExpiry });
+/**
+ * Change an existing screening. Send `expiry`, `access`, or both.
+ * `access: 'public'` cannot keep an organisation lock: the route clears that lock.
+ * `access: 'email'` puts the email gate back and leaves any remaining lock as it is.
+ */
+export const PatchShareBody = z
+  .object({
+    expiry: ShareExpiry.optional(),
+    access: z.enum(['email', 'public']).optional(),
+  })
+  .superRefine((body, ctx) => {
+    if (body.expiry === undefined && body.access === undefined) {
+      ctx.addIssue({ code: 'custom', message: 'Nothing to change' });
+    }
+  });
 export type PatchShareBody = z.infer<typeof PatchShareBody>;
 
 export const ShareListQuery = z.object({
