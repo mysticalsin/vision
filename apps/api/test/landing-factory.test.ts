@@ -244,6 +244,35 @@ describe('personalized landing page factory', () => {
     expect((await call(app, 'GET', '/api/public/p/montu-briefing')).status).toBe(404);
   });
 
+  it('records the cinematic skill id only on named generate payloads', async () => {
+    const deps = testDeps();
+    const app = testApp(deps);
+    const admin = await signedIn(deps, 'admin');
+
+    const named = await call(app, 'POST', '/api/landing-pages/studio/generate', {
+      cookie: admin.cookie,
+      json: { customer: 'mantu', context: 'Operations review.', save: false },
+    });
+    expect(named.status).toBe(200);
+    const namedBody = (await named.json()) as { spec: PersonalizedLandingSpec };
+    expect(namedBody.spec.skillId).toBe('mantu-amaris-cinematic-landings');
+
+    const anon = await call(app, 'POST', '/api/landing-pages/studio/generate', {
+      cookie: admin.cookie,
+      json: {
+        customer: 'mantu',
+        context: 'Operations review.',
+        anonymized: true,
+        save: false,
+      },
+    });
+    expect(anon.status).toBe(200);
+    const anonBody = (await anon.json()) as { spec: PersonalizedLandingSpec };
+    expect(anonBody.spec.skillId).toBeUndefined();
+    expect(JSON.stringify(anonBody).toLowerCase()).not.toContain('mantu-amaris');
+    expect(JSON.stringify(anonBody).toLowerCase()).not.toContain('cinematic-landings');
+  });
+
   it('discovers Vision studio sources (videos, bids, knowledge, screenings, facts, model) and supports staff video preview', async () => {
     const deps = testDeps();
     const app = testApp(deps);

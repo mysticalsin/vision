@@ -1,6 +1,11 @@
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MAX_DOCUMENT_BYTES, UPLOAD_PART_SIZE, type DirectUploadSigner } from '@vision/core';
+import {
+  MAX_DOCUMENT_BYTES,
+  UPLOAD_PART_SIZE,
+  VIEWER_CODE_REQUESTED,
+  type DirectUploadSigner,
+} from '@vision/core';
 import { call, csrfHeaders, ORIGIN, signedIn, testApp, testConfig, testDeps } from './helpers.js';
 
 const START = 1_700_000_000_000;
@@ -334,6 +339,75 @@ describe('document access modes', () => {
     const callback = await ctx.app.request(`${ORIGIN}/auth/s/d/${token}`);
     expect(callback.status).toBe(302);
     expect(callback.headers.get('location')).toContain('error=verify');
+  });
+
+  it('does not distinguish an unknown email link from an ended one', async () => {
+    const time = { t: START };
+    const ctx = await setup({ clock: { now: () => time.t } });
+    const { token: emailToken } = await uploadTiny(ctx, 'email');
+    const { token: publicToken } = await uploadTiny(
+      ctx,
+      'public',
+      new TextEncoder().encode('PUBLIC-OK'),
+    );
+    time.t = START + 8 * 86_400_000;
+
+    const unknown = await ctx.app.request(`${ORIGIN}/api/public/files/not-a-real-token`);
+    const endedEmail = await ctx.app.request(`${ORIGIN}/api/public/files/${emailToken}`);
+    expect(unknown.status).toBe(401);
+    expect(endedEmail.status).toBe(401);
+    const unknownBody = await unknown.json();
+    expect(unknownBody).toEqual(await endedEmail.json());
+    expect(unknownBody).toMatchObject({
+      error: { code: 'unauthenticated', message: 'Verify your email to continue' },
+    });
+
+    const endedPublic = await ctx.app.request(`${ORIGIN}/api/public/files/${publicToken}`);
+    expect(endedPublic.status).toBe(410);
+    expect(await endedPublic.json()).toMatchObject({
+      error: { code: 'gone', message: 'This document link has ended' },
+    });
+    const endedFile = await ctx.app.request(`${ORIGIN}/api/public/files/${publicToken}/file`);
+    expect(endedFile.status).toBe(410);
+    expect(await endedFile.text()).not.toContain('PUBLIC-OK');
+  });
+
+  it('acknowledges an OTP request for an unknown token without sending mail', async () => {
+    const ctx = await setup();
+    const { token } = await uploadTiny(ctx, 'email');
+
+    const unknown = await call(ctx.app, 'POST', '/api/public/files/not-a-real-token/otp/request', {
+      json: { email: 'ada@client.com' },
+    });
+    expect(unknown.status).toBe(202);
+    const unknownBody = await unknown.json();
+    expect(unknownBody).toEqual({ ok: true, message: VIEWER_CODE_REQUESTED });
+    expect(await outbox()).toEqual([]);
+
+    const real = await call(ctx.app, 'POST', `/api/public/files/${token}/otp/request`, {
+      json: { email: 'ada@client.com' },
+    });
+    expect(real.status).toBe(202);
+    expect(await real.json()).toEqual(unknownBody);
+    expect((await outbox()).some((row) => row.to_email === 'ada@client.com')).toBe(true);
+  });
+
+  it('returns 416 for an unsatisfiable range and does not skip the email gate', async () => {
+    const ctx = await setup();
+    const { token: publicToken, bytes } = await uploadTiny(ctx, 'public');
+    const unsatisfiable = await ctx.app.request(`${ORIGIN}/api/public/files/${publicToken}/file`, {
+      headers: { Range: `bytes=${bytes.byteLength}-` },
+    });
+    expect(unsatisfiable.status).toBe(416);
+    expect(unsatisfiable.headers.get('content-range')).toBe(`bytes */${bytes.byteLength}`);
+    expect(await unsatisfiable.text()).toBe('');
+
+    const { token: emailToken } = await uploadTiny(ctx, 'email');
+    const gated = await ctx.app.request(`${ORIGIN}/api/public/files/${emailToken}/file`, {
+      headers: { Range: 'bytes=0-1' },
+    });
+    expect(gated.status).toBe(401);
+    expect(await gated.text()).not.toContain('SECRET-BYTES');
   });
 });
 
