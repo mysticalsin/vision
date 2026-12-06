@@ -3,7 +3,6 @@ import {
   UPLOAD_PART_SIZE,
   documentPartCount,
   documentPartLength,
-  resolveDocumentType,
 } from '@vision/core';
 import { ApiError, api } from './api';
 import { formatBytes } from './format';
@@ -40,16 +39,13 @@ interface CreatedUpload {
   partUrls?: Record<string, string>;
 }
 
-/** Why this file cannot be shared, or null when it can. */
+/** Why this file cannot be shared, or null when it can. Any type is allowed. */
 export function documentFileProblem(
   file: Pick<DocumentUploadFile, 'name' | 'size' | 'type'>,
 ): string | null {
   if (file.size <= 0) return `${file.name} is empty.`;
   if (file.size > MAX_DOCUMENT_BYTES) {
     return `${file.name} is ${formatBytes(file.size)}, which is larger than 3 GB.`;
-  }
-  if (!resolveDocumentType(file.name, file.type)) {
-    return `${file.name} is not a supported document. Use PowerPoint, Word, Excel, PDF, or another office file.`;
   }
   return null;
 }

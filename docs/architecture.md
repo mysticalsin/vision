@@ -184,7 +184,7 @@ In both cases sessions are Vision's. The first admin, or anyone locked out, can 
 
 ### Document shares
 
-A signed-in person with the shares section uploads an office file (PowerPoint, Word, Excel, PDF, and the other types in `packages/core/src/documents.ts`) up to 3 GiB. The bytes use the same multipart path as video: 8 MiB parts, direct to R2 when `R2_ACCESS_KEY_ID` is set, otherwise one part at a time through the Worker. The object key is `documents/<id>/original/<safe name>` in the existing `BUCKET`. No new binding.
+A signed-in person with the shares section uploads any file up to 3 GiB. Known document, image, and archive extensions in `packages/core/src/documents.ts` are served as that canonical type. Every other extension, including disk images and executables, is served as `application/octet-stream`. The type always comes from the extension, not the browser. The bytes use the same multipart path as video: 8 MiB parts, direct to R2 when `R2_ACCESS_KEY_ID` is set, otherwise one part at a time through the Worker. The object key is `documents/<id>/original/<safe name>` in the existing `BUCKET`. No new binding.
 
 The link is `/files/<token>`. `access_mode` is the screening pair from migration `0029`: `public` downloads with the token alone, `email` uses the same code check (`issueOtp` / `verifyOtp`, or Cloudflare Access on `/auth/s/d/:token`, which sits under the existing `auth/s/*` policy). The owner flips the mode with `PATCH /api/documents/:id`. Email confirmation is stored in `document_viewers`, not in the screening `viewers` table, so a document session cannot open a screening. Migration `0030_document_shares`.
 

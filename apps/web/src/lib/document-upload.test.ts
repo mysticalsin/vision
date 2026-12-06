@@ -1,5 +1,6 @@
+import { MAX_DOCUMENT_BYTES } from '@vision/core';
 import { describe, expect, it, vi } from 'vitest';
-import { uploadDocument } from './document-upload';
+import { documentFileProblem, uploadDocument } from './document-upload';
 
 describe('uploadDocument', () => {
   it('sends two parts and completes without putting the whole file in one body', async () => {
@@ -48,5 +49,78 @@ describe('uploadDocument', () => {
     expect(puts.every((call) => call.url.startsWith('https://r2.example/'))).toBe(true);
     expect(calls.some((call) => call.method === 'POST' && call.size > 5)).toBe(false);
     vi.unstubAllGlobals();
+  });
+
+  it('uploads a disk image and an executable the office list used to refuse', async () => {
+    const posted: unknown[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (method === 'POST' && url === '/api/documents') {
+        posted.push(JSON.parse(String(init?.body)));
+        return Response.json({
+          documentId: 'doc1',
+          partSize: 8,
+          partCount: 1,
+          directUpload: false,
+        });
+      }
+      if (method === 'PUT' && url.includes('/parts/')) {
+        return Response.json({ etag: '"part-1"' });
+      }
+      if (method === 'POST' && url.endsWith('/complete')) {
+        return Response.json({
+          id: 'doc1',
+          share: { id: 'share1', url: 'https://vision.example/files/tok', accessMode: 'email' },
+        });
+      }
+      return Response.json({ error: { code: 'not_found', message: url } }, { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    for (const file of [
+      new File([Uint8Array.of(1, 2, 3)], 'Vision.dmg', { type: 'application/octet-stream' }),
+      new File([Uint8Array.of(0x4d, 0x5a)], 'setup.exe', { type: '' }),
+    ]) {
+      const result = await uploadDocument({
+        file,
+        access: 'email',
+        expiry: { kind: 'days', days: 7 },
+        fetch: fetchMock,
+      });
+      expect(result.share?.accessMode).toBe('email');
+    }
+    expect(posted).toEqual([
+      expect.objectContaining({
+        filename: 'Vision.dmg',
+        contentType: 'application/octet-stream',
+        access: 'email',
+      }),
+      expect.objectContaining({
+        filename: 'setup.exe',
+        contentType: 'application/octet-stream',
+        access: 'email',
+      }),
+    ]);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('documentFileProblem', () => {
+  it('allows a disk image and an executable, and still refuses an empty or oversized file', () => {
+    expect(
+      documentFileProblem({ name: 'Vision.dmg', size: 4, type: 'application/octet-stream' }),
+    ).toBeNull();
+    expect(documentFileProblem({ name: 'setup.exe', size: 2, type: '' })).toBeNull();
+    expect(documentFileProblem({ name: 'page.html', size: 12, type: 'text/html' })).toBeNull();
+    expect(
+      documentFileProblem({ name: 'setup.exe', size: 0, type: 'application/octet-stream' }),
+    ).toBe('setup.exe is empty.');
+    expect(
+      documentFileProblem({
+        name: 'setup.exe',
+        size: MAX_DOCUMENT_BYTES + 1,
+        type: 'application/octet-stream',
+      }),
+    ).toMatch(/larger than 3 GB/);
   });
 });

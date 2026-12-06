@@ -1,5 +1,7 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
+import { resolveDocumentType } from '@vision/core';
+import { DocumentFilePanel } from '@/components/documents/DocumentFilePanel';
 import {
   ExpiryPicker,
   expiryProblem,
@@ -17,10 +19,6 @@ import {
   type DocumentUploadFile,
 } from '@/lib/document-upload';
 import type { DocumentAccess } from '@/lib/documents';
-import { formatBytes } from '@/lib/format';
-
-const ACCEPT =
-  '.pdf,.doc,.docx,.ppt,.pptx,.pps,.ppsx,.xls,.xlsx,.xlsm,.csv,.tsv,.txt,.md,.rtf,.odt,.ods,.odp,.key,.pages,.numbers,.png,.jpg,.jpeg,.gif,.webp,.tif,.tiff,.zip';
 
 export default function NewDocumentPage() {
   const [file, setFile] = useState<DocumentUploadFile | null>(null);
@@ -109,10 +107,7 @@ export default function NewDocumentPage() {
 
   return (
     <>
-      <PageHeader
-        title="New document"
-        description="Upload a file up to 3 GB. Choose who can open the link, the same way as a screening."
-      />
+      <PageHeader title="New document" description="Any file, up to 3 GB." />
       <form
         className="grid max-w-3xl gap-6"
         onSubmit={(event) => {
@@ -123,12 +118,11 @@ export default function NewDocumentPage() {
         <section className="rounded-3xl border border-border bg-card p-5 shadow-card sm:p-7">
           <h2 className="text-xl font-medium text-heading">File</h2>
           <label htmlFor={fileId} className="mt-4 block text-sm font-medium">
-            Document
+            File
           </label>
           <input
             id={fileId}
             type="file"
-            accept={ACCEPT}
             className="mt-2 block w-full text-sm"
             onChange={(event) => {
               const next = event.target.files?.[0] ?? null;
@@ -137,14 +131,14 @@ export default function NewDocumentPage() {
             }}
           />
           {file ? (
-            <p className="mt-2 text-sm text-muted-foreground">
-              {file.name} · {formatBytes(file.size)}
-            </p>
-          ) : (
-            <p className="mt-2 text-sm text-muted-foreground">
-              PowerPoint, Word, Excel, PDF, images, and zip files.
-            </p>
-          )}
+            <div className="mt-4">
+              <DocumentFilePanel
+                filename={file.name}
+                contentType={resolveDocumentType(file.name, file.type).contentType}
+                size={file.size}
+              />
+            </div>
+          ) : null}
           {fileProblem ? (
             <p role="alert" className="mt-2 text-sm text-danger">
               {fileProblem}

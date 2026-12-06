@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { CreateDocumentBody } from './schemas/document.js';
 import { UPLOAD_PART_SIZE } from './schemas/upload.js';
 import {
+  DOCUMENT_FALLBACK_TYPE,
   MAX_DOCUMENT_BYTES,
+  PDF_PREVIEW_MAX_BYTES,
   contentDisposition,
+  documentCanPreview,
   documentDisposition,
   documentObjectKey,
   documentPartCount,
@@ -10,6 +14,15 @@ import {
   parseByteRange,
   resolveDocumentType,
 } from './documents.js';
+
+const uploadBody = (over: Record<string, unknown> = {}) => ({
+  filename: 'brief.pdf',
+  size: 4,
+  contentType: 'application/pdf',
+  access: 'email',
+  expiry: { kind: 'days', days: 7 },
+  ...over,
+});
 
 describe('resolveDocumentType', () => {
   it('accepts office files, PDF, and other documents from the extension', () => {
@@ -23,17 +36,77 @@ describe('resolveDocumentType', () => {
     });
     expect(resolveDocumentType('board.pdf', 'application/pdf; charset=binary')).toMatchObject({
       extension: 'pdf',
+      contentType: 'application/pdf',
     });
-    expect(resolveDocumentType('model.xlsx', 'application/octet-stream')?.extension).toBe('xlsx');
-    expect(resolveDocumentType('pack.zip', 'application/x-zip-compressed')?.extension).toBe('zip');
+    expect(resolveDocumentType('model.xlsx', 'application/octet-stream').extension).toBe('xlsx');
+    expect(resolveDocumentType('pack.zip', 'application/x-zip-compressed')).toEqual({
+      extension: 'zip',
+      contentType: 'application/zip',
+    });
   });
 
-  it('refuses executables, html, and a type that does not belong to the extension', () => {
-    for (const name of ['run.exe', 'page.html', 'slide.svg', 'script.js', 'no-extension', '.pdf']) {
-      expect(resolveDocumentType(name, 'application/octet-stream'), name).toBeNull();
-    }
-    expect(resolveDocumentType('deck.pdf', 'text/html')).toBeNull();
-    expect(resolveDocumentType('folder/deck.pdf.exe', 'application/pdf')).toBeNull();
+  it('accepts disk images, executables, and arbitrary binaries the old list refused', () => {
+    expect(resolveDocumentType('Vision.dmg', 'application/octet-stream')).toEqual({
+      extension: 'dmg',
+      contentType: DOCUMENT_FALLBACK_TYPE,
+    });
+    expect(resolveDocumentType('setup.exe', 'application/x-msdownload')).toEqual({
+      extension: 'exe',
+      contentType: DOCUMENT_FALLBACK_TYPE,
+    });
+    expect(resolveDocumentType('firmware.bin', '')).toEqual({
+      extension: 'bin',
+      contentType: DOCUMENT_FALLBACK_TYPE,
+    });
+    expect(resolveDocumentType('payload', 'application/octet-stream')).toEqual({
+      extension: '',
+      contentType: DOCUMENT_FALLBACK_TYPE,
+    });
+    expect(resolveDocumentType('archive.7z', 'application/x-7z-compressed').contentType).toBe(
+      DOCUMENT_FALLBACK_TYPE,
+    );
+  });
+
+  it('serves the extension type and never the browser declaration', () => {
+    expect(resolveDocumentType('deck.pdf', 'text/html')).toEqual({
+      extension: 'pdf',
+      contentType: 'application/pdf',
+    });
+    expect(resolveDocumentType('folder/deck.pdf.exe', 'application/pdf')).toEqual({
+      extension: 'exe',
+      contentType: DOCUMENT_FALLBACK_TYPE,
+    });
+    expect(resolveDocumentType('page.html', 'text/html').contentType).toBe(DOCUMENT_FALLBACK_TYPE);
+    expect(resolveDocumentType('slide.svg', 'image/svg+xml').contentType).toBe(
+      DOCUMENT_FALLBACK_TYPE,
+    );
+    expect(resolveDocumentType('script.js', 'text/javascript').contentType).toBe(
+      DOCUMENT_FALLBACK_TYPE,
+    );
+    expect(resolveDocumentType('.pdf', 'application/pdf').contentType).toBe(DOCUMENT_FALLBACK_TYPE);
+  });
+});
+
+describe('create document body', () => {
+  it('parses a disk image and an executable, and still refuses size and access outside the gates', () => {
+    expect(CreateDocumentBody.safeParse(uploadBody({ filename: 'Vision.dmg' })).success).toBe(true);
+    expect(
+      CreateDocumentBody.safeParse(
+        uploadBody({ filename: 'setup.exe', contentType: 'application/octet-stream' }),
+      ).success,
+    ).toBe(true);
+    expect(
+      CreateDocumentBody.safeParse(uploadBody({ filename: 'page.html', contentType: 'text/html' }))
+        .success,
+    ).toBe(true);
+    expect(CreateDocumentBody.safeParse(uploadBody({ size: MAX_DOCUMENT_BYTES })).success).toBe(
+      true,
+    );
+    expect(CreateDocumentBody.safeParse(uploadBody({ size: MAX_DOCUMENT_BYTES + 1 })).success).toBe(
+      false,
+    );
+    expect(CreateDocumentBody.safeParse(uploadBody({ access: 'link' })).success).toBe(false);
+    expect(CreateDocumentBody.safeParse(uploadBody({ access: 'public' })).success).toBe(true);
   });
 });
 
@@ -49,6 +122,20 @@ describe('document parts', () => {
   });
 });
 
+describe('documentCanPreview', () => {
+  it('allows a PDF at the 32 MiB cap and nothing else', () => {
+    expect(documentCanPreview('application/pdf', PDF_PREVIEW_MAX_BYTES)).toBe(true);
+    expect(documentCanPreview('application/pdf', PDF_PREVIEW_MAX_BYTES + 1)).toBe(false);
+    expect(documentCanPreview('application/octet-stream', 4)).toBe(false);
+    expect(
+      documentCanPreview(
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        1200,
+      ),
+    ).toBe(false);
+  });
+});
+
 describe('download headers', () => {
   it('serves PDF inline only when asked, and keeps other types as downloads', () => {
     expect(documentDisposition('application/pdf', true)).toBe('inline');
@@ -59,6 +146,7 @@ describe('download headers', () => {
         true,
       ),
     ).toBe('attachment');
+    expect(documentDisposition('application/octet-stream', true)).toBe('attachment');
   });
 
   it('builds a header from the safe filename', () => {

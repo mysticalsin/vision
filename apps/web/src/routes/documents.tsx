@@ -35,7 +35,7 @@ export default function DocumentsPage() {
         <EmptyState
           icon={Files}
           title="No documents yet"
-          description="Upload a PowerPoint, Word file, PDF, spreadsheet, or another office document and share the link."
+          description="Upload a file up to 3 GB and share the link."
           action={
             <Button asChild>
               <Link to="/documents/new">New document</Link>

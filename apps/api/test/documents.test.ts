@@ -157,15 +157,137 @@ describe('document upload plan', () => {
     ).toBe(204);
   });
 
-  it('rejects a file over 3 GiB and a type that is not a document', async () => {
+  it('rejects a file over 3 GiB and accepts an executable the old list refused', async () => {
     const ctx = await setup();
     expect(
       (await createDocument(ctx, createBody({ size: MAX_DOCUMENT_BYTES + 1 }))).res.status,
     ).toBe(400);
-    expect((await createDocument(ctx, createBody({ filename: 'run.exe' }))).res.status).toBe(400);
-    expect((await createDocument(ctx, createBody({ contentType: 'text/html' }))).res.status).toBe(
-      400,
+    expect(
+      (
+        await createDocument(
+          ctx,
+          createBody({ filename: 'run.exe', contentType: 'application/octet-stream' }),
+        )
+      ).res.status,
+    ).toBe(201);
+    expect(
+      (await createDocument(ctx, createBody({ filename: 'brief.pdf', contentType: 'text/html' })))
+        .res.status,
+    ).toBe(201);
+  });
+});
+
+describe('any file type', () => {
+  it('stores a disk image, an executable, and HTML, and downloads them as attachments', async () => {
+    const ctx = await setup();
+    const samples = [
+      {
+        filename: 'Vision.dmg',
+        contentType: 'application/octet-stream',
+        bytes: Uint8Array.of(0x78, 0x01, 0x73, 0x0d),
+      },
+      {
+        filename: 'setup.exe',
+        contentType: 'application/x-msdownload',
+        bytes: Uint8Array.of(0x4d, 0x5a, 0x90, 0x00),
+      },
+      {
+        filename: 'page.html',
+        contentType: 'text/html',
+        bytes: new TextEncoder().encode('<script>alert(1)</script>'),
+      },
+    ];
+    for (const sample of samples) {
+      const created = await createDocument(
+        ctx,
+        createBody({
+          filename: sample.filename,
+          size: sample.bytes.byteLength,
+          contentType: sample.contentType,
+          access: 'public',
+        }),
+      );
+      expect(created.res.status, sample.filename).toBe(201);
+      expect((await putPart(ctx, created.documentId, 1, sample.bytes)).status).toBe(200);
+      const done = await call(ctx.app, 'POST', `/api/documents/${created.documentId}/complete`, {
+        cookie: ctx.member.cookie,
+      });
+      expect(done.status, sample.filename).toBe(200);
+      const detail = (await done.json()) as {
+        contentType: string;
+        preview: boolean;
+        share: { url: string; accessMode: string };
+      };
+      expect(detail.share.accessMode).toBe('public');
+      expect(detail.contentType).toBe('application/octet-stream');
+      expect(detail.preview).toBe(false);
+      const token = detail.share.url.split('/files/')[1] ?? '';
+      const file = await ctx.app.request(
+        `${ORIGIN}/api/public/files/${token}/file?disposition=inline`,
+      );
+      expect(file.status, sample.filename).toBe(200);
+      expect(file.headers.get('content-type')).toBe('application/octet-stream');
+      expect(file.headers.get('content-disposition')).toContain('attachment');
+      expect(file.headers.get('content-disposition')).not.toContain('inline');
+      expect(file.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(new Uint8Array(await file.arrayBuffer())).toEqual(sample.bytes);
+    }
+  });
+
+  it('keeps a PDF on its extension type when the browser declares HTML', async () => {
+    const ctx = await setup();
+    const bytes = new TextEncoder().encode('%PDF-1.4');
+    const created = await createDocument(
+      ctx,
+      createBody({
+        filename: 'brief.pdf',
+        size: bytes.byteLength,
+        contentType: 'text/html',
+        access: 'public',
+      }),
     );
+    expect(created.res.status).toBe(201);
+    expect((await putPart(ctx, created.documentId, 1, bytes)).status).toBe(200);
+    const done = await call(ctx.app, 'POST', `/api/documents/${created.documentId}/complete`, {
+      cookie: ctx.member.cookie,
+    });
+    expect(done.status).toBe(200);
+    const detail = (await done.json()) as { contentType: string; share: { url: string } };
+    expect(detail.contentType).toBe('application/pdf');
+    const token = detail.share.url.split('/files/')[1] ?? '';
+    const file = await ctx.app.request(
+      `${ORIGIN}/api/public/files/${token}/file?disposition=inline`,
+    );
+    expect(file.headers.get('content-type')).toContain('application/pdf');
+    expect(file.headers.get('content-disposition')).toContain('inline');
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(bytes);
+  });
+
+  it('does not serve an email-gated executable without a session', async () => {
+    const ctx = await setup();
+    const bytes = Uint8Array.of(0x4d, 0x5a);
+    const created = await createDocument(
+      ctx,
+      createBody({
+        filename: 'run.exe',
+        size: bytes.byteLength,
+        contentType: 'application/octet-stream',
+        access: 'email',
+      }),
+    );
+    expect(created.res.status).toBe(201);
+    expect((await putPart(ctx, created.documentId, 1, bytes)).status).toBe(200);
+    const done = await call(ctx.app, 'POST', `/api/documents/${created.documentId}/complete`, {
+      cookie: ctx.member.cookie,
+    });
+    expect(done.status).toBe(200);
+    const detail = (await done.json()) as { share: { url: string; accessMode: string } };
+    expect(detail.share.accessMode).toBe('email');
+    const token = detail.share.url.split('/files/')[1] ?? '';
+    const locked = await ctx.app.request(`${ORIGIN}/api/public/files/${token}/file`);
+    expect(locked.status).toBe(401);
+    const body = new Uint8Array(await locked.arrayBuffer());
+    expect(body).not.toEqual(bytes);
   });
 });
 

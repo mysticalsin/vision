@@ -1,7 +1,6 @@
 import {
   AppError,
   CompleteUploadBody,
-  PDF_PREVIEW_MAX_BYTES,
   PartUrlsBody,
   PatchDocumentAccessBody,
   UPLOAD_PART_SIZE,
@@ -10,6 +9,7 @@ import {
   can,
   createDocumentBodySchema,
   decryptShareToken,
+  documentCanPreview,
   documentObjectKey,
   documentPartCount,
   documentPartLength,
@@ -185,7 +185,7 @@ export function documentRoutes(deps: AppDeps): Hono<AppEnv> {
           }
         : null,
       viewers,
-      preview: row.contentType === 'application/pdf' && row.sizeBytes <= PDF_PREVIEW_MAX_BYTES,
+      preview: documentCanPreview(row.contentType, row.sizeBytes),
     };
   }
 
@@ -207,7 +207,7 @@ export function documentRoutes(deps: AppDeps): Hono<AppEnv> {
         revokedAt: row.revokedAt,
         status: shareState({ expiresAt: row.expiresAt, revokedAt: row.revokedAt }, clock.now()),
         url: await shareUrl(row.tokenEnc),
-        preview: row.contentType === 'application/pdf' && row.sizeBytes <= PDF_PREVIEW_MAX_BYTES,
+        preview: documentCanPreview(row.contentType, row.sizeBytes),
       })),
     );
     return c.json({ items });
@@ -219,9 +219,6 @@ export function documentRoutes(deps: AppDeps): Hono<AppEnv> {
     const now = clock.now();
     const body = await parseJson(c, createDocumentBodySchema(now));
     const resolved = resolveDocumentType(body.filename, body.contentType);
-    if (!resolved) {
-      throw new AppError('validation', 'Use a document such as PowerPoint, Word, Excel, or PDF');
-    }
     const id = newId(now);
     const key = documentObjectKey(id, body.filename);
     const r2UploadId = await storage.createMultipart(key, resolved.contentType);

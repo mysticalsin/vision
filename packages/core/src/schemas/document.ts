@@ -1,6 +1,6 @@
 import '../zod-jitless.js';
 import { z } from 'zod';
-import { MAX_DOCUMENT_BYTES, resolveDocumentType } from '../documents.js';
+import { MAX_DOCUMENT_BYTES } from '../documents.js';
 import { ShareExpiry } from './share.js';
 
 const mediaType = (raw: string) => (raw.split(';')[0] ?? '').trim().toLowerCase();
@@ -21,25 +21,15 @@ const documentTitle = z
  * Start a document upload. `access` matches a screening: `email` confirms an address,
  * `public` lets anyone with the link download. The share is created when the upload completes.
  */
-export const CreateDocumentBody = z
-  .object({
-    filename: z.string().trim().min(1).max(255),
-    size: z.number().int().min(1).max(MAX_DOCUMENT_BYTES),
-    contentType: z.string().max(255).transform(mediaType),
-    title: documentTitle.optional(),
-    message: z.string().transform(plainText).pipe(z.string().max(2000)).optional(),
-    expiry: ShareExpiry,
-    access: z.enum(['email', 'public']).default('email'),
-  })
-  .superRefine((body, ctx) => {
-    if (!resolveDocumentType(body.filename, body.contentType)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['filename'],
-        message: 'Use a document such as PowerPoint, Word, Excel, or PDF',
-      });
-    }
-  });
+export const CreateDocumentBody = z.object({
+  filename: z.string().trim().min(1).max(255),
+  size: z.number().int().min(1).max(MAX_DOCUMENT_BYTES),
+  contentType: z.string().max(255).transform(mediaType),
+  title: documentTitle.optional(),
+  message: z.string().transform(plainText).pipe(z.string().max(2000)).optional(),
+  expiry: ShareExpiry,
+  access: z.enum(['email', 'public']).default('email'),
+});
 export type CreateDocumentBody = z.infer<typeof CreateDocumentBody>;
 
 /** CreateDocumentBody plus "custom expiry must be after `now`". */

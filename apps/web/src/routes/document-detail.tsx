@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { DocumentAccessButton } from '@/components/documents/DocumentAccessButton';
+import { DocumentFilePanel } from '@/components/documents/DocumentFilePanel';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,7 +15,7 @@ import {
 import { toast } from '@/components/ui/toast';
 import { isStatus } from '@/lib/viewer';
 import { useDocument, useRevokeDocument } from '@/lib/documents';
-import { formatBytes, formatDate } from '@/lib/format';
+import { formatDate } from '@/lib/format';
 
 export default function DocumentDetailPage() {
   const { id = '' } = useParams();
@@ -54,7 +55,7 @@ export default function DocumentDetailPage() {
     <>
       <PageHeader
         title={doc.title}
-        description={`${doc.filename} · ${formatBytes(doc.size)} · ${formatDate(doc.createdAt)}`}
+        description={formatDate(doc.createdAt)}
         actions={
           live && share ? (
             <div className="flex flex-wrap gap-3">
@@ -67,7 +68,13 @@ export default function DocumentDetailPage() {
         }
       />
       <section className="max-w-3xl rounded-3xl border border-border bg-card p-6 shadow-card">
-        <p className="text-sm text-muted-foreground">
+        <DocumentFilePanel
+          filename={doc.filename}
+          contentType={doc.contentType}
+          size={doc.size}
+          showName={doc.title !== doc.filename}
+        />
+        <p className="mt-6 text-sm text-muted-foreground">
           {share?.accessMode === 'public' ? 'Fully public. No email.' : 'Email required.'}
           {share?.status === 'revoked' ? ' This link has been revoked.' : ''}
           {share?.status === 'expired' ? ' This link has expired.' : ''}

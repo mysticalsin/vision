@@ -1,11 +1,11 @@
 import {
   AppError,
-  PDF_PREVIEW_MAX_BYTES,
   VIEWER_CODE_REQUESTED,
   VIEWER_SESSION_MAX_MS,
   ViewerRequestOtpBody,
   ViewerVerifyOtpBody,
   contentDisposition,
+  documentCanPreview,
   documentDisposition,
   emailDomain,
   enforceOtpVerifyLimit,
@@ -113,7 +113,7 @@ export function publicDocumentRoutes(deps: AppDeps): Hono<AppEnv> {
       expiresAt: share.expiresAt,
       sender: { name: share.senderName ?? 'A colleague', email: share.senderEmail },
       viewerEmail,
-      preview: share.contentType === 'application/pdf' && share.sizeBytes <= PDF_PREVIEW_MAX_BYTES,
+      preview: documentCanPreview(share.contentType, share.sizeBytes),
     };
   }
 

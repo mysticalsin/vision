@@ -1,12 +1,12 @@
-import { FileText } from 'lucide-react';
 import { useState } from 'react';
 import { useParams } from 'react-router';
+import { DocumentFilePanel } from '@/components/documents/DocumentFilePanel';
 import { ViewerShell } from '@/components/viewer/ViewerShell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api, ApiError } from '@/lib/api';
+import { documentFileFacts } from '@/lib/document-file';
 import { usePublicDocument, type PublicDocument } from '@/lib/documents';
-import { formatBytes } from '@/lib/format';
 import { isStatus, useAuthProvider } from '@/lib/viewer';
 
 function fileHref(token: string, inline: boolean): string {
@@ -15,30 +15,39 @@ function fileHref(token: string, inline: boolean): string {
 }
 
 function OpenFile({ token, doc }: { token: string; doc: PublicDocument }) {
+  const title = doc.title.trim();
+  const named = title !== '' && title !== doc.filename;
+  const facts = documentFileFacts({
+    filename: doc.filename,
+    contentType: doc.contentType,
+    size: doc.size,
+  });
   return (
     <ViewerShell>
       <div className="mx-auto grid w-full max-w-xl flex-1 content-center gap-6 px-4 pb-16">
-        <p className="inline-flex w-fit items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-sm font-medium text-white">
-          <FileText className="size-4 text-yellow" aria-hidden="true" />
-          {doc.access === 'public' ? 'Public file' : 'Shared file'}
-        </p>
-        <h1 className="text-balance text-4xl font-bold text-white">{doc.title}</h1>
-        <p className="text-white/75">
-          {doc.sender.name} shared {doc.filename} ({formatBytes(doc.size)}).
-        </p>
+        {named ? <h1 className="text-balance text-4xl font-bold text-white">{title}</h1> : null}
+        <DocumentFilePanel
+          filename={doc.filename}
+          contentType={doc.contentType}
+          size={doc.size}
+          tone="dark"
+          level={named ? 2 : 1}
+          actions={
+            <>
+              {facts.preview ? (
+                <Button asChild>
+                  <a href={fileHref(token, true)} target="_blank" rel="noreferrer">
+                    Preview
+                  </a>
+                </Button>
+              ) : null}
+              <Button variant={facts.preview ? 'secondary' : 'primary'} asChild>
+                <a href={fileHref(token, false)}>Download</a>
+              </Button>
+            </>
+          }
+        />
         {doc.message ? <p className="whitespace-pre-wrap text-white/80">{doc.message}</p> : null}
-        <div className="flex flex-wrap gap-3">
-          <Button asChild>
-            <a href={fileHref(token, false)}>Download</a>
-          </Button>
-          {doc.preview ? (
-            <Button variant="secondary" asChild>
-              <a href={fileHref(token, true)} target="_blank" rel="noreferrer">
-                Preview PDF
-              </a>
-            </Button>
-          ) : null}
-        </div>
       </div>
     </ViewerShell>
   );

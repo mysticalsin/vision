@@ -8,10 +8,17 @@ export const MAX_DOCUMENT_BYTES = 3 * 1024 ** 3;
 /** PDF preview stays a normal browser tab. Larger files are download-only. */
 export const PDF_PREVIEW_MAX_BYTES = 32 * 1024 * 1024;
 
+/** A PDF at or under {@link PDF_PREVIEW_MAX_BYTES} may open inline. Every other file is a download. */
+export function documentCanPreview(contentType: string, size: number): boolean {
+  return contentType === 'application/pdf' && size <= PDF_PREVIEW_MAX_BYTES;
+}
+
 /**
- * Extensions a document share accepts, and the type stored and served for each.
- * The served type comes from the extension, never from the browser's declared type,
- * so a renamed HTML file cannot be opened as a page.
+ * Extensions whose bytes are a known document, image, or archive, and the type stored
+ * and served for each. The served type comes from the extension, never from the browser's
+ * declared type. Every other extension — disk images, executables, HTML, SVG, scripts,
+ * and files with no extension — is stored as `application/octet-stream` and downloaded
+ * as an attachment, so a renamed page cannot render inline.
  */
 export const DOCUMENT_EXTENSIONS = {
   pdf: 'application/pdf',
@@ -47,25 +54,14 @@ export const DOCUMENT_EXTENSIONS = {
 
 export type DocumentExtension = keyof typeof DOCUMENT_EXTENSIONS;
 
-const EXTENSION_SET: ReadonlySet<string> = new Set(Object.keys(DOCUMENT_EXTENSIONS));
+const KNOWN_TYPES: Readonly<Record<string, string>> = DOCUMENT_EXTENSIONS;
 
-/** Types a browser may declare for an allowed extension, besides the canonical type and octet-stream. */
-const DECLARED_ALIASES: Readonly<Record<string, readonly string[]>> = {
-  pdf: ['application/x-pdf'],
-  doc: ['application/vnd.ms-word'],
-  ppt: ['application/mspowerpoint'],
-  xls: ['application/vnd.ms-excel'],
-  csv: ['text/plain', 'application/csv', 'application/vnd.ms-excel'],
-  txt: ['text/plain'],
-  md: ['text/plain'],
-  rtf: ['text/rtf'],
-  zip: ['application/x-zip-compressed', 'application/x-zip'],
-  jpg: ['image/jpg'],
-  tif: ['image/tif'],
-};
+/** Stored and served when the extension is not a known document, image, or archive. */
+export const DOCUMENT_FALLBACK_TYPE = 'application/octet-stream';
 
 export interface ResolvedDocumentType {
-  extension: DocumentExtension;
+  /** Lower-case extension, or empty when the name has none. */
+  extension: string;
   contentType: string;
 }
 
@@ -78,24 +74,16 @@ export function documentExtension(filename: string): string {
 }
 
 /**
- * The type to store, or null when the file is not a document we share.
- * An empty declaration and `application/octet-stream` are accepted: browsers often send both.
- * Any other declaration must be the canonical type or a known alias for that extension.
+ * The type to store and serve. Any filename is shareable. A known extension uses its
+ * canonical type. Everything else is {@link DOCUMENT_FALLBACK_TYPE}. The second argument
+ * is the browser's type and is ignored, so a `.html` file declared as `text/html`, or a
+ * `.pdf` declared as HTML, cannot choose the served type.
  */
-export function resolveDocumentType(
-  filename: string,
-  declared: string,
-): ResolvedDocumentType | null {
+export function resolveDocumentType(filename: string, declared: string): ResolvedDocumentType {
+  // Callers pass the browser type. It is not allowed to choose what we store or serve.
+  void declared;
   const extension = documentExtension(filename);
-  if (!EXTENSION_SET.has(extension)) return null;
-  const contentType = DOCUMENT_EXTENSIONS[extension as DocumentExtension];
-  const media = (declared.split(';')[0] ?? '').trim().toLowerCase();
-  if (media === '' || media === 'application/octet-stream' || media === contentType) {
-    return { extension: extension as DocumentExtension, contentType };
-  }
-  const aliases = DECLARED_ALIASES[extension] ?? [];
-  if (aliases.includes(media)) return { extension: extension as DocumentExtension, contentType };
-  return null;
+  return { extension, contentType: KNOWN_TYPES[extension] ?? DOCUMENT_FALLBACK_TYPE };
 }
 
 export function documentPartCount(size: number, partSize: number = UPLOAD_PART_SIZE): number {
