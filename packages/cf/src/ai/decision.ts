@@ -1,5 +1,12 @@
 import {
+  DECISION_MAX_AUDIO_BYTES,
+  DECISION_MAX_AUDIO_CLIPS,
+  DECISION_MAX_AUDIO_DURATION_MS,
+  DECISION_MAX_COMBINED_MEDIA_BYTES,
   DECISION_MAX_QUESTIONS,
+  DECISION_MAX_VIDEO_BYTES,
+  DECISION_MAX_VIDEO_CLIPS,
+  DECISION_MAX_VIDEO_DURATION_MS,
   DECISION_NONE_OPTION,
   type DecisionAnswer,
   type DecisionModel,
@@ -7,7 +14,13 @@ import {
   type DecisionRequest,
   type DecisionResponse,
 } from '@vision/core';
-import { DECISION_FALLBACK_MODEL, DECISION_MODEL, MAX_FRAME_BYTES, MAX_FRAMES } from './models.js';
+import {
+  DECISION_FALLBACK_MODEL,
+  DECISION_MODEL,
+  DECISION_OMNI_MODEL,
+  MAX_FRAME_BYTES,
+  MAX_FRAMES,
+} from './models.js';
 import type { WorkersAiBinding } from './workers-ai.js';
 
 const DEFAULT_KEV_MODEL = 'kev-latest';
@@ -149,25 +162,86 @@ function batchQuestions(
 
 interface ClefProfile {
   bindingModel: string;
-  payloadModel: 'clef-flash' | 'clef';
+  payloadModel: 'clef-omni' | 'clef-flash' | 'clef';
   vision: boolean;
+  omniMedia: boolean;
 }
 
+const CLEF_OMNI_PROFILES: readonly ClefProfile[] = [
+  { bindingModel: DECISION_OMNI_MODEL, payloadModel: 'clef-omni', vision: true, omniMedia: true },
+  { bindingModel: DECISION_MODEL, payloadModel: 'clef-flash', vision: true, omniMedia: false },
+  {
+    bindingModel: DECISION_FALLBACK_MODEL,
+    payloadModel: 'clef',
+    vision: true,
+    omniMedia: false,
+  },
+  { bindingModel: DECISION_MODEL, payloadModel: 'clef-flash', vision: false, omniMedia: false },
+  {
+    bindingModel: DECISION_FALLBACK_MODEL,
+    payloadModel: 'clef',
+    vision: false,
+    omniMedia: false,
+  },
+];
+
 const CLEF_VISION_PROFILES: readonly ClefProfile[] = [
-  { bindingModel: DECISION_MODEL, payloadModel: 'clef-flash', vision: true },
-  { bindingModel: DECISION_FALLBACK_MODEL, payloadModel: 'clef', vision: true },
-  { bindingModel: DECISION_MODEL, payloadModel: 'clef-flash', vision: false },
-  { bindingModel: DECISION_FALLBACK_MODEL, payloadModel: 'clef', vision: false },
+  { bindingModel: DECISION_MODEL, payloadModel: 'clef-flash', vision: true, omniMedia: false },
+  { bindingModel: DECISION_OMNI_MODEL, payloadModel: 'clef-omni', vision: true, omniMedia: false },
+  {
+    bindingModel: DECISION_FALLBACK_MODEL,
+    payloadModel: 'clef',
+    vision: true,
+    omniMedia: false,
+  },
+  { bindingModel: DECISION_MODEL, payloadModel: 'clef-flash', vision: false, omniMedia: false },
+  {
+    bindingModel: DECISION_FALLBACK_MODEL,
+    payloadModel: 'clef',
+    vision: false,
+    omniMedia: false,
+  },
 ];
 
 const CLEF_TEXT_PROFILES: readonly ClefProfile[] = [
-  { bindingModel: DECISION_MODEL, payloadModel: 'clef-flash', vision: false },
-  { bindingModel: DECISION_FALLBACK_MODEL, payloadModel: 'clef', vision: false },
+  { bindingModel: DECISION_MODEL, payloadModel: 'clef-flash', vision: false, omniMedia: false },
+  { bindingModel: DECISION_OMNI_MODEL, payloadModel: 'clef-omni', vision: false, omniMedia: false },
+  {
+    bindingModel: DECISION_FALLBACK_MODEL,
+    payloadModel: 'clef',
+    vision: false,
+    omniMedia: false,
+  },
 ];
 
+function encodeOmniMedia(request: DecisionRequest): { audio: string[]; videos: string[] } {
+  let remainingBytes = DECISION_MAX_COMBINED_MEDIA_BYTES;
+  const videos: string[] = [];
+  for (const clip of (request.videos ?? []).slice(0, DECISION_MAX_VIDEO_CLIPS)) {
+    const size = clip.bytes.byteLength;
+    if (size <= 0 || size > DECISION_MAX_VIDEO_BYTES || size > remainingBytes) continue;
+    if (clip.durationMs !== undefined && clip.durationMs > DECISION_MAX_VIDEO_DURATION_MS) continue;
+    videos.push(`data:${clip.mimeType};base64,${toBase64(clip.bytes)}`);
+    remainingBytes -= size;
+  }
+
+  const audio: string[] = [];
+  for (const clip of (request.audio ?? []).slice(0, DECISION_MAX_AUDIO_CLIPS)) {
+    const size = clip.bytes.byteLength;
+    if (size <= 0 || size > DECISION_MAX_AUDIO_BYTES || size > remainingBytes) continue;
+    if (clip.durationMs !== undefined && clip.durationMs > DECISION_MAX_AUDIO_DURATION_MS) continue;
+    audio.push(`data:${clip.mimeType};base64,${toBase64(clip.bytes)}`);
+    remainingBytes -= size;
+  }
+
+  return { audio, videos };
+}
+
 /**
- * Cloudflare Workers AI System One adapter (`@cf/cloudflare/clef-flash` with fallback to `@cf/cloudflare/clef`).
- * Zero Data Retention, multimodal up to 4 JPEG keyframes, and $0 output token billing.
+ * Cloudflare Workers AI System One adapter:
+ * - Routes requests carrying native audio/video clips to `@cf/cloudflare/clef-omni` (30B MoE, 3B active, 64k ctx).
+ * - Routes text/image-only requests to `@cf/cloudflare/clef-flash` ($0.038/M) with fallback to `clef-omni` and `clef`.
+ * Zero Data Retention and $0 output token billing across all three models.
  */
 export class WorkersAiDecisionModel implements DecisionModel {
   constructor(private readonly ai: WorkersAiBinding) {}
@@ -180,10 +254,16 @@ export class WorkersAiDecisionModel implements DecisionModel {
       .filter((img) => img.byteLength > 0 && img.byteLength <= MAX_FRAME_BYTES)
       .slice(0, MAX_FRAMES)
       .map((img) => `data:image/jpeg;base64,${toBase64(img)}`);
+    const { audio: encodedAudio, videos: encodedVideos } = encodeOmniMedia(request);
+    const hasOmniMedia = encodedAudio.length > 0 || encodedVideos.length > 0;
 
-    const profiles = encodedImages.length > 0 ? CLEF_VISION_PROFILES : CLEF_TEXT_PROFILES;
+    const profiles = hasOmniMedia
+      ? CLEF_OMNI_PROFILES
+      : encodedImages.length > 0
+        ? CLEF_VISION_PROFILES
+        : CLEF_TEXT_PROFILES;
     const merged: Record<string, DecisionAnswer> = {};
-    let usedModel = DECISION_MODEL;
+    let usedModel = hasOmniMedia ? DECISION_OMNI_MODEL : DECISION_MODEL;
 
     for (const batch of batches) {
       let lastError: unknown;
@@ -196,6 +276,12 @@ export class WorkersAiDecisionModel implements DecisionModel {
         };
         if (profile.vision && encodedImages.length > 0) {
           payload['images'] = encodedImages;
+        }
+        if (profile.omniMedia && encodedAudio.length > 0) {
+          payload['audio'] = encodedAudio;
+        }
+        if (profile.omniMedia && encodedVideos.length > 0) {
+          payload['videos'] = encodedVideos;
         }
         try {
           const raw = await this.ai.run(profile.bindingModel, payload);

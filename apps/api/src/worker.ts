@@ -6,6 +6,7 @@ import {
   mailerDepsForEnv,
   FakeAi,
   FakeDecisionModel,
+  FakeExtractionModel,
   FakeMcpTransport,
   FakeMediaJobs,
   FetchMcpTransport,
@@ -17,12 +18,14 @@ import {
   VectorizeSearchIndex,
   WorkersAi,
   WorkersAiDecisionModel,
+  WorkersAiExtractionModel,
 } from '@vision/cf';
 import { RetentionAuditError, retentionPurgeMode, retentionSkipReason } from '@vision/core';
 import type {
   Ai,
   Clock,
   DecisionModel,
+  ExtractionModel,
   McpTransport,
   MediaJobs,
   PipelineDeps,
@@ -88,6 +91,13 @@ function createDecision(env: Env, config: AppConfig): DecisionModel | undefined 
   return new WorkersAiDecisionModel(env.AI);
 }
 
+function createExtraction(env: Env, config: AppConfig): ExtractionModel | undefined {
+  if (config.extractionProvider === 'off') return undefined;
+  if (config.extractionProvider === 'fake') return new FakeExtractionModel();
+  if (!env.AI) throw new Error('EXTRACTION_PROVIDER=workers-ai needs the AI binding');
+  return new WorkersAiExtractionModel(env.AI);
+}
+
 /** The platform pieces the API and the processing workflow share. Throws on missing or invalid config. */
 function createPlatform(env: Env) {
   const config = loadConfig(env);
@@ -113,12 +123,14 @@ export class ProcessVideoWorkflow extends ProcessVideoWorkflowBase<Env> {
   protected createDeps(env: Env): PipelineDeps {
     const { config, db, clock, storage } = createPlatform(env);
     const decision = createDecision(env, config);
+    const extraction = createExtraction(env, config);
     return {
       clock,
       storage,
       media: createMedia(env, config, storage, clock),
       ai: createAi(env, config),
       ...(decision ? { decision } : {}),
+      ...(extraction ? { extraction } : {}),
       search: createSearch(env, config),
       store: createPipelineStore(db),
       mediaProvider: config.mediaProvider,

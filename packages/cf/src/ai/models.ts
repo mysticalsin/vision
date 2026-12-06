@@ -31,6 +31,11 @@
  *   Docs: https://developers.cloudflare.com/workers-ai/models/llama-3.3-70b-instruct-fp8-fast/
  *   Final text-only fallback using transcript + OCR screen text if multimodal image inference fails.
  *
+ * DECISION_OMNI_MODEL: clef-omni (Cloudflare System One decision model, 30B MoE / 3B active, Audio + Video + Vision, ZDR, 64k context)
+ *   Docs: https://developers.cloudflare.com/workers-ai/models/clef-omni/
+ *   Accepts native MP3/WAV audio clips (up to 4 x 300s) and MP4/WebM video clips (up to 2 x 60s at 2 fps + soundtrack)
+ *   alongside text and images ($0.15/M input, $0 output).
+ *
  * DECISION_MODEL: clef-flash (Cloudflare System One decision model, 9B, Vision up to 4 frames, ZDR, 24k context)
  *   Docs: https://developers.cloudflare.com/workers-ai/models/clef-flash/
  *   Answers 1..64 typed questions (`noul`, `choice`, `score`) in one forward pass with calibrated probabilities
@@ -39,18 +44,28 @@
  * DECISION_FALLBACK_MODEL: clef (Cloudflare System One decision model, 27B, Vision up to 4 frames, ZDR, 65k context)
  *   Docs: https://developers.cloudflare.com/workers-ai/models/clef/
  *   Higher-capacity fallback when `clef-flash` is unavailable or rejects a request.
+ *
+ * EXTRACTION_MODEL: clairic (Cloudflare System One extraction model, 27B, Vision + PDFs, ZDR, 65k context, preview)
+ *   Docs: https://developers.cloudflare.com/workers-ai/models/clairic/
+ *   Extracts typed fields (`text`, `number`, `date`, `list`) with exact source character spans and confidence ($0.10/M input, $0 output).
+ *
+ * EXTRACTION_FALLBACK_MODEL: clairic-flash (Cloudflare System One extraction model, Vision + PDFs, ZDR, 65k context, preview)
+ *   Docs: https://developers.cloudflare.com/workers-ai/models/clairic-flash/
  */
 export const TRANSCRIBE_MODEL = '@cf/openai/whisper-large-v3-turbo';
 export const EMBED_MODEL = '@cf/baai/bge-m3';
 export const ANALYSIS_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 export const ANALYSIS_FALLBACK_VISION_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
 export const ANALYSIS_FALLBACK_TEXT_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+export const DECISION_OMNI_MODEL = '@cf/cloudflare/clef-omni';
 export const DECISION_MODEL = '@cf/cloudflare/clef-flash';
 export const DECISION_FALLBACK_MODEL = '@cf/cloudflare/clef';
+export const EXTRACTION_MODEL = '@cf/cloudflare/clairic';
+export const EXTRACTION_FALLBACK_MODEL = '@cf/cloudflare/clairic-flash';
 
 export const EMBED_BATCH_SIZE = 100;
 export const EMBED_DIMENSIONS = 1024;
 
-/** Keyframes sent to the analysis and decision models: at most this many, each at most this many bytes. */
+/** Keyframes sent to the analysis, decision, and extraction models: at most this many, each at most this many bytes. */
 export const MAX_FRAMES = 4;
 export const MAX_FRAME_BYTES = 1.5 * 1024 * 1024;

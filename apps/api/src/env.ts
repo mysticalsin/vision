@@ -21,7 +21,7 @@ export interface Env {
   APP_ORIGIN: string;
   AI_PROVIDER: string;
   /**
-   * System One decision model provider: 'workers-ai' (Clef-flash default when AI_PROVIDER=workers-ai),
+   * System One decision model provider: 'workers-ai' (Clef-omni + Clef-flash default when AI_PROVIDER=workers-ai),
    * 'kev' (self-hosted/Modal jaredpalmer/kev `/v1/systemone`), 'fake', or 'off'.
    */
   DECISION_PROVIDER?: string;
@@ -31,6 +31,11 @@ export interface Env {
   DECISION_API_KEY?: string;
   /** Optional model id sent to `DECISION_PROVIDER=kev` (defaults to `kev-latest`). */
   DECISION_MODEL?: string;
+  /**
+   * System One extraction model provider: 'workers-ai' (Cloudflare Clairic / Clairic-flash, fail-soft preview,
+   * default when AI_PROVIDER=workers-ai), 'fake', or 'off'.
+   */
+  EXTRACTION_PROVIDER?: string;
   MAILER: string;
   MEDIA_PROVIDER: string;
   PLAYBACK_GRANT_TTL_SECONDS?: string;

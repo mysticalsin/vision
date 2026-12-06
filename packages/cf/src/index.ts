@@ -20,7 +20,14 @@ export type { WorkersAiBinding } from './ai/workers-ai.js';
 export { FakeAi } from './ai/fake.js';
 export { FakeDecisionModel, HttpKevDecisionModel, WorkersAiDecisionModel } from './ai/decision.js';
 export type { HttpKevDecisionOptions } from './ai/decision.js';
-export { DECISION_FALLBACK_MODEL, DECISION_MODEL } from './ai/models.js';
+export { FakeExtractionModel, WorkersAiExtractionModel } from './ai/extraction.js';
+export {
+  DECISION_FALLBACK_MODEL,
+  DECISION_MODEL,
+  DECISION_OMNI_MODEL,
+  EXTRACTION_FALLBACK_MODEL,
+  EXTRACTION_MODEL,
+} from './ai/models.js';
 export { CloudflareAccessVerifier } from './access/verifier.js';
 export type { CloudflareAccessVerifierOptions } from './access/verifier.js';
 export { openCredential, sealCredential } from './connections/seal.js';

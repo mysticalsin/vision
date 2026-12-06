@@ -23,6 +23,7 @@ const envSchema = z
       .optional(),
     DECISION_API_KEY: z.string().trim().min(16, 'must be at least 16 characters').optional(),
     DECISION_MODEL: z.string().trim().min(1).max(120).default('kev-latest'),
+    EXTRACTION_PROVIDER: z.enum(['workers-ai', 'fake', 'off']).optional(),
     MAILER: z.enum(['dev-outbox', 'cloudflare', 'disabled']),
     MEDIA_PROVIDER: z.enum(['container', 'fake']),
     /** How staff and viewers receive their sign-in code: our own email OTP, or Cloudflare Access One-time PIN. */
@@ -122,6 +123,7 @@ export interface AppConfig {
   privacyContactEmail: string;
   aiProvider: 'workers-ai' | 'fake';
   decision: DecisionConfig;
+  extractionProvider: 'workers-ai' | 'fake' | 'off';
   mailer: 'dev-outbox' | 'cloudflare' | 'disabled';
   mediaProvider: 'container' | 'fake';
   auth: AuthConfig;
@@ -233,6 +235,8 @@ export function loadConfig(source: object): AppConfig {
 
   const decisionProvider =
     v.DECISION_PROVIDER ?? (v.AI_PROVIDER === 'workers-ai' ? 'workers-ai' : 'fake');
+  const extractionProvider =
+    v.EXTRACTION_PROVIDER ?? (v.AI_PROVIDER === 'workers-ai' ? 'workers-ai' : 'fake');
 
   if (v.ENVIRONMENT === 'production') {
     const problems: string[] = [];
@@ -241,6 +245,8 @@ export function loadConfig(source: object): AppConfig {
     if (v.AI_PROVIDER === 'fake') problems.push('AI_PROVIDER: fake is not allowed in production');
     if (decisionProvider === 'fake')
       problems.push('DECISION_PROVIDER: fake is not allowed in production');
+    if (extractionProvider === 'fake')
+      problems.push('EXTRACTION_PROVIDER: fake is not allowed in production');
     if (decisionProvider === 'kev') {
       if (!v.DECISION_ENDPOINT?.startsWith('https://')) {
         problems.push('DECISION_ENDPOINT: must be https in production');
@@ -273,6 +279,7 @@ export function loadConfig(source: object): AppConfig {
     privacyContactEmail: v.PRIVACY_CONTACT_EMAIL,
     aiProvider: v.AI_PROVIDER,
     decision,
+    extractionProvider,
     mailer: v.MAILER,
     mediaProvider: v.MEDIA_PROVIDER,
     auth:

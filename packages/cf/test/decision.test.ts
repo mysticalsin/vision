@@ -3,6 +3,7 @@ import { DECISION_NONE_OPTION, type DecisionQuestion, type DecisionRequest } fro
 import {
   DECISION_FALLBACK_MODEL,
   DECISION_MODEL,
+  DECISION_OMNI_MODEL,
   FakeDecisionModel,
   HttpKevDecisionModel,
   WorkersAiDecisionModel,
@@ -76,7 +77,90 @@ describe('WorkersAiDecisionModel', () => {
     expect(res.answers['review_risk']).toMatchObject({ type: 'score', score: 1.75 });
   });
 
-  it('falls back from clef-flash vision -> clef vision -> clef-flash text-only when vision fails', async () => {
+  it('routes requests with audio or video clips to @cf/cloudflare/clef-omni with base64 data URLs', async () => {
+    const calls: { model: string; input: unknown }[] = [];
+    const adapter = new WorkersAiDecisionModel({
+      async run(model, input) {
+        calls.push({ model, input });
+        return SAMPLE_ANSWERS;
+      },
+    });
+
+    const frame = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]).buffer;
+    const mp3 = new Uint8Array([0xff, 0xfb, 0x90, 0x00]).buffer;
+    const mp4 = new Uint8Array([0x00, 0x00, 0x00, 0x18]).buffer;
+
+    const res = await adapter.decide({
+      state: 'Transcript:\nACME demo',
+      questions: SAMPLE_QUESTIONS,
+      images: [frame],
+      audio: [
+        { bytes: mp3, mimeType: 'audio/mpeg', durationMs: 180_000 },
+        // Over 300s cap: must be dropped before sending to Clef-omni.
+        { bytes: mp3, mimeType: 'audio/mpeg', durationMs: 360_000 },
+      ],
+      videos: [
+        { bytes: mp4, mimeType: 'video/mp4', durationMs: 21_000 },
+        // Over 60s cap: must be dropped before sending to Clef-omni.
+        { bytes: mp4, mimeType: 'video/mp4', durationMs: 90_000 },
+      ],
+    });
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.model).toBe(DECISION_OMNI_MODEL);
+    expect(calls[0]!.input).toEqual({
+      model: 'clef-omni',
+      state: 'Transcript:\nACME demo',
+      questions: SAMPLE_QUESTIONS,
+      images: ['data:image/jpeg;base64,/9j/2Q=='],
+      audio: ['data:audio/mpeg;base64,//uQAA=='],
+      videos: ['data:video/mp4;base64,AAAAGA=='],
+    });
+    expect(res.model).toBe(DECISION_OMNI_MODEL);
+  });
+
+  it('falls back from clef-omni media -> clef-flash vision -> clef vision -> text-only when media fails', async () => {
+    const attempted: {
+      model: string;
+      payloadModel: string;
+      hasImages: boolean;
+      hasAudio: boolean;
+    }[] = [];
+    const adapter = new WorkersAiDecisionModel({
+      async run(model, input) {
+        const rec = input as Record<string, unknown>;
+        attempted.push({
+          model,
+          payloadModel: String(rec['model']),
+          hasImages: Array.isArray(rec['images']),
+          hasAudio: Array.isArray(rec['audio']),
+        });
+        if (Array.isArray(rec['audio']) || Array.isArray(rec['images'])) {
+          throw new Error('media decoding failed');
+        }
+        return SAMPLE_ANSWERS;
+      },
+    });
+
+    const frame = new Uint8Array([1, 2, 3]).buffer;
+    const mp3 = new Uint8Array([4, 5, 6]).buffer;
+    const res = await adapter.decide({
+      state: 'Transcript:\nHello',
+      questions: SAMPLE_QUESTIONS,
+      images: [frame],
+      audio: [{ bytes: mp3, mimeType: 'audio/mpeg', durationMs: 10_000 }],
+    });
+
+    expect(attempted).toEqual([
+      { model: DECISION_OMNI_MODEL, payloadModel: 'clef-omni', hasImages: true, hasAudio: true },
+      { model: DECISION_MODEL, payloadModel: 'clef-flash', hasImages: true, hasAudio: false },
+      { model: DECISION_FALLBACK_MODEL, payloadModel: 'clef', hasImages: true, hasAudio: false },
+      { model: DECISION_MODEL, payloadModel: 'clef-flash', hasImages: false, hasAudio: false },
+    ]);
+    expect(res.model).toBe(DECISION_MODEL);
+  });
+
+  it('falls back across clef-flash -> clef-omni -> clef -> text-only when images fail', async () => {
     const attempted: { model: string; hasImages: boolean; payloadModel: string }[] = [];
     const adapter = new WorkersAiDecisionModel({
       async run(model, input) {
@@ -100,6 +184,7 @@ describe('WorkersAiDecisionModel', () => {
 
     expect(attempted).toEqual([
       { model: DECISION_MODEL, hasImages: true, payloadModel: 'clef-flash' },
+      { model: DECISION_OMNI_MODEL, hasImages: true, payloadModel: 'clef-omni' },
       { model: DECISION_FALLBACK_MODEL, hasImages: true, payloadModel: 'clef' },
       { model: DECISION_MODEL, hasImages: false, payloadModel: 'clef-flash' },
     ]);
@@ -119,7 +204,7 @@ describe('WorkersAiDecisionModel', () => {
     await expect(adapter.decide({ state: 'Text', questions: SAMPLE_QUESTIONS })).rejects.toThrow(
       'upstream unavailable',
     );
-    expect(models).toEqual([DECISION_MODEL, DECISION_FALLBACK_MODEL]);
+    expect(models).toEqual([DECISION_MODEL, DECISION_OMNI_MODEL, DECISION_FALLBACK_MODEL]);
   });
 });
 

@@ -3,10 +3,25 @@ import {
   buildDecisionState,
   buildOrgCustomerQuestions,
   buildVideoTriageQuestions,
+  DECISION_MAX_AUDIO_BYTES,
+  DECISION_MAX_AUDIO_CLIPS,
+  DECISION_MAX_AUDIO_DURATION_MS,
+  DECISION_MAX_COMBINED_MEDIA_BYTES,
+  DECISION_MAX_VIDEO_BYTES,
+  DECISION_MAX_VIDEO_DURATION_MS,
+  type DecisionAudioMime,
+  type DecisionMediaClip,
   type DecisionModel,
   type DecisionRequest,
   type DecisionResponse,
+  type DecisionVideoMime,
 } from './ai/decision.js';
+import {
+  buildOrgExtractionFields,
+  mergeExtractedOrganizations,
+  type ExtractionModel,
+  type ExtractionResponse,
+} from './ai/extraction.js';
 import type { TranscriptSegment } from './ai/types.js';
 import { formatMs } from './ai/prompts.js';
 import { detectCustomers } from './detection/detect.js';
@@ -56,8 +71,10 @@ export interface PipelineDeps {
   storage: Storage;
   media: MediaJobs;
   ai: Ai;
-  /** Optional System One decision model (Clef / Kev) for calibrated triage, taxonomy, and org scoring. */
+  /** Optional System One decision model (Clef-omni / Clef-flash / Kev) for calibrated triage, taxonomy, and org scoring. */
   decision?: DecisionModel;
+  /** Optional System One extraction model (Cloudflare Clairic) for span-grounded candidate organisation recall. */
+  extraction?: ExtractionModel;
   search: SearchIndex;
   store: PipelineStore;
   /**
@@ -381,7 +398,24 @@ async function runSteps(deps: PipelineDeps, versionId: string, step: StepRunner)
       }
     };
 
-    const [baseResult, triageResponse] = await Promise.all([
+    const runExtraction = async (): Promise<ExtractionResponse | null> => {
+      if (!deps.extraction) return null;
+      try {
+        return await deps.extraction.extract({
+          state: decisionState,
+          fields: buildOrgExtractionFields(),
+          images: frames.map((f) => f.jpeg),
+        });
+      } catch (err) {
+        deps.log?.('pipeline.extraction_skipped', {
+          versionId,
+          error: stepErrorClass(err),
+        });
+        return null;
+      }
+    };
+
+    const [baseResult, triageResponse, extractionResponse] = await Promise.all([
       deps.ai.analyze({
         transcript: transcriptText,
         screenText,
@@ -389,16 +423,31 @@ async function runSteps(deps: PipelineDeps, versionId: string, step: StepRunner)
         vocab,
         durationMs: manifest.durationMs,
       }),
-      runDecision('triage', {
-        state: decisionState,
-        questions: triagePlan.questions,
-        images: frames.map((f) => f.jpeg),
-      }),
+      deps.decision
+        ? loadDecisionMedia(storage, version.sourceKey, manifest).then((mediaClips) =>
+            runDecision('triage', {
+              state: decisionState,
+              questions: triagePlan.questions,
+              images: frames.map((f) => f.jpeg),
+              ...mediaClips,
+            }),
+          )
+        : Promise.resolve(null),
+      runExtraction(),
     ]);
 
+    const enrichedBase = {
+      ...baseResult,
+      organizations: mergeExtractedOrganizations(
+        baseResult.organizations,
+        decisionState,
+        extractionResponse,
+      ),
+    };
+
     const orgPlan =
-      deps.decision && baseResult.organizations.length > 0
-        ? buildOrgCustomerQuestions(baseResult.organizations)
+      deps.decision && enrichedBase.organizations.length > 0
+        ? buildOrgCustomerQuestions(enrichedBase.organizations)
         : null;
     const orgResponse =
       orgPlan && Object.keys(orgPlan.questions).length > 0
@@ -410,7 +459,7 @@ async function runSteps(deps: PipelineDeps, versionId: string, step: StepRunner)
         : null;
 
     const result = applyVideoDecisions(
-      baseResult,
+      enrichedBase,
       vocab,
       triagePlan,
       triageResponse,
@@ -531,4 +580,80 @@ async function readManifest(storage: Storage, key: string): Promise<MediaManifes
   const parsed = mediaManifestSchema.safeParse(json);
   if (!parsed.success) throw new NonRetryableStepError('Media output (media.json) is invalid');
   return parsed.data;
+}
+
+function videoMimeOf(contentType: string | undefined, key: string): DecisionVideoMime | null {
+  const media = contentType?.split(';', 1)[0]?.trim().toLowerCase();
+  if (media === 'video/mp4' || media === 'video/webm') return media;
+  const lower = key.toLowerCase();
+  if (lower.endsWith('.mp4')) return 'video/mp4';
+  if (lower.endsWith('.webm')) return 'video/webm';
+  return null;
+}
+
+/**
+ * Loads native media clips for Clef-omni triage (fail-soft: returns `{}` if unavailable or over budget).
+ * - Short MP4/WebM clips (<= 60s, <= 12 MiB) are sent whole so Clef-omni watches at 2 fps + hears soundtrack.
+ * - Longer or non-MP4/WebM videos send up to 4 evenly spaced MP3 audio chunks (each <= 300s, <= 8 MiB).
+ */
+async function loadDecisionMedia(
+  storage: Storage,
+  sourceKey: string,
+  manifest: MediaManifest,
+): Promise<{
+  audio?: DecisionMediaClip<DecisionAudioMime>[];
+  videos?: DecisionMediaClip<DecisionVideoMime>[];
+}> {
+  try {
+    if (manifest.durationMs > 0 && manifest.durationMs <= DECISION_MAX_VIDEO_DURATION_MS) {
+      const head = await storage.head(sourceKey);
+      const mimeType = head ? videoMimeOf(head.contentType, sourceKey) : null;
+      if (head && mimeType && head.size > 0 && head.size <= DECISION_MAX_VIDEO_BYTES) {
+        const bytes = await readObjectBytes(storage, sourceKey);
+        if (bytes && bytes.byteLength > 0 && bytes.byteLength <= DECISION_MAX_VIDEO_BYTES) {
+          return {
+            videos: [{ bytes: toArrayBuffer(bytes), mimeType, durationMs: manifest.durationMs }],
+          };
+        }
+      }
+    }
+
+    if (manifest.hasAudio && manifest.audioChunks.length > 0) {
+      const eligible = manifest.audioChunks.filter(
+        (c) => c.endMs - c.startMs <= DECISION_MAX_AUDIO_DURATION_MS,
+      );
+      const picked = evenlySpaced(eligible.length, DECISION_MAX_AUDIO_CLIPS)
+        .map((idx) => eligible[idx])
+        .filter((c): c is NonNullable<typeof c> => c !== undefined);
+      const loaded = await Promise.all(
+        picked.map(async (chunk) => ({
+          durationMs: Math.max(0, chunk.endMs - chunk.startMs),
+          bytes: await readObjectBytes(storage, chunk.key),
+        })),
+      );
+      const audio: DecisionMediaClip<DecisionAudioMime>[] = [];
+      let totalBytes = 0;
+      for (const entry of loaded) {
+        if (!entry.bytes) continue;
+        const size = entry.bytes.byteLength;
+        if (
+          size <= 0 ||
+          size > DECISION_MAX_AUDIO_BYTES ||
+          totalBytes + size > DECISION_MAX_COMBINED_MEDIA_BYTES
+        ) {
+          continue;
+        }
+        audio.push({
+          bytes: toArrayBuffer(entry.bytes),
+          mimeType: 'audio/mpeg',
+          durationMs: entry.durationMs,
+        });
+        totalBytes += size;
+      }
+      if (audio.length > 0) return { audio };
+    }
+  } catch {
+    // Optional multimodal enhancement; fall back cleanly to keyframes + text state.
+  }
+  return {};
 }

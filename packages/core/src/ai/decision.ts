@@ -58,6 +58,25 @@ export type DecisionAnswer =
       probabilities: Record<string, number>;
     };
 
+/** Clef-omni media limits (4 audio <= 8 MiB / 300s, 2 videos <= 60s, combined <= 12 MiB decoded for Worker safety). */
+export const DECISION_MAX_AUDIO_CLIPS = 4;
+export const DECISION_MAX_AUDIO_BYTES = 8 * 1024 * 1024;
+export const DECISION_MAX_AUDIO_DURATION_MS = 300_000;
+export const DECISION_MAX_VIDEO_CLIPS = 2;
+export const DECISION_MAX_VIDEO_BYTES = 12 * 1024 * 1024;
+export const DECISION_MAX_VIDEO_DURATION_MS = 60_000;
+export const DECISION_MAX_COMBINED_MEDIA_BYTES = 12 * 1024 * 1024;
+
+export type DecisionAudioMime = 'audio/mpeg' | 'audio/wav';
+export type DecisionVideoMime = 'video/mp4' | 'video/webm';
+
+export interface DecisionMediaClip<M extends string = DecisionAudioMime | DecisionVideoMime> {
+  bytes: ArrayBuffer;
+  mimeType: M;
+  /** Duration in milliseconds when known (enforces Clef-omni's 300s audio / 60s video caps). */
+  durationMs?: number;
+}
+
 export interface DecisionRequest {
   /** Structured or plain text evaluated once across all isolated questions. */
   state: string;
@@ -65,6 +84,10 @@ export interface DecisionRequest {
   questions: Record<string, DecisionQuestion>;
   /** Optional JPEG keyframes (at most 4); used by multimodal Clef, ignored by text-only Kev. */
   images?: ArrayBuffer[];
+  /** Optional MP3/WAV audio clips (at most 4, <= 300s each); used by Clef-omni, ignored by text/image-only models. */
+  audio?: DecisionMediaClip<DecisionAudioMime>[];
+  /** Optional MP4/WebM video clips (at most 2, <= 60s each); used by Clef-omni, ignored by text/image-only models. */
+  videos?: DecisionMediaClip<DecisionVideoMime>[];
 }
 
 export interface DecisionResponse {
@@ -72,7 +95,7 @@ export interface DecisionResponse {
   answers: Record<string, DecisionAnswer>;
 }
 
-/** Provider-neutral System One decision model (Cloudflare Clef now, fine-tuned Kev or TypeSafe Jev via HTTP). */
+/** Provider-neutral System One decision model (Cloudflare Clef-omni/Clef-flash now, fine-tuned Kev or TypeSafe Jev via HTTP). */
 export interface DecisionModel {
   decide(request: DecisionRequest): Promise<DecisionResponse>;
 }

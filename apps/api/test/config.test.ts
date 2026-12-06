@@ -27,6 +27,7 @@ describe('loadConfig', () => {
       privacyContactEmail: 'privacy@mantu.com',
       aiProvider: 'fake',
       decision: { provider: 'fake' },
+      extractionProvider: 'fake',
       mailer: 'dev-outbox',
       mediaProvider: 'fake',
       auth: { provider: 'otp' },
@@ -279,5 +280,14 @@ describe('loadConfig: DECISION_PROVIDER', () => {
         DECISION_ENDPOINT: 'https://mantu--kev-serve.modal.run',
       }),
     ).toThrow(/DECISION_API_KEY/);
+  });
+
+  it('defaults EXTRACTION_PROVIDER alongside AI_PROVIDER and refuses fake in production', () => {
+    expect(loadConfig(PROD).extractionProvider).toBe('workers-ai');
+    expect(loadConfig(VALID).extractionProvider).toBe('fake');
+    expect(loadConfig({ ...PROD, EXTRACTION_PROVIDER: 'off' }).extractionProvider).toBe('off');
+    expect(() => loadConfig({ ...PROD, EXTRACTION_PROVIDER: 'fake' })).toThrow(
+      /EXTRACTION_PROVIDER/,
+    );
   });
 });

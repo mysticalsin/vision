@@ -56,9 +56,7 @@ class MemoryStorage implements Storage {
       }),
     };
   }
-  async head() {
-    return null;
-  }
+  head: Storage['head'] = async () => null;
   async delete() {}
   async deletePrefix() {}
   async list() {
@@ -859,5 +857,127 @@ describe('failures', () => {
       },
     ]);
     expect(JSON.stringify(w.logs)).not.toContain('secret-token-should-never-log');
+  });
+
+  it('attaches short MP4 clip or MP3 audio chunks for Clef-omni and merges Clairic span-grounded orgs', async () => {
+    const w = world();
+    // Make source video available as a short MP4 (durationMs = 10s <= 60s) via head() + get().
+    const sourceKey = `${PREFIX}source/final.mp4`;
+    const fakeMp4 = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]);
+    w.storage.objects.set(sourceKey, fakeMp4);
+    w.storage.head = async (key: string) =>
+      key === sourceKey
+        ? { size: fakeMp4.byteLength, contentType: 'video/mp4', etag: 'mp4' }
+        : null;
+
+    const decisionCalls: Parameters<NonNullable<PipelineDeps['decision']>['decide']>[0][] = [];
+    w.deps.decision = {
+      async decide(req) {
+        decisionCalls.push(req);
+        if ('contains_customer_identity' in req.questions) {
+          return {
+            model: '@cf/cloudflare/clef-omni',
+            answers: { contains_customer_identity: { type: 'noul', noul: 0.91 } },
+          };
+        }
+        // Stage 2 scores ACME Logistics (0), Globex (1), AND Clairic-added Initech (2).
+        return {
+          model: '@cf/cloudflare/clef-flash',
+          answers: {
+            org_0: { type: 'noul', noul: 0.95 },
+            org_1: { type: 'noul', noul: 0.6 },
+            org_2: { type: 'noul', noul: 0.87 },
+          },
+        };
+      },
+    };
+    w.deps.extraction = {
+      async extract(req) {
+        const idx = req.state.indexOf('Slide 1');
+        return {
+          model: 'clairic-27b',
+          answers: {
+            mentioned_organizations: {
+              type: 'list',
+              value: ['Initech Corp'],
+              spans: [[idx, idx + 7]],
+              confidence: 0.96,
+            },
+          },
+        };
+      },
+    };
+
+    await runPipeline(w.deps, VERSION, new MemoryRunner());
+
+    expect(decisionCalls).toHaveLength(2);
+    expect(decisionCalls[0]?.videos).toHaveLength(1);
+    expect(decisionCalls[0]?.videos?.[0]?.mimeType).toBe('video/mp4');
+    expect(decisionCalls[0]?.audio).toBeUndefined();
+    expect(decisionCalls[1]?.videos).toBeUndefined();
+    expect(w.store.analysis?.suggestions.triage?.model).toBe('@cf/cloudflare/clef-omni');
+    const initech = w.store.detections.find((d) => d.text === 'Initech Corp');
+    expect(initech).toMatchObject({
+      matchedCustomerId: null,
+      source: 'screen',
+      startMs: 1000,
+      confidence: 0.87,
+    });
+  });
+
+  it('falls back to MP3 audio chunks for Clef-omni when source video is absent and skips Clairic softly on error', async () => {
+    const w = world();
+    const triageReqs: Parameters<NonNullable<PipelineDeps['decision']>['decide']>[0][] = [];
+    // Keep audio chunk duration <= 300s (production media service uses 180s).
+    w.media.start = async () => {
+      const audioKey = `${PREFIX}analysis/audio/0.mp3`;
+      const frameKey = `${PREFIX}frames/0.jpg`;
+      w.storage.objects.set(audioKey, new Uint8Array([0xff, 0xfb, 0x90, 0x00]));
+      w.storage.objects.set(frameKey, new Uint8Array([9, 9]));
+      w.storage.objects.set(
+        `${PREFIX}analysis/media.json`,
+        new TextEncoder().encode(
+          JSON.stringify({
+            durationMs: 120_000,
+            width: 854,
+            height: 480,
+            hasAudio: true,
+            renditions: [],
+            posterKey: `${PREFIX}poster.jpg`,
+            audioChunks: [{ key: audioKey, startMs: 0, endMs: 120_000 }],
+            frames: [{ key: frameKey, ms: 500, ocr: [{ text: 'ACME Logistics', conf: 0.99 }] }],
+          }),
+        ),
+      );
+    };
+    w.deps.decision = {
+      async decide(req) {
+        if ('contains_customer_identity' in req.questions) triageReqs.push(req);
+        return {
+          model: '@cf/cloudflare/clef-omni',
+          answers: { contains_customer_identity: { type: 'noul', noul: 0.88 } },
+        };
+      },
+    };
+    w.deps.extraction = {
+      async extract() {
+        throw new RangeError('clairic-preview-secret-detail');
+      },
+    };
+
+    await runPipeline(w.deps, VERSION, new MemoryRunner());
+
+    expect(triageReqs).toHaveLength(1);
+    expect(triageReqs[0]?.videos).toBeUndefined();
+    expect(triageReqs[0]?.audio).toHaveLength(1);
+    expect(triageReqs[0]?.audio?.[0]?.mimeType).toBe('audio/mpeg');
+    expect(w.store.version?.status).toBe('needs_review');
+    expect(w.logs).toEqual([
+      {
+        event: 'pipeline.extraction_skipped',
+        data: { versionId: VERSION, error: 'RangeError' },
+      },
+    ]);
+    expect(JSON.stringify(w.logs)).not.toContain('clairic-preview-secret-detail');
   });
 });
