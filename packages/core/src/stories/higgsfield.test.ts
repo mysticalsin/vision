@@ -16,8 +16,11 @@ describe('higgsfield', () => {
 
   it('treats a missing request as a successful credential check', () => {
     expect(interpretHiggsfieldProbe(404)).toBe('connected');
+    expect(interpretHiggsfieldProbe(200)).toBe('connected');
     expect(interpretHiggsfieldProbe(401)).toBe('rejected');
+    expect(interpretHiggsfieldProbe(403)).toBe('rejected');
     expect(interpretHiggsfieldProbe(500)).toBe('unavailable');
+    expect(interpretHiggsfieldProbe(0)).toBe('unavailable');
   });
 
   it('only polls Higgsfield request ids', () => {

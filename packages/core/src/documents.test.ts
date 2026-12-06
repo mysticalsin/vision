@@ -88,4 +88,14 @@ describe('parseByteRange', () => {
     expect(parseByteRange('bytes=0-1,2-3', 100).kind).toBe('unsatisfiable');
     expect(parseByteRange('bytes=5-1', 100).kind).toBe('unsatisfiable');
   });
+
+  it('treats an empty object and a zero suffix as unsatisfiable', () => {
+    expect(parseByteRange('', 100)).toEqual({ kind: 'full' });
+    expect(parseByteRange('  ', 100)).toEqual({ kind: 'full' });
+    expect(parseByteRange('bytes=0-0', 0).kind).toBe('unsatisfiable');
+    expect(parseByteRange('bytes=-1', 0).kind).toBe('unsatisfiable');
+    expect(parseByteRange('bytes=-0', 100).kind).toBe('unsatisfiable');
+    expect(parseByteRange('bytes=', 100).kind).toBe('unsatisfiable');
+    expect(parseByteRange('bytes=0-9;foo=bar', 100).kind).toBe('unsatisfiable');
+  });
 });

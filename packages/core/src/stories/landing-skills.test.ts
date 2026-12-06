@@ -26,6 +26,40 @@ describe('landing skills', () => {
     expect(resolveLandingSkill(store).prompt).toBe('Shorter headlines.');
   });
 
+  it('drops unreadable custom skills and unknown selections', () => {
+    const store = parseLandingSkillStore({
+      activeId: 'missing-skill',
+      custom: [
+        { id: CINEMATIC_LANDING_SKILL_ID, name: 'Clone', prompt: 'Steal the builtin id.' },
+        { id: 'Harbour-Brief', name: 'Harbour', prompt: 'Uppercase ids are not stored.' },
+        { id: 'ok', name: '', prompt: 'Needs a name.' },
+        { id: 'ok-prompt', name: 'Prompt', prompt: '   ' },
+        'not-an-object',
+        { id: 'harbour-brief', name: 'Harbour', prompt: 'Shorter headlines.' },
+      ],
+    });
+    expect(store).toEqual({
+      activeId: CINEMATIC_LANDING_SKILL_ID,
+      custom: [{ id: 'harbour-brief', name: 'Harbour', prompt: 'Shorter headlines.' }],
+    });
+    expect(parseLandingSkillStore([{ id: 'harbour-brief' }]).activeId).toBe(
+      CINEMATIC_LANDING_SKILL_ID,
+    );
+  });
+
+  it('caps stored custom skills at twelve', () => {
+    const custom = Array.from({ length: 14 }, (_, i) => ({
+      id: `skill-${String(i + 1).padStart(2, '0')}`,
+      name: `Skill ${i + 1}`,
+      prompt: `Prompt for skill ${i + 1}.`,
+    }));
+    const store = parseLandingSkillStore({ activeId: 'skill-14', custom });
+    expect(store.custom).toHaveLength(12);
+    expect(store.custom[0]?.id).toBe('skill-01');
+    expect(store.custom[11]?.id).toBe('skill-12');
+    expect(store.activeId).toBe(CINEMATIC_LANDING_SKILL_ID);
+  });
+
   it('appends the skill to the landing prompt once', () => {
     const prompt = buildLandingPrompt({
       customer: 'mantu',
