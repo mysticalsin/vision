@@ -26,6 +26,7 @@ describe('loadConfig', () => {
       playbackGrantTtlSeconds: 300,
       privacyContactEmail: 'privacy@mantu.com',
       aiProvider: 'fake',
+      decision: { provider: 'fake' },
       mailer: 'dev-outbox',
       mediaProvider: 'fake',
       auth: { provider: 'otp' },
@@ -225,5 +226,56 @@ describe('loadConfig: AUTH_PROVIDER', () => {
     expect(() =>
       loadConfig({ ...VALID, ...ACCESS, ACCESS_TEAM_DOMAIN: 'https://acme.cloudflareaccess.com/' }),
     ).toThrow(/ACCESS_TEAM_DOMAIN/);
+  });
+});
+
+describe('loadConfig: DECISION_PROVIDER', () => {
+  const PROD = {
+    ...VALID,
+    ENVIRONMENT: 'production',
+    APP_ORIGIN: 'https://vision.mantu.example',
+    MAILER: 'cloudflare',
+    AI_PROVIDER: 'workers-ai',
+    MEDIA_PROVIDER: 'container',
+  };
+
+  it('defaults to workers-ai when AI_PROVIDER=workers-ai and fake when AI_PROVIDER=fake', () => {
+    expect(loadConfig(PROD).decision).toEqual({ provider: 'workers-ai' });
+    expect(loadConfig(VALID).decision).toEqual({ provider: 'fake' });
+    expect(loadConfig({ ...PROD, DECISION_PROVIDER: 'off' }).decision).toEqual({ provider: 'off' });
+  });
+
+  it('accepts a fine-tuned Kev endpoint and requires endpoint + https + api key in production', () => {
+    const kevProd = loadConfig({
+      ...PROD,
+      DECISION_PROVIDER: 'kev',
+      DECISION_ENDPOINT: 'https://mantu--kev-serve.modal.run',
+      DECISION_API_KEY: 'k'.repeat(24),
+      DECISION_MODEL: 'kev-4b-v1',
+    });
+    expect(kevProd.decision).toEqual({
+      provider: 'kev',
+      endpoint: 'https://mantu--kev-serve.modal.run',
+      apiKey: 'k'.repeat(24),
+      model: 'kev-4b-v1',
+    });
+
+    expect(() => loadConfig({ ...VALID, DECISION_PROVIDER: 'kev' })).toThrow(/DECISION_ENDPOINT/);
+    expect(() => loadConfig({ ...PROD, DECISION_PROVIDER: 'fake' })).toThrow(/DECISION_PROVIDER/);
+    expect(() =>
+      loadConfig({
+        ...PROD,
+        DECISION_PROVIDER: 'kev',
+        DECISION_ENDPOINT: 'http://mantu--kev-serve.modal.run',
+        DECISION_API_KEY: 'k'.repeat(24),
+      }),
+    ).toThrow(/DECISION_ENDPOINT/);
+    expect(() =>
+      loadConfig({
+        ...PROD,
+        DECISION_PROVIDER: 'kev',
+        DECISION_ENDPOINT: 'https://mantu--kev-serve.modal.run',
+      }),
+    ).toThrow(/DECISION_API_KEY/);
   });
 });

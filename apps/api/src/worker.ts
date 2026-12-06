@@ -5,20 +5,24 @@ import {
   createMailer,
   mailerDepsForEnv,
   FakeAi,
+  FakeDecisionModel,
   FakeMcpTransport,
   FakeMediaJobs,
   FetchMcpTransport,
+  HttpKevDecisionModel,
   MemorySearchIndex,
   ProcessVideoWorkflowBase,
   R2DirectUploadSigner,
   R2Storage,
   VectorizeSearchIndex,
   WorkersAi,
+  WorkersAiDecisionModel,
 } from '@vision/cf';
 import { RetentionAuditError, retentionPurgeMode, retentionSkipReason } from '@vision/core';
 import type {
   Ai,
   Clock,
+  DecisionModel,
   McpTransport,
   MediaJobs,
   PipelineDeps,
@@ -70,6 +74,20 @@ function createAi(env: Env, config: AppConfig): Ai {
   return new WorkersAi(env.AI);
 }
 
+function createDecision(env: Env, config: AppConfig): DecisionModel | undefined {
+  if (config.decision.provider === 'off') return undefined;
+  if (config.decision.provider === 'fake') return new FakeDecisionModel();
+  if (config.decision.provider === 'kev') {
+    return new HttpKevDecisionModel({
+      endpoint: config.decision.endpoint,
+      model: config.decision.model,
+      ...(config.decision.apiKey ? { apiKey: config.decision.apiKey } : {}),
+    });
+  }
+  if (!env.AI) throw new Error('DECISION_PROVIDER=workers-ai needs the AI binding');
+  return new WorkersAiDecisionModel(env.AI);
+}
+
 /** The platform pieces the API and the processing workflow share. Throws on missing or invalid config. */
 function createPlatform(env: Env) {
   const config = loadConfig(env);
@@ -94,11 +112,13 @@ function createSearch(env: Env, config: AppConfig): SearchIndex {
 export class ProcessVideoWorkflow extends ProcessVideoWorkflowBase<Env> {
   protected createDeps(env: Env): PipelineDeps {
     const { config, db, clock, storage } = createPlatform(env);
+    const decision = createDecision(env, config);
     return {
       clock,
       storage,
       media: createMedia(env, config, storage, clock),
       ai: createAi(env, config),
+      ...(decision ? { decision } : {}),
       search: createSearch(env, config),
       store: createPipelineStore(db),
       mediaProvider: config.mediaProvider,

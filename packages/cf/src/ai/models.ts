@@ -30,16 +30,27 @@
  * ANALYSIS_FALLBACK_TEXT_MODEL: llama-3.3-70b-instruct-fp8-fast (Meta, Cloudflare-hosted, JSON Mode, ZDR, 24k context)
  *   Docs: https://developers.cloudflare.com/workers-ai/models/llama-3.3-70b-instruct-fp8-fast/
  *   Final text-only fallback using transcript + OCR screen text if multimodal image inference fails.
+ *
+ * DECISION_MODEL: clef-flash (Cloudflare System One decision model, 9B, Vision up to 4 frames, ZDR, 24k context)
+ *   Docs: https://developers.cloudflare.com/workers-ai/models/clef-flash/
+ *   Answers 1..64 typed questions (`noul`, `choice`, `score`) in one forward pass with calibrated probabilities
+ *   ($0.038/M input, $0 output). Wire-compatible with `jaredpalmer/kev` (`POST /v1/systemone`).
+ *
+ * DECISION_FALLBACK_MODEL: clef (Cloudflare System One decision model, 27B, Vision up to 4 frames, ZDR, 65k context)
+ *   Docs: https://developers.cloudflare.com/workers-ai/models/clef/
+ *   Higher-capacity fallback when `clef-flash` is unavailable or rejects a request.
  */
 export const TRANSCRIBE_MODEL = '@cf/openai/whisper-large-v3-turbo';
 export const EMBED_MODEL = '@cf/baai/bge-m3';
 export const ANALYSIS_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 export const ANALYSIS_FALLBACK_VISION_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
 export const ANALYSIS_FALLBACK_TEXT_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+export const DECISION_MODEL = '@cf/cloudflare/clef-flash';
+export const DECISION_FALLBACK_MODEL = '@cf/cloudflare/clef';
 
 export const EMBED_BATCH_SIZE = 100;
 export const EMBED_DIMENSIONS = 1024;
 
-/** Keyframes sent to the analysis model: at most this many, each at most this many bytes (larger ones are skipped). */
+/** Keyframes sent to the analysis and decision models: at most this many, each at most this many bytes. */
 export const MAX_FRAMES = 4;
 export const MAX_FRAME_BYTES = 1.5 * 1024 * 1024;

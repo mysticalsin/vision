@@ -86,6 +86,7 @@ export interface AnalysisSuggestions {
   offer?: string;
   useCases?: string[];
   language?: string;
+  triage?: import('@vision/core').AnalysisTriage;
 }
 export interface UploadPart {
   partNumber: number;

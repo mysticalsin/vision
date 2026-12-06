@@ -1,3 +1,4 @@
+import { DECISION_CUSTOMER_THRESHOLD } from '../ai/decision.js';
 import type { Analysis } from '../ai/types.js';
 import { buildNameIndex, findMatches } from './match.js';
 import type { Customer } from './match.js';
@@ -64,6 +65,11 @@ export function detectCustomers(input: DetectInput): Detection[] {
   for (const org of input.llmOrgs) {
     const normalized = normalizeOrg(org.name);
     if (normalized === '') continue;
+    const calibrated =
+      org.customerConfidence !== undefined && Number.isFinite(org.customerConfidence)
+        ? Math.max(0, Math.min(1, org.customerConfidence))
+        : undefined;
+    const confidence = calibrated ?? LLM_CONFIDENCE;
     const hits = findMatches(org.name, index);
     // A known customer is a customer whatever the LLM thinks.
     for (const hit of hits) {
@@ -74,10 +80,12 @@ export function detectCustomers(input: DetectInput): Detection[] {
         source: 'llm',
         ms: org.ms,
         frameKey: null,
-        confidence: LLM_CONFIDENCE,
+        confidence: Math.max(LLM_CONFIDENCE, confidence),
       });
     }
-    if (hits.length === 0 && org.isLikelyCustomer && !ignored.has(normalized)) {
+    const likelyCustomer =
+      calibrated !== undefined ? calibrated >= DECISION_CUSTOMER_THRESHOLD : org.isLikelyCustomer;
+    if (hits.length === 0 && likelyCustomer && !ignored.has(normalized)) {
       found.push({
         text: org.name,
         normalized,
@@ -85,7 +93,7 @@ export function detectCustomers(input: DetectInput): Detection[] {
         source: 'llm',
         ms: org.ms,
         frameKey: null,
-        confidence: LLM_CONFIDENCE,
+        confidence,
       });
     }
   }

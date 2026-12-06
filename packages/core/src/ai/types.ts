@@ -36,6 +36,18 @@ export interface AnalyzeInput {
 
 export type NewTermKind = 'service_line' | 'offer' | 'use_case';
 
+export interface AnalysisTriage {
+  /** Decision model identifier (e.g., `@cf/cloudflare/clef-flash` or `kev-latest`). */
+  model: string;
+  /** Calibrated probability (0..1) that the video names or shows an external customer. */
+  containsCustomerProbability?: number;
+  /** Probability-weighted review risk score (0 = clean, 1 = needs check, 2 = clear customer/confidential). */
+  reviewRisk?: number;
+  reviewRiskLabel?: 'clean' | 'check' | 'sensitive';
+  serviceLineConfidence?: number;
+  offerConfidence?: number;
+}
+
 export interface Analysis {
   /** At most 200 characters. */
   title: string;
@@ -56,5 +68,9 @@ export interface Analysis {
     source: 'speech' | 'screen';
     ms: number;
     isLikelyCustomer: boolean;
+    /** Calibrated probability (0..1) from a System One decision model, when available. */
+    customerConfidence?: number;
   }[];
+  /** Calibrated triage metadata from a System One decision model, when available. */
+  triage?: AnalysisTriage;
 }

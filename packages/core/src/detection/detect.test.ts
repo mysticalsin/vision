@@ -169,6 +169,56 @@ describe('detectCustomers', () => {
     expect(out[0]).toMatchObject({ matchedCustomerId: 'c1', source: 'llm', ms: 700 });
   });
 
+  it('uses calibrated customerConfidence when present on LLM orgs', () => {
+    const out = run({
+      customers: [{ id: 'c1', name: 'Globex', aliases: [] }],
+      llmOrgs: [
+        {
+          name: 'ACME Logistics',
+          source: 'speech',
+          ms: 1000,
+          isLikelyCustomer: false,
+          customerConfidence: 0.88,
+        },
+        {
+          name: 'Snowflake',
+          source: 'screen',
+          ms: 2000,
+          isLikelyCustomer: true,
+          customerConfidence: 0.12,
+        },
+        // Known customer still reported at >= 0.7 even if decision model scored low.
+        {
+          name: 'Globex',
+          source: 'speech',
+          ms: 3000,
+          isLikelyCustomer: false,
+          customerConfidence: 0.05,
+        },
+      ],
+    });
+    expect(out).toEqual([
+      {
+        text: 'ACME Logistics',
+        normalized: 'acme logistics',
+        matchedCustomerId: null,
+        source: 'llm',
+        ms: 1000,
+        frameKey: null,
+        confidence: 0.88,
+      },
+      {
+        text: 'Globex',
+        normalized: 'globex',
+        matchedCustomerId: 'c1',
+        source: 'llm',
+        ms: 3000,
+        frameKey: null,
+        confidence: 0.7,
+      },
+    ]);
+  });
+
   it('matches LLM likely-customer orgs to a known customer', () => {
     const out = run({
       customers: [socgen],

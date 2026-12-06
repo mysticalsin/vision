@@ -16,6 +16,13 @@ const envSchema = z
       .default('privacy@mantu.com'),
     PLAYBACK_GRANT_TTL_SECONDS: z.coerce.number().int().min(5).max(3600).default(300),
     AI_PROVIDER: z.enum(['workers-ai', 'fake']),
+    DECISION_PROVIDER: z.enum(['workers-ai', 'kev', 'fake', 'off']).optional(),
+    DECISION_ENDPOINT: z
+      .url()
+      .refine((v) => /^https?:\/\//.test(v), 'must be an http(s) URL')
+      .optional(),
+    DECISION_API_KEY: z.string().trim().min(16, 'must be at least 16 characters').optional(),
+    DECISION_MODEL: z.string().trim().min(1).max(120).default('kev-latest'),
     MAILER: z.enum(['dev-outbox', 'cloudflare', 'disabled']),
     MEDIA_PROVIDER: z.enum(['container', 'fake']),
     /** How staff and viewers receive their sign-in code: our own email OTP, or Cloudflare Access One-time PIN. */
@@ -57,6 +64,15 @@ const envSchema = z
     R2_SECRET_ACCESS_KEY: z.string().trim().min(32).optional(),
   })
   .superRefine((v, ctx) => {
+    const decisionProvider =
+      v.DECISION_PROVIDER ?? (v.AI_PROVIDER === 'workers-ai' ? 'workers-ai' : 'fake');
+    if (decisionProvider === 'kev' && v.DECISION_ENDPOINT === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DECISION_ENDPOINT'],
+        message: 'is required when DECISION_PROVIDER=kev',
+      });
+    }
     if (v.AUTH_PROVIDER === 'cloudflare-access') {
       for (const name of ['ACCESS_TEAM_DOMAIN', 'ACCESS_AUD_STAFF', 'ACCESS_AUD_VIEWER'] as const) {
         if (v[name] === undefined) {
@@ -78,6 +94,12 @@ const envSchema = z
     }
   });
 
+export type DecisionConfig =
+  | { provider: 'workers-ai' }
+  | { provider: 'fake' }
+  | { provider: 'off' }
+  | { provider: 'kev'; endpoint: string; apiKey?: string; model: string };
+
 export type AuthConfig =
   | { provider: 'otp' }
   | { provider: 'cloudflare-access'; teamDomain: string; audStaff: string; audViewer: string };
@@ -96,6 +118,7 @@ export interface AppConfig {
   playbackGrantTtlSeconds: number;
   privacyContactEmail: string;
   aiProvider: 'workers-ai' | 'fake';
+  decision: DecisionConfig;
   mailer: 'dev-outbox' | 'cloudflare' | 'disabled';
   mediaProvider: 'container' | 'fake';
   auth: AuthConfig;
@@ -196,16 +219,40 @@ export function loadConfig(source: object): AppConfig {
   }
   const v = parsed.data;
 
+  const decisionProvider =
+    v.DECISION_PROVIDER ?? (v.AI_PROVIDER === 'workers-ai' ? 'workers-ai' : 'fake');
+
   if (v.ENVIRONMENT === 'production') {
     const problems: string[] = [];
     if (!v.APP_ORIGIN.startsWith('https://'))
       problems.push('APP_ORIGIN: must be https in production');
     if (v.AI_PROVIDER === 'fake') problems.push('AI_PROVIDER: fake is not allowed in production');
+    if (decisionProvider === 'fake')
+      problems.push('DECISION_PROVIDER: fake is not allowed in production');
+    if (decisionProvider === 'kev') {
+      if (!v.DECISION_ENDPOINT?.startsWith('https://')) {
+        problems.push('DECISION_ENDPOINT: must be https in production');
+      }
+      if (!v.DECISION_API_KEY) {
+        problems.push('DECISION_API_KEY: is required when DECISION_PROVIDER=kev in production');
+      }
+    }
     if (v.MEDIA_PROVIDER === 'fake')
       problems.push('MEDIA_PROVIDER: fake is not allowed in production');
     if (v.MAILER === 'dev-outbox') problems.push('MAILER: dev-outbox is not allowed in production');
     if (problems.length > 0) throw new Error(`Invalid configuration: ${problems.join('; ')}`);
   }
+
+  const decision: DecisionConfig =
+    decisionProvider === 'kev'
+      ? {
+          provider: 'kev',
+          // Present: superRefine refuses DECISION_PROVIDER=kev without DECISION_ENDPOINT.
+          endpoint: v.DECISION_ENDPOINT ?? '',
+          ...(v.DECISION_API_KEY ? { apiKey: v.DECISION_API_KEY } : {}),
+          model: v.DECISION_MODEL,
+        }
+      : { provider: decisionProvider };
 
   return {
     environment: v.ENVIRONMENT,
@@ -213,6 +260,7 @@ export function loadConfig(source: object): AppConfig {
     playbackGrantTtlSeconds: v.PLAYBACK_GRANT_TTL_SECONDS,
     privacyContactEmail: v.PRIVACY_CONTACT_EMAIL,
     aiProvider: v.AI_PROVIDER,
+    decision,
     mailer: v.MAILER,
     mediaProvider: v.MEDIA_PROVIDER,
     auth:

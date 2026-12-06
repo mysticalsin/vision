@@ -771,4 +771,93 @@ describe('failures', () => {
     expect(w.store.version).toMatchObject({ status: 'failed', error: 'Processing failed' });
     expect(w.store.notifications).toHaveLength(2);
   });
+
+  it('runs the System One decision model to calibrate triage, taxonomy, and customer confidences', async () => {
+    const w = world();
+    const requests: unknown[] = [];
+    w.deps.decision = {
+      async decide(req) {
+        requests.push(req);
+        if ('contains_customer_identity' in req.questions) {
+          return {
+            model: '@cf/cloudflare/clef-flash',
+            answers: {
+              contains_customer_identity: { type: 'noul', noul: 0.94 },
+              review_risk: {
+                type: 'score',
+                score: 1.85,
+                confidence: 0.9,
+                legend: { '0': 'clean', '1': 'check', '2': 'sensitive' },
+                probabilities: { '0': 0.05, '1': 0.05, '2': 0.9 },
+              },
+              service_line: {
+                type: 'choice',
+                choice: 'Cloud',
+                confidence: 0.81,
+                probabilities: { Data: 0.1, Cloud: 0.85, __none__: 0.05 },
+              },
+              offer: {
+                type: 'choice',
+                choice: 'Audit',
+                confidence: 0.77,
+                probabilities: { Audit: 0.82, __none__: 0.18 },
+              },
+            },
+          };
+        }
+        return {
+          model: '@cf/cloudflare/clef-flash',
+          answers: {
+            org_0: { type: 'noul', noul: 0.96 },
+            org_1: { type: 'noul', noul: 0.62 },
+          },
+        };
+      },
+    };
+
+    await runPipeline(w.deps, VERSION, new MemoryRunner());
+
+    expect(requests).toHaveLength(2);
+    expect(w.store.analysis?.suggestions).toMatchObject({
+      serviceLine: 'Cloud',
+      offer: 'Audit',
+      triage: {
+        model: '@cf/cloudflare/clef-flash',
+        containsCustomerProbability: 0.94,
+        reviewRisk: 1.85,
+        reviewRiskLabel: 'sensitive',
+        serviceLineConfidence: 0.81,
+        offerConfidence: 0.77,
+      },
+    });
+    const globex = w.store.detections.find((d) => d.text === 'Globex');
+    expect(globex).toMatchObject({ matchedCustomerId: null, confidence: 0.62 });
+    expect(w.store.version?.status).toBe('needs_review');
+  });
+
+  it('fails softly when the decision model throws, preserving generative analysis and logging safely', async () => {
+    const w = world();
+    w.deps.decision = {
+      async decide() {
+        throw new TypeError(`secret-token-should-never-log`);
+      },
+    };
+
+    await runPipeline(w.deps, VERSION, new MemoryRunner());
+
+    expect(w.store.version?.status).toBe('needs_review');
+    expect(w.store.analysis?.suggestions.serviceLine).toBe('Data');
+    expect(w.store.analysis?.suggestions.triage).toBeUndefined();
+    expect(w.logs).toEqual([
+      {
+        event: 'pipeline.decision_skipped',
+        data: { versionId: VERSION, stage: 'triage', error: 'TypeError' },
+      },
+      {
+        event: 'pipeline.decision_skipped',
+        data: { versionId: VERSION, stage: 'organizations', error: 'TypeError' },
+      },
+    ]);
+    expect(JSON.stringify(w.logs)).not.toContain('secret-token-should-never-log');
+  });
 });

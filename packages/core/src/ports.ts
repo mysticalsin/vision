@@ -293,6 +293,7 @@ export interface AnalysisRecord extends StoredAnalysis {
     offer?: string;
     useCases?: string[];
     language?: string;
+    triage?: import('./ai/types.js').AnalysisTriage;
   };
   languageDetected: string;
 }

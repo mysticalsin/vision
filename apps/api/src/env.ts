@@ -20,6 +20,17 @@ export interface Env {
   ENVIRONMENT: string;
   APP_ORIGIN: string;
   AI_PROVIDER: string;
+  /**
+   * System One decision model provider: 'workers-ai' (Clef-flash default when AI_PROVIDER=workers-ai),
+   * 'kev' (self-hosted/Modal jaredpalmer/kev `/v1/systemone`), 'fake', or 'off'.
+   */
+  DECISION_PROVIDER?: string;
+  /** Base URL for `DECISION_PROVIDER=kev` (e.g. `https://org--kev-serve.modal.run`). */
+  DECISION_ENDPOINT?: string;
+  /** Optional Bearer API key for `DECISION_PROVIDER=kev` (required in production). */
+  DECISION_API_KEY?: string;
+  /** Optional model id sent to `DECISION_PROVIDER=kev` (defaults to `kev-latest`). */
+  DECISION_MODEL?: string;
   MAILER: string;
   MEDIA_PROVIDER: string;
   PLAYBACK_GRANT_TTL_SECONDS?: string;

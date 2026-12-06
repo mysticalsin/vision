@@ -1,3 +1,12 @@
+import {
+  applyVideoDecisions,
+  buildDecisionState,
+  buildOrgCustomerQuestions,
+  buildVideoTriageQuestions,
+  type DecisionModel,
+  type DecisionRequest,
+  type DecisionResponse,
+} from './ai/decision.js';
 import type { TranscriptSegment } from './ai/types.js';
 import { formatMs } from './ai/prompts.js';
 import { detectCustomers } from './detection/detect.js';
@@ -47,6 +56,8 @@ export interface PipelineDeps {
   storage: Storage;
   media: MediaJobs;
   ai: Ai;
+  /** Optional System One decision model (Clef / Kev) for calibrated triage, taxonomy, and org scoring. */
+  decision?: DecisionModel;
   search: SearchIndex;
   store: PipelineStore;
   /**
@@ -348,13 +359,64 @@ async function runSteps(deps: PipelineDeps, versionId: string, step: StepRunner)
       entry.bytes ? [{ ms: entry.ms, jpeg: toArrayBuffer(entry.bytes) }] : [],
     );
 
-    const result = await deps.ai.analyze({
-      transcript: segments.map((s) => `[${formatMs(s.startMs)}] ${s.text}`).join('\n'),
-      screenText: ocr.map((line) => ({ ms: line.atMs, text: line.text })),
-      frames,
+    const transcriptText = segments.map((s) => `[${formatMs(s.startMs)}] ${s.text}`).join('\n');
+    const screenText = ocr.map((line) => ({ ms: line.atMs, text: line.text }));
+    const triagePlan = buildVideoTriageQuestions(vocab);
+    const decisionState = buildDecisionState(transcriptText, screenText);
+
+    const runDecision = async (
+      stage: 'triage' | 'organizations',
+      request: DecisionRequest,
+    ): Promise<DecisionResponse | null> => {
+      if (!deps.decision) return null;
+      try {
+        return await deps.decision.decide(request);
+      } catch (err) {
+        deps.log?.('pipeline.decision_skipped', {
+          versionId,
+          stage,
+          error: stepErrorClass(err),
+        });
+        return null;
+      }
+    };
+
+    const [baseResult, triageResponse] = await Promise.all([
+      deps.ai.analyze({
+        transcript: transcriptText,
+        screenText,
+        frames,
+        vocab,
+        durationMs: manifest.durationMs,
+      }),
+      runDecision('triage', {
+        state: decisionState,
+        questions: triagePlan.questions,
+        images: frames.map((f) => f.jpeg),
+      }),
+    ]);
+
+    const orgPlan =
+      deps.decision && baseResult.organizations.length > 0
+        ? buildOrgCustomerQuestions(baseResult.organizations)
+        : null;
+    const orgResponse =
+      orgPlan && Object.keys(orgPlan.questions).length > 0
+        ? await runDecision('organizations', {
+            state: decisionState,
+            questions: orgPlan.questions,
+            images: frames.map((f) => f.jpeg),
+          })
+        : null;
+
+    const result = applyVideoDecisions(
+      baseResult,
       vocab,
-      durationMs: manifest.durationMs,
-    });
+      triagePlan,
+      triageResponse,
+      orgPlan,
+      orgResponse,
+    );
 
     await store.saveAnalysis(
       versionId,
@@ -370,6 +432,7 @@ async function runSteps(deps: PipelineDeps, versionId: string, step: StepRunner)
           ...(result.offer ? { offer: result.offer } : {}),
           useCases: result.useCases,
           language: result.language,
+          ...(result.triage ? { triage: result.triage } : {}),
         },
         languageDetected: languageOf(chunkLanguages, result.language),
       },

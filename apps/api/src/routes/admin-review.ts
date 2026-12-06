@@ -1,7 +1,10 @@
 import {
   AppError,
   assertCan,
+  buildKevTrainingRecord,
   enforcePlaybackGrantLimit,
+  formatKevJsonl,
+  formatMs,
   frameKey,
   normalizeOrg,
   PlaybackGrantBody,
@@ -10,10 +13,13 @@ import {
   ResolveDetectionBody,
   ReviewQuery,
   newId,
+  type AnalysisVocab,
+  type KevTrainingRecord,
 } from '@vision/core';
 import { adminVideos, catalog, detectionsRepo, schema, videos } from '@vision/db';
-import { eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
+import { z } from 'zod';
 import { auditFor } from '../admin-audit.js';
 import type { AppDeps } from '../deps.js';
 import { currentUser } from '../middleware/auth.js';
@@ -21,6 +27,10 @@ import type { AppEnv } from '../types.js';
 import { idParam, parseJson, parseOptionalJson, parseQuery } from '../validate.js';
 
 const FRAME_INDEX = /\/frames\/(\d+)\.jpg$/;
+const DATASET_IN_BATCH = 100;
+const DecisionDatasetQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(2000).default(500),
+});
 
 /** Review: the payload an admin decides on, the evidence images, and resolving customer-name detections. */
 export function adminReviewRoutes(deps: AppDeps): Hono<AppEnv> {
@@ -290,7 +300,165 @@ export function adminReviewRoutes(deps: AppDeps): Hono<AppEnv> {
     return c.json({ detection: updated });
   });
 
+  /**
+   * Exports human-reviewed videos and resolved detections as `jaredpalmer/kev`-compatible System One JSONL
+   * (ready for `kev-finetune/scripts/split_data.py` and `kev_modal.py::train`). Admin-only, never cached.
+   */
+  app.get('/api/admin/decision-dataset', async (c) => {
+    requireAdminAction(c, 'video.read_unpublished');
+    const { limit } = parseQuery(c, DecisionDatasetQuery);
+
+    const [allTerms, videoRows] = await Promise.all([
+      db
+        .select()
+        .from(schema.taxonomyTerms)
+        .orderBy(asc(schema.taxonomyTerms.position), asc(schema.taxonomyTerms.name)),
+      db
+        .select({
+          id: schema.videos.id,
+          status: schema.videos.status,
+          section: schema.videos.section,
+          serviceLineId: schema.videos.serviceLineId,
+          offerId: schema.videos.offerId,
+          publishedVersionId: schema.videos.publishedVersionId,
+          currentVersionId: schema.videos.currentVersionId,
+        })
+        .from(schema.videos)
+        .where(ne(schema.videos.status, 'deleted'))
+        .orderBy(desc(schema.videos.updatedAt))
+        .limit(limit),
+    ]);
+
+    const termNameById = new Map(allTerms.map((t) => [t.id, t.name]));
+    const vocab: AnalysisVocab = {
+      serviceLines: allTerms
+        .filter((t) => t.active && t.kind === 'service_line')
+        .map((t) => t.name),
+      offers: allTerms.filter((t) => t.active && t.kind === 'offer').map((t) => t.name),
+      useCases: allTerms.filter((t) => t.active && t.kind === 'use_case').map((t) => t.name),
+    };
+
+    const targets = videoRows.flatMap((v) => {
+      const versionId = v.publishedVersionId ?? v.currentVersionId;
+      return versionId ? [{ ...v, versionId }] : [];
+    });
+
+    const records: KevTrainingRecord[] = [];
+    if (targets.length > 0) {
+      const versionIds = [...new Set(targets.map((v) => v.versionId))];
+      const videoIds = targets.map((v) => v.id);
+
+      const [analyses, resolvedDetections, useCaseLinks] = await Promise.all([
+        inBatches(versionIds, DATASET_IN_BATCH, (ids) =>
+          db
+            .select({
+              versionId: schema.videoAnalysis.versionId,
+              transcript: schema.videoAnalysis.transcript,
+              ocr: schema.videoAnalysis.ocr,
+            })
+            .from(schema.videoAnalysis)
+            .where(inArray(schema.videoAnalysis.versionId, ids)),
+        ),
+        inBatches(versionIds, DATASET_IN_BATCH, (ids) =>
+          db
+            .select({
+              versionId: schema.detections.versionId,
+              text: schema.detections.text,
+              source: schema.detections.source,
+              status: schema.detections.status,
+              startMs: schema.detections.startMs,
+            })
+            .from(schema.detections)
+            .where(
+              and(
+                inArray(schema.detections.versionId, ids),
+                inArray(schema.detections.status, ['confirmed', 'dismissed']),
+              ),
+            )
+            .orderBy(asc(schema.detections.startMs), asc(schema.detections.id)),
+        ),
+        inBatches(videoIds, DATASET_IN_BATCH, (ids) =>
+          db
+            .select({
+              videoId: schema.videoUseCases.videoId,
+              termId: schema.videoUseCases.termId,
+            })
+            .from(schema.videoUseCases)
+            .where(inArray(schema.videoUseCases.videoId, ids)),
+        ),
+      ]);
+
+      const analysisByVersion = new Map(analyses.map((a) => [a.versionId, a]));
+      const detectionsByVersion = new Map<
+        string,
+        { text: string; source: 'speech' | 'screen'; status: 'confirmed' | 'dismissed' }[]
+      >();
+      for (const d of resolvedDetections) {
+        if (d.status !== 'confirmed' && d.status !== 'dismissed') continue;
+        const list = detectionsByVersion.get(d.versionId) ?? [];
+        list.push({ text: d.text, source: d.source, status: d.status });
+        detectionsByVersion.set(d.versionId, list);
+      }
+
+      const useCasesByVideo = new Map<string, string[]>();
+      for (const link of useCaseLinks) {
+        const name = termNameById.get(link.termId);
+        if (!name) continue;
+        const list = useCasesByVideo.get(link.videoId) ?? [];
+        list.push(name);
+        useCasesByVideo.set(link.videoId, list);
+      }
+
+      for (const target of targets) {
+        const analysis = analysisByVersion.get(target.versionId);
+        if (!analysis) continue;
+        const reviewedSection =
+          (target.status === 'published' || target.status === 'archived') && target.section
+            ? target.section
+            : null;
+        const transcript = (analysis.transcript ?? [])
+          .map((s) => `[${formatMs(s.startMs)}] ${s.text}`)
+          .join('\n');
+        const screenText = (analysis.ocr ?? []).map((o) => ({ ms: o.atMs, text: o.text }));
+        const record = buildKevTrainingRecord({
+          transcript,
+          screenText,
+          vocab,
+          section: reviewedSection,
+          serviceLine: target.serviceLineId
+            ? (termNameById.get(target.serviceLineId) ?? null)
+            : null,
+          offer: target.offerId ? (termNameById.get(target.offerId) ?? null) : null,
+          useCases: useCasesByVideo.get(target.id) ?? [],
+          resolvedDetections: detectionsByVersion.get(target.versionId) ?? [],
+        });
+        if (record) records.push(record);
+      }
+    }
+
+    return new Response(formatKevJsonl(records), {
+      headers: {
+        'Content-Type': 'application/x-ndjson; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="vision-kev-dataset.jsonl"',
+        'Cache-Control': 'private, no-store',
+        'X-Decision-Record-Count': String(records.length),
+      },
+    });
+  });
+
   return app;
+}
+
+async function inBatches<T, R>(
+  items: readonly T[],
+  batchSize: number,
+  fn: (batch: T[]) => Promise<R[]>,
+): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += batchSize) {
+    out.push(...(await fn(items.slice(i, i + batchSize))));
+  }
+  return out;
 }
 
 function dedupeAliases(aliases: string[]): string[] {
