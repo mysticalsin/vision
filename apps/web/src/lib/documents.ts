@@ -6,12 +6,26 @@ import type { ExpiryInput } from './shares';
 export type DocumentAccess = 'email' | 'public';
 export type { DocumentFileMeta, DocumentPreviewKind, DocumentSafety };
 
+export interface DocumentFileEntry {
+  id: string;
+  filename: string;
+  contentType: string;
+  size: number;
+  preview: boolean;
+  previewKind?: DocumentPreviewKind;
+  fileType?: DocumentFileMeta;
+  safety?: DocumentSafety;
+}
+
 export interface DocumentListItem {
   id: string;
   title: string;
   filename: string;
   contentType: string;
   size: number;
+  totalSize?: number;
+  fileCount?: number;
+  files?: DocumentFileEntry[];
   createdAt: number;
   shareId: string | null;
   accessMode: DocumentAccess;
@@ -31,6 +45,9 @@ export interface DocumentDetail {
   filename: string;
   contentType: string;
   size: number;
+  totalSize?: number;
+  fileCount?: number;
+  files?: DocumentFileEntry[];
   status: 'uploading' | 'ready' | 'aborted';
   createdAt: number;
   message: string | null;
@@ -56,6 +73,9 @@ export interface PublicDocument {
   filename: string;
   contentType: string;
   size: number;
+  totalSize?: number;
+  fileCount?: number;
+  files?: DocumentFileEntry[];
   message: string | null;
   expiresAt: number | null;
   sender: { name: string; email: string };

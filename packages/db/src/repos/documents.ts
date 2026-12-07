@@ -1,6 +1,7 @@
-import { and, desc, eq, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import {
+  documentShareItems,
   documentShares,
   documentViewerSessions,
   documentViewers,
@@ -38,6 +39,7 @@ export interface NewDocumentShare {
   tokenHash: string;
   tokenEnc: string;
   accessMode: 'email' | 'public';
+  title?: string | null;
   expiresAt: number | null;
   message: string | null;
   createdAt: number;
@@ -48,6 +50,7 @@ export interface PublicDocument {
   documentId: string;
   createdBy: string;
   accessMode: 'email' | 'public';
+  shareTitle: string | null;
   expiresAt: number | null;
   revokedAt: number | null;
   message: string | null;
@@ -60,12 +63,22 @@ export interface PublicDocument {
   senderEmail: string;
 }
 
+export interface OwnedDocumentFileSummary {
+  id: string;
+  filename: string;
+  contentType: string;
+  sizeBytes: number;
+}
+
 export interface OwnedDocument {
   id: string;
   title: string;
   filename: string;
   contentType: string;
   sizeBytes: number;
+  totalSizeBytes: number;
+  fileCount: number;
+  files: OwnedDocumentFileSummary[];
   status: 'uploading' | 'ready' | 'aborted';
   createdAt: number;
   shareId: string | null;
@@ -97,6 +110,14 @@ export async function create(db: Db, input: NewDocument): Promise<void> {
 export async function findById(db: Db, id: string): Promise<Document | null> {
   const [row] = await db.select().from(documents).where(eq(documents.id, id)).limit(1);
   return row ?? null;
+}
+
+export async function findManyByIds(db: Db, ids: readonly string[]): Promise<Document[]> {
+  if (ids.length === 0) return [];
+  return db
+    .select()
+    .from(documents)
+    .where(inArray(documents.id, [...ids]));
 }
 
 export async function recordPart(
@@ -175,25 +196,104 @@ export async function deleteIncomplete(db: Db, id: string, now: number): Promise
   return rows.length > 0;
 }
 
-export async function insertShare(db: Db, input: NewDocumentShare): Promise<void> {
-  await db.insert(documentShares).values(input);
+/**
+ * Creates a document share and attaches `documentIds` (in order) via `document_share_items`.
+ * Defaults to `[input.documentId]` for single-document shares.
+ */
+export async function insertShare(
+  db: Db,
+  input: NewDocumentShare,
+  documentIds: readonly string[] = [input.documentId],
+): Promise<void> {
+  const ordered = documentIds.length > 0 ? documentIds : [input.documentId];
+  await db.insert(documentShares).values({
+    ...input,
+    title: input.title ?? null,
+  });
+  await db.insert(documentShareItems).values(
+    ordered.map((documentId, position) => ({
+      shareId: input.id,
+      documentId,
+      position,
+    })),
+  );
 }
 
+/** Finds the share containing `documentId` (works for both primary and bundled secondary documents). */
 export async function findShareByDocumentId(
   db: Db,
   documentId: string,
 ): Promise<DocumentShare | null> {
-  const [row] = await db
+  const [viaItem] = await db
+    .select({ share: documentShares })
+    .from(documentShareItems)
+    .innerJoin(documentShares, eq(documentShares.id, documentShareItems.shareId))
+    .where(eq(documentShareItems.documentId, documentId))
+    .limit(1);
+  if (viaItem) return viaItem.share;
+  const [direct] = await db
     .select()
     .from(documentShares)
     .where(eq(documentShares.documentId, documentId))
     .limit(1);
-  return row ?? null;
+  return direct ?? null;
+}
+
+/** Returns any document IDs from `documentIds` that are already attached to a share. */
+export async function findSharedDocumentIds(
+  db: Db,
+  documentIds: readonly string[],
+): Promise<string[]> {
+  if (documentIds.length === 0) return [];
+  const rows = await db
+    .select({ documentId: documentShareItems.documentId })
+    .from(documentShareItems)
+    .where(inArray(documentShareItems.documentId, [...documentIds]));
+  return rows.map((row) => row.documentId);
 }
 
 export async function findShareById(db: Db, id: string): Promise<DocumentShare | null> {
   const [row] = await db.select().from(documentShares).where(eq(documentShares.id, id)).limit(1);
   return row ?? null;
+}
+
+/** Lists all non-deleted ready documents belonging to a share, in bundle position order. */
+export async function listDocumentsByShareId(db: Db, shareId: string): Promise<Document[]> {
+  const rows = await db
+    .select({ doc: documents })
+    .from(documentShareItems)
+    .innerJoin(documents, eq(documents.id, documentShareItems.documentId))
+    .where(
+      and(
+        eq(documentShareItems.shareId, shareId),
+        eq(documents.status, 'ready'),
+        isNull(documents.deletedAt),
+      ),
+    )
+    .orderBy(asc(documentShareItems.position));
+  return rows.map((row) => row.doc);
+}
+
+/** Verifies `documentId` belongs to `shareId` and is ready (prevents cross-share file access). */
+export async function findDocumentInShare(
+  db: Db,
+  shareId: string,
+  documentId: string,
+): Promise<Document | null> {
+  const [row] = await db
+    .select({ doc: documents })
+    .from(documentShareItems)
+    .innerJoin(documents, eq(documents.id, documentShareItems.documentId))
+    .where(
+      and(
+        eq(documentShareItems.shareId, shareId),
+        eq(documentShareItems.documentId, documentId),
+        eq(documents.status, 'ready'),
+        isNull(documents.deletedAt),
+      ),
+    )
+    .limit(1);
+  return row?.doc ?? null;
 }
 
 export async function findByTokenHash(db: Db, tokenHash: string): Promise<PublicDocument | null> {
@@ -203,6 +303,7 @@ export async function findByTokenHash(db: Db, tokenHash: string): Promise<Public
       documentId: documents.id,
       createdBy: documentShares.createdBy,
       accessMode: documentShares.accessMode,
+      shareTitle: documentShares.title,
       expiresAt: documentShares.expiresAt,
       revokedAt: documentShares.revokedAt,
       message: documentShares.message,
@@ -226,7 +327,7 @@ export async function listOwned(db: Db, userId: string): Promise<OwnedDocument[]
   const rows = await db
     .select({
       id: documents.id,
-      title: documents.title,
+      title: sql<string>`coalesce(${documentShares.title}, ${documents.title})`,
       filename: documents.filename,
       contentType: documents.contentType,
       sizeBytes: documents.sizeBytes,
@@ -237,17 +338,83 @@ export async function listOwned(db: Db, userId: string): Promise<OwnedDocument[]
       expiresAt: sql<number | null>`coalesce(${documentShares.expiresAt}, ${documents.expiresAt})`,
       revokedAt: documentShares.revokedAt,
       tokenEnc: documentShares.tokenEnc,
-      message: documents.message,
+      message: sql<string | null>`coalesce(${documentShares.message}, ${documents.message})`,
+      itemPosition: documentShareItems.position,
     })
     .from(documents)
-    .leftJoin(documentShares, eq(documentShares.documentId, documents.id))
-    .where(and(eq(documents.createdBy, userId), isNull(documents.deletedAt)))
+    .leftJoin(documentShareItems, eq(documentShareItems.documentId, documents.id))
+    .leftJoin(documentShares, eq(documentShares.id, documentShareItems.shareId))
+    .where(
+      and(
+        eq(documents.createdBy, userId),
+        isNull(documents.deletedAt),
+        or(isNull(documentShareItems.position), eq(documentShareItems.position, 0)),
+      ),
+    )
     .orderBy(desc(documents.createdAt))
     .limit(100);
+
+  const shareIds = [
+    ...new Set(rows.map((row) => row.shareId).filter((id): id is string => id !== null)),
+  ];
+  const filesByShare = new Map<string, OwnedDocumentFileSummary[]>();
+  if (shareIds.length > 0) {
+    const itemRows = await db
+      .select({
+        shareId: documentShareItems.shareId,
+        id: documents.id,
+        filename: documents.filename,
+        contentType: documents.contentType,
+        sizeBytes: documents.sizeBytes,
+      })
+      .from(documentShareItems)
+      .innerJoin(documents, eq(documents.id, documentShareItems.documentId))
+      .where(and(inArray(documentShareItems.shareId, shareIds), isNull(documents.deletedAt)))
+      .orderBy(asc(documentShareItems.shareId), asc(documentShareItems.position));
+    for (const item of itemRows) {
+      const list = filesByShare.get(item.shareId) ?? [];
+      list.push({
+        id: item.id,
+        filename: item.filename,
+        contentType: item.contentType,
+        sizeBytes: item.sizeBytes,
+      });
+      filesByShare.set(item.shareId, list);
+    }
+  }
+
   return rows.flatMap((row) => {
     if (row.status !== 'uploading' && row.status !== 'ready' && row.status !== 'aborted') return [];
     const accessMode = row.accessMode === 'public' ? 'public' : 'email';
-    return [{ ...row, status: row.status, accessMode }];
+    const files = (row.shareId ? filesByShare.get(row.shareId) : undefined) ?? [
+      {
+        id: row.id,
+        filename: row.filename,
+        contentType: row.contentType,
+        sizeBytes: row.sizeBytes,
+      },
+    ];
+    const totalSizeBytes = files.reduce((sum, f) => sum + f.sizeBytes, 0);
+    return [
+      {
+        id: row.id,
+        title: row.title,
+        filename: row.filename,
+        contentType: row.contentType,
+        sizeBytes: row.sizeBytes,
+        totalSizeBytes,
+        fileCount: files.length,
+        files,
+        status: row.status,
+        createdAt: row.createdAt,
+        shareId: row.shareId,
+        accessMode,
+        expiresAt: row.expiresAt,
+        revokedAt: row.revokedAt,
+        tokenEnc: row.tokenEnc,
+        message: row.message,
+      },
+    ];
   });
 }
 

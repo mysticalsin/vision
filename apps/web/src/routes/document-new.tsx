@@ -1,16 +1,18 @@
 import {
   DOCUMENT_MAGIC_BYTES,
+  MAX_DOCUMENT_BUNDLE_FILES,
   TEXT_PREVIEW_MAX_BYTES,
   assessDocumentSafety,
   describeDocumentFile,
   documentPreviewKind,
   resolveDocumentType,
+  summarizeBundleSafety,
   type DocumentSafety,
 } from '@vision/core';
-import { UploadCloud } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Plus, Trash2, UploadCloud } from 'lucide-react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { DocumentFileCard } from '@/components/documents/DocumentFileCard';
+import { DocumentFileCard, DocumentSafetyBadge } from '@/components/documents/DocumentFileCard';
 import {
   ExpiryPicker,
   expiryProblem,
@@ -24,61 +26,62 @@ import { toast } from '@/components/ui/toast';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import {
-  documentFileProblem,
-  uploadDocument,
+  documentFilesProblem,
+  uploadDocumentBundle,
   type DocumentUploadFile,
 } from '@/lib/document-upload';
 import type { DocumentAccess } from '@/lib/documents';
+import { formatBytes } from '@/lib/format';
 
-export default function NewDocumentPage() {
-  const [file, setFile] = useState<DocumentUploadFile | null>(null);
+interface QueuedFile {
+  key: string;
+  file: DocumentUploadFile;
+}
+
+function fileFingerprint(file: DocumentUploadFile): string {
+  const modified =
+    'lastModified' in file && typeof file.lastModified === 'number' ? file.lastModified : 0;
+  return `${file.name}:${file.size}:${modified}`;
+}
+
+function QueuedFileCard({
+  entry,
+  onRemove,
+  onSafetyChange,
+  disabled,
+}: {
+  entry: QueuedFile;
+  onRemove: (key: string) => void;
+  onSafetyChange: (key: string, safety: DocumentSafety) => void;
+  disabled: boolean;
+}) {
+  const { file, key } = entry;
   const [headBytes, setHeadBytes] = useState<Uint8Array | null>(null);
   const [localObjectUrl, setLocalObjectUrl] = useState<string | null>(null);
   const [localText, setLocalText] = useState<string | null | undefined>(undefined);
-  const [dragging, setDragging] = useState(false);
-  const [access, setAccess] = useState<DocumentAccess>('email');
-  const [expiry, setExpiry] = useState<ExpiryChoice>({ kind: 'days', days: 7 });
-  const [title, setTitle] = useState('');
-  const [message, setMessage] = useState('');
-  const [progress, setProgress] = useState<number | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [created, setCreated] = useState<{
-    id: string;
-    url: string | null;
-    access: DocumentAccess;
-  } | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const titleId = useId();
-  const messageId = useId();
-  const fileId = useId();
-  const dateProblem = expiryProblem(expiry);
-  const fileProblem = file ? documentFileProblem(file) : null;
 
-  const resolvedType = useMemo(() => {
-    if (!file) return null;
-    return resolveDocumentType(file.name, file.type);
-  }, [file]);
-
+  const resolvedType = useMemo(() => resolveDocumentType(file.name, file.type), [file]);
   const contentType = resolvedType?.contentType ?? 'application/octet-stream';
-
   const fileType = useMemo(
-    () => (file ? describeDocumentFile(file.name, contentType) : undefined),
-    [file, contentType],
+    () => describeDocumentFile(file.name, contentType),
+    [file.name, contentType],
   );
-
-  const safety: DocumentSafety | undefined = useMemo(
-    () => (file ? assessDocumentSafety(file.name, contentType, headBytes) : undefined),
-    [file, contentType, headBytes],
+  const safety = useMemo(
+    () => assessDocumentSafety(file.name, contentType, headBytes),
+    [file.name, contentType, headBytes],
   );
-
   const previewKind = useMemo(
-    () => (file ? documentPreviewKind(contentType, file.size, safety) : 'none'),
-    [file, contentType, safety],
+    () => documentPreviewKind(contentType, file.size, safety),
+    [contentType, file.size, safety],
   );
+
+  useEffect(() => {
+    onSafetyChange(key, safety);
+  }, [key, safety, onSafetyChange]);
 
   // Inspect leading 64 bytes locally for immediate, honest magic-byte verification.
   useEffect(() => {
-    if (!file || file.size <= 0) {
+    if (file.size <= 0) {
       setHeadBytes(null);
       return;
     }
@@ -100,7 +103,7 @@ export default function NewDocumentPage() {
 
   // Create safe local preview URL (image/video/audio/PDF) or read plain text (<= 256 KiB).
   useEffect(() => {
-    if (!file || fileProblem || previewKind === 'none') {
+    if (file.size <= 0 || previewKind === 'none') {
       setLocalObjectUrl(null);
       setLocalText(undefined);
       return;
@@ -134,22 +137,135 @@ export default function NewDocumentPage() {
     }
     setLocalObjectUrl(null);
     return undefined;
-  }, [file, fileProblem, previewKind]);
+  }, [file, previewKind]);
 
-  const pickFile = (next: DocumentUploadFile | null) => {
-    setFile(next);
+  return (
+    <DocumentFileCard
+      filename={file.name}
+      contentType={contentType}
+      size={file.size}
+      fileType={fileType}
+      safety={safety}
+      previewKind={previewKind}
+      localObjectUrl={localObjectUrl}
+      localText={localText}
+      className="border-border/80 bg-background/60 shadow-none"
+      actions={
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={disabled}
+          onClick={() => onRemove(key)}
+          aria-label={`Remove ${file.name}`}
+        >
+          <Trash2 className="size-3.5" aria-hidden="true" />
+          Remove
+        </Button>
+      }
+    />
+  );
+}
+
+export default function NewDocumentPage() {
+  const [entries, setEntries] = useState<QueuedFile[]>([]);
+  const [safetyMap, setSafetyMap] = useState<Record<string, DocumentSafety>>({});
+  const [dragging, setDragging] = useState(false);
+  const [access, setAccess] = useState<DocumentAccess>('email');
+  const [expiry, setExpiry] = useState<ExpiryChoice>({ kind: 'days', days: 7 });
+  const [title, setTitle] = useState('');
+  const [message, setMessage] = useState('');
+  const [progress, setProgress] = useState<{ percent: number; completed: number } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [created, setCreated] = useState<{
+    id: string;
+    url: string | null;
+    access: DocumentAccess;
+    fileCount: number;
+  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const titleId = useId();
+  const messageId = useId();
+  const fileId = useId();
+
+  const files = useMemo(() => entries.map((entry) => entry.file), [entries]);
+  const totalSize = useMemo(() => files.reduce((sum, file) => sum + file.size, 0), [files]);
+  const dateProblem = expiryProblem(expiry);
+  const filesProblem = documentFilesProblem(files);
+
+  const bundleSafety = useMemo(() => {
+    if (entries.length <= 1) return null;
+    const list = entries.map((entry) => {
+      const existing = safetyMap[entry.key];
+      if (existing) return existing;
+      const resolved = resolveDocumentType(entry.file.name, entry.file.type);
+      return assessDocumentSafety(
+        entry.file.name,
+        resolved?.contentType ?? 'application/octet-stream',
+      );
+    });
+    return summarizeBundleSafety(list);
+  }, [entries, safetyMap]);
+
+  const addFiles = useCallback((incoming: Iterable<DocumentUploadFile>) => {
+    const picked = Array.from(incoming);
+    if (picked.length === 0) return;
+    setEntries((prev) => {
+      const seen = new Set(prev.map((item) => item.key));
+      const next = [...prev];
+      for (const file of picked) {
+        const key = fileFingerprint(file);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        next.push({ key, file });
+      }
+      return next;
+    });
     setProblem(null);
-  };
+  }, []);
+
+  const removeFile = useCallback((key: string) => {
+    setEntries((prev) => prev.filter((entry) => entry.key !== key));
+    setSafetyMap((prev) => {
+      if (!(key in prev)) return prev;
+      const copy = { ...prev };
+      delete copy[key];
+      return copy;
+    });
+    setProblem(null);
+  }, []);
+
+  const handleSafetyChange = useCallback((key: string, safety: DocumentSafety) => {
+    setSafetyMap((prev) => {
+      const existing = prev[key];
+      if (
+        existing &&
+        existing.level === safety.level &&
+        existing.label === safety.label &&
+        existing.detail === safety.detail &&
+        existing.verified === safety.verified &&
+        existing.mismatch === safety.mismatch
+      ) {
+        return prev;
+      }
+      return { ...prev, [key]: safety };
+    });
+  }, []);
 
   if (created) {
+    const multiple = created.fileCount > 1;
     return (
       <>
         <PageHeader
           title="Link ready"
           description={
             created.access === 'public'
-              ? 'Anyone with this link can download the file.'
-              : 'People confirm an email before the file downloads.'
+              ? multiple
+                ? `Anyone with this link can download all ${created.fileCount} files.`
+                : 'Anyone with this link can download the file.'
+              : multiple
+                ? `People confirm an email before downloading the ${created.fileCount} files.`
+                : 'People confirm an email before the file downloads.'
           }
         />
         <section className="max-w-xl rounded-3xl border border-border bg-card p-6 shadow-card">
@@ -172,7 +288,9 @@ export default function NewDocumentPage() {
               </Button>
             ) : null}
             <Button variant="secondary" asChild>
-              <Link to={`/documents/${created.id}`}>Open document</Link>
+              <Link to={`/documents/${created.id}`}>
+                {multiple ? 'Open files' : 'Open document'}
+              </Link>
             </Button>
           </div>
         </section>
@@ -182,23 +300,29 @@ export default function NewDocumentPage() {
 
   const submit = () => {
     const expiryInput = toExpiryInput(expiry);
-    if (!file || !expiryInput || fileProblem || dateProblem || progress !== null) return;
+    if (files.length === 0 || !expiryInput || filesProblem || dateProblem || progress !== null) {
+      return;
+    }
     setProblem(null);
-    setProgress(0);
-    void uploadDocument({
-      file,
+    setProgress({ percent: 0, completed: 0 });
+    void uploadDocumentBundle({
+      files,
       access,
       expiry: expiryInput,
       ...(title.trim() ? { title: title.trim() } : {}),
       ...(message.trim() ? { message: message.trim() } : {}),
-      onProgress: (uploaded, total) =>
-        setProgress(total === 0 ? 0 : Math.round((uploaded / total) * 100)),
+      onProgress: (uploaded, total, completed) =>
+        setProgress({
+          percent: total === 0 ? 0 : Math.min(100, Math.round((uploaded / total) * 100)),
+          completed,
+        }),
     })
       .then((result) => {
         setCreated({
           id: result.id,
           url: result.share?.url ?? null,
           access: result.share?.accessMode ?? access,
+          fileCount: result.fileCount ?? files.length,
         });
       })
       .catch((error: unknown) => {
@@ -207,11 +331,13 @@ export default function NewDocumentPage() {
       .finally(() => setProgress(null));
   };
 
+  const uploading = progress !== null;
+
   return (
     <>
       <PageHeader
         title="New document"
-        description="Upload any file up to 3 GB — documents, installers (.dmg, .exe), archives, images, or media."
+        description={`Upload one or more files (up to ${MAX_DOCUMENT_BUNDLE_FILES} files, 3 GB each) — documents, installers (.dmg, .exe), archives, images, or media.`}
       />
       <form
         className="grid max-w-3xl gap-6"
@@ -220,18 +346,67 @@ export default function NewDocumentPage() {
           submit();
         }}
       >
-        <section className="rounded-3xl border border-border bg-card p-5 shadow-card sm:p-7">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-xl font-medium text-heading">File</h2>
-            {file ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                Replace file
-              </Button>
+        <section
+          className={cn(
+            'rounded-3xl border bg-card p-5 shadow-card transition-colors sm:p-7',
+            dragging ? 'border-accent' : 'border-border',
+          )}
+          onDragOver={(event) => {
+            event.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={(event) => {
+            if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+            setDragging(false);
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragging(false);
+            if (!uploading && event.dataTransfer.files?.length) {
+              addFiles(event.dataTransfer.files);
+            }
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-xl font-medium text-heading">
+                {entries.length > 1 ? `Files (${entries.length})` : 'Files'}
+              </h2>
+              {entries.length > 1 ? (
+                <span className="text-sm font-medium tabular-nums text-muted-foreground">
+                  {formatBytes(totalSize)}
+                </span>
+              ) : null}
+              {bundleSafety ? <DocumentSafetyBadge safety={bundleSafety} /> : null}
+            </div>
+            {entries.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={uploading || entries.length >= MAX_DOCUMENT_BUNDLE_FILES}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Plus className="size-3.5" aria-hidden="true" />
+                  Add files
+                </Button>
+                {entries.length > 1 ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={uploading}
+                    onClick={() => {
+                      setEntries([]);
+                      setSafetyMap({});
+                      setProblem(null);
+                    }}
+                  >
+                    Clear all
+                  </Button>
+                ) : null}
+              </div>
             ) : null}
           </div>
           <label htmlFor={fileId} className="sr-only">
@@ -241,41 +416,30 @@ export default function NewDocumentPage() {
             ref={fileInputRef}
             id={fileId}
             type="file"
+            multiple
             className="sr-only"
             onChange={(event) => {
-              pickFile(event.target.files?.[0] ?? null);
+              if (event.target.files?.length) addFiles(event.target.files);
               event.target.value = '';
             }}
           />
 
-          {file ? (
-            <div className="mt-4">
-              <DocumentFileCard
-                filename={file.name}
-                contentType={contentType}
-                size={file.size}
-                fileType={fileType}
-                safety={safety}
-                previewKind={previewKind}
-                localObjectUrl={localObjectUrl}
-                localText={localText}
-                className="border-border/80 bg-background/60 shadow-none"
-              />
+          {entries.length > 0 ? (
+            <div className="mt-4 grid gap-3">
+              {entries.map((entry) => (
+                <QueuedFileCard
+                  key={entry.key}
+                  entry={entry}
+                  disabled={uploading}
+                  onRemove={removeFile}
+                  onSafetyChange={handleSafetyChange}
+                />
+              ))}
             </div>
           ) : (
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              onDragOver={(event) => {
-                event.preventDefault();
-                setDragging(true);
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(event) => {
-                event.preventDefault();
-                setDragging(false);
-                pickFile(event.dataTransfer.files?.[0] ?? null);
-              }}
               className={cn(
                 'mt-4 flex w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-6 py-10 text-center transition-colors',
                 dragging
@@ -285,17 +449,18 @@ export default function NewDocumentPage() {
             >
               <UploadCloud className="size-7 text-heading" aria-hidden="true" />
               <span className="text-sm font-medium text-heading">
-                Drop any file here, or click to browse
+                Drop one or more files here, or click to browse
               </span>
               <span className="text-xs text-muted-foreground">
-                PDF, Office, images, video, archives, installers (.dmg, .exe, .pkg) · up to 3 GB
+                PDF, Office, images, video, archives, installers (.dmg, .exe, .pkg) · up to{' '}
+                {MAX_DOCUMENT_BUNDLE_FILES} files, 3 GB each
               </span>
             </button>
           )}
 
-          {fileProblem ? (
+          {filesProblem ? (
             <p role="alert" className="mt-3 text-sm text-danger">
-              {fileProblem}
+              {filesProblem}
             </p>
           ) : null}
         </section>
@@ -315,7 +480,7 @@ export default function NewDocumentPage() {
               <span>
                 <span className="font-medium">Email required</span>
                 <span className="mt-0.5 block text-muted-foreground">
-                  Each person confirms an address before the file downloads.
+                  Each person confirms an address before downloading.
                 </span>
               </span>
             </label>
@@ -353,7 +518,11 @@ export default function NewDocumentPage() {
             id={titleId}
             value={title}
             maxLength={200}
-            placeholder="Optional. The file name is used when this is empty."
+            placeholder={
+              entries.length > 1
+                ? 'Optional. Defaults to the first file name plus count.'
+                : 'Optional. The file name is used when this is empty.'
+            }
             onChange={(event) => setTitle(event.target.value)}
           />
           <label htmlFor={messageId} className="mt-4 block text-sm font-medium">
@@ -377,11 +546,15 @@ export default function NewDocumentPage() {
         ) : null}
         {progress !== null ? (
           <div role="status" className="grid gap-1.5 text-sm text-muted-foreground">
-            <span className="tabular-nums">Uploading {progress}%</span>
+            <span className="tabular-nums">
+              {entries.length > 1
+                ? `Uploading ${entries.length} files (${progress.completed}/${entries.length} done) · ${progress.percent}%`
+                : `Uploading ${progress.percent}%`}
+            </span>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
               <div
                 className="h-full rounded-full bg-accent transition-[width] duration-150"
-                style={{ width: `${progress}%` }}
+                style={{ width: `${progress.percent}%` }}
               />
             </div>
           </div>
@@ -389,10 +562,12 @@ export default function NewDocumentPage() {
         <div>
           <Button
             type="submit"
-            disabled={!file || Boolean(fileProblem) || Boolean(dateProblem)}
-            loading={progress !== null}
+            disabled={files.length === 0 || Boolean(filesProblem) || Boolean(dateProblem)}
+            loading={uploading}
           >
-            Upload and create link
+            {entries.length > 1
+              ? `Upload ${entries.length} files and create link`
+              : 'Upload and create link'}
           </Button>
         </div>
       </form>

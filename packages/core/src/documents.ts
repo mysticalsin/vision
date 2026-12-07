@@ -1,9 +1,12 @@
-import { safeFilename } from './storage-keys.js';
+import { safeFilename, titleFromFilename } from './storage-keys.js';
 import { UPLOAD_PART_SIZE } from './schemas/upload.js';
 import type { ByteRange } from './ports.js';
 
 /** Largest shared file (3 GiB). Exactly 384 parts of {@link UPLOAD_PART_SIZE}. */
 export const MAX_DOCUMENT_BYTES = 3 * 1024 ** 3;
+
+/** Maximum number of files bundled onto a single document share link. */
+export const MAX_DOCUMENT_BUNDLE_FILES = 50;
 
 /** Preview byte caps per format. Larger files stay download-only. */
 export const PDF_PREVIEW_MAX_BYTES = 32 * 1024 * 1024;
@@ -807,6 +810,78 @@ export function documentPreviewKind(
     return 'text';
   }
   return 'none';
+}
+
+/** Default title for a 1-to-N document share when the sender leaves the title blank. */
+export function defaultBundleTitle(filenames: readonly string[]): string {
+  const first = filenames[0];
+  if (!first) return 'Shared files';
+  if (filenames.length === 1) return titleFromFilename(first);
+  const stem = titleFromFilename(first);
+  const extra = filenames.length - 1;
+  const suffix = ` + ${extra} more`;
+  return `${stem.slice(0, Math.max(1, 200 - suffix.length)).trim()}${suffix}`;
+}
+
+/** Worst-severity honest safety summary across a multi-file document bundle. */
+export function summarizeBundleSafety(items: readonly DocumentSafety[]): DocumentSafety {
+  if (items.length === 0) {
+    return {
+      level: 'caution',
+      label: 'Empty bundle',
+      detail: 'No files attached.',
+      verified: false,
+      mismatch: false,
+    };
+  }
+  if (items.length === 1) return items[0]!;
+
+  const total = items.length;
+  const allVerified = items.every((item) => item.verified);
+  const mismatches = items.filter((item) => item.mismatch);
+  const executables = items.filter((item) => item.level === 'executable');
+  const cautions = items.filter((item) => item.level === 'caution');
+
+  if (mismatches.length > 0) {
+    const worstExec = mismatches.some((item) => item.level === 'executable');
+    return {
+      level: worstExec ? 'executable' : 'caution',
+      label: 'File type mismatch',
+      detail: `${mismatches.length} of ${total} files did not match their declared format. Review each file carefully before opening.`,
+      verified: allVerified,
+      mismatch: true,
+    };
+  }
+
+  if (executables.length > 0) {
+    return {
+      level: 'executable',
+      label: executables.length === total ? 'Executable files' : 'Includes executable',
+      detail: `${executables.length} of ${total} files ${executables.length === 1 ? 'is an executable or installer' : 'are executables or installers'} — run only if you trust the sender.`,
+      verified: allVerified,
+      mismatch: false,
+    };
+  }
+
+  if (cautions.length > 0) {
+    return {
+      level: 'caution',
+      label: 'Check before opening',
+      detail: `${cautions.length} of ${total} files ${cautions.length === 1 ? 'requires' : 'require'} review (archive, web, or unrecognised type).`,
+      verified: allVerified,
+      mismatch: false,
+    };
+  }
+
+  return {
+    level: 'safe',
+    label: allVerified ? 'All formats verified' : 'Standard files',
+    detail: allVerified
+      ? `All ${total} files passed format verification — non-executable files.`
+      : `All ${total} files are standard non-executable formats.`,
+    verified: allVerified,
+    mismatch: false,
+  };
 }
 
 export function documentPartCount(size: number, partSize: number = UPLOAD_PART_SIZE): number {

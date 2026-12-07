@@ -1,6 +1,6 @@
 import {
   AppError,
-  CompleteUploadBody,
+  CompleteDocumentBody,
   PartUrlsBody,
   PatchDocumentAccessBody,
   UPLOAD_PART_SIZE,
@@ -8,7 +8,9 @@ import {
   assertCan,
   can,
   createDocumentBodySchema,
+  createDocumentBundleBodySchema,
   decryptShareToken,
+  defaultBundleTitle,
   documentObjectKey,
   documentPartCount,
   documentPartLength,
@@ -19,6 +21,7 @@ import {
   resolveDocumentType,
   resolveExpiry,
   shareState,
+  summarizeBundleSafety,
   titleFromFilename,
 } from '@vision/core';
 import { documents, isUniqueViolation, recordAudit, schema, uploadAborts } from '@vision/db';
@@ -28,11 +31,7 @@ import type { AppDeps } from '../deps.js';
 import { currentUser, requireUser } from '../middleware/auth.js';
 import type { AppEnv } from '../types.js';
 import { idParam, parseJson } from '../validate.js';
-import {
-  inspectDocument,
-  readDocumentMagicHeader,
-  serveDocumentFile,
-} from './document-delivery.js';
+import { inspectDocument, inspectDocumentFiles, serveDocumentFile } from './document-delivery.js';
 
 const INITIAL_PRESIGN_BATCH = 32;
 const PRESIGN_EXPIRY_SECONDS = 15 * 60;
@@ -95,9 +94,9 @@ function boundedBody(
 
 /**
  * Staff document shares. Upload is resumable multipart into the same R2 bucket as video,
- * in 8 MiB parts, up to 3 GiB. The Worker never accepts the whole file as one body.
- * Direct browser-to-R2 URLs are used when the S3 signing secrets are set; otherwise parts
- * stream through the Worker one at a time.
+ * in 8 MiB parts, up to 3 GiB per file, and 1..50 files can be bundled onto one share link.
+ * The Worker never accepts a whole file as one body. Direct browser-to-R2 URLs are used when
+ * the S3 signing secrets are set; otherwise parts stream through the Worker one at a time.
  */
 export function documentRoutes(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -162,21 +161,27 @@ export function documentRoutes(deps: AppDeps): Hono<AppEnv> {
   }
 
   async function present(row: DocumentRow) {
-    const [share, headBytes] = await Promise.all([
-      documents.findShareByDocumentId(db, row.id),
-      row.status === 'ready'
-        ? readDocumentMagicHeader(storage, row.r2Key, row.sizeBytes)
-        : Promise.resolve(null),
+    const share = await documents.findShareByDocumentId(db, row.id);
+    const shareDocs = share ? await documents.listDocumentsByShareId(db, share.id) : [];
+    const targetDocs = shareDocs.length > 0 ? shareDocs : [row];
+    const [url, viewers, files] = await Promise.all([
+      shareUrl(share?.tokenEnc ?? null),
+      share ? documents.listViewers(db, share.id) : Promise.resolve([]),
+      inspectDocumentFiles(storage, targetDocs, row.status === 'ready'),
     ]);
-    const url = await shareUrl(share?.tokenEnc ?? null);
-    const viewers = share ? await documents.listViewers(db, share.id) : [];
-    const inspection = inspectDocument(row.filename, row.contentType, row.sizeBytes, headBytes);
+    const primary = files[0]!;
+    const totalSize = files.reduce((sum, file) => sum + file.size, 0);
+    const safety =
+      files.length > 1 ? summarizeBundleSafety(files.map((file) => file.safety)) : primary.safety;
     return {
       id: row.id,
-      title: row.title,
-      filename: row.filename,
-      contentType: row.contentType,
-      size: row.sizeBytes,
+      title: share?.title ?? row.title,
+      filename: primary.filename,
+      contentType: primary.contentType,
+      size: primary.size,
+      totalSize,
+      fileCount: files.length,
+      files,
       status: row.status,
       partSize: row.partSize,
       partCount: documentPartCount(row.sizeBytes, row.partSize),
@@ -195,7 +200,10 @@ export function documentRoutes(deps: AppDeps): Hono<AppEnv> {
           }
         : null,
       viewers,
-      ...inspection,
+      fileType: primary.fileType,
+      safety,
+      previewKind: primary.previewKind,
+      preview: primary.preview,
     };
   }
 
@@ -205,13 +213,27 @@ export function documentRoutes(deps: AppDeps): Hono<AppEnv> {
     const rows = await documents.listOwned(db, user.id);
     const items = await Promise.all(
       rows.map(async (row) => {
-        const inspection = inspectDocument(row.filename, row.contentType, row.sizeBytes);
+        const files = row.files.map((file) => ({
+          id: file.id,
+          filename: file.filename,
+          contentType: file.contentType,
+          size: file.sizeBytes,
+          ...inspectDocument(file.filename, file.contentType, file.sizeBytes),
+        }));
+        const primary = files[0]!;
+        const safety =
+          files.length > 1
+            ? summarizeBundleSafety(files.map((file) => file.safety))
+            : primary.safety;
         return {
           id: row.id,
           title: row.title,
           filename: row.filename,
           contentType: row.contentType,
           size: row.sizeBytes,
+          totalSize: row.totalSizeBytes,
+          fileCount: row.fileCount,
+          files,
           createdAt: row.createdAt,
           shareId: row.shareId,
           accessMode: row.accessMode,
@@ -219,7 +241,10 @@ export function documentRoutes(deps: AppDeps): Hono<AppEnv> {
           revokedAt: row.revokedAt,
           status: shareState({ expiresAt: row.expiresAt, revokedAt: row.revokedAt }, clock.now()),
           url: await shareUrl(row.tokenEnc),
-          ...inspection,
+          fileType: primary.fileType,
+          safety,
+          previewKind: primary.previewKind,
+          preview: primary.preview,
         };
       }),
     );
@@ -292,6 +317,81 @@ export function documentRoutes(deps: AppDeps): Hono<AppEnv> {
     );
   });
 
+  app.post('/api/documents/bundles', async (c) => {
+    const user = currentUser(c);
+    assertCan(user, 'share.create');
+    const now = clock.now();
+    const body = await parseJson(c, createDocumentBundleBodySchema(now));
+    const found = await documents.findManyByIds(db, body.documentIds);
+    const byId = new Map(found.map((doc) => [doc.id, doc]));
+    const ordered: DocumentRow[] = [];
+    for (const id of body.documentIds) {
+      const doc = byId.get(id);
+      if (!doc || doc.deletedAt !== null || doc.createdBy !== user.id) {
+        throw new AppError('not_found', 'Document not found');
+      }
+      if (doc.status !== 'ready') {
+        throw new AppError(
+          'conflict',
+          'Wait for all files to finish uploading before creating the link',
+        );
+      }
+      ordered.push(doc);
+    }
+    const alreadyShared = await documents.findSharedDocumentIds(db, body.documentIds);
+    if (alreadyShared.length > 0) {
+      throw new AppError('conflict', 'One or more files are already attached to a share link');
+    }
+
+    const primary = ordered[0]!;
+    const title = body.title?.trim() || defaultBundleTitle(ordered.map((doc) => doc.filename));
+    const message = body.message?.trim() ? body.message.trim() : null;
+    const expiresAt = resolveExpiry(body.expiry, now);
+    const { token, tokenHash } = await newShareToken();
+    const tokenEnc = await encryptShareToken(config.secrets.shareLinkKey, token);
+    const shareId = newId(now);
+    try {
+      await documents.insertShare(
+        db,
+        {
+          id: shareId,
+          documentId: primary.id,
+          createdBy: user.id,
+          tokenHash,
+          tokenEnc,
+          accessMode: body.access,
+          title,
+          expiresAt,
+          message,
+          createdAt: now,
+        },
+        body.documentIds,
+      );
+    } catch (err) {
+      if (isUniqueViolation(err)) {
+        throw new AppError('conflict', 'One or more files are already attached to a share link');
+      }
+      throw err;
+    }
+
+    await recordAudit(db, {
+      actorType: 'user',
+      actorId: user.id,
+      action: 'document.bundle_create',
+      targetType: 'document_share',
+      targetId: shareId,
+      metadata: {
+        fileCount: ordered.length,
+        totalSize: ordered.reduce((sum, doc) => sum + doc.sizeBytes, 0),
+        access: body.access,
+      },
+      ipPrefix: c.var.ipPrefix,
+      at: now,
+    });
+
+    return c.json(await present(primary), 201);
+  });
+
   app.get('/api/documents/:id', async (c) => {
     const { row } = await loadOwned(c, idParam(c, 'id'));
     return c.json(await present(row));
@@ -359,10 +459,12 @@ export function documentRoutes(deps: AppDeps): Hono<AppEnv> {
     const upload = asOpen(row);
 
     let clientParts: { partNumber: number; etag: string }[] = [];
+    let skipShare = false;
     const contentType = (c.req.header('Content-Type') ?? '').toLowerCase();
-    if (directUpload && contentType.includes('application/json')) {
-      const parsed = await parseJson(c, CompleteUploadBody);
-      clientParts = parsed.parts ?? [];
+    if (contentType.includes('application/json')) {
+      const parsed = await parseJson(c, CompleteDocumentBody);
+      if (directUpload) clientParts = parsed.parts ?? [];
+      skipShare = parsed.skipShare === true;
     }
 
     const count = documentPartCount(upload.sizeBytes, upload.partSize);
@@ -416,21 +518,26 @@ export function documentRoutes(deps: AppDeps): Hono<AppEnv> {
       }
 
       let share = await documents.findShareByDocumentId(db, upload.id);
-      if (!share) {
+      if (!skipShare && !share) {
         const { token, tokenHash } = await newShareToken();
         const tokenEnc = await encryptShareToken(config.secrets.shareLinkKey, token);
         try {
-          await documents.insertShare(db, {
-            id: newId(now),
-            documentId: upload.id,
-            createdBy: user.id,
-            tokenHash,
-            tokenEnc,
-            accessMode: upload.accessMode,
-            expiresAt: upload.expiresAt,
-            message: upload.message,
-            createdAt: now,
-          });
+          await documents.insertShare(
+            db,
+            {
+              id: newId(now),
+              documentId: upload.id,
+              createdBy: user.id,
+              tokenHash,
+              tokenEnc,
+              accessMode: upload.accessMode,
+              title: upload.title,
+              expiresAt: upload.expiresAt,
+              message: upload.message,
+              createdAt: now,
+            },
+            [upload.id],
+          );
         } catch (err) {
           if (!isUniqueViolation(err)) throw err;
         }
@@ -453,8 +560,8 @@ export function documentRoutes(deps: AppDeps): Hono<AppEnv> {
         metadata: {
           size: upload.sizeBytes,
           contentType: upload.contentType,
-          access: share.accessMode,
-          shareId: share.id,
+          access: share?.accessMode ?? upload.accessMode,
+          ...(share ? { shareId: share.id } : { bundled: true }),
         },
         ipPrefix: c.var.ipPrefix,
         at: now,

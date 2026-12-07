@@ -183,6 +183,13 @@
       "when": 1793502077548,
       "tag": "0030_document_shares",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1793502077549,
+      "tag": "0031_document_share_items",
+      "breakpoints": true
     }
   ]
 }

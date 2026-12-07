@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { DocumentAccessButton } from '@/components/documents/DocumentAccessButton';
-import { DocumentFileCard } from '@/components/documents/DocumentFileCard';
+import { DocumentFileCard, DocumentSafetyBadge } from '@/components/documents/DocumentFileCard';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { toast } from '@/components/ui/toast';
 import { isStatus } from '@/lib/viewer';
-import { useDocument, useRevokeDocument } from '@/lib/documents';
+import { useDocument, useRevokeDocument, type DocumentFileEntry } from '@/lib/documents';
 import { formatBytes, formatDate } from '@/lib/format';
 
 export default function DocumentDetailPage() {
@@ -51,13 +51,33 @@ export default function DocumentDetailPage() {
   const doc = detail.data;
   const share = doc.share;
   const live = share?.status === 'active';
-  const fileBase =
-    doc.status === 'ready' ? `/api/documents/${encodeURIComponent(doc.id)}/file` : undefined;
+  const files: DocumentFileEntry[] =
+    doc.files && doc.files.length > 0
+      ? doc.files
+      : [
+          {
+            id: doc.id,
+            filename: doc.filename,
+            contentType: doc.contentType,
+            size: doc.size,
+            preview: doc.preview,
+            ...(doc.previewKind ? { previewKind: doc.previewKind } : {}),
+            ...(doc.fileType ? { fileType: doc.fileType } : {}),
+            ...(doc.safety ? { safety: doc.safety } : {}),
+          },
+        ];
+  const isBundle = files.length > 1;
+  const totalSize = doc.totalSize ?? files.reduce((sum, file) => sum + file.size, 0);
+
   return (
     <>
       <PageHeader
         title={doc.title}
-        description={`${doc.filename} · ${formatBytes(doc.size)} · ${formatDate(doc.createdAt)}`}
+        description={
+          isBundle
+            ? `${files.length} files · ${formatBytes(totalSize)} · ${formatDate(doc.createdAt)}`
+            : `${doc.filename} · ${formatBytes(doc.size)} · ${formatDate(doc.createdAt)}`
+        }
         actions={
           live && share ? (
             <div className="flex flex-wrap gap-3">
@@ -70,22 +90,15 @@ export default function DocumentDetailPage() {
         }
       />
       <div className="grid max-w-3xl gap-5">
-        <DocumentFileCard
-          filename={doc.filename}
-          contentType={doc.contentType}
-          size={doc.size}
-          fileType={doc.fileType}
-          safety={doc.safety}
-          previewKind={doc.previewKind}
-          downloadUrl={fileBase}
-          inlineUrl={fileBase ? `${fileBase}?disposition=inline` : undefined}
-        />
         <section className="rounded-3xl border border-border bg-card p-6 shadow-card">
-          <p className="text-sm text-muted-foreground">
-            {share?.accessMode === 'public' ? 'Fully public. No email.' : 'Email required.'}
-            {share?.status === 'revoked' ? ' This link has been revoked.' : ''}
-            {share?.status === 'expired' ? ' This link has expired.' : ''}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">
+              {share?.accessMode === 'public' ? 'Fully public. No email.' : 'Email required.'}
+              {share?.status === 'revoked' ? ' This link has been revoked.' : ''}
+              {share?.status === 'expired' ? ' This link has expired.' : ''}
+            </p>
+            {isBundle && doc.safety ? <DocumentSafetyBadge safety={doc.safety} /> : null}
+          </div>
           {share?.url && live ? (
             <p className="mt-4 break-all font-medium text-heading">{share.url}</p>
           ) : null}
@@ -111,6 +124,28 @@ export default function DocumentDetailPage() {
             </ul>
           ) : null}
         </section>
+
+        <div className="grid gap-4">
+          {files.map((file) => {
+            const fileBase =
+              doc.status === 'ready'
+                ? `/api/documents/${encodeURIComponent(file.id)}/file`
+                : undefined;
+            return (
+              <DocumentFileCard
+                key={file.id}
+                filename={file.filename}
+                contentType={file.contentType}
+                size={file.size}
+                fileType={file.fileType}
+                safety={file.safety}
+                previewKind={file.previewKind}
+                downloadUrl={fileBase}
+                inlineUrl={fileBase ? `${fileBase}?disposition=inline` : undefined}
+              />
+            );
+          })}
+        </div>
       </div>
       <Dialog
         open={confirmRevoke}

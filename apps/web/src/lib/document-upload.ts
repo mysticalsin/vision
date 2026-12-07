@@ -1,4 +1,5 @@
 import {
+  MAX_DOCUMENT_BUNDLE_FILES,
   MAX_DOCUMENT_BYTES,
   UPLOAD_PART_SIZE,
   documentPartCount,
@@ -22,6 +23,8 @@ export interface DocumentUploadInput {
   expiry: ExpiryInput;
   title?: string;
   message?: string;
+  /** When true, marks the file ready without creating a standalone share link (used for multi-file bundles). */
+  skipShare?: boolean;
   onProgress?: (uploadedBytes: number, totalBytes: number) => void;
   fetch?: typeof fetch;
   concurrency?: number;
@@ -29,7 +32,20 @@ export interface DocumentUploadInput {
 
 export interface DocumentUploadResult {
   id: string;
+  fileCount?: number;
   share: { id: string; url: string | null; accessMode: 'email' | 'public' } | null;
+}
+
+export interface DocumentBundleUploadInput {
+  files: readonly DocumentUploadFile[];
+  access: 'email' | 'public';
+  expiry: ExpiryInput;
+  title?: string;
+  message?: string;
+  onProgress?: (uploadedBytes: number, totalBytes: number, completedFiles: number) => void;
+  fetch?: typeof fetch;
+  fileConcurrency?: number;
+  partConcurrency?: number;
 }
 
 interface CreatedUpload {
@@ -50,6 +66,21 @@ export function documentFileProblem(
   }
   if (!resolveDocumentType(file.name, file.type)) {
     return `${file.name} has an invalid file name or content type.`;
+  }
+  return null;
+}
+
+/** Why a batch of files cannot be shared together, or null when every file is valid. */
+export function documentFilesProblem(
+  files: readonly Pick<DocumentUploadFile, 'name' | 'size' | 'type'>[],
+): string | null {
+  if (files.length === 0) return null;
+  if (files.length > MAX_DOCUMENT_BUNDLE_FILES) {
+    return `You can share up to ${MAX_DOCUMENT_BUNDLE_FILES} files on one link.`;
+  }
+  for (const file of files) {
+    const problem = documentFileProblem(file);
+    if (problem) return problem;
   }
   return null;
 }
@@ -173,6 +204,90 @@ export async function uploadDocument(input: DocumentUploadInput): Promise<Docume
     .map(([partNumber, etag]) => ({ partNumber, etag }));
   return api<DocumentUploadResult>(`/api/documents/${created.documentId}/complete`, {
     method: 'POST',
-    body: created.directUpload ? { parts } : {},
+    body: {
+      ...(created.directUpload ? { parts } : {}),
+      ...(input.skipShare ? { skipShare: true } : {}),
+    },
   });
+}
+
+/**
+ * Uploads 1..50 documents and shares them on ONE link.
+ * - For 1 file: uses the single-file flow directly (no extra round trip).
+ * - For 2+ files: uploads files concurrently (3 at a time), then creates one bundle share link.
+ */
+export async function uploadDocumentBundle(
+  input: DocumentBundleUploadInput,
+): Promise<DocumentUploadResult> {
+  if (input.files.length === 0) {
+    throw new ApiError(400, 'validation', 'Choose at least one file to upload.');
+  }
+  const problem = documentFilesProblem(input.files);
+  if (problem) throw new ApiError(400, 'validation', problem);
+
+  if (input.files.length === 1) {
+    const only = input.files[0]!;
+    const result = await uploadDocument({
+      file: only,
+      access: input.access,
+      expiry: input.expiry,
+      ...(input.title?.trim() ? { title: input.title.trim() } : {}),
+      ...(input.message?.trim() ? { message: input.message.trim() } : {}),
+      ...(input.fetch ? { fetch: input.fetch } : {}),
+      ...(input.partConcurrency ? { concurrency: input.partConcurrency } : {}),
+      onProgress: (uploaded, total) =>
+        input.onProgress?.(uploaded, total, uploaded >= total ? 1 : 0),
+    });
+    return { ...result, fileCount: 1 };
+  }
+
+  const totalBytes = input.files.reduce((sum, file) => sum + file.size, 0);
+  const perFileUploaded = new Array<number>(input.files.length).fill(0);
+  const documentIds = new Array<string>(input.files.length);
+  let completedFiles = 0;
+
+  const emitProgress = () => {
+    const uploaded = perFileUploaded.reduce((sum, n) => sum + n, 0);
+    input.onProgress?.(uploaded, totalBytes, completedFiles);
+  };
+
+  const concurrency = Math.max(1, Math.min(input.fileConcurrency ?? 3, input.files.length));
+  let next = 0;
+  const workers = Array.from({ length: concurrency }, async () => {
+    for (;;) {
+      const index = next;
+      next += 1;
+      if (index >= input.files.length) return;
+      const file = input.files[index]!;
+      const result = await uploadDocument({
+        file,
+        access: input.access,
+        expiry: input.expiry,
+        skipShare: true,
+        ...(input.fetch ? { fetch: input.fetch } : {}),
+        concurrency: input.partConcurrency ?? 4,
+        onProgress: (uploaded) => {
+          perFileUploaded[index] = uploaded;
+          emitProgress();
+        },
+      });
+      documentIds[index] = result.id;
+      perFileUploaded[index] = file.size;
+      completedFiles += 1;
+      emitProgress();
+    }
+  });
+  await Promise.all(workers);
+
+  const created = await api<DocumentUploadResult>('/api/documents/bundles', {
+    method: 'POST',
+    body: {
+      documentIds,
+      access: input.access,
+      expiry: input.expiry,
+      ...(input.title?.trim() ? { title: input.title.trim() } : {}),
+      ...(input.message?.trim() ? { message: input.message.trim() } : {}),
+    },
+  });
+  return { ...created, fileCount: input.files.length };
 }

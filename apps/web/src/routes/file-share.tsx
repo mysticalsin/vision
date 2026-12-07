@@ -1,49 +1,129 @@
-import { FileText } from 'lucide-react';
+import { Download, FileText } from 'lucide-react';
 import { useState } from 'react';
 import { useParams } from 'react-router';
-import { DocumentFileCard } from '@/components/documents/DocumentFileCard';
+import { DocumentFileCard, DocumentSafetyBadge } from '@/components/documents/DocumentFileCard';
 import { ViewerShell } from '@/components/viewer/ViewerShell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api, ApiError } from '@/lib/api';
-import { usePublicDocument, type PublicDocument } from '@/lib/documents';
+import { usePublicDocument, type DocumentFileEntry, type PublicDocument } from '@/lib/documents';
+import { formatBytes } from '@/lib/format';
 import { isStatus, useAuthProvider } from '@/lib/viewer';
 
-function fileHref(token: string, inline: boolean): string {
-  const path = `/api/public/files/${encodeURIComponent(token)}/file`;
+function fileHref(token: string, inline: boolean, fileId?: string): string {
+  const base = `/api/public/files/${encodeURIComponent(token)}`;
+  const path = fileId ? `${base}/files/${encodeURIComponent(fileId)}` : `${base}/file`;
   return inline ? `${path}?disposition=inline` : path;
 }
 
+function triggerDownloadAll(urls: readonly string[]) {
+  urls.forEach((url, index) => {
+    window.setTimeout(() => {
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = '';
+      link.rel = 'noreferrer';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    }, index * 250);
+  });
+}
+
 function OpenFile({ token, doc }: { token: string; doc: PublicDocument }) {
+  const files: DocumentFileEntry[] =
+    doc.files && doc.files.length > 0
+      ? doc.files
+      : [
+          {
+            id: '',
+            filename: doc.filename,
+            contentType: doc.contentType,
+            size: doc.size,
+            preview: doc.preview,
+            ...(doc.previewKind ? { previewKind: doc.previewKind } : {}),
+            ...(doc.fileType ? { fileType: doc.fileType } : {}),
+            ...(doc.safety ? { safety: doc.safety } : {}),
+          },
+        ];
+  const isBundle = files.length > 1;
+  const totalSize = doc.totalSize ?? files.reduce((sum, file) => sum + file.size, 0);
+
   return (
     <ViewerShell>
       <div className="mx-auto grid w-full max-w-2xl flex-1 content-center gap-6 px-4 py-8 pb-16">
         <div className="grid gap-3">
-          <p className="inline-flex w-fit items-center gap-2 rounded-full bg-white/10 px-3.5 py-1 text-xs font-medium text-white/90">
-            <FileText className="size-3.5 text-yellow" aria-hidden="true" />
-            {doc.access === 'public' ? 'Public file' : 'Shared file'}
-          </p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <p className="inline-flex w-fit items-center gap-2 rounded-full bg-white/10 px-3.5 py-1 text-xs font-medium text-white/90">
+              <FileText className="size-3.5 text-yellow" aria-hidden="true" />
+              {doc.access === 'public'
+                ? isBundle
+                  ? 'Public files'
+                  : 'Public file'
+                : isBundle
+                  ? 'Shared files'
+                  : 'Shared file'}
+            </p>
+            {isBundle && doc.safety ? (
+              <DocumentSafetyBadge safety={doc.safety} surface="dark" />
+            ) : null}
+          </div>
           <h1 className="text-balance text-3xl font-bold tracking-tight text-white sm:text-4xl">
             {doc.title}
           </h1>
-          <p className="text-sm text-white/65">Shared by {doc.sender.name}</p>
+          <p className="text-sm text-white/65">
+            Shared by {doc.sender.name}
+            {isBundle ? (
+              <>
+                {' · '}
+                <span className="font-medium text-white/90">{files.length} files</span>
+                {' · '}
+                <span className="font-medium tabular-nums text-white/90">
+                  {formatBytes(totalSize)}
+                </span>
+              </>
+            ) : null}
+          </p>
           {doc.message ? (
             <p className="whitespace-pre-wrap text-sm leading-relaxed text-white/80">
               {doc.message}
             </p>
           ) : null}
+          {isBundle ? (
+            <div className="pt-1">
+              <Button
+                type="button"
+                onClick={() =>
+                  triggerDownloadAll(
+                    files.map((file) => fileHref(token, false, file.id || undefined)),
+                  )
+                }
+              >
+                <Download className="size-4" aria-hidden="true" />
+                Download all ({files.length})
+              </Button>
+            </div>
+          ) : null}
         </div>
-        <DocumentFileCard
-          surface="dark"
-          filename={doc.filename}
-          contentType={doc.contentType}
-          size={doc.size}
-          fileType={doc.fileType}
-          safety={doc.safety}
-          previewKind={doc.previewKind}
-          downloadUrl={fileHref(token, false)}
-          inlineUrl={fileHref(token, true)}
-        />
+        <div className="grid gap-4">
+          {files.map((file, index) => {
+            const idArg = isBundle && file.id ? file.id : undefined;
+            return (
+              <DocumentFileCard
+                key={file.id || `${file.filename}-${index}`}
+                surface="dark"
+                filename={file.filename}
+                contentType={file.contentType}
+                size={file.size}
+                fileType={file.fileType}
+                safety={file.safety}
+                previewKind={file.previewKind}
+                downloadUrl={fileHref(token, false, idArg)}
+                inlineUrl={fileHref(token, true, idArg)}
+              />
+            );
+          })}
+        </div>
       </div>
     </ViewerShell>
   );

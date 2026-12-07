@@ -15,7 +15,7 @@ export default function DocumentsPage() {
     <>
       <PageHeader
         title="Documents"
-        description="Share any file up to 3 GB with a controlled link instead of an email attachment."
+        description="Share one or more files (up to 3 GB each) with a single controlled link."
         actions={
           <Button asChild>
             <Link to="/documents/new">
@@ -37,7 +37,7 @@ export default function DocumentsPage() {
         <EmptyState
           icon={Files}
           title="No documents yet"
-          description="Upload any file — documents, installers (.dmg, .exe), archives, images, or media — and share the link."
+          description="Upload one or more files — documents, installers (.dmg, .exe), archives, images, or media — and share one link."
           action={
             <Button asChild>
               <Link to="/documents/new">New document</Link>
@@ -47,8 +47,17 @@ export default function DocumentsPage() {
       ) : (
         <ul className="grid gap-3">
           {items.map((item) => {
+            const count = item.fileCount ?? item.files?.length ?? 1;
+            const totalSize = item.totalSize ?? item.size;
             const fileType = item.fileType ?? describeDocumentFile(item.filename, item.contentType);
             const safety = item.safety ?? assessDocumentSafety(item.filename, item.contentType);
+            const filePreview =
+              count > 1 && item.files && item.files.length > 0
+                ? item.files
+                    .slice(0, 2)
+                    .map((f) => f.filename)
+                    .join(', ') + (item.files.length > 2 ? ` +${item.files.length - 2}` : '')
+                : item.filename;
             return (
               <li key={item.id}>
                 <Link
@@ -58,15 +67,19 @@ export default function DocumentsPage() {
                   <span className="min-w-0">
                     <span className="block truncate font-medium text-heading">{item.title}</span>
                     <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                      {fileType.extension ? (
+                      {count > 1 ? (
+                        <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground">
+                          {count} files
+                        </span>
+                      ) : fileType.extension ? (
                         <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium uppercase text-foreground">
                           {fileType.extension}
                         </span>
                       ) : null}
-                      <span className="truncate">{item.filename}</span>
+                      <span className="truncate">{filePreview}</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-medium tabular-nums text-foreground">
-                        {formatBytes(item.size)}
+                        {formatBytes(totalSize)}
                       </span>
                     </span>
                   </span>

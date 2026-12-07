@@ -29,6 +29,17 @@ export interface DocumentInspection {
   preview: boolean;
 }
 
+export interface InspectableDocument extends DeliverableDocument {
+  id: string;
+}
+
+export interface InspectedDocumentFile extends DocumentInspection {
+  id: string;
+  filename: string;
+  contentType: string;
+  size: number;
+}
+
 /** Reads at most 64 leading bytes from storage for magic-byte verification (fail-soft). */
 export async function readDocumentMagicHeader(
   storage: Storage,
@@ -92,6 +103,41 @@ export function inspectDocument(
     previewKind,
     preview: previewKind !== 'none',
   };
+}
+
+/**
+ * Inspects 1..N stored documents with bounded concurrency (6 at a time) so multi-file bundles
+ * verify every file's 64-byte magic header quickly without exhausting Worker subrequest slots.
+ */
+export async function inspectDocumentFiles(
+  storage: Storage,
+  docs: readonly InspectableDocument[],
+  verifyMagic = true,
+): Promise<InspectedDocumentFile[]> {
+  const results: InspectedDocumentFile[] = new Array(docs.length);
+  const concurrency = Math.max(1, Math.min(6, docs.length));
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: concurrency }, async () => {
+      for (;;) {
+        const index = next;
+        next += 1;
+        if (index >= docs.length) return;
+        const doc = docs[index]!;
+        const headBytes = verifyMagic
+          ? await readDocumentMagicHeader(storage, doc.r2Key, doc.sizeBytes)
+          : null;
+        results[index] = {
+          id: doc.id,
+          filename: doc.filename,
+          contentType: doc.contentType,
+          size: doc.sizeBytes,
+          ...inspectDocument(doc.filename, doc.contentType, doc.sizeBytes, headBytes),
+        };
+      }
+    }),
+  );
+  return results;
 }
 
 /**

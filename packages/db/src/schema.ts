@@ -1619,6 +1619,7 @@ export const documentShares = sqliteTable(
     accessMode: text('access_mode', { enum: ['email', 'public'] })
       .notNull()
       .default('email'),
+    title: text('title'),
     expiresAt: integer('expires_at'),
     revokedAt: integer('revoked_at'),
     message: text('message'),
@@ -1628,6 +1629,25 @@ export const documentShares = sqliteTable(
     uniqueIndex('document_shares_document_id').on(t.documentId),
     index('idx_document_shares_owner_created').on(t.createdBy, t.createdAt),
     check('document_shares_access_mode_check', sql`${t.accessMode} IN ('email', 'public')`),
+  ],
+);
+
+/** Ordered files attached to one document share link. Migration 0031. */
+export const documentShareItems = sqliteTable(
+  'document_share_items',
+  {
+    shareId: text('share_id')
+      .notNull()
+      .references(() => documentShares.id, { onDelete: 'cascade' }),
+    documentId: text('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.shareId, t.documentId] }),
+    uniqueIndex('uq_document_share_items_document').on(t.documentId),
+    index('idx_document_share_items_share_position').on(t.shareId, t.position),
   ],
 );
 

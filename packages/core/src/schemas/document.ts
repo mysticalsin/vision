@@ -1,7 +1,13 @@
 import '../zod-jitless.js';
 import { z } from 'zod';
-import { MAX_DOCUMENT_BYTES, resolveDocumentType } from '../documents.js';
+import {
+  MAX_DOCUMENT_BUNDLE_FILES,
+  MAX_DOCUMENT_BYTES,
+  resolveDocumentType,
+} from '../documents.js';
+import { IdSchema } from './common.js';
 import { ShareExpiry } from './share.js';
+import { CompleteUploadBody } from './upload.js';
 
 const mediaType = (raw: string) => (raw.split(';')[0] ?? '').trim().toLowerCase();
 
@@ -19,7 +25,8 @@ const documentTitle = z
 
 /**
  * Start a document upload. `access` matches a screening: `email` confirms an address,
- * `public` lets anyone with the link download. The share is created when the upload completes.
+ * `public` lets anyone with the link download. The share is created when the upload completes,
+ * unless the file is uploaded as part of a multi-file bundle (`skipShare: true` on `/complete`).
  */
 export const CreateDocumentBody = z
   .object({
@@ -45,6 +52,39 @@ export type CreateDocumentBody = z.infer<typeof CreateDocumentBody>;
 /** CreateDocumentBody plus "custom expiry must be after `now`". */
 export function createDocumentBodySchema(now: number) {
   return CreateDocumentBody.superRefine((body, ctx) => {
+    if (body.expiry.kind === 'date' && body.expiry.at <= now) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['expiry', 'at'],
+        message: 'Expiry date must be in the future',
+      });
+    }
+  });
+}
+
+/** Complete a document multipart upload. Set `skipShare: true` when bundling multiple files into one link. */
+export const CompleteDocumentBody = CompleteUploadBody.extend({
+  skipShare: z.boolean().optional(),
+});
+export type CompleteDocumentBody = z.infer<typeof CompleteDocumentBody>;
+
+/** Group 1..50 ready documents onto a single share link. */
+export const CreateDocumentBundleBody = z.object({
+  documentIds: z
+    .array(IdSchema)
+    .min(1)
+    .max(MAX_DOCUMENT_BUNDLE_FILES)
+    .refine((ids) => new Set(ids).size === ids.length, 'Duplicate document ids'),
+  title: documentTitle.optional(),
+  message: z.string().transform(plainText).pipe(z.string().max(2000)).optional(),
+  expiry: ShareExpiry,
+  access: z.enum(['email', 'public']).default('email'),
+});
+export type CreateDocumentBundleBody = z.infer<typeof CreateDocumentBundleBody>;
+
+/** CreateDocumentBundleBody plus "custom expiry must be after `now`". */
+export function createDocumentBundleBodySchema(now: number) {
+  return CreateDocumentBundleBody.superRefine((body, ctx) => {
     if (body.expiry.kind === 'date' && body.expiry.at <= now) {
       ctx.addIssue({
         code: 'custom',

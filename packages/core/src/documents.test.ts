@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { UPLOAD_PART_SIZE } from './schemas/upload.js';
 import {
   IMAGE_PREVIEW_MAX_BYTES,
+  MAX_DOCUMENT_BUNDLE_FILES,
   MAX_DOCUMENT_BYTES,
   PDF_PREVIEW_MAX_BYTES,
   TEXT_PREVIEW_MAX_BYTES,
   assessDocumentSafety,
   contentDisposition,
+  defaultBundleTitle,
   describeDocumentFile,
   detectDoubleExtension,
   detectMagicSignature,
@@ -17,6 +19,7 @@ import {
   documentPreviewKind,
   parseByteRange,
   resolveDocumentType,
+  summarizeBundleSafety,
 } from './documents.js';
 
 const ascii = (s: string) => new TextEncoder().encode(s);
@@ -294,5 +297,59 @@ describe('parseByteRange', () => {
     expect(parseByteRange('bytes=100-120', 100).kind).toBe('unsatisfiable');
     expect(parseByteRange('bytes=0-1,2-3', 100).kind).toBe('unsatisfiable');
     expect(parseByteRange('bytes=5-1', 100).kind).toBe('unsatisfiable');
+  });
+});
+
+describe('multi-file document bundles', () => {
+  it('builds sensible default bundle titles within 200 characters', () => {
+    expect(MAX_DOCUMENT_BUNDLE_FILES).toBe(50);
+    expect(defaultBundleTitle(['Q3-Deck.pptx'])).toBe('Q3-Deck');
+    expect(defaultBundleTitle(['Vision-2.0.dmg', 'notes.pdf', 'shot.png'])).toBe(
+      'Vision-2.0 + 2 more',
+    );
+    expect(defaultBundleTitle([`${'a'.repeat(250)}.pdf`, 'b.pdf']).length).toBeLessThanOrEqual(200);
+  });
+
+  it('summarizes aggregate safety conservatively across mixed files', () => {
+    const safePdf = assessDocumentSafety('brief.pdf', 'application/pdf', ascii('%PDF-1.7\n'));
+    const safePng = assessDocumentSafety(
+      'shot.png',
+      'image/png',
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    );
+    const dmg = assessDocumentSafety('Vision.dmg', 'application/x-apple-diskimage', ascii('dmg'));
+    const zip = assessDocumentSafety('bundle.zip', 'application/zip', ascii('PK\x03\x04'));
+    const spoofed = assessDocumentSafety(
+      'invoice.pdf',
+      'application/pdf',
+      new Uint8Array([0x4d, 0x5a, 0x90, 0x00]),
+    );
+
+    expect(summarizeBundleSafety([safePdf, safePng])).toMatchObject({
+      level: 'safe',
+      label: 'All formats verified',
+      verified: true,
+      mismatch: false,
+    });
+    expect(summarizeBundleSafety([safePdf, zip])).toMatchObject({
+      level: 'caution',
+      label: 'Check before opening',
+      mismatch: false,
+    });
+    expect(summarizeBundleSafety([safePdf, dmg])).toMatchObject({
+      level: 'executable',
+      label: 'Includes executable',
+      mismatch: false,
+    });
+    expect(summarizeBundleSafety([dmg, dmg])).toMatchObject({
+      level: 'executable',
+      label: 'Executable files',
+      mismatch: false,
+    });
+    expect(summarizeBundleSafety([safePdf, spoofed])).toMatchObject({
+      level: 'executable',
+      label: 'File type mismatch',
+      mismatch: true,
+    });
   });
 });

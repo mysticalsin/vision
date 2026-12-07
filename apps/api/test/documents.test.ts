@@ -14,6 +14,7 @@ async function reset() {
       'document_otp_challenges',
       'document_viewer_sessions',
       'document_viewers',
+      'document_share_items',
       'document_shares',
       'documents',
       'upload_aborts',
@@ -461,5 +462,231 @@ describe('universal file types, safety verification, and staff file delivery', (
       cookie: ctx.other.cookie,
     });
     expect(forbidden.status).toBe(404);
+  });
+});
+
+describe('multi-document bundles (one link, multiple files)', () => {
+  async function uploadBundlePart(
+    ctx: Awaited<ReturnType<typeof setup>>,
+    opts: { filename: string; contentType: string; bytes: Uint8Array; cookie?: string },
+  ) {
+    const cookie = opts.cookie ?? ctx.member.cookie;
+    const res = await call(ctx.app, 'POST', '/api/documents', {
+      cookie,
+      json: createBody({
+        filename: opts.filename,
+        contentType: opts.contentType,
+        size: opts.bytes.byteLength,
+        access: 'email',
+      }),
+    });
+    expect(res.status).toBe(201);
+    const { documentId } = (await res.json()) as { documentId: string };
+    const put = await ctx.app.request(`${ORIGIN}/api/documents/${documentId}/parts/1`, {
+      method: 'PUT',
+      headers: {
+        ...csrfHeaders,
+        Cookie: cookie,
+        'Content-Length': String(opts.bytes.byteLength),
+      },
+      body: opts.bytes,
+    });
+    expect(put.status).toBe(200);
+    const complete = await call(ctx.app, 'POST', `/api/documents/${documentId}/complete`, {
+      cookie,
+      json: { skipShare: true },
+    });
+    expect(complete.status).toBe(200);
+    const detail = (await complete.json()) as { id: string; share: null };
+    expect(detail.share).toBeNull();
+    return detail.id;
+  }
+
+  it('bundles multiple files onto one link, groups list rows, serves each file safely, and propagates access/revoke', async () => {
+    const ctx = await setup();
+    const pdfBytes = new TextEncoder().encode('%PDF-1.7\nRelease notes');
+    const dmgBytes = new Uint8Array([0x78, 0x01, 0x73, 0x0d, 0x62, 0x62, 0x60, 0x00]);
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02]);
+
+    const pdfId = await uploadBundlePart(ctx, {
+      filename: 'release-notes.pdf',
+      contentType: 'application/pdf',
+      bytes: pdfBytes,
+    });
+    const dmgId = await uploadBundlePart(ctx, {
+      filename: 'Vision-2.0.dmg',
+      contentType: 'application/x-apple-diskimage',
+      bytes: dmgBytes,
+    });
+    const pngId = await uploadBundlePart(ctx, {
+      filename: 'screenshot.png',
+      contentType: 'image/png',
+      bytes: pngBytes,
+    });
+
+    // Also upload an unrelated document to ensure cross-share file access is blocked (zero IDOR)
+    const unrelated = await uploadTiny(ctx, 'public', new TextEncoder().encode('%PDF-1.7\nOTHER'));
+
+    const bundledRes = await call(ctx.app, 'POST', '/api/documents/bundles', {
+      cookie: ctx.member.cookie,
+      json: {
+        documentIds: [pdfId, dmgId, pngId],
+        title: 'Release Kit v2.0',
+        message: 'macOS build + notes + screenshot',
+        access: 'email',
+        expiry: { kind: 'days', days: 7 },
+      },
+    });
+    expect(bundledRes.status).toBe(201);
+    const bundled = (await bundledRes.json()) as {
+      id: string;
+      title: string;
+      fileCount: number;
+      totalSize: number;
+      safety: { level: string; label: string };
+      files: { id: string; filename: string; previewKind: string; safety: { level: string } }[];
+      share: { id: string; url: string; accessMode: string };
+    };
+    expect(bundled.id).toBe(pdfId);
+    expect(bundled.title).toBe('Release Kit v2.0');
+    expect(bundled.fileCount).toBe(3);
+    expect(bundled.totalSize).toBe(pdfBytes.byteLength + dmgBytes.byteLength + pngBytes.byteLength);
+    expect(bundled.safety).toMatchObject({ level: 'executable', label: 'Includes executable' });
+    expect(bundled.files.map((f) => f.filename)).toEqual([
+      'release-notes.pdf',
+      'Vision-2.0.dmg',
+      'screenshot.png',
+    ]);
+    expect(bundled.files.map((f) => f.previewKind)).toEqual(['pdf', 'none', 'image']);
+    const token = bundled.share.url.split('/files/')[1] ?? '';
+
+    // List endpoint groups the 3 bundled files into ONE entry (not 3 duplicate rows)
+    const listRes = await call(ctx.app, 'GET', '/api/documents', { cookie: ctx.member.cookie });
+    expect(listRes.status).toBe(200);
+    const list = (await listRes.json()) as {
+      items: { id: string; title: string; fileCount: number; totalSize: number }[];
+    };
+    const bundleRow = list.items.find((item) => item.id === pdfId);
+    expect(bundleRow).toMatchObject({
+      title: 'Release Kit v2.0',
+      fileCount: 3,
+      totalSize: bundled.totalSize,
+    });
+    expect(list.items.find((item) => item.id === dmgId)).toBeUndefined();
+    expect(list.items.find((item) => item.id === pngId)).toBeUndefined();
+
+    // Detail works from secondary file ID too and returns the full bundle
+    const secondaryDetail = (await (
+      await call(ctx.app, 'GET', `/api/documents/${dmgId}`, { cookie: ctx.member.cookie })
+    ).json()) as { fileCount: number; files: { id: string }[] };
+    expect(secondaryDetail.fileCount).toBe(3);
+    expect(secondaryDetail.files.map((f) => f.id)).toEqual([pdfId, dmgId, pngId]);
+
+    // Email-gated initially: every file in the bundle is blocked without verification
+    expect((await ctx.app.request(`${ORIGIN}/api/public/files/${token}`)).status).toBe(401);
+    expect(
+      (await ctx.app.request(`${ORIGIN}/api/public/files/${token}/files/${dmgId}`)).status,
+    ).toBe(401);
+
+    // Flip share to public -> all 3 files become accessible under the same token
+    expect(
+      (
+        await call(ctx.app, 'PATCH', `/api/documents/${pdfId}`, {
+          cookie: ctx.member.cookie,
+          json: { access: 'public' },
+        })
+      ).status,
+    ).toBe(200);
+
+    const pubRes = await ctx.app.request(`${ORIGIN}/api/public/files/${token}`);
+    expect(pubRes.status).toBe(200);
+    const pub = (await pubRes.json()) as {
+      title: string;
+      fileCount: number;
+      totalSize: number;
+      safety: { level: string; label: string };
+      files: { id: string; filename: string; previewKind: string }[];
+    };
+    expect(pub.title).toBe('Release Kit v2.0');
+    expect(pub.fileCount).toBe(3);
+    expect(pub.totalSize).toBe(bundled.totalSize);
+    expect(pub.safety).toMatchObject({ level: 'executable', label: 'Includes executable' });
+    expect(pub.files.map((f) => f.id)).toEqual([pdfId, dmgId, pngId]);
+
+    // Per-file delivery honors magic-byte inline safety for PDF/PNG and forces attachment on DMG
+    const gotPdf = await ctx.app.request(
+      `${ORIGIN}/api/public/files/${token}/files/${pdfId}?disposition=inline`,
+    );
+    expect(gotPdf.status).toBe(200);
+    expect(gotPdf.headers.get('content-disposition')).toContain('inline');
+    expect(new Uint8Array(await gotPdf.arrayBuffer())).toEqual(pdfBytes);
+
+    const gotDmg = await ctx.app.request(
+      `${ORIGIN}/api/public/files/${token}/files/${dmgId}?disposition=inline`,
+    );
+    expect(gotDmg.status).toBe(200);
+    expect(gotDmg.headers.get('content-disposition')).toContain('attachment');
+    expect(gotDmg.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(new Uint8Array(await gotDmg.arrayBuffer())).toEqual(dmgBytes);
+
+    const gotPng = await ctx.app.request(
+      `${ORIGIN}/api/public/files/${token}/files/${pngId}?disposition=inline`,
+    );
+    expect(gotPng.status).toBe(200);
+    expect(gotPng.headers.get('content-type')).toBe('image/png');
+    expect(gotPng.headers.get('content-disposition')).toContain('inline');
+    expect(new Uint8Array(await gotPng.arrayBuffer())).toEqual(pngBytes);
+
+    // Zero IDOR: requesting another share's document ID through this token returns 404
+    const crossShare = await ctx.app.request(
+      `${ORIGIN}/api/public/files/${token}/files/${unrelated.detail.id}`,
+    );
+    expect(crossShare.status).toBe(404);
+
+    // Revoking the link immediately revokes every file in the bundle
+    expect(
+      (
+        await call(ctx.app, 'POST', `/api/documents/${pdfId}/revoke`, {
+          cookie: ctx.member.cookie,
+        })
+      ).status,
+    ).toBe(200);
+    expect((await ctx.app.request(`${ORIGIN}/api/public/files/${token}`)).status).toBe(410);
+    expect(
+      (await ctx.app.request(`${ORIGIN}/api/public/files/${token}/files/${dmgId}`)).status,
+    ).toBe(410);
+    expect(
+      (await ctx.app.request(`${ORIGIN}/api/public/files/${token}/files/${pngId}`)).status,
+    ).toBe(410);
+  });
+
+  it('rejects invalid bundle requests (duplicates, unowned docs, already shared, incomplete)', async () => {
+    const ctx = await setup();
+    const pdfBytes = new TextEncoder().encode('%PDF-1.7\nA');
+    const readyId = await uploadBundlePart(ctx, {
+      filename: 'a.pdf',
+      contentType: 'application/pdf',
+      bytes: pdfBytes,
+    });
+    const otherId = await uploadBundlePart(ctx, {
+      filename: 'other.pdf',
+      contentType: 'application/pdf',
+      bytes: pdfBytes,
+      cookie: ctx.other.cookie,
+    });
+    const alreadyShared = await uploadTiny(ctx, 'public', pdfBytes);
+    const incomplete = await createDocument(ctx, createBody({ filename: 'wip.pdf' }));
+
+    const postBundle = (documentIds: string[]) =>
+      call(ctx.app, 'POST', '/api/documents/bundles', {
+        cookie: ctx.member.cookie,
+        json: { documentIds, access: 'public', expiry: { kind: 'days', days: 7 } },
+      });
+
+    expect((await postBundle([])).status).toBe(400);
+    expect((await postBundle([readyId, readyId])).status).toBe(400);
+    expect((await postBundle([readyId, otherId])).status).toBe(404);
+    expect((await postBundle([readyId, alreadyShared.detail.id])).status).toBe(409);
+    expect((await postBundle([readyId, incomplete.documentId])).status).toBe(409);
   });
 });

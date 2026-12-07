@@ -16,6 +16,7 @@ import {
   sessionIdHash,
   sha256Hex,
   shareState,
+  summarizeBundleSafety,
   verifyOtp,
   viewerSendAllowed,
   viewerSessionExpiry,
@@ -30,12 +31,8 @@ import { accessEmail } from '../access.js';
 import { afterResponse } from '../after-response.js';
 import type { AppDeps } from '../deps.js';
 import type { AppEnv } from '../types.js';
-import { parseJson } from '../validate.js';
-import {
-  inspectDocument,
-  readDocumentMagicHeader,
-  serveDocumentFile,
-} from './document-delivery.js';
+import { idParam, parseJson } from '../validate.js';
+import { inspectDocumentFiles, serveDocumentFile } from './document-delivery.js';
 
 export const DOC_VIEWER_COOKIE = '__Host-vision_doc';
 
@@ -46,7 +43,7 @@ type PublicDocument = NonNullable<Awaited<ReturnType<typeof documents.findByToke
 /**
  * Document links: `/api/public/files/:token`. Email-gated links use the same code check as a
  * screening (Vision OTP, or Cloudflare Access on `/auth/s/d/:token`). A public link serves the
- * file from the token alone. The file is read only after that check.
+ * files from the token alone. Files are read only after that check.
  */
 export function publicDocumentRoutes(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -103,25 +100,42 @@ export function publicDocumentRoutes(deps: AppDeps): Hono<AppEnv> {
   }
 
   async function describe(share: PublicDocument, viewerEmail: string | null) {
-    const headBytes = await readDocumentMagicHeader(storage, share.r2Key, share.sizeBytes);
-    const inspection = inspectDocument(
-      share.filename,
-      share.contentType,
-      share.sizeBytes,
-      headBytes,
-    );
+    const bundled = await documents.listDocumentsByShareId(db, share.shareId);
+    const targetDocs =
+      bundled.length > 0
+        ? bundled
+        : [
+            {
+              id: share.documentId,
+              filename: share.filename,
+              contentType: share.contentType,
+              sizeBytes: share.sizeBytes,
+              r2Key: share.r2Key,
+            },
+          ];
+    const files = await inspectDocumentFiles(storage, targetDocs, true);
+    const primary = files[0]!;
+    const totalSize = files.reduce((sum, file) => sum + file.size, 0);
+    const safety =
+      files.length > 1 ? summarizeBundleSafety(files.map((file) => file.safety)) : primary.safety;
     return {
       state: 'open' as const,
       access: share.accessMode,
-      title: share.title,
-      filename: share.filename,
-      contentType: share.contentType,
-      size: share.sizeBytes,
+      title: share.shareTitle ?? share.title,
+      filename: primary.filename,
+      contentType: primary.contentType,
+      size: primary.size,
+      totalSize,
+      fileCount: files.length,
+      files,
       message: share.message,
       expiresAt: share.expiresAt,
       sender: { name: share.senderName ?? 'A colleague', email: share.senderEmail },
       viewerEmail,
-      ...inspection,
+      fileType: primary.fileType,
+      safety,
+      previewKind: primary.previewKind,
+      preview: primary.preview,
     };
   }
 
@@ -170,6 +184,14 @@ export function publicDocumentRoutes(deps: AppDeps): Hono<AppEnv> {
   app.get(`${base}/file`, async (c) => {
     const { share } = await open(c);
     return serveDocumentFile(c, storage, share);
+  });
+
+  app.get(`${base}/files/:fileId`, async (c) => {
+    const { share } = await open(c);
+    const fileId = idParam(c, 'fileId');
+    const doc = await documents.findDocumentInShare(db, share.shareId, fileId);
+    if (!doc) throw new AppError('not_found', 'File not found');
+    return serveDocumentFile(c, storage, doc);
   });
 
   if (config.auth.provider === 'cloudflare-access') {
