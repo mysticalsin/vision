@@ -55,6 +55,7 @@ describe('navFor', () => {
       'Review queue',
       'Videos',
       'All screenings',
+      'Documents',
       'Analytics',
       'Users',
       'Settings',

@@ -1,5 +1,8 @@
+import { hasSection } from '@vision/core';
+import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
+import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { DocumentAccessButton } from '@/components/documents/DocumentAccessButton';
 import { DocumentFileCard, DocumentSafetyBadge } from '@/components/documents/DocumentFileCard';
 import { PageHeader } from '@/components/shell/PageHeader';
@@ -13,15 +16,28 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { toast } from '@/components/ui/toast';
-import { isStatus } from '@/lib/viewer';
-import { useDocument, useRevokeDocument, type DocumentFileEntry } from '@/lib/documents';
+import { useMe } from '@/lib/auth';
+import {
+  useDeleteDocument,
+  useDocument,
+  useRevokeDocument,
+  type DocumentFileEntry,
+} from '@/lib/documents';
 import { formatBytes, formatDate } from '@/lib/format';
+import { errorMessage } from '@/lib/portal';
+import { isStatus } from '@/lib/viewer';
 
 export default function DocumentDetailPage() {
   const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const me = useMe();
+  const isAdmin = hasSection(me.data?.sections, 'platform.admin');
   const detail = useDocument(id);
   const revoke = useRevokeDocument(id);
+  const del = useDeleteDocument();
   const [confirmRevoke, setConfirmRevoke] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   if (detail.isPending) {
     return (
@@ -79,12 +95,29 @@ export default function DocumentDetailPage() {
             : `${doc.filename} · ${formatBytes(doc.size)} · ${formatDate(doc.createdAt)}`
         }
         actions={
-          live && share ? (
+          live || isAdmin ? (
             <div className="flex flex-wrap gap-3">
-              <DocumentAccessButton documentId={doc.id} accessMode={share.accessMode} />
-              <Button variant="secondary" onClick={() => setConfirmRevoke(true)}>
-                Revoke link
-              </Button>
+              {live && share ? (
+                <>
+                  <DocumentAccessButton documentId={doc.id} accessMode={share.accessMode} />
+                  <Button variant="secondary" onClick={() => setConfirmRevoke(true)}>
+                    Revoke link
+                  </Button>
+                </>
+              ) : null}
+              {isAdmin ? (
+                <Button
+                  variant="secondary"
+                  className="text-danger hover:border-danger"
+                  onClick={() => {
+                    setDeleteError(null);
+                    setConfirmDelete(true);
+                  }}
+                >
+                  <Trash2 className="size-4" aria-hidden="true" />
+                  Delete
+                </Button>
+              ) : null}
             </div>
           ) : null
         }
@@ -188,6 +221,42 @@ export default function DocumentDetailPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title="Delete document permanently?"
+        description={
+          <>
+            <p>
+              Permanently deletes <strong>{doc.title}</strong> ({files.length}{' '}
+              {files.length === 1 ? 'file' : 'files'} · {formatBytes(totalSize)}) from R2 storage
+              and frees {formatBytes(totalSize)}.
+            </p>
+            <p>The share link stops working permanently. This cannot be undone.</p>
+          </>
+        }
+        confirmLabel={`Delete and free ${formatBytes(totalSize)}`}
+        cancelLabel="Cancel"
+        danger
+        pending={del.isPending}
+        error={deleteError}
+        onConfirm={() =>
+          del.mutate(
+            { id: doc.id, scope: 'bundle' },
+            {
+              onSuccess: (res) => {
+                setConfirmDelete(false);
+                toast.success({
+                  title: `Deleted ${res.deletedFiles} ${res.deletedFiles === 1 ? 'file' : 'files'}`,
+                  description: `Freed ${formatBytes(res.freedBytes)} of storage.`,
+                });
+                void navigate('/admin/documents', { replace: true });
+              },
+              onError: (err) => setDeleteError(errorMessage(err)),
+            },
+          )
+        }
+      />
     </>
   );
 }

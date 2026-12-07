@@ -352,6 +352,13 @@ const ACTION_LABEL: Record<string, string> = {
   'problem.bind': 'bound a proof to a problem',
   'problem.release': 'released a champion brief',
   'problem.synthetic': 'marked a story synthetic',
+  'document.create': 'started a document upload',
+  'document.complete': 'finished a document upload',
+  'document.bundle_create': 'shared a multi-file document bundle',
+  'document.access': 'changed document link access',
+  'document.revoke': 'revoked a document link',
+  'document.delete': 'permanently deleted a document',
+  'document.purge': 'purged document storage',
 };
 
 /** The groups the audit log can be filtered by: a label and the action prefix it stands for. */
@@ -362,6 +369,7 @@ export const AUDIT_GROUPS: readonly { prefix: string; label: string }[] = [
   { prefix: 'upload.', label: 'Uploads' },
   { prefix: 'source.', label: 'Source files' },
   { prefix: 'share.', label: 'Screenings' },
+  { prefix: 'document.', label: 'Documents' },
   { prefix: 'viewer.', label: 'Viewers' },
   { prefix: 'taxonomy.', label: 'Service lines, offers and use cases' },
   { prefix: 'customer.', label: 'Customers' },

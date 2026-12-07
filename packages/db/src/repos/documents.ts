@@ -527,3 +527,209 @@ export async function listViewers(
     .orderBy(desc(documentViewers.lastSeenAt))
     .limit(100);
 }
+
+export interface AdminDocumentRow extends OwnedDocument {
+  ownerId: string;
+  ownerName: string | null;
+  ownerEmail: string;
+  viewerCount: number;
+}
+
+/**
+ * Lists all non-deleted top-level documents and multi-file bundles across all users for the
+ * admin storage management console, with batched file summaries and viewer counts (zero N+1).
+ */
+export async function listAllAdmin(db: Db): Promise<AdminDocumentRow[]> {
+  const rows = await db
+    .select({
+      id: documents.id,
+      title: sql<string>`coalesce(${documentShares.title}, ${documents.title})`,
+      filename: documents.filename,
+      contentType: documents.contentType,
+      sizeBytes: documents.sizeBytes,
+      status: documents.status,
+      createdAt: documents.createdAt,
+      shareId: documentShares.id,
+      accessMode: sql<string>`coalesce(${documentShares.accessMode}, ${documents.accessMode})`,
+      expiresAt: sql<number | null>`coalesce(${documentShares.expiresAt}, ${documents.expiresAt})`,
+      revokedAt: documentShares.revokedAt,
+      tokenEnc: documentShares.tokenEnc,
+      message: sql<string | null>`coalesce(${documentShares.message}, ${documents.message})`,
+      ownerId: users.id,
+      ownerName: users.name,
+      ownerEmail: users.email,
+    })
+    .from(documents)
+    .innerJoin(users, eq(users.id, documents.createdBy))
+    .leftJoin(documentShareItems, eq(documentShareItems.documentId, documents.id))
+    .leftJoin(documentShares, eq(documentShares.id, documentShareItems.shareId))
+    .where(
+      and(
+        isNull(documents.deletedAt),
+        or(isNull(documentShareItems.position), eq(documentShareItems.position, 0)),
+      ),
+    )
+    .orderBy(desc(documents.createdAt))
+    .limit(500);
+
+  const shareIds = [
+    ...new Set(rows.map((row) => row.shareId).filter((id): id is string => id !== null)),
+  ];
+  const filesByShare = new Map<string, OwnedDocumentFileSummary[]>();
+  const viewersByShare = new Map<string, number>();
+
+  if (shareIds.length > 0) {
+    const [itemRows, viewerRows] = await Promise.all([
+      db
+        .select({
+          shareId: documentShareItems.shareId,
+          id: documents.id,
+          filename: documents.filename,
+          contentType: documents.contentType,
+          sizeBytes: documents.sizeBytes,
+        })
+        .from(documentShareItems)
+        .innerJoin(documents, eq(documents.id, documentShareItems.documentId))
+        .where(and(inArray(documentShareItems.shareId, shareIds), isNull(documents.deletedAt)))
+        .orderBy(asc(documentShareItems.shareId), asc(documentShareItems.position)),
+      db
+        .select({
+          shareId: documentViewers.shareId,
+          count: sql<number>`count(*)`,
+        })
+        .from(documentViewers)
+        .where(inArray(documentViewers.shareId, shareIds))
+        .groupBy(documentViewers.shareId),
+    ]);
+
+    for (const item of itemRows) {
+      const list = filesByShare.get(item.shareId) ?? [];
+      list.push({
+        id: item.id,
+        filename: item.filename,
+        contentType: item.contentType,
+        sizeBytes: item.sizeBytes,
+      });
+      filesByShare.set(item.shareId, list);
+    }
+    for (const row of viewerRows) {
+      viewersByShare.set(row.shareId, Number(row.count));
+    }
+  }
+
+  return rows.flatMap((row) => {
+    if (row.status !== 'uploading' && row.status !== 'ready' && row.status !== 'aborted') return [];
+    const accessMode = row.accessMode === 'public' ? 'public' : 'email';
+    const files = (row.shareId ? filesByShare.get(row.shareId) : undefined) ?? [
+      {
+        id: row.id,
+        filename: row.filename,
+        contentType: row.contentType,
+        sizeBytes: row.sizeBytes,
+      },
+    ];
+    const totalSizeBytes = files.reduce((sum, f) => sum + f.sizeBytes, 0);
+    return [
+      {
+        id: row.id,
+        title: row.title,
+        filename: row.filename,
+        contentType: row.contentType,
+        sizeBytes: row.sizeBytes,
+        totalSizeBytes,
+        fileCount: files.length,
+        files,
+        status: row.status,
+        createdAt: row.createdAt,
+        shareId: row.shareId,
+        accessMode,
+        expiresAt: row.expiresAt,
+        revokedAt: row.revokedAt,
+        tokenEnc: row.tokenEnc,
+        message: row.message,
+        ownerId: row.ownerId,
+        ownerName: row.ownerName,
+        ownerEmail: row.ownerEmail,
+        viewerCount: row.shareId ? (viewersByShare.get(row.shareId) ?? 0) : 0,
+      },
+    ];
+  });
+}
+
+/** Lists every document linked to a share regardless of upload status (used for full admin deletion). */
+export async function listAllDocumentsByShareId(db: Db, shareId: string): Promise<Document[]> {
+  const rows = await db
+    .select({ doc: documents })
+    .from(documentShareItems)
+    .innerJoin(documents, eq(documents.id, documentShareItems.documentId))
+    .where(eq(documentShareItems.shareId, shareId))
+    .orderBy(asc(documentShareItems.position));
+  return rows.map((row) => row.doc);
+}
+
+/**
+ * Permanently removes the specified shares (cascading share items, viewers, sessions, OTPs)
+ * and document rows from D1. Call after freeing R2 bytes / aborting open multipart uploads.
+ */
+export async function deleteDocumentsAndShares(
+  db: Db,
+  input: { shareIds: readonly string[]; documentIds: readonly string[] },
+): Promise<void> {
+  if (input.shareIds.length > 0) {
+    await db.delete(documentShares).where(inArray(documentShares.id, [...input.shareIds]));
+  }
+  if (input.documentIds.length > 0) {
+    await db.delete(documents).where(inArray(documents.id, [...input.documentIds]));
+  }
+}
+
+/**
+ * Removes one document from a multi-file bundle share without breaking the remaining files.
+ * If the removed file was the share's anchor (`documentShares.documentId`), re-anchors to the
+ * next remaining file and normalizes positions so position 0 always stays visible in listings.
+ */
+export async function deleteSingleDocumentFromShare(
+  db: Db,
+  shareId: string,
+  documentId: string,
+): Promise<{ shareDeleted: boolean }> {
+  const remaining = await db
+    .select({ documentId: documentShareItems.documentId })
+    .from(documentShareItems)
+    .where(
+      and(
+        eq(documentShareItems.shareId, shareId),
+        sql`${documentShareItems.documentId} <> ${documentId}`,
+      ),
+    )
+    .orderBy(asc(documentShareItems.position));
+
+  if (remaining.length === 0) {
+    await deleteDocumentsAndShares(db, { shareIds: [shareId], documentIds: [documentId] });
+    return { shareDeleted: true };
+  }
+
+  const nextPrimary = remaining[0]!.documentId;
+  await db
+    .update(documentShares)
+    .set({ documentId: nextPrimary })
+    .where(and(eq(documentShares.id, shareId), eq(documentShares.documentId, documentId)));
+  await db
+    .delete(documentShareItems)
+    .where(
+      and(eq(documentShareItems.shareId, shareId), eq(documentShareItems.documentId, documentId)),
+    );
+  for (let i = 0; i < remaining.length; i++) {
+    await db
+      .update(documentShareItems)
+      .set({ position: i })
+      .where(
+        and(
+          eq(documentShareItems.shareId, shareId),
+          eq(documentShareItems.documentId, remaining[i]!.documentId),
+        ),
+      );
+  }
+  await db.delete(documents).where(eq(documents.id, documentId));
+  return { shareDeleted: false };
+}

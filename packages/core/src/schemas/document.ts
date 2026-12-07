@@ -100,3 +100,17 @@ export const PatchDocumentAccessBody = z.object({
   access: z.enum(['email', 'public']),
 });
 export type PatchDocumentAccessBody = z.infer<typeof PatchDocumentAccessBody>;
+
+/** Admin bulk cleanup: purge all reclaimable (expired/revoked/stale) items or a selected set of ids. */
+export const PurgeDocumentsBody = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('reclaimable') }),
+  z.object({
+    mode: z.literal('selected'),
+    ids: z
+      .array(IdSchema)
+      .min(1)
+      .max(100)
+      .refine((ids) => new Set(ids).size === ids.length, 'Duplicate document ids'),
+  }),
+]);
+export type PurgeDocumentsBody = z.infer<typeof PurgeDocumentsBody>;

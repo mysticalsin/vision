@@ -10,6 +10,7 @@ import { createSecurityHeaders } from './middleware/security-headers.js';
 import { isApiPath, isAssetPath, isInternalPath, isPlayPath } from './paths.js';
 import { adminAnalysisRoutes } from './routes/admin-analysis.js';
 import { adminAnalyticsRoutes } from './routes/admin-analytics.js';
+import { adminDocumentRoutes } from './routes/admin-documents.js';
 import { adminPrivacyRoutes } from './routes/admin-privacy.js';
 import { adminPrivacySecurityRoutes } from './routes/admin-privacy-security.js';
 import { adminConnectionRoutes } from './routes/admin-connections.js';
@@ -132,6 +133,7 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): Hono<AppEnv>
   app.route('/', adminSettingsRoutes(deps));
   app.route('/', adminConnectionRoutes(deps));
   app.route('/', adminKnowledgeRoutes(deps));
+  app.route('/', adminDocumentRoutes(deps));
   app.route('/', adminPrivacySecurityRoutes(deps));
   app.route('/', adminPrivacyRoutes(deps));
   app.route('/', libraryRoutes(deps));

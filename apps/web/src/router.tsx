@@ -91,6 +91,7 @@ const adminPages = (): RouteObject[] => [
   lazyPage('videos', () => import('@/routes/admin/videos')),
   lazyPage('videos/:id', () => import('@/routes/admin/video-edit')),
   lazyPage('screenings', () => import('@/routes/admin/all-screenings')),
+  lazyPage('documents', () => import('@/routes/admin/documents')),
   lazyPage('analytics', () => import('@/routes/admin/analytics')),
   lazyPage('users', () => import('@/routes/admin/users')),
   lazyPage('settings', () => import('@/routes/admin/settings')),

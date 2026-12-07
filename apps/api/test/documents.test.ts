@@ -690,3 +690,181 @@ describe('multi-document bundles (one link, multiple files)', () => {
     expect((await postBundle([readyId, incomplete.documentId])).status).toBe(409);
   });
 });
+
+describe('admin documents storage management and permanent deletion', () => {
+  it('enforces admin-only access, reports workspace storage totals, deletes individual files or whole bundles from R2, and purges reclaimable space', async () => {
+    const ctx = await setup();
+    const admin = await signedIn(ctx.deps, 'admin');
+
+    const pdfBytes = new TextEncoder().encode('%PDF-1.7\nActive deck content');
+    const dmgBytes = new Uint8Array(64).fill(0x5a);
+    const oldExeBytes = new Uint8Array(40).fill(0x4d);
+    oldExeBytes[1] = 0x5a;
+
+    // Member uploads a 2-file bundle (DMG + PDF)
+    const startPart = async (
+      filename: string,
+      contentType: string,
+      bytes: Uint8Array,
+      cookie: string,
+    ) => {
+      const cRes = await call(ctx.app, 'POST', '/api/documents', {
+        cookie,
+        json: createBody({ filename, contentType, size: bytes.byteLength, access: 'public' }),
+      });
+      const { documentId } = (await cRes.json()) as { documentId: string };
+      await ctx.app.request(`${ORIGIN}/api/documents/${documentId}/parts/1`, {
+        method: 'PUT',
+        headers: { ...csrfHeaders, Cookie: cookie, 'Content-Length': String(bytes.byteLength) },
+        body: bytes,
+      });
+      await call(ctx.app, 'POST', `/api/documents/${documentId}/complete`, {
+        cookie,
+        json: { skipShare: true },
+      });
+      return documentId;
+    };
+
+    const dmgId = await startPart(
+      'Vision.dmg',
+      'application/x-apple-diskimage',
+      dmgBytes,
+      ctx.member.cookie,
+    );
+    const pdfId = await startPart('guide.pdf', 'application/pdf', pdfBytes, ctx.member.cookie);
+    const bundleRes = await call(ctx.app, 'POST', '/api/documents/bundles', {
+      cookie: ctx.member.cookie,
+      json: {
+        documentIds: [dmgId, pdfId],
+        title: 'Desktop Release',
+        access: 'public',
+        expiry: { kind: 'days', days: 7 },
+      },
+    });
+    expect(bundleRes.status).toBe(201);
+    const bundle = (await bundleRes.json()) as { share: { url: string } };
+    const bundleToken = bundle.share.url.split('/files/')[1] ?? '';
+
+    // Other member uploads an exe and then revokes it -> becomes reclaimable
+    const oldExe = await uploadTiny(ctx, 'public', oldExeBytes, {
+      filename: 'OldSetup.exe',
+      contentType: 'application/octet-stream',
+    });
+    expect(
+      (
+        await call(ctx.app, 'POST', `/api/documents/${oldExe.detail.id}/revoke`, {
+          cookie: ctx.member.cookie,
+        })
+      ).status,
+    ).toBe(200);
+
+    // Non-admin member is forbidden (403) from admin list, delete, and purge
+    expect(
+      (await call(ctx.app, 'GET', '/api/admin/documents', { cookie: ctx.member.cookie })).status,
+    ).toBe(403);
+    expect(
+      (
+        await call(ctx.app, 'DELETE', `/api/admin/documents/${oldExe.detail.id}`, {
+          cookie: ctx.member.cookie,
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await call(ctx.app, 'POST', '/api/admin/documents/purge', {
+          cookie: ctx.member.cookie,
+          json: { mode: 'reclaimable' },
+        })
+      ).status,
+    ).toBe(403);
+
+    // Admin sees full workspace storage overview sorted largest-first
+    const adminListRes = await call(ctx.app, 'GET', '/api/admin/documents', {
+      cookie: admin.cookie,
+    });
+    expect(adminListRes.status).toBe(200);
+    const adminList = (await adminListRes.json()) as {
+      summary: {
+        totalBytes: number;
+        totalFiles: number;
+        totalShares: number;
+        activeCount: number;
+        revokedCount: number;
+        reclaimableCount: number;
+        reclaimableBytes: number;
+      };
+      items: { id: string; title: string; totalSize: number; fileCount: number }[];
+    };
+    expect(adminList.summary).toMatchObject({
+      totalBytes: dmgBytes.byteLength + pdfBytes.byteLength + oldExeBytes.byteLength,
+      totalFiles: 3,
+      totalShares: 2,
+      activeCount: 1,
+      revokedCount: 1,
+      reclaimableCount: 1,
+      reclaimableBytes: oldExeBytes.byteLength,
+    });
+    expect(adminList.items.map((item) => item.id)).toEqual([dmgId, oldExe.detail.id]);
+
+    // Admin deletes ONLY the primary DMG from the 2-file bundle (?scope=file): R2 object freed, PDF stays live!
+    const delOneRes = await call(ctx.app, 'DELETE', `/api/admin/documents/${dmgId}?scope=file`, {
+      cookie: admin.cookie,
+    });
+    expect(delOneRes.status).toBe(200);
+    expect(await delOneRes.json()).toMatchObject({
+      deletedIds: [dmgId],
+      deletedFiles: 1,
+      freedBytes: dmgBytes.byteLength,
+      shareDeleted: false,
+    });
+    expect((await env.BUCKET.list({ prefix: `documents/${dmgId}/` })).objects).toHaveLength(0);
+    // Remaining PDF is still served on the same bundle token!
+    const remainingPub = await ctx.app.request(`${ORIGIN}/api/public/files/${bundleToken}`);
+    expect(remainingPub.status).toBe(200);
+    const remainingJson = (await remainingPub.json()) as {
+      fileCount: number;
+      files: { id: string }[];
+    };
+    expect(remainingJson.fileCount).toBe(1);
+    expect(remainingJson.files.map((f) => f.id)).toEqual([pdfId]);
+
+    // Admin reclaims expired/revoked space: deletes revoked OldSetup.exe from R2, keeps active PDF untouched
+    const purgeRes = await call(ctx.app, 'POST', '/api/admin/documents/purge', {
+      cookie: admin.cookie,
+      json: { mode: 'reclaimable' },
+    });
+    expect(purgeRes.status).toBe(200);
+    expect(await purgeRes.json()).toMatchObject({
+      deletedShares: 1,
+      deletedFiles: 1,
+      freedBytes: oldExeBytes.byteLength,
+    });
+    expect(
+      (await env.BUCKET.list({ prefix: `documents/${oldExe.detail.id}/` })).objects,
+    ).toHaveLength(0);
+    expect((await ctx.app.request(`${ORIGIN}/api/public/files/${bundleToken}`)).status).toBe(200);
+
+    // Admin permanently deletes the remaining bundle: R2 completely empty and public link dead (401/404)
+    const delBundleRes = await call(ctx.app, 'DELETE', `/api/admin/documents/${pdfId}`, {
+      cookie: admin.cookie,
+    });
+    expect(delBundleRes.status).toBe(200);
+    expect(await delBundleRes.json()).toMatchObject({
+      deletedIds: [pdfId],
+      deletedFiles: 1,
+      freedBytes: pdfBytes.byteLength,
+      shareDeleted: true,
+    });
+    expect((await env.BUCKET.list({ prefix: 'documents/' })).objects).toHaveLength(0);
+
+    // Verify audit trail recorded both delete and purge events
+    const audits = await env.DB.prepare(
+      `SELECT action FROM audit_log WHERE action IN ('document.delete', 'document.purge') ORDER BY rowid`,
+    ).all<{ action: string }>();
+    expect(audits.results.map((r) => r.action)).toEqual([
+      'document.delete',
+      'document.purge',
+      'document.delete',
+    ]);
+  });
+});
