@@ -129,7 +129,12 @@ export const ADMIN_NAV: readonly NavItem[] = [
   { to: '/admin/review', label: 'Review queue', icon: ListChecks, section: 'platform.admin' },
   { to: '/admin/videos', label: 'Videos', icon: Film, section: 'platform.admin' },
   { to: '/admin/screenings', label: 'All screenings', icon: Share2, section: 'platform.admin' },
-  { to: '/admin/documents', label: 'Documents', icon: HardDrive, section: 'platform.admin' },
+  {
+    to: '/admin/documents',
+    label: 'Documents & storage',
+    icon: HardDrive,
+    section: 'platform.admin',
+  },
   { to: '/admin/analytics', label: 'Analytics', icon: ChartColumn, section: 'platform.admin' },
   { to: '/admin/users', label: 'Users', icon: Users, section: 'platform.admin' },
   { to: '/admin/settings', label: 'Settings', icon: Settings, section: 'platform.admin' },
