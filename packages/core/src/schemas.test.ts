@@ -19,6 +19,9 @@ import {
   ViewerQuestionBody,
   AnswerQuestionBody,
   createShareBodySchema,
+  CreateDocumentBundleBody,
+  PurgeDocumentsBody,
+  createDocumentBundleBodySchema,
 } from './index.js';
 import { normalizeEmail } from './ids.js';
 
@@ -330,5 +333,60 @@ describe('bidi sanitization across schemas', () => {
     });
     expect(mapping.directorGroup).toBe('Directors');
     expect(mapping.entries[0]).toEqual({ kind: 'team', value: 'Finance', region: 'EU' });
+  });
+});
+
+describe('CreateDocumentBundleBody', () => {
+  const bundle = (over: Record<string, unknown> = {}) => ({
+    documentIds: [ID],
+    expiry: { kind: 'never' },
+    ...over,
+  });
+
+  it('accepts 1..50 unique ids and rejects duplicates, empties, and oversize lists', () => {
+    expect(CreateDocumentBundleBody.safeParse(bundle()).success).toBe(true);
+    expect(CreateDocumentBundleBody.safeParse(bundle({ documentIds: ids(50) })).success).toBe(true);
+    expect(CreateDocumentBundleBody.safeParse(bundle({ documentIds: ids(51) })).success).toBe(
+      false,
+    );
+    expect(CreateDocumentBundleBody.safeParse(bundle({ documentIds: [] })).success).toBe(false);
+    expect(CreateDocumentBundleBody.safeParse(bundle({ documentIds: [ID, ID] })).success).toBe(
+      false,
+    );
+  });
+
+  it('rejects a past custom expiry against the supplied clock', () => {
+    const later = createDocumentBundleBodySchema(NOW + 2 * DAY);
+    const body = bundle({ expiry: { kind: 'date', at: NOW + DAY } });
+    expect(createDocumentBundleBodySchema(NOW).safeParse(body).success).toBe(true);
+    expect(later.safeParse(body).success).toBe(false);
+  });
+
+  it('strips bidi marks from the bundle title', () => {
+    expect(CreateDocumentBundleBody.parse(bundle({ title: 'Q3\u202e Deck' })).title).toBe(
+      'Q3 Deck',
+    );
+  });
+});
+
+describe('PurgeDocumentsBody', () => {
+  it('accepts reclaimable mode and a unique selected id list', () => {
+    expect(PurgeDocumentsBody.parse({ mode: 'reclaimable' })).toEqual({ mode: 'reclaimable' });
+    expect(PurgeDocumentsBody.parse({ mode: 'selected', ids: [ID] })).toEqual({
+      mode: 'selected',
+      ids: [ID],
+    });
+    expect(PurgeDocumentsBody.safeParse({ mode: 'selected', ids: ids(100) }).success).toBe(true);
+  });
+
+  it('rejects selected purges without ids, with duplicates, or over the 100-id cap', () => {
+    expect(PurgeDocumentsBody.safeParse({ mode: 'selected' }).success).toBe(false);
+    expect(PurgeDocumentsBody.safeParse({ mode: 'selected', ids: [] }).success).toBe(false);
+    expect(PurgeDocumentsBody.safeParse({ mode: 'selected', ids: [ID, ID] }).success).toBe(false);
+    expect(PurgeDocumentsBody.safeParse({ mode: 'selected', ids: ids(101) }).success).toBe(false);
+    expect(PurgeDocumentsBody.safeParse({ mode: 'selected', ids: ['not-a-ulid'] }).success).toBe(
+      false,
+    );
+    expect(PurgeDocumentsBody.safeParse({ mode: 'ids', ids: [ID] }).success).toBe(false);
   });
 });

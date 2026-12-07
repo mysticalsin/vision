@@ -143,6 +143,21 @@ describe('magic signatures, double extensions, and safety assessment', () => {
     expect(detectMagicSignature(ascii('<svg xmlns="http://www.w3.org/2000/svg">'))).toBe(
       'html_or_svg',
     );
+    expect(detectMagicSignature(new Uint8Array([0xca, 0xfe, 0xba, 0xbe]))).toBe('macho_executable');
+    expect(detectMagicSignature(new Uint8Array([0xfe, 0xed, 0xfa, 0xce]))).toBe('macho_executable');
+    expect(detectMagicSignature(ascii('PK\x03\x04extra'))).toBe('zip');
+    expect(detectMagicSignature(ascii('PK\x05\x06'))).toBe('zip');
+    expect(detectMagicSignature(new Uint8Array([0x1f, 0x8b, 0x08]))).toBe('gzip');
+    expect(detectMagicSignature(new Uint8Array([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]))).toBe(
+      'sevenz',
+    );
+    expect(detectMagicSignature(ascii('Rar!\x1a\x07'))).toBe('rar');
+    expect(detectMagicSignature(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]))).toBe('ole2');
+    expect(detectMagicSignature(ascii('GIF87a'))).toBe('gif');
+    expect(detectMagicSignature(ascii('\uFEFF<!DOCTYPE html>'))).toBe('html_or_svg');
+    expect(detectMagicSignature(ascii('<script>alert(1)</script>'))).toBe('html_or_svg');
+    expect(detectMagicSignature(new Uint8Array([0x4d]))).toBe('unknown');
+    expect(detectMagicSignature(new Uint8Array())).toBe('unknown');
   });
 
   it('flags disguised double extensions without false positives on version numbers or tar.gz', () => {
@@ -215,6 +230,44 @@ describe('magic signatures, double extensions, and safety assessment', () => {
 
     const unknown = assessDocumentSafety('mystery.xyz', 'application/octet-stream');
     expect(unknown).toMatchObject({ level: 'caution', label: 'Unrecognised type' });
+
+    const unverifiedPdf = assessDocumentSafety('brief.pdf', 'application/pdf');
+    expect(unverifiedPdf).toMatchObject({
+      level: 'safe',
+      label: 'Standard file',
+      verified: false,
+      mismatch: false,
+    });
+
+    const zipAsPdf = assessDocumentSafety('invoice.pdf', 'application/pdf', ascii('PK\x03\x04'));
+    expect(zipAsPdf).toMatchObject({
+      level: 'caution',
+      label: 'Format mismatch',
+      verified: true,
+      mismatch: true,
+    });
+
+    const macro = assessDocumentSafety(
+      'macros.docm',
+      'application/vnd.ms-word.document.macroenabled.12',
+    );
+    expect(macro).toMatchObject({
+      level: 'caution',
+      label: 'Check before opening',
+      mismatch: false,
+    });
+
+    const fatMachOAsPng = assessDocumentSafety(
+      'photo.png',
+      'image/png',
+      new Uint8Array([0xca, 0xfe, 0xba, 0xbe]),
+    );
+    expect(fatMachOAsPng).toMatchObject({
+      level: 'executable',
+      label: 'File type mismatch',
+      verified: true,
+      mismatch: true,
+    });
   });
 });
 

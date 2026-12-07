@@ -941,4 +941,186 @@ describe('admin documents storage management and permanent deletion', () => {
       'document.delete',
     ]);
   });
+
+  it('rejects anonymous callers and invalid purge bodies', async () => {
+    const ctx = await setup();
+    const admin = await signedIn(ctx.deps, 'admin');
+    const { detail } = await uploadTiny(ctx, 'public');
+
+    expect((await call(ctx.app, 'GET', '/api/admin/documents')).status).toBe(401);
+    expect((await call(ctx.app, 'DELETE', `/api/admin/documents/${detail.id}`)).status).toBe(401);
+    expect(
+      (await call(ctx.app, 'POST', '/api/admin/documents/purge', { json: { mode: 'reclaimable' } }))
+        .status,
+    ).toBe(401);
+
+    expect(
+      (
+        await call(ctx.app, 'POST', '/api/admin/documents/purge', {
+          cookie: admin.cookie,
+          json: { mode: 'selected' },
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await call(ctx.app, 'POST', '/api/admin/documents/purge', {
+          cookie: admin.cookie,
+          json: { mode: 'selected', ids: [detail.id, detail.id] },
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await call(ctx.app, 'POST', '/api/admin/documents/purge', {
+          cookie: admin.cookie,
+          json: { mode: 'ids', ids: [detail.id] },
+        })
+      ).status,
+    ).toBe(400);
+  });
+
+  it('filters and sorts the admin list, reclaims stale uploads, and expands selected purge to the whole bundle', async () => {
+    const time = { t: START };
+    const ctx = await setup({ clock: { now: () => time.t } });
+    const admin = await signedIn(ctx.deps, 'admin');
+
+    const pdfBytes = new TextEncoder().encode('%PDF-1.7\nFilter me');
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
+    const pdf = await uploadTiny(ctx, 'public', pdfBytes, {
+      filename: 'alpha-guide.pdf',
+      contentType: 'application/pdf',
+    });
+    time.t += 1_000;
+    const png = await uploadTiny(ctx, 'public', pngBytes, {
+      filename: 'beta-shot.png',
+      contentType: 'image/png',
+    });
+    time.t += 1_000;
+
+    const skipShare = async (filename: string, contentType: string, bytes: Uint8Array) => {
+      const created = await createDocument(
+        ctx,
+        createBody({ filename, contentType, size: bytes.byteLength, access: 'public' }),
+      );
+      expect(created.res.status).toBe(201);
+      expect((await putPart(ctx, created.documentId, 1, bytes)).status).toBe(200);
+      expect(
+        (
+          await call(ctx.app, 'POST', `/api/documents/${created.documentId}/complete`, {
+            cookie: ctx.member.cookie,
+            json: { skipShare: true },
+          })
+        ).status,
+      ).toBe(200);
+      return created.documentId;
+    };
+    const bundlePdf = await skipShare('bundle-a.pdf', 'application/pdf', pdfBytes);
+    const bundlePng = await skipShare('bundle-b.png', 'image/png', pngBytes);
+    const bundleRes = await call(ctx.app, 'POST', '/api/documents/bundles', {
+      cookie: ctx.member.cookie,
+      json: {
+        documentIds: [bundlePdf, bundlePng],
+        title: 'Release Pack',
+        access: 'public',
+        expiry: { kind: 'days', days: 7 },
+      },
+    });
+    expect(bundleRes.status).toBe(201);
+    const bundle = (await bundleRes.json()) as { share: { url: string } };
+    const bundleToken = bundle.share.url.split('/files/')[1] ?? '';
+
+    time.t += 1_000;
+    const staleBytes = new TextEncoder().encode('%PDF-1.7\nstale');
+    const stale = await createDocument(
+      ctx,
+      createBody({
+        filename: 'stale-upload.pdf',
+        contentType: 'application/pdf',
+        size: staleBytes.byteLength,
+        access: 'public',
+      }),
+    );
+    expect(stale.res.status).toBe(201);
+    expect((await putPart(ctx, stale.documentId, 1, staleBytes)).status).toBe(200);
+
+    const newest = await call(ctx.app, 'GET', '/api/admin/documents?sort=newest', {
+      cookie: admin.cookie,
+    });
+    expect(newest.status).toBe(200);
+    const newestJson = (await newest.json()) as {
+      items: { id: string; status: string; reclaimable: boolean; title: string }[];
+    };
+    expect(newestJson.items.map((item) => item.id)).toEqual([
+      stale.documentId,
+      bundlePdf,
+      png.detail.id,
+      pdf.detail.id,
+    ]);
+
+    const byName = await call(ctx.app, 'GET', '/api/admin/documents?q=alpha-guide', {
+      cookie: admin.cookie,
+    });
+    expect(
+      ((await byName.json()) as { items: { id: string }[] }).items.map((item) => item.id),
+    ).toEqual([pdf.detail.id]);
+
+    const activeOnly = await call(ctx.app, 'GET', '/api/admin/documents?status=active', {
+      cookie: admin.cookie,
+    });
+    expect(
+      ((await activeOnly.json()) as { items: { id: string }[] }).items.map((item) => item.id),
+    ).toEqual([bundlePdf, pdf.detail.id, png.detail.id]);
+
+    time.t = START + 61 * 60 * 1000;
+    const staleList = await call(ctx.app, 'GET', '/api/admin/documents?status=reclaimable', {
+      cookie: admin.cookie,
+    });
+    const staleJson = (await staleList.json()) as {
+      summary: { reclaimableCount: number };
+      items: { id: string; status: string; reclaimable: boolean }[];
+    };
+    expect(staleJson.summary.reclaimableCount).toBe(1);
+    expect(staleJson.items).toEqual([
+      expect.objectContaining({
+        id: stale.documentId,
+        status: 'uploading',
+        reclaimable: true,
+      }),
+    ]);
+
+    const stalePurge = await call(ctx.app, 'POST', '/api/admin/documents/purge', {
+      cookie: admin.cookie,
+      json: { mode: 'reclaimable' },
+    });
+    expect(stalePurge.status).toBe(200);
+    expect(await stalePurge.json()).toMatchObject({
+      deletedFiles: 1,
+      deletedIds: [stale.documentId],
+    });
+    expect(
+      (await env.BUCKET.list({ prefix: `documents/${stale.documentId}/` })).objects,
+    ).toHaveLength(0);
+
+    const selected = await call(ctx.app, 'POST', '/api/admin/documents/purge', {
+      cookie: admin.cookie,
+      json: { mode: 'selected', ids: [bundlePng] },
+    });
+    expect(selected.status).toBe(200);
+    expect(await selected.json()).toMatchObject({
+      deletedShares: 1,
+      deletedFiles: 2,
+      deletedIds: expect.arrayContaining([bundlePdf, bundlePng]),
+    });
+    expect((await env.BUCKET.list({ prefix: `documents/${bundlePdf}/` })).objects).toHaveLength(0);
+    expect((await env.BUCKET.list({ prefix: `documents/${bundlePng}/` })).objects).toHaveLength(0);
+    expect((await ctx.app.request(`${ORIGIN}/api/public/files/${bundleToken}`)).status).toBe(401);
+
+    const leftover = await call(ctx.app, 'GET', '/api/admin/documents?status=active', {
+      cookie: admin.cookie,
+    });
+    expect(
+      ((await leftover.json()) as { items: { id: string }[] }).items.map((item) => item.id).sort(),
+    ).toEqual([pdf.detail.id, png.detail.id].sort());
+  });
 });

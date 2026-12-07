@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildDecisionState } from './decision.js';
 import {
+  EXTRACTION_MAX_ORGS,
+  EXTRACTION_MIN_CONFIDENCE,
   buildOrgExtractionFields,
   locateSpanInDecisionState,
   mergeExtractedOrganizations,
@@ -32,6 +34,24 @@ describe('locateSpanInDecisionState', () => {
   it('falls back to case-insensitive text search when span is omitted', () => {
     const loc = locateSpanInDecisionState(STATE, null, 'northwind supply');
     expect(loc).toEqual({ source: 'speech', ms: 5_000 });
+  });
+
+  it('scans backward for a timestamp when the mention sits on a wrapped line', () => {
+    const wrapped =
+      'Transcript:\n[00:05] Welcome to our cloud architecture walkthrough\nfor Northwind Supply.\n\nOn-screen text:\n(none)';
+    const start = wrapped.indexOf('Northwind Supply');
+    expect(locateSpanInDecisionState(wrapped, [start, start + 16])).toEqual({
+      source: 'speech',
+      ms: 5_000,
+    });
+  });
+
+  it('defaults to speech at 0ms when the span is out of range and no fallback text matches', () => {
+    expect(locateSpanInDecisionState(STATE, [STATE.length + 8, STATE.length + 12])).toEqual({
+      source: 'speech',
+      ms: 0,
+    });
+    expect(locateSpanInDecisionState(STATE, null)).toEqual({ source: 'speech', ms: 0 });
   });
 });
 
@@ -82,5 +102,48 @@ describe('mergeExtractedOrganizations', () => {
         },
       }),
     ).toEqual(existing);
+  });
+
+  it('keeps the fail-closed confidence floor inclusive and skips non-list answers', () => {
+    const atFloor = mergeExtractedOrganizations(existing, STATE, {
+      model: 'clairic-27b',
+      answers: {
+        mentioned_organizations: {
+          type: 'list',
+          value: ['Contoso Analytics'],
+          confidence: EXTRACTION_MIN_CONFIDENCE,
+        },
+      },
+    });
+    expect(atFloor.map((o) => o.name)).toEqual(['Northwind Supply Inc.', 'Contoso Analytics']);
+
+    expect(
+      mergeExtractedOrganizations(existing, STATE, {
+        model: 'clairic-27b',
+        answers: {
+          mentioned_organizations: { type: 'text', value: 'Contoso Analytics', confidence: 0.99 },
+        },
+      }),
+    ).toEqual(existing);
+  });
+
+  it('skips non-strings and blank names, truncates to 200 characters, and caps added orgs', () => {
+    const longName = `Zeta ${'A'.repeat(250)} Labs`;
+    const overflow = Array.from({ length: EXTRACTION_MAX_ORGS + 5 }, (_, i) => `Globex Node ${i}`);
+    const merged = mergeExtractedOrganizations(existing, STATE, {
+      model: 'clairic-27b',
+      answers: {
+        mentioned_organizations: {
+          type: 'list',
+          value: [42, '   ', longName, ...overflow],
+          confidence: 0.9,
+        },
+      },
+    });
+
+    expect(merged).toHaveLength(1 + EXTRACTION_MAX_ORGS);
+    expect(merged[1]?.name).toBe(longName.slice(0, 200));
+    expect(merged[1]?.name).toHaveLength(200);
+    expect(merged.some((o) => o.name === overflow[EXTRACTION_MAX_ORGS])).toBe(false);
   });
 });
