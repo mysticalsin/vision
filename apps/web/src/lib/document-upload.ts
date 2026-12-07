@@ -49,7 +49,7 @@ export function documentFileProblem(
     return `${file.name} is ${formatBytes(file.size)}, which is larger than 3 GB.`;
   }
   if (!resolveDocumentType(file.name, file.type)) {
-    return `${file.name} is not a supported document. Use PowerPoint, Word, Excel, PDF, or another office file.`;
+    return `${file.name} has an invalid file name or content type.`;
   }
   return null;
 }

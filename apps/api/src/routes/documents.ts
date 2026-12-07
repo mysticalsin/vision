@@ -1,7 +1,6 @@
 import {
   AppError,
   CompleteUploadBody,
-  PDF_PREVIEW_MAX_BYTES,
   PartUrlsBody,
   PatchDocumentAccessBody,
   UPLOAD_PART_SIZE,
@@ -29,6 +28,11 @@ import type { AppDeps } from '../deps.js';
 import { currentUser, requireUser } from '../middleware/auth.js';
 import type { AppEnv } from '../types.js';
 import { idParam, parseJson } from '../validate.js';
+import {
+  inspectDocument,
+  readDocumentMagicHeader,
+  serveDocumentFile,
+} from './document-delivery.js';
 
 const INITIAL_PRESIGN_BATCH = 32;
 const PRESIGN_EXPIRY_SECONDS = 15 * 60;
@@ -158,9 +162,15 @@ export function documentRoutes(deps: AppDeps): Hono<AppEnv> {
   }
 
   async function present(row: DocumentRow) {
-    const share = await documents.findShareByDocumentId(db, row.id);
+    const [share, headBytes] = await Promise.all([
+      documents.findShareByDocumentId(db, row.id),
+      row.status === 'ready'
+        ? readDocumentMagicHeader(storage, row.r2Key, row.sizeBytes)
+        : Promise.resolve(null),
+    ]);
     const url = await shareUrl(share?.tokenEnc ?? null);
     const viewers = share ? await documents.listViewers(db, share.id) : [];
+    const inspection = inspectDocument(row.filename, row.contentType, row.sizeBytes, headBytes);
     return {
       id: row.id,
       title: row.title,
@@ -185,7 +195,7 @@ export function documentRoutes(deps: AppDeps): Hono<AppEnv> {
           }
         : null,
       viewers,
-      preview: row.contentType === 'application/pdf' && row.sizeBytes <= PDF_PREVIEW_MAX_BYTES,
+      ...inspection,
     };
   }
 
@@ -194,21 +204,24 @@ export function documentRoutes(deps: AppDeps): Hono<AppEnv> {
     assertCan(user, 'share.read_own');
     const rows = await documents.listOwned(db, user.id);
     const items = await Promise.all(
-      rows.map(async (row) => ({
-        id: row.id,
-        title: row.title,
-        filename: row.filename,
-        contentType: row.contentType,
-        size: row.sizeBytes,
-        createdAt: row.createdAt,
-        shareId: row.shareId,
-        accessMode: row.accessMode,
-        expiresAt: row.expiresAt,
-        revokedAt: row.revokedAt,
-        status: shareState({ expiresAt: row.expiresAt, revokedAt: row.revokedAt }, clock.now()),
-        url: await shareUrl(row.tokenEnc),
-        preview: row.contentType === 'application/pdf' && row.sizeBytes <= PDF_PREVIEW_MAX_BYTES,
-      })),
+      rows.map(async (row) => {
+        const inspection = inspectDocument(row.filename, row.contentType, row.sizeBytes);
+        return {
+          id: row.id,
+          title: row.title,
+          filename: row.filename,
+          contentType: row.contentType,
+          size: row.sizeBytes,
+          createdAt: row.createdAt,
+          shareId: row.shareId,
+          accessMode: row.accessMode,
+          expiresAt: row.expiresAt,
+          revokedAt: row.revokedAt,
+          status: shareState({ expiresAt: row.expiresAt, revokedAt: row.revokedAt }, clock.now()),
+          url: await shareUrl(row.tokenEnc),
+          ...inspection,
+        };
+      }),
     );
     return c.json({ items });
   });
@@ -220,7 +233,7 @@ export function documentRoutes(deps: AppDeps): Hono<AppEnv> {
     const body = await parseJson(c, createDocumentBodySchema(now));
     const resolved = resolveDocumentType(body.filename, body.contentType);
     if (!resolved) {
-      throw new AppError('validation', 'Use a document such as PowerPoint, Word, Excel, or PDF');
+      throw new AppError('validation', 'Provide a valid filename and matching content type');
     }
     const id = newId(now);
     const key = documentObjectKey(id, body.filename);
@@ -282,6 +295,12 @@ export function documentRoutes(deps: AppDeps): Hono<AppEnv> {
   app.get('/api/documents/:id', async (c) => {
     const { row } = await loadOwned(c, idParam(c, 'id'));
     return c.json(await present(row));
+  });
+
+  app.get('/api/documents/:id/file', async (c) => {
+    const { row } = await loadOwned(c, idParam(c, 'id'));
+    if (row.status !== 'ready') throw new AppError('not_found', 'Document is not ready yet');
+    return serveDocumentFile(c, storage, row);
   });
 
   app.post('/api/documents/:id/part-urls', async (c) => {

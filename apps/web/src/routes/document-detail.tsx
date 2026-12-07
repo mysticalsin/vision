@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { DocumentAccessButton } from '@/components/documents/DocumentAccessButton';
+import { DocumentFileCard } from '@/components/documents/DocumentFileCard';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
 import {
@@ -50,6 +51,8 @@ export default function DocumentDetailPage() {
   const doc = detail.data;
   const share = doc.share;
   const live = share?.status === 'active';
+  const fileBase =
+    doc.status === 'ready' ? `/api/documents/${encodeURIComponent(doc.id)}/file` : undefined;
   return (
     <>
       <PageHeader
@@ -66,37 +69,49 @@ export default function DocumentDetailPage() {
           ) : null
         }
       />
-      <section className="max-w-3xl rounded-3xl border border-border bg-card p-6 shadow-card">
-        <p className="text-sm text-muted-foreground">
-          {share?.accessMode === 'public' ? 'Fully public. No email.' : 'Email required.'}
-          {share?.status === 'revoked' ? ' This link has been revoked.' : ''}
-          {share?.status === 'expired' ? ' This link has expired.' : ''}
-        </p>
-        {share?.url && live ? (
-          <p className="mt-4 break-all font-medium text-heading">{share.url}</p>
-        ) : null}
-        {share?.url && live ? (
-          <Button
-            className="mt-4"
-            onClick={() => {
-              void navigator.clipboard.writeText(share.url ?? '').then(
-                () => toast.success({ title: 'Link copied' }),
-                () => toast.error({ title: 'Could not copy the link' }),
-              );
-            }}
-          >
-            Copy link
-          </Button>
-        ) : null}
-        {doc.message ? <p className="mt-4 whitespace-pre-wrap text-sm">{doc.message}</p> : null}
-        {share?.accessMode === 'email' && doc.viewers.length > 0 ? (
-          <ul className="mt-6 grid gap-2 text-sm" aria-label="People who confirmed an email">
-            {doc.viewers.map((viewer) => (
-              <li key={viewer.email}>{viewer.email}</li>
-            ))}
-          </ul>
-        ) : null}
-      </section>
+      <div className="grid max-w-3xl gap-5">
+        <DocumentFileCard
+          filename={doc.filename}
+          contentType={doc.contentType}
+          size={doc.size}
+          fileType={doc.fileType}
+          safety={doc.safety}
+          previewKind={doc.previewKind}
+          downloadUrl={fileBase}
+          inlineUrl={fileBase ? `${fileBase}?disposition=inline` : undefined}
+        />
+        <section className="rounded-3xl border border-border bg-card p-6 shadow-card">
+          <p className="text-sm text-muted-foreground">
+            {share?.accessMode === 'public' ? 'Fully public. No email.' : 'Email required.'}
+            {share?.status === 'revoked' ? ' This link has been revoked.' : ''}
+            {share?.status === 'expired' ? ' This link has expired.' : ''}
+          </p>
+          {share?.url && live ? (
+            <p className="mt-4 break-all font-medium text-heading">{share.url}</p>
+          ) : null}
+          {share?.url && live ? (
+            <Button
+              className="mt-4"
+              onClick={() => {
+                void navigator.clipboard.writeText(share.url ?? '').then(
+                  () => toast.success({ title: 'Link copied' }),
+                  () => toast.error({ title: 'Could not copy the link' }),
+                );
+              }}
+            >
+              Copy link
+            </Button>
+          ) : null}
+          {doc.message ? <p className="mt-4 whitespace-pre-wrap text-sm">{doc.message}</p> : null}
+          {share?.accessMode === 'email' && doc.viewers.length > 0 ? (
+            <ul className="mt-6 grid gap-2 text-sm" aria-label="People who confirmed an email">
+              {doc.viewers.map((viewer) => (
+                <li key={viewer.email}>{viewer.email}</li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      </div>
       <Dialog
         open={confirmRevoke}
         onOpenChange={(open) => !revoke.isPending && setConfirmRevoke(open)}

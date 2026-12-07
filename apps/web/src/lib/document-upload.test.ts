@@ -1,5 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
-import { uploadDocument } from './document-upload';
+import { documentFileProblem, uploadDocument } from './document-upload';
+
+describe('documentFileProblem', () => {
+  it('accepts .dmg, .exe, .pkg, .html, and extensionless files while rejecting empty or spoofed MIME', () => {
+    expect(documentFileProblem({ name: 'Vision-2.0.dmg', size: 1024, type: '' })).toBeNull();
+    expect(
+      documentFileProblem({ name: 'Setup.exe', size: 2048, type: 'application/x-msdownload' }),
+    ).toBeNull();
+    expect(documentFileProblem({ name: 'Installer.pkg', size: 512, type: '' })).toBeNull();
+    expect(documentFileProblem({ name: 'page.html', size: 256, type: 'text/html' })).toBeNull();
+    expect(documentFileProblem({ name: 'README', size: 64, type: '' })).toBeNull();
+    expect(documentFileProblem({ name: 'empty.dmg', size: 0, type: '' })).toContain('empty');
+    expect(documentFileProblem({ name: 'deck.pdf', size: 1024, type: 'text/html' })).toContain(
+      'invalid',
+    );
+  });
+});
 
 describe('uploadDocument', () => {
   it('sends two parts and completes without putting the whole file in one body', async () => {
@@ -33,8 +49,8 @@ describe('uploadDocument', () => {
       return Response.json({ error: { code: 'not_found', message: url } }, { status: 404 });
     });
     vi.stubGlobal('fetch', fetchMock);
-    const file = new File([new Uint8Array([1, 2, 3, 4, 5])], 'notes.pdf', {
-      type: 'application/pdf',
+    const file = new File([new Uint8Array([1, 2, 3, 4, 5])], 'Vision-2.0.dmg', {
+      type: '',
     });
     const result = await uploadDocument({
       file,

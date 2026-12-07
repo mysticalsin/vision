@@ -100,11 +100,14 @@ async function createDocument(
 async function uploadTiny(
   ctx: Awaited<ReturnType<typeof setup>>,
   access: 'email' | 'public',
-  bytes = new TextEncoder().encode('SECRET-BYTES'),
+  bytes = new TextEncoder().encode('%PDF-1.7\nSECRET-BYTES'),
+  opts: { filename?: string; contentType?: string } = {},
 ) {
+  const filename = opts.filename ?? 'brief.pdf';
+  const contentType = opts.contentType ?? 'application/pdf';
   const created = await createDocument(
     ctx,
-    createBody({ access, size: bytes.byteLength, filename: 'brief.pdf' }),
+    createBody({ access, size: bytes.byteLength, filename, contentType }),
   );
   expect(created.res.status).toBe(201);
   expect((await putPart(ctx, created.documentId, 1, bytes)).status).toBe(200);
@@ -114,6 +117,11 @@ async function uploadTiny(
   expect(done.status).toBe(200);
   const detail = (await done.json()) as {
     id: string;
+    contentType: string;
+    preview: boolean;
+    previewKind: string;
+    fileType: { extension: string; label: string; category: string };
+    safety: { level: string; label: string; verified: boolean; mismatch: boolean };
     share: { id: string; url: string; accessMode: 'email' | 'public' };
   };
   const token = detail.share.url.split('/files/')[1] ?? '';
@@ -157,15 +165,25 @@ describe('document upload plan', () => {
     ).toBe(204);
   });
 
-  it('rejects a file over 3 GiB and a type that is not a document', async () => {
+  it('rejects files over 3 GiB and MIME spoofing, while accepting .dmg, .exe, .html, and extensionless files', async () => {
     const ctx = await setup();
     expect(
       (await createDocument(ctx, createBody({ size: MAX_DOCUMENT_BYTES + 1 }))).res.status,
     ).toBe(400);
-    expect((await createDocument(ctx, createBody({ filename: 'run.exe' }))).res.status).toBe(400);
     expect((await createDocument(ctx, createBody({ contentType: 'text/html' }))).res.status).toBe(
       400,
     );
+    expect((await createDocument(ctx, createBody({ filename: '..' }))).res.status).toBe(400);
+
+    for (const sample of [
+      { filename: 'Vision-1.2.dmg', contentType: 'application/x-apple-diskimage' },
+      { filename: 'Setup.exe', contentType: 'application/octet-stream' },
+      { filename: 'page.html', contentType: 'text/html' },
+      { filename: 'README', contentType: '' },
+    ]) {
+      const created = await createDocument(ctx, createBody(sample));
+      expect(created.res.status, sample.filename).toBe(201);
+    }
   });
 });
 
@@ -243,7 +261,7 @@ describe('document access modes', () => {
     expect(((await madePublic.json()) as { accessMode: string }).accessMode).toBe('public');
     const anon = await file();
     expect(anon.status).toBe(200);
-    expect(new TextDecoder().decode(await anon.arrayBuffer())).toBe('SECRET-BYTES');
+    expect(new TextDecoder().decode(await anon.arrayBuffer())).toContain('SECRET-BYTES');
 
     const madePrivate = await call(ctx.app, 'PATCH', `/api/documents/${detail.id}`, {
       cookie: ctx.member.cookie,
@@ -284,11 +302,22 @@ describe('document access modes', () => {
         ACCESS_AUD_VIEWER: 'b'.repeat(64),
       }),
     });
-    const { token } = await uploadTiny(ctx, 'public', new TextEncoder().encode('PUBLIC-OK'));
-    expect((await ctx.app.request(`${ORIGIN}/api/public/files/${token}`)).status).toBe(200);
+    const pdfBytes = new TextEncoder().encode('%PDF-1.7\nPUBLIC-OK');
+    const { token } = await uploadTiny(ctx, 'public', pdfBytes);
+    const metaRes = await ctx.app.request(`${ORIGIN}/api/public/files/${token}`);
+    expect(metaRes.status).toBe(200);
+    const meta = (await metaRes.json()) as {
+      preview: boolean;
+      previewKind: string;
+      safety: { level: string; verified: boolean; mismatch: boolean };
+    };
+    expect(meta.preview).toBe(true);
+    expect(meta.previewKind).toBe('pdf');
+    expect(meta.safety).toMatchObject({ level: 'safe', verified: true, mismatch: false });
+
     const file = await ctx.app.request(`${ORIGIN}/api/public/files/${token}/file`);
     expect(file.status).toBe(200);
-    expect(await file.text()).toBe('PUBLIC-OK');
+    expect(await file.text()).toBe('%PDF-1.7\nPUBLIC-OK');
     expect(file.headers.get('content-disposition')).toContain('attachment');
     const preview = await ctx.app.request(
       `${ORIGIN}/api/public/files/${token}/file?disposition=inline`,
@@ -304,5 +333,133 @@ describe('document access modes', () => {
     const callback = await ctx.app.request(`${ORIGIN}/auth/s/d/${token}`);
     expect(callback.status).toBe(302);
     expect(callback.headers.get('location')).toContain('error=verify');
+  });
+});
+
+describe('universal file types, safety verification, and staff file delivery', () => {
+  it('uploads and downloads .dmg and .exe safely as attachment-only with executable safety metadata', async () => {
+    const ctx = await setup();
+    const dmgBytes = new Uint8Array([0x78, 0x01, 0x73, 0x0d, 0x62, 0x62, 0x60, 0x00]);
+    const dmg = await uploadTiny(ctx, 'public', dmgBytes, {
+      filename: 'Vision-2.0.dmg',
+      contentType: 'application/x-apple-diskimage',
+    });
+    expect(dmg.detail.fileType).toMatchObject({
+      extension: 'dmg',
+      label: 'macOS Disk Image',
+      category: 'installer',
+    });
+    expect(dmg.detail.safety).toMatchObject({
+      level: 'executable',
+      label: 'Executable file',
+      verified: true,
+      mismatch: false,
+    });
+    expect(dmg.detail.preview).toBe(false);
+    expect(dmg.detail.previewKind).toBe('none');
+
+    // Even with ?disposition=inline, .dmg is forced to attachment + nosniff
+    const dmgRes = await ctx.app.request(
+      `${ORIGIN}/api/public/files/${dmg.token}/file?disposition=inline`,
+    );
+    expect(dmgRes.status).toBe(200);
+    expect(dmgRes.headers.get('content-disposition')).toContain('attachment');
+    expect(dmgRes.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(new Uint8Array(await dmgRes.arrayBuffer())).toEqual(dmgBytes);
+
+    // Windows PE .exe
+    const exeBytes = new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00]);
+    const exe = await uploadTiny(ctx, 'public', exeBytes, {
+      filename: 'Setup.exe',
+      contentType: 'application/x-msdownload',
+    });
+    expect(exe.detail.contentType).toBe('application/octet-stream');
+    expect(exe.detail.safety).toMatchObject({ level: 'executable', mismatch: false });
+    const exeRes = await ctx.app.request(
+      `${ORIGIN}/api/public/files/${exe.token}/file?disposition=inline`,
+    );
+    expect(exeRes.headers.get('content-type')).toBe('application/octet-stream');
+    expect(exeRes.headers.get('content-disposition')).toContain('attachment');
+    expect(new Uint8Array(await exeRes.arrayBuffer())).toEqual(exeBytes);
+  });
+
+  it('serves uploaded HTML/SVG as octet-stream attachments and flags executables disguised as PDF', async () => {
+    const ctx = await setup();
+
+    const htmlBytes = new TextEncoder().encode('<!doctype html><script>alert(1)</script>');
+    const html = await uploadTiny(ctx, 'public', htmlBytes, {
+      filename: 'widget.html',
+      contentType: 'text/html',
+    });
+    expect(html.detail.contentType).toBe('application/octet-stream');
+    expect(html.detail.safety).toMatchObject({ level: 'caution', label: 'Web file' });
+    const htmlRes = await ctx.app.request(
+      `${ORIGIN}/api/public/files/${html.token}/file?disposition=inline`,
+    );
+    expect(htmlRes.headers.get('content-type')).toBe('application/octet-stream');
+    expect(htmlRes.headers.get('content-disposition')).toContain('attachment');
+    expect(htmlRes.headers.get('x-content-type-options')).toBe('nosniff');
+
+    // Disguised Windows executable uploaded with .pdf extension
+    const spoofedBytes = new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00]);
+    const spoofed = await uploadTiny(ctx, 'public', spoofedBytes, {
+      filename: 'invoice.pdf',
+      contentType: 'application/pdf',
+    });
+    expect(spoofed.detail.safety).toMatchObject({
+      level: 'executable',
+      label: 'File type mismatch',
+      verified: true,
+      mismatch: true,
+    });
+    expect(spoofed.detail.preview).toBe(false);
+    expect(spoofed.detail.previewKind).toBe('none');
+
+    // Public metadata & inline file delivery must downgrade spoofed PDF to octet-stream attachment
+    const pubMeta = (await (
+      await ctx.app.request(`${ORIGIN}/api/public/files/${spoofed.token}`)
+    ).json()) as { preview: boolean; safety: { mismatch: boolean; level: string } };
+    expect(pubMeta.preview).toBe(false);
+    expect(pubMeta.safety).toMatchObject({ level: 'executable', mismatch: true });
+
+    const spoofRes = await ctx.app.request(
+      `${ORIGIN}/api/public/files/${spoofed.token}/file?disposition=inline`,
+    );
+    expect(spoofRes.status).toBe(200);
+    expect(spoofRes.headers.get('content-type')).toBe('application/octet-stream');
+    expect(spoofRes.headers.get('content-disposition')).toContain('attachment');
+  });
+
+  it('verifies PNG inline preview and guards staff GET /api/documents/:id/file by ownership', async () => {
+    const ctx = await setup();
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
+    const png = await uploadTiny(ctx, 'email', pngBytes, {
+      filename: 'diagram.png',
+      contentType: 'image/png',
+    });
+    expect(png.detail.safety).toMatchObject({
+      level: 'safe',
+      label: 'Verified format',
+      verified: true,
+      mismatch: false,
+    });
+    expect(png.detail.previewKind).toBe('image');
+
+    const staffInline = await call(
+      ctx.app,
+      'GET',
+      `/api/documents/${png.detail.id}/file?disposition=inline`,
+      { cookie: ctx.member.cookie },
+    );
+    expect(staffInline.status).toBe(200);
+    expect(staffInline.headers.get('content-type')).toBe('image/png');
+    expect(staffInline.headers.get('content-disposition')).toContain('inline');
+    expect(new Uint8Array(await staffInline.arrayBuffer())).toEqual(pngBytes);
+
+    // Another non-admin member cannot download someone else's document
+    const forbidden = await call(ctx.app, 'GET', `/api/documents/${png.detail.id}/file`, {
+      cookie: ctx.other.cookie,
+    });
+    expect(forbidden.status).toBe(404);
   });
 });

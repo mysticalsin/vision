@@ -1,12 +1,12 @@
 import { FileText } from 'lucide-react';
 import { useState } from 'react';
 import { useParams } from 'react-router';
+import { DocumentFileCard } from '@/components/documents/DocumentFileCard';
 import { ViewerShell } from '@/components/viewer/ViewerShell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api, ApiError } from '@/lib/api';
 import { usePublicDocument, type PublicDocument } from '@/lib/documents';
-import { formatBytes } from '@/lib/format';
 import { isStatus, useAuthProvider } from '@/lib/viewer';
 
 function fileHref(token: string, inline: boolean): string {
@@ -17,28 +17,33 @@ function fileHref(token: string, inline: boolean): string {
 function OpenFile({ token, doc }: { token: string; doc: PublicDocument }) {
   return (
     <ViewerShell>
-      <div className="mx-auto grid w-full max-w-xl flex-1 content-center gap-6 px-4 pb-16">
-        <p className="inline-flex w-fit items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-sm font-medium text-white">
-          <FileText className="size-4 text-yellow" aria-hidden="true" />
-          {doc.access === 'public' ? 'Public file' : 'Shared file'}
-        </p>
-        <h1 className="text-balance text-4xl font-bold text-white">{doc.title}</h1>
-        <p className="text-white/75">
-          {doc.sender.name} shared {doc.filename} ({formatBytes(doc.size)}).
-        </p>
-        {doc.message ? <p className="whitespace-pre-wrap text-white/80">{doc.message}</p> : null}
-        <div className="flex flex-wrap gap-3">
-          <Button asChild>
-            <a href={fileHref(token, false)}>Download</a>
-          </Button>
-          {doc.preview ? (
-            <Button variant="secondary" asChild>
-              <a href={fileHref(token, true)} target="_blank" rel="noreferrer">
-                Preview PDF
-              </a>
-            </Button>
+      <div className="mx-auto grid w-full max-w-2xl flex-1 content-center gap-6 px-4 py-8 pb-16">
+        <div className="grid gap-3">
+          <p className="inline-flex w-fit items-center gap-2 rounded-full bg-white/10 px-3.5 py-1 text-xs font-medium text-white/90">
+            <FileText className="size-3.5 text-yellow" aria-hidden="true" />
+            {doc.access === 'public' ? 'Public file' : 'Shared file'}
+          </p>
+          <h1 className="text-balance text-3xl font-bold tracking-tight text-white sm:text-4xl">
+            {doc.title}
+          </h1>
+          <p className="text-sm text-white/65">Shared by {doc.sender.name}</p>
+          {doc.message ? (
+            <p className="whitespace-pre-wrap text-sm leading-relaxed text-white/80">
+              {doc.message}
+            </p>
           ) : null}
         </div>
+        <DocumentFileCard
+          surface="dark"
+          filename={doc.filename}
+          contentType={doc.contentType}
+          size={doc.size}
+          fileType={doc.fileType}
+          safety={doc.safety}
+          previewKind={doc.previewKind}
+          downloadUrl={fileHref(token, false)}
+          inlineUrl={fileHref(token, true)}
+        />
       </div>
     </ViewerShell>
   );

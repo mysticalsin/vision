@@ -50,6 +50,13 @@ describe('document access toggle', () => {
     const user = userEvent.setup();
     renderRoutes([{ path: '/documents/:id', element: <DocumentDetailPage /> }], ['/documents/d1']);
     expect(await screen.findByText('Email required.')).toBeVisible();
+    expect(screen.getByText('PowerPoint Presentation')).toBeVisible();
+    expect(screen.getByText('1.2 KB')).toBeVisible();
+    expect(screen.getByText('Standard file')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Download' })).toHaveAttribute(
+      'href',
+      '/api/documents/d1/file',
+    );
     await user.click(screen.getByRole('button', { name: 'Make fully public' }));
     const dialog = await screen.findByRole('dialog', { name: 'Make this document fully public?' });
     await user.click(within(dialog).getByRole('button', { name: 'Make fully public' }));

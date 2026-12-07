@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { DocumentFileMeta, DocumentPreviewKind, DocumentSafety } from '@vision/core';
 import { api, isClientError } from './api';
 import type { ExpiryInput } from './shares';
 
 export type DocumentAccess = 'email' | 'public';
+export type { DocumentFileMeta, DocumentPreviewKind, DocumentSafety };
 
 export interface DocumentListItem {
   id: string;
@@ -18,6 +20,9 @@ export interface DocumentListItem {
   status: 'active' | 'expired' | 'revoked';
   url: string | null;
   preview: boolean;
+  previewKind?: DocumentPreviewKind;
+  fileType?: DocumentFileMeta;
+  safety?: DocumentSafety;
 }
 
 export interface DocumentDetail {
@@ -30,6 +35,9 @@ export interface DocumentDetail {
   createdAt: number;
   message: string | null;
   preview: boolean;
+  previewKind?: DocumentPreviewKind;
+  fileType?: DocumentFileMeta;
+  safety?: DocumentSafety;
   share: {
     id: string;
     url: string | null;
@@ -53,6 +61,9 @@ export interface PublicDocument {
   sender: { name: string; email: string };
   viewerEmail: string | null;
   preview: boolean;
+  previewKind?: DocumentPreviewKind;
+  fileType?: DocumentFileMeta;
+  safety?: DocumentSafety;
 }
 
 const KEY = ['documents'] as const;

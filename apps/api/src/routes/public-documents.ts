@@ -1,12 +1,9 @@
 import {
   AppError,
-  PDF_PREVIEW_MAX_BYTES,
   VIEWER_CODE_REQUESTED,
   VIEWER_SESSION_MAX_MS,
   ViewerRequestOtpBody,
   ViewerVerifyOtpBody,
-  contentDisposition,
-  documentDisposition,
   emailDomain,
   enforceOtpVerifyLimit,
   enforceViewerOtpRequestLimits,
@@ -14,7 +11,6 @@ import {
   newId,
   newViewerSessionToken,
   normalizeEmail,
-  parseByteRange,
   parseViewerCookie,
   serializeViewerCookie,
   sessionIdHash,
@@ -35,6 +31,11 @@ import { afterResponse } from '../after-response.js';
 import type { AppDeps } from '../deps.js';
 import type { AppEnv } from '../types.js';
 import { parseJson } from '../validate.js';
+import {
+  inspectDocument,
+  readDocumentMagicHeader,
+  serveDocumentFile,
+} from './document-delivery.js';
 
 export const DOC_VIEWER_COOKIE = '__Host-vision_doc';
 
@@ -101,7 +102,14 @@ export function publicDocumentRoutes(deps: AppDeps): Hono<AppEnv> {
     return { share, session };
   }
 
-  function describe(share: PublicDocument, viewerEmail: string | null) {
+  async function describe(share: PublicDocument, viewerEmail: string | null) {
+    const headBytes = await readDocumentMagicHeader(storage, share.r2Key, share.sizeBytes);
+    const inspection = inspectDocument(
+      share.filename,
+      share.contentType,
+      share.sizeBytes,
+      headBytes,
+    );
     return {
       state: 'open' as const,
       access: share.accessMode,
@@ -113,7 +121,7 @@ export function publicDocumentRoutes(deps: AppDeps): Hono<AppEnv> {
       expiresAt: share.expiresAt,
       sender: { name: share.senderName ?? 'A colleague', email: share.senderEmail },
       viewerEmail,
-      preview: share.contentType === 'application/pdf' && share.sizeBytes <= PDF_PREVIEW_MAX_BYTES,
+      ...inspection,
     };
   }
 
@@ -156,44 +164,12 @@ export function publicDocumentRoutes(deps: AppDeps): Hono<AppEnv> {
 
   app.get(base, async (c) => {
     const opened = await open(c);
-    return c.json(describe(opened.share, opened.session?.email ?? null));
+    return c.json(await describe(opened.share, opened.session?.email ?? null));
   });
 
   app.get(`${base}/file`, async (c) => {
     const { share } = await open(c);
-    const inline = c.req.query('disposition') === 'inline';
-    const kind = documentDisposition(share.contentType, inline);
-    const rangeHeader = c.req.header('Range');
-    const parsed = parseByteRange(rangeHeader, share.sizeBytes);
-    if (parsed.kind === 'unsatisfiable') {
-      return new Response(null, {
-        status: 416,
-        headers: {
-          'Content-Range': `bytes */${share.sizeBytes}`,
-          'Accept-Ranges': 'bytes',
-          'Cache-Control': 'private, no-store',
-        },
-      });
-    }
-    const object = await storage.get(
-      share.r2Key,
-      parsed.kind === 'partial' ? { range: parsed.range } : undefined,
-    );
-    if (!object) throw new AppError('not_found', 'File not found');
-    const length = parsed.kind === 'partial' ? parsed.length : object.size;
-    const headers: Record<string, string> = {
-      'Content-Type': share.contentType,
-      'Content-Length': String(length),
-      'Content-Disposition': contentDisposition(share.filename, kind),
-      'Accept-Ranges': 'bytes',
-      'Cache-Control': 'private, no-store',
-      'X-Content-Type-Options': 'nosniff',
-    };
-    if (parsed.kind === 'partial') {
-      const end = parsed.offset + parsed.length - 1;
-      headers['Content-Range'] = `bytes ${parsed.offset}-${end}/${share.sizeBytes}`;
-    }
-    return new Response(object.body, { status: parsed.kind === 'partial' ? 206 : 200, headers });
+    return serveDocumentFile(c, storage, share);
   });
 
   if (config.auth.provider === 'cloudflare-access') {

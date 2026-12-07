@@ -36,7 +36,7 @@ export const CreateDocumentBody = z
       ctx.addIssue({
         code: 'custom',
         path: ['filename'],
-        message: 'Use a document such as PowerPoint, Word, Excel, or PDF',
+        message: 'Provide a valid filename and matching content type',
       });
     }
   });
